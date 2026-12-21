@@ -17,6 +17,10 @@ important changes or a lesson is learned, add it here (especially to "Things to 
 - **Dev** (recording + automatic training): `ml/.venv/bin/python ml/serve.py`, then play at http://localhost:8800.
   It rebuilds the dev page from `src/` on every load. `python3 build.py --dev` writes a standalone `dist/dev.html`
   (manual Export / Load model, no helper).
+- **Deploy**: GitHub repo `eliotmjohnson/NeonFront` (public, branch `main`). `.github/workflows/pages.yml` publishes the
+  committed root `index.html` to https://eliotmjohnson.github.io/NeonFront/ on every push to `main`. CI doesn't build
+  (it has no `ml/data` or model), so run `python3 build.py` and commit `index.html` before pushing. `ml/data/` and
+  `ml/sim/` are git-ignored: never commit recordings. The built page includes Eliot's habit stats (public).
 - Syntax check: `cat src/0*.js > /tmp/all.mjs && node --check /tmp/all.mjs`.
 - `#map=spire&mode=hp` in the URL picks the map and mode. three.js comes from the CDN, so the game needs internet.
 - A copy also runs as a Claude artifact (dev-style, manual Export / Load model; it can't reach the helper). Browser data
@@ -113,7 +117,7 @@ important changes or a lesson is learned, add it here (especially to "Things to 
 - Test servers need a big connection queue (`request_queue_size = 128`): Python's default of 5 drops connections when
   Chrome loads three.js's modules in a burst, a module fails, and the page never starts (looks like a random timeout).
 - zsh doesn't split `$var` into words; use `${=var}` or bash when a variable holds several arguments.
-- The project folder is not a git repo; take a copy before big rewrites (last one: `../NeonFront-backup-2026-12-20-preneural`).
+- The project is a git repo (since 2026-12-20); commit before big rewrites. Old pre-git copy: `../NeonFront-backup-2026-12-20-preneural`.
 
 ## Planned next
 - Neural bots: steps 1–4 of `docs/neural-bot-plan.md` are built; what's left is real data (Eliot's play) and the
