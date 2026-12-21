@@ -1,0 +1,288 @@
+
+// =====================================================================  combatants (shared by the player and the bots)
+const ENTITIES = [];
+let gameTime = 0;
+
+class Combatant {
+  constructor(team, name) {
+    this.team = team; this.name = name;
+    this.pos = V3(); this.vel = V3(); this.yaw = 0; this.pitch = 0;
+    this.radius = 0.36; this.height = 1.85; this.eye = 1.65;
+    this.onGround = true; this.blocked = false;
+    this.maxHealth = 100; this.health = 100; this.dead = false; this.deathTime = -100;
+    this.lastDamage = -100; this.lastFire = -100; this.lastShotDir = V3(0, 0, -1);
+    this.weapons = []; this.ammo = []; this.cur = 0;
+    this.nextFire = 0; this.reloading = false; this.reloadStart = 0; this.reloadEnd = 0; this.switchReady = 0;
+    this.grenades = 2; this.nextThrow = 0; this.nextMelee = 0;
+    this.rosterIndex = -1;
+  }
+  get weapon() { return this.weapons[this.cur]; }
+  get mag() { return this.ammo[this.cur]; }
+  give(list) { this.weapons = list; this.ammo = list.map(w => ({ mag: w.mag, reserve: w.reserve })); this.cur = 0; }
+  eyePos(out = V3()) { return out.set(this.pos.x, this.pos.y + this.eye, this.pos.z); }
+  aimDir(out = V3()) { return dirFrom(this.yaw, this.pitch, out); }
+  muzzlePos(out = V3()) { return this.eyePos(out).addScaledVector(this.aimDir(tmpV2), 0.6); }
+  spreadDeg() { return this.weapon.hip; }
+  tracerColor() { return TEAM_COLOR[this.team]; }
+  reloadProgress() { return this.reloading ? clamp((gameTime - this.reloadStart) / Math.max(this.reloadEnd - this.reloadStart, 0.01), 0, 1) : 0; }
+
+  // Hitboxes: a head sphere and a body box.
+  rayHit(o, d, maxT) {
+    // A prone bot lies along its facing, so its head is in front of its feet, not above them.
+    const hf = this.stance === 'prone' ? 0.68 : 0, fx = -Math.sin(this.yaw) * hf, fz = -Math.cos(this.yaw) * hf;
+    const headY = this.pos.y + this.height - 0.17, hc = tmpV3.set(this.pos.x + fx, this.stance === 'prone' ? this.pos.y + 0.34 : headY, this.pos.z + fz);
+    const oc = V3().subVectors(o, hc), b = oc.dot(d), c = oc.lengthSq() - 0.19 * 0.19, disc = b * b - c;
+    let best = null;
+    if (disc >= 0) { const t = -b - Math.sqrt(disc); if (t > 0 && t < maxT) best = { t, head: true }; }
+    const r = this.radius, mn = [this.pos.x - r, this.pos.y, this.pos.z - r], mx = [this.pos.x + r, headY - 0.12, this.pos.z + r];
+    const oa = [o.x, o.y, o.z], da = [d.x, d.y, d.z];
+    let t0 = 0, t1 = best ? best.t : maxT, ok = true;
+    for (let i = 0; i < 3; i++) {
+      if (Math.abs(da[i]) < 1e-9) { if (oa[i] < mn[i] || oa[i] > mx[i]) { ok = false; break; } continue; }
+      let ta = (mn[i] - oa[i]) / da[i], tb = (mx[i] - oa[i]) / da[i]; if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) { ok = false; break; }
+    }
+    if (ok && t0 > 0 && (!best || t0 < best.t)) best = { t: t0, head: false };
+    return best;
+  }
+
+  update(dt) {
+    if (this.dead) return;
+    if (this.health < this.maxHealth && gameTime - this.lastDamage > 4) this.health = Math.min(this.maxHealth, this.health + 45 * dt);
+    if (this.reloading && gameTime >= this.reloadEnd) {
+      const a = this.mag, take = Math.min(this.weapon.mag - a.mag, a.reserve);
+      a.mag += take; a.reserve -= take; this.reloading = false;
+    }
+    if (this.pos.y < -20) this.die(null, false, 'THE VOID');
+  }
+
+  startReload() {
+    if (this.dead || this.reloading) return;
+    const a = this.mag; if (a.mag >= this.weapon.mag || a.reserve <= 0) return;
+    this.reloading = true; this.reloadStart = gameTime; this.reloadEnd = gameTime + this.weapon.reload;
+    this.isPlayer ? play2D('reload', 0.7) : playAt('reload', this.pos, 0.5);
+  }
+  switchTo(i) {
+    if (this.dead || i === this.cur || !this.weapons[i]) return;
+    this.reloading = false; this.cur = i; this.switchReady = gameTime + 0.35;
+    this.isPlayer ? play2D('swap', 0.6) : null;
+    this.onSwitch?.();
+  }
+
+  tryFire() {
+    const R = { fired: false, hit: false, kill: false, head: false };
+    if (this.dead || gameTime < this.nextFire || gameTime < this.switchReady || this.reloading) return R;
+    const w = this.weapon, a = this.mag;
+    if (a.mag <= 0) {
+      this.nextFire = gameTime + 0.25;
+      if (a.reserve > 0) this.startReload(); else if (this.isPlayer) play2D('empty', 0.7);
+      return R;
+    }
+    // Steady fire rate whatever the frame rate: during a burst the next shot is timed from when this one was DUE,
+    // not from the frame it happened to land on (otherwise 60 fps turns 85 ms into 100 ms, and it drifts with fps).
+    const due = this.nextFire, inBurst = due > 0 && gameTime - due < Math.min(w.interval, 0.05);
+    a.mag--; this.nextFire = (inBurst ? due : gameTime) + w.interval;
+    this.lastFire = gameTime; R.fired = true; this.shieldUntil = 0;
+    this.shotLate = inBurst ? gameTime - due : 0;   // how far past its exact time this shot landed (frame granularity)
+    const o = this.eyePos(), aim = this.aimDir(), muzzle = this.muzzlePos(), spread = THREE.MathUtils.degToRad(Math.max(0, this.spreadDeg()));
+    const col = this.tracerColor(), dmg = new Map(), heads = new Set();
+    for (let p = 0; p < w.pellets; p++) {
+      const d = randomCone(aim, spread);
+      const tw = rayWorld(o, d, w.range);
+      let tBest = tw === Infinity ? w.range : tw, victim = null, head = false;
+      for (const e of ENTITIES) {
+        if (e === this || e.dead) continue;
+        const h = e.rayHit(o, d, tBest);
+        if (h) { tBest = h.t; victim = e; head = h.head; }
+      }
+      const end = V3().copy(o).addScaledVector(d, tBest);
+      tracer(muzzle, end, w.tracer || col, w.width * (this.isPlayer ? 1 : 1.4));
+      if (victim && victim.team !== this.team) {
+        const fall = tBest > w.fall0 ? lerp(1, w.minScale, clamp((tBest - w.fall0) / (w.fall1 - w.fall0), 0, 1)) : 1;
+        dmg.set(victim, (dmg.get(victim) || 0) + w.dmg * fall * (head ? w.head : 1));
+        if (head) heads.add(victim);
+        glowAt(end, TEAM_COLOR[victim.team], 0.5, 0.12, 5); burst(end, TEAM_COLOR[victim.team], 6, 4, 0.35);
+      } else if (tw !== Infinity || victim) {
+        glowAt(end, col, 0.35, 0.1, 4); burst(end, col, 4, 3, 0.3);
+      }
+    }
+    for (const [v, amount] of dmg) {
+      v.damage(amount, this, heads.has(v), aim);
+      R.hit = true; R.head ||= heads.has(v); R.kill ||= v.dead;
+    }
+    // Shots can only land on frames, so at 60 fps an 85 ms gun alternates 83/100 ms gaps, which you hear as an
+    // uneven rhythm. The sound is scheduled at the shot's exact time plus a fixed 25 ms, so the cadence is even.
+    if (this.isPlayer) play2D(w.sound, 0.5, rand(0.96, 1.04), 0.025 - (this.shotLate || 0));
+    else { playAt(w.sound, muzzle, 0.75, rand(0.94, 1.06)); flash(muzzle, TEAM_COLOR[this.team], 18, 0.05, 6); }
+    this.onFired?.(R);
+    return R;
+  }
+
+  tryMelee() {
+    this.shieldUntil = 0;
+    const R = { fired: false, hit: false, kill: false };
+    if (this.dead || gameTime < this.nextMelee) return R;
+    this.nextMelee = gameTime + 0.9; this.nextFire = Math.max(this.nextFire, gameTime + 0.45); this.reloading = false; R.fired = true;
+    const o = this.eyePos(), d = this.aimDir();
+    this.isPlayer ? play2D('melee', 0.8) : playAt('melee', o, 0.8);
+    let best = null, bt = 2.0;
+    for (const e of ENTITIES) {
+      if (e === this || e.dead || e.team === this.team) continue;
+      const to = tmpV.set(e.pos.x - o.x, e.pos.y + 1.1 - o.y, e.pos.z - o.z), dist = to.length();
+      if (dist < bt && to.normalize().dot(d) > 0.55) { best = e; bt = dist; }
+    }
+    if (best && lineClear(o, tmpV2.set(best.pos.x, best.pos.y + 1.1, best.pos.z))) {
+      best.damage(135, this, false, d, 'MELEE'); R.hit = true; R.kill = best.dead;
+      glowAt(tmpV2, TEAM_COLOR[best.team], 1, 0.2, 5); burst(tmpV2, TEAM_COLOR[best.team], 14, 5, 0.4);
+    }
+    return R;
+  }
+
+  throwGrenade(start, vel, cooked = 0) {
+    this.shieldUntil = 0;
+    if (this.dead || this.grenades <= 0 || gameTime < this.nextThrow) return false;
+    const g = new Grenade(this, start, vel); g.age = cooked; GRENADES.push(g);
+    this.grenades--; this.nextThrow = gameTime + 0.8; this.nextFire = Math.max(this.nextFire, gameTime + 0.45); this.reloading = false;
+    playAt('throw', start, 0.6);
+    return true;
+  }
+
+  damage(amount, source, head, dir, weaponName = '') {
+    if (this.dead || amount <= 0) return;
+    if (gameTime < (this.shieldUntil || 0)) { this.onShieldHit?.(); return; }
+    const dealt = Math.min(amount, this.health);
+    if (this === player) padRumble(0.18, clamp(0.3 + amount / 80, 0, 1), 0.5);
+    this.health = Math.max(0, this.health - amount);
+    // Remember who hurt us and how much, for assist credit.
+    if (source && source !== this && source.team !== this.team && dealt > 0) {
+      if (!this.dmgBy) this.dmgBy = new Map();
+      const r = this.dmgBy.get(source) || { d: 0, t: 0 }; r.d += dealt; r.t = gameTime; this.dmgBy.set(source, r);
+    }
+    this.lastDamage = gameTime; this.lastShotDir.copy(dir);
+    this.onDamaged?.(amount, source, dir);
+    if (this.health <= 0) this.die(source, head, weaponName || (source && source.weapon ? source.weapon.name : ''));
+  }
+
+  die(killer, head, weaponName) {
+    if (this.dead) return;
+    this.dead = true; this.health = 0; this.deathTime = gameTime; this.reloading = false; this.vel.set(0, 0, 0);
+    game.notifyKilled(killer, this, head, weaponName);
+    this.onDeath?.(killer);
+  }
+}
+
+// =====================================================================  explosives
+const GRENADES = [], STRIKES = [], GREN_FUSE = 2.2, GREN_RADIUS = 7.5;
+const grenadeGeo = new THREE.SphereGeometry(0.075, 16, 12), bandGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.025, 16);
+function radialDamage(center, radius, maxDmg, inst, team, weaponName, hurtSelf = true, selfMult = 0.5) {
+  for (const v of [...ENTITIES]) {
+    if (v.dead) continue;
+    const self = v === inst;
+    if (self && !hurtSelf) continue;
+    if (!self && v.team === team) continue;
+    const body = tmpV2.set(v.pos.x, v.pos.y + Math.min(1, v.height * 0.55), v.pos.z), dist = body.distanceTo(center);
+    if (dist > radius) continue;
+    // Blasts wrap around low cover: the victim is hit if any of feet, body or head is exposed to the blast,
+    // checked from just above where it went off.
+    const from = V3(center.x, center.y + 0.6, center.z);
+    const exposed = [0.25, v.height * 0.55, v.height - 0.15].some(h => lineClear(from, V3(v.pos.x, v.pos.y + h, v.pos.z)));
+    if (!exposed) continue;
+    // Full damage out to half the radius, then a gentle falloff to the edge.
+    const a = dist / radius;
+    let dmg = maxDmg * (a < 0.5 ? 1 : 1 - ((a - 0.5) / 0.5) ** 1.6);
+    if (self) dmg *= selfMult;
+    v.damage(dmg, inst, false, V3().subVectors(body, center).normalize(), weaponName);
+  }
+}
+
+class Grenade {
+  constructor(thrower, start, vel) {
+    this.thrower = thrower; this.team = thrower.team; this.pos = start.clone(); this.vel = vel.clone();
+    this.age = 0; this.fuse = GREN_FUSE; this.nextBeep = 0; this.lastBeep = -1; this.done = false;
+    this.mesh = new THREE.Group();
+    this.mesh.add(new THREE.Mesh(grenadeGeo, new THREE.MeshStandardMaterial({ color: 0x111318, metalness: 0.9, roughness: 0.3 })));
+    this.band = new THREE.Mesh(bandGeo, new THREE.MeshBasicMaterial({ color: TEAM_COLOR[this.team].clone().multiplyScalar(3) }));
+    this.mesh.add(this.band);
+    this.mesh.position.copy(this.pos); scene.add(this.mesh);
+  }
+  get timeLeft() { return this.fuse - this.age; }
+  update(dt) {
+    this.age += dt;
+    this.vel.y -= 12.25 * dt;
+    const next = V3().copy(this.pos).addScaledVector(this.vel, dt), r = 0.075;
+    for (const b of BLOCKS) {
+      if (next.x + r < b.minx || next.x - r > b.maxx || next.z + r < b.minz || next.z - r > b.maxz || next.y - r > b.maxy || next.y + r < b.miny) continue;
+      const pen = [[next.x + r - b.minx, 'x', -1], [b.maxx - (next.x - r), 'x', 1], [next.z + r - b.minz, 'z', -1], [b.maxz - (next.z - r), 'z', 1], [b.maxy - (next.y - r), 'y', 1]];
+      pen.sort((p, q) => p[0] - q[0]);
+      const [d, axis, sign] = pen[0];
+      next[axis] += d * sign; this.vel[axis] *= -0.35; for (const o of ['x', 'y', 'z']) if (o !== axis) this.vel[o] *= 0.7;
+    }
+    if (next.y > MAP.ceiling - r && this.vel.y > 0) { next.y = MAP.ceiling - r; this.vel.y *= -0.35; }   // bounce off an indoor ceiling
+    if (next.y < r && next.y > -1 && MAP.floorUnder(next.x, next.z) && this.vel.y < 0) { next.y = r; this.vel.y *= -0.35; this.vel.x *= 0.65; this.vel.z *= 0.65; }
+    this.pos.copy(next); this.mesh.position.copy(next); this.mesh.rotation.x += this.vel.length() * dt * 2;
+    if (this.age >= this.nextBeep) {
+      this.nextBeep = this.age + lerp(0.5, 0.08, clamp(this.age / this.fuse, 0, 1)); this.lastBeep = this.age;
+      playAt('beep', this.pos, 0.35, 1, 40);
+    }
+    const on = this.age - this.lastBeep < 0.05;
+    this.band.material.color.copy(TEAM_COLOR[this.team]).multiplyScalar(on ? 12 : 2);
+    if (this.age >= this.fuse || this.pos.y < -30) this.explode();
+  }
+  explode() {
+    this.done = true; scene.remove(this.mesh);
+    if (this.pos.y < -10) return;
+    radialDamage(V3().copy(this.pos).setY(this.pos.y + 0.1), GREN_RADIUS, 220, this.thrower, this.team, 'FRAG', true, this.inHand ? 3 : 0.5);
+    explosionFx(this.pos.clone().setY(this.pos.y + 0.3), new THREE.Color(1, 0.45, 0.1), 1.4);
+    playAt('explode', this.pos, 1.1, rand(0.95, 1.1), 120);
+    { const cd = camera.position.distanceTo(this.pos); if (cd < 18) addTrauma(player, 0.75 * (1 - cd / 18)); }
+  }
+}
+
+const markerGeo = new THREE.CylinderGeometry(0.18, 0.18, 1, 16, 1, true);
+class OrbitalStrike {
+  constructor(caller, target) {
+    this.caller = caller; this.team = caller.team; this.target = target.clone(); this.age = 0; this.fired = 0; this.next = caller.team === player.team ? 1.8 : 2.8; this.done = false;
+    this.hostile = caller.team !== player.team; this.leadTime = this.next;
+    this.marker = new THREE.Mesh(markerGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1, 0.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.marker.scale.set(1, 240, 1); this.marker.position.set(target.x, target.y + 120, target.z); scene.add(this.marker);
+    // Wide-area barrage: 18 lances over a 15 m radius, each with a 5.5 m blast.
+    this.radius = 15; this.lances = 20; this.blast = 7; this.gap = 0.15;
+    this.dangerRadius = this.radius + this.blast;
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(this.radius - 0.35, this.radius, 96), new THREE.MeshBasicMaterial({ color: this.hostile ? new THREE.Color(4, 0.25, 0.3) : new THREE.Color(3, 0.8, 0.15), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    this.ring.rotation.x = -Math.PI / 2; this.ring.position.set(target.x, target.y + 0.06, target.z); scene.add(this.ring);
+    playAt('orbital', target, 1.2, 1, 200);
+  }
+  update(dt) {
+    this.age += dt;
+    const pulse = 0.5 + 0.5 * Math.sin(this.age * 25);
+    this.marker.material.color.setRGB(1, 0.25, 0.05).multiplyScalar(2 + 5 * pulse);
+    this.ring.material.opacity = 0.45 + 0.45 * pulse; this.ring.scale.setScalar(this.age < 0.4 ? this.age / 0.4 : 1);
+    if (this.fired < this.lances && this.age >= this.next) { this.lance(); this.next = this.age + this.gap; }
+    if (this.fired >= this.lances) { this.marker.visible = false; this.ring.visible = false; if (this.age > 1.8 + this.lances * this.gap + 0.6) { this.done = true; scene.remove(this.marker); scene.remove(this.ring); } }
+  }
+  lance() {
+    // Spread evenly over the disc (sunflower pattern + jitter) so nowhere inside the ring is safe.
+    const k = this.fired + 0.5, a = k * 2.39996 + rand(-0.3, 0.3), d = this.radius * Math.sqrt(k / this.lances) * rand(0.85, 1);
+    const p = V3(this.target.x + Math.cos(a) * d, 40, this.target.z + Math.sin(a) * d);
+    const t = rayWorld(p, V3(0, -1, 0), 80);
+    const ground = t === Infinity ? V3(p.x, 0, p.z) : p.clone().setY(40 - t);
+    const col = new THREE.Color(1, 0.55, 0.25);
+    tracer(V3(ground.x, ground.y + 300, ground.z), ground, col, 0.7, 0.3);
+    explosionFx(V3(ground.x, ground.y + 0.4, ground.z), col, 1.15);
+    playAt('explode', ground, 1.3, rand(0.75, 0.9), 160);
+    radialDamage(V3(ground.x, ground.y + 0.3, ground.z), this.blast, 320, this.caller, this.team, 'ORBITAL STRIKE', false);
+    const cd = camera.position.distanceTo(ground); if (cd < 34) addTrauma(player, 0.7 * (1 - cd / 34));
+    this.fired++;
+  }
+}
+function updateExplosives(dt) {
+  for (const g of GRENADES) g.update(dt);
+  for (const s of STRIKES) s.update(dt);
+  for (let i = GRENADES.length - 1; i >= 0; i--) if (GRENADES[i].done) GRENADES.splice(i, 1);
+  for (let i = STRIKES.length - 1; i >= 0; i--) if (STRIKES[i].done) STRIKES.splice(i, 1);
+}
+function clearExplosives() {
+  for (const g of GRENADES) scene.remove(g.mesh);
+  for (const s of STRIKES) scene.remove(s.marker);
+  GRENADES.length = 0; STRIKES.length = 0;
+}

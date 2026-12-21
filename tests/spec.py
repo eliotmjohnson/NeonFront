@@ -1,0 +1,65 @@
+import asyncio, re, subprocess, time, glob
+from playwright.async_api import async_playwright
+import os
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # project folder
+from _harness import PAGE, PORT, serve, ready
+src=open(f'{ROOT}/src/shell.html').read()
+js='\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/0*.js')))
+hook='''window.__pad = () => 'ok';
+window.__spec = (sec) => {
+  $('spectate').click();
+  const dt = 1/30;
+  for (let i = 0; i < (INTRO_LEN + COUNT_LEN + sec) / dt; i++) { gameTime += dt; game.updatePhase(dt); if (game.phase !== 'intro') for (const e of ENTITIES) if (!e.inactive && (!e.dead || e === player) && (game.live || e === player)) e.update(dt); updateExplosives(dt); game.update(dt); input.pressed.clear(); }
+  for (let i = 0; i < 4; i++) frame(performance.now() + i * 16);
+  const t = specTarget(), act = game.roster.filter(r => !r.inactive);
+  return `spectating ${game.roster.find(r => r.ent === t).name} state=${t.state} | active roster ${act.filter(r=>r.team===0).length}v${act.filter(r=>r.team===1).length} | player inactive=${player.inactive} dead=${player.dead} | scores ${game.scores} | kills ${game.roster.reduce((a,r)=>a+r.k,0)}`;
+};
+window.__next = (n, third) => { for (let i = 0; i < n; i++) specCycle(1); if (third !== undefined && third !== SPEC.third) specToggleView(); for (let i = 0; i < 4; i++) { gameTime += 1/30; for (const e of ENTITIES) if (!e.dead && game.live) e.update(1/30); game.update(1/30); frame(performance.now() + i * 16); } const t = specTarget(); return game.roster.find(r => r.ent === t).name + ' third=' + SPEC.third + ' :: ' + $('specinfo').textContent; };
+window.__find = (what) => {
+  for (let k = 0; k < 900; k++) {
+    gameTime += 1/30; for (const e of ENTITIES) if (!e.inactive && !e.dead && game.live) e.update(1/30); updateExplosives(1/30); game.update(1/30);
+    const t = specTarget();
+    if (what === 'reload' && t.reloading && !t.dead && SV.ra && (gameTime - SV.ra.t0) > 0.5) break;
+    if (what === 'ads' && t.adsA > 0.9 && !t.dead && t.target) break;
+    if (what === 'fire' && gameTime - t.lastFire < 0.02 && !t.dead) break;
+  }
+  for (let i = 0; i < 3; i++) frame(performance.now() + i * 16);
+  const t = specTarget(); return what + ': ' + game.roster.find(r => r.ent === t).name + ' ads=' + (t.adsA||0).toFixed(2) + ' reloading=' + t.reloading + ' vm=' + vmScene.visible + ' ammo ' + $('mag').textContent;
+};
+window.__forceReload = () => {
+  const t = specTarget(); t.mag.mag = 3; t.reloading = false; t.startReload();
+  const log = [];
+  for (let i = 0; i < 60; i++) { gameTime += 1/30; t.update(1/30); game.update(1/30); frame(performance.now() + i * 16); if (i === 20) log.push('mid: bot reloading=' + t.reloading + ' anim=' + (SV.ra && SV.ra.kind) + ' reload bar shown=' + !$('reload').classList.contains('hidden')); if (i === 20) window.__shotNow = true; }
+  log.push('after 2 s: bot mag=' + t.mag.mag + ' anim done=' + !SV.ra);
+  return log.join(' | ');
+};
+window.__deploy = () => { $('play').click(); const a = game.roster.filter(r => !r.inactive); return `deploy: ${a.filter(r=>r.team===0).length}v${a.filter(r=>r.team===1).length}, player active=${!player.inactive}, ACE inactive=${game.roster.find(r=>r.spare).inactive}, spec panel hidden=${$('spec').classList.contains('hidden')}`; };'''
+lines=js.split('\n'); imports=[l for l in lines if l.startswith('import ')]; body='\n'.join(l for l in lines if not l.startswith('import '))
+body=body.replace('/*TEST_HOOK*/', hook).replace('requestAnimationFrame(frame);\n', '')
+html=src.replace('<!--SCRIPT-->','<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script><script type="module">\n'+'\n'.join(imports)+'\n{\n'+body+'\nwindow.__ready = 1;\n}\n</script>')
+html=re.sub(r'<link[^>]*fonts\.googleapis[^>]*>','',html)
+open(f'{ROOT}/tests/{PAGE}','w').write(html)
+srv=serve()
+VIEWS={"over":{}}
+async def main():
+    async with async_playwright() as p:
+        b=await p.chromium.launch(channel='chrome',headless=True,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        pg=await b.new_page(viewport={'width':1280,'height':720}); logs=[]
+        pg.on('pageerror',lambda e: logs.append(f'PAGEERROR: {e}'))
+        await pg.goto(f'http://localhost:{PORT}/{PAGE}#mode=hp'); await ready(pg)
+        for name,cfg in VIEWS.items():
+            import json
+            print(await pg.evaluate("window.__spec(40)")); await pg.wait_for_timeout(300); await pg.screenshot(path='spec1.png')
+            print(await pg.evaluate("window.__next(7)")); await pg.wait_for_timeout(300); await pg.screenshot(path='spec2.png')
+            print(await pg.evaluate("window.__next(0, true)")); await pg.wait_for_timeout(300); await pg.screenshot(path='spec3.png')
+            print(await pg.evaluate("window.__next(0, false)"))
+            print(await pg.evaluate("window.__find('fire')")); await pg.wait_for_timeout(200); await pg.screenshot(path='spec4.png')
+            print(await pg.evaluate("window.__find('reload')")); await pg.wait_for_timeout(200); await pg.screenshot(path='spec5.png')
+            print(await pg.evaluate("window.__find('ads')")); await pg.wait_for_timeout(200); await pg.screenshot(path='spec6.png')
+            print(await pg.evaluate("window.__forceReload()")); await pg.screenshot(path='spec7.png')
+            print(await pg.evaluate("window.__deploy()"))
+            await pg.screenshot(path='padmenu.png')
+            await pg.wait_for_timeout(300)
+        print('\n'.join(logs) or 'no page errors')
+        await b.close()
+asyncio.run(main()); srv.terminate()

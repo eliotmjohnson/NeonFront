@@ -1,0 +1,38 @@
+import asyncio, re, subprocess, time, glob
+from playwright.async_api import async_playwright
+import os
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # project folder
+from _harness import PAGE, PORT, serve, ready
+src=open(f'{ROOT}/src/shell.html').read()
+js='\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/0*.js')))
+hook='''window.__pad = () => {
+  const B = Array.from({length:18}, () => ({pressed:false, value:0})), AX = [0,0,0,0];
+  const GP = { id:'Pro Controller 057e', index:0, connected:true, mapping:'standard', buttons:B, axes:AX };
+  const vis = () => [...document.querySelectorAll('.pset label')].filter(l => !l.classList.contains('hidden')).map(l => l.textContent.trim().split(/\s{2,}|\d/)[0].trim()).join(' | ');
+  const log = ['kb: ' + vis(), 'fs btn: ' + $('fs').textContent];
+  navigator.getGamepads = () => [GP];
+  B[1] = {pressed:true,value:1}; pollPad(1/60); B[1] = {pressed:false,value:0}; pollPad(1/60);
+  log.push('pad: ' + vis());
+  return log;
+};'''
+lines=js.split('\n'); imports=[l for l in lines if l.startswith('import ')]; body='\n'.join(l for l in lines if not l.startswith('import '))
+body=body.replace('/*TEST_HOOK*/', hook).replace('requestAnimationFrame(frame);\n', '')
+html=src.replace('<!--SCRIPT-->','<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script><script type="module">\n'+'\n'.join(imports)+'\n{\n'+body+'\nwindow.__ready = 1;\n}\n</script>')
+html=re.sub(r'<link[^>]*fonts\.googleapis[^>]*>','',html)
+open(f'{ROOT}/tests/{PAGE}','w').write(html)
+srv=serve()
+VIEWS={"over":{}}
+async def main():
+    async with async_playwright() as p:
+        b=await p.chromium.launch(channel='chrome',headless=True,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        pg=await b.new_page(viewport={'width':1280,'height':720}); logs=[]
+        pg.on('pageerror',lambda e: logs.append(f'PAGEERROR: {e}'))
+        await pg.goto(f'http://localhost:{PORT}/{PAGE}'); await ready(pg)
+        for name,cfg in VIEWS.items():
+            import json
+            print('\n'.join(await pg.evaluate('window.__pad()')))
+            await pg.screenshot(path='padmenu.png')
+            await pg.wait_for_timeout(300)
+        print('\n'.join(logs) or 'no page errors')
+        await b.close()
+asyncio.run(main()); srv.terminate()

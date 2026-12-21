@@ -1,0 +1,73 @@
+import asyncio, re, subprocess, time, glob
+from playwright.async_api import async_playwright
+import os
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # project folder
+from _harness import PAGE, PORT, serve, ready
+src=open(f'{ROOT}/src/shell.html').read()
+js='\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/0*.js')))
+hook='''window.__pad = () => {
+  const B = Array.from({length:18}, () => ({pressed:false, value:0})), AX = [0,0,0,0];
+  const GP = { id:'Pro Controller', index:0, connected:true, mapping:'standard', buttons:B, axes:AX };
+  navigator.getGamepads = () => [GP];
+  const dt = 1/60, out = {}, log = [];
+  const tap = (i) => { B[i] = {pressed:true, value:1}; pollPad(dt); B[i] = {pressed:false, value:0}; pollPad(dt); };
+  const name = () => { const e = NAV.el; if (!e) return null; return e.id || e.dataset.map || e.dataset.setting || e.tagName; };
+  pollPad(dt); log.push('start:' + name());
+  tap(12); log.push('up:' + name());
+  tap(15); log.push('right:' + name());
+  tap(1); log.push('A→map ' + MAP_ID);
+  tap(14); log.push('left:' + name());
+  tap(1); log.push('A→map ' + MAP_ID);
+  tap(13); log.push('down:' + name());
+  tap(15); log.push('right:' + name());
+  tap(14); log.push('left:' + name());
+  tap(12); log.push('up:' + name()); tap(13); log.push('down:' + name()); tap(14); log.push('left:' + name());
+  tap(1); log.push('A→state ' + game.state);
+  game.phase = 'live'; intro.hide();
+  for (let i = 0; i < 5; i++) pollPad(dt);
+  if (game.state === 'menu') { tap(9); log.push('+ on menu→' + game.state); game.phase = 'live'; }
+  tap(9); log.push('+→' + game.state + ' focus:' + name());
+  const visit = [];
+  for (let i = 0; i < 16; i++) { tap(12); visit.push(name()); }
+  log.push('up x14: ' + visit.join(','));
+  // find sens slider
+  for (let i = 0; i < 20 && name() !== 'sens'; i++) tap(12);
+  for (let i = 0; i < 20 && name() !== 'sens'; i++) tap(13);
+  const s0 = settings.sens; tap(15); tap(15); log.push(`sens ${s0} → ${settings.sens}`);
+  for (let i = 0; i < 20 && name() !== 'aimAssist'; i++) tap(13);
+  tap(1); log.push('aimAssist after A: ' + settings.aimAssist + ' (on ' + name() + ')'); tap(1);
+  for (let i = 0; i < 20 && name() !== 'difficulty'; i++) tap(12);
+  const d0 = settings.difficulty; tap(15); log.push(`difficulty ${d0} → ${settings.difficulty}`); tap(14);
+  for (let i = 0; i < 30 && name() !== 'resume'; i++) tap(13); tap(15); log.push('right of resume: ' + name());
+  tap(1); log.push('controls shown: ' + ($('ctrls').style.display) + ' focus:' + name());
+  tap(0); log.push('B→ controls: ' + $('ctrls').style.display + ' state ' + game.state);
+  tap(0); log.push('B→ state ' + game.state);
+  // bumpers in play
+  game.phase = 'live'; for (const e of ENTITIES) if (!e.isPlayer) e.dead = true;
+  player.spawn(V3(-37.5, 0, 28.5), -Math.PI / 2);
+  const run = (frames, fn) => { for (let i = 0; i < frames; i++) { gameTime += dt; fn && fn(i); pollPad(dt); player.update(dt); input.pressed.clear(); } };
+  B[4] = {pressed:true,value:1}; run(10); log.push('L: grenade ' + !!player.gn + ' melee ' + player.melee); B[4] = {pressed:false,value:0}; run(5);
+  B[5] = {pressed:true,value:1}; run(10); log.push('R: grenade ' + !!player.gn); B[5] = {pressed:false,value:0}; run(60); log.push('after release grenades left ' + player.grenades);
+  return log;
+};'''
+lines=js.split('\n'); imports=[l for l in lines if l.startswith('import ')]; body='\n'.join(l for l in lines if not l.startswith('import '))
+body=body.replace('/*TEST_HOOK*/', hook).replace('requestAnimationFrame(frame);\n', '')
+html=src.replace('<!--SCRIPT-->','<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script><script type="module">\n'+'\n'.join(imports)+'\n{\n'+body+'\nwindow.__ready = 1;\n}\n</script>')
+html=re.sub(r'<link[^>]*fonts\.googleapis[^>]*>','',html)
+open(f'{ROOT}/tests/{PAGE}','w').write(html)
+srv=serve()
+VIEWS={"over":{}}
+async def main():
+    async with async_playwright() as p:
+        b=await p.chromium.launch(channel='chrome',headless=True,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        pg=await b.new_page(viewport={'width':1280,'height':720}); logs=[]
+        pg.on('pageerror',lambda e: logs.append(f'PAGEERROR: {e}'))
+        await pg.goto(f'http://localhost:{PORT}/{PAGE}'); await ready(pg)
+        for name,cfg in VIEWS.items():
+            import json
+            print('\n'.join(await pg.evaluate('window.__pad()')))
+            await pg.screenshot(path='padmenu.png')
+            await pg.wait_for_timeout(300)
+        print('\n'.join(logs) or 'no page errors')
+        await b.close()
+asyncio.run(main()); srv.terminate()

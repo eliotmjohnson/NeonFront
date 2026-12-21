@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEON FRONT</title>
+<meta name="claude:search" content="A first-person arena shooter in the browser, set on an orbital platform above a neon megacity in the year 3000. You fight a 4 versus 4 team deathmatch against combat androids with a pulse rifle, a scatter gun, frag grenades and killstreaks. It looks like a futuristic Call of Duty style multiplayer map with glowing neon, a ringed planet and a city skyline.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#07040f;--ink:#eef3ff;--muted:#8f9bb3;--cyan:#22d3ff;--red:#ff3b4e;--amber:#ffc83d;--orange:#ff7a1a;--panel:rgba(6,8,20,.58)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 "Chakra Petch",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+canvas{display:block}
+button,select,input{font:inherit;color:inherit}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:fixed;inset:0}
+#stage canvas{width:100%;height:100%}
+#overlay{position:fixed;inset:0;pointer-events:none;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 2px #000a}
+.hp{position:absolute}
+#score{left:50%;top:16px;transform:translateX(-50%);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:18px;background:var(--panel);padding:6px 22px 10px;border-radius:6px;min-width:380px}
+#score b{font-size:34px;line-height:1;font-weight:700}
+#sv{color:var(--cyan);text-align:right}#ss{color:var(--red)}
+#timer{font-size:20px;font-weight:600;text-align:center}
+#score .bar{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px;height:3px}
+#score .bar i{display:block;height:100%;background:#ffffff1a;position:relative}
+#score .bar i span{position:absolute;inset:0 auto 0 0;width:0}
+#bv{transform:scaleX(-1)}#bv span{background:var(--cyan)}#bs span{background:var(--red)}
+#mode{left:50%;top:92px;transform:translateX(-50%);font-size:13px;color:var(--muted);white-space:nowrap}
+#recon{left:50%;top:114px;transform:translateX(-50%);color:var(--cyan);font-size:14px;font-weight:600}
+#feed{right:20px;top:18px;display:grid;gap:6px;justify-items:end;font-size:14px}
+#feed div{background:var(--panel);padding:3px 10px;border-radius:4px;white-space:nowrap}
+#feed .w{color:var(--muted)}
+#vitals{left:36px;bottom:34px;width:320px}
+#vitals .lbl{font-size:13px;color:var(--muted)}
+#hpbar{height:8px;background:#ffffff1f;margin-top:4px;position:relative}
+#hpfill{position:absolute;inset:0 auto 0 0;background:var(--cyan)}
+#hpnum{position:absolute;right:-48px;top:-14px;font-size:22px;font-weight:700}
+#boost{font-size:13px;margin-top:8px;font-weight:600}
+#streak{margin-bottom:14px}
+#reward{font-size:20px;font-weight:700}
+#prog{font-size:13px;color:var(--muted)}
+#ammo{right:36px;bottom:30px;text-align:right}
+#wname{color:var(--cyan);font-size:14px;font-weight:600}
+#equip{font-size:13px;color:var(--muted)}
+#mag{font-size:56px;font-weight:700;line-height:1}
+#res{font-size:22px;color:var(--muted);margin-left:6px}
+#pips{display:flex;gap:2px;justify-content:flex-end;margin-top:6px;height:10px}
+#pips i{width:4px;background:currentColor;opacity:.9}#pips i.e{opacity:.18}
+#slots{font-size:12px;color:var(--muted);margin-top:6px}
+#prompt{left:50%;top:calc(50% + 46px);transform:translateX(-50%);font-size:15px;font-weight:600;white-space:nowrap}
+#reload{left:50%;top:calc(50% + 38px);transform:translateX(-50%);width:96px;height:4px;background:#ffffff26}
+#reload i{display:block;height:100%;background:var(--cyan);width:0}
+#killpop{left:50%;top:calc(50% + 92px);transform:translateX(-50%);text-align:center;transition:opacity .4s}
+#killpop .a{font-size:18px;font-weight:600}#killpop .b{color:var(--amber);font-size:16px}#killpop .c{color:var(--cyan);font-size:15px}
+#hpbox{left:50%;top:88px;transform:translateX(-50%);display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;background:var(--panel);padding:6px 14px 9px;border-radius:6px;min-width:300px;color:#ffd23d;border:1px solid currentColor;box-shadow:0 0 16px -4px currentColor}#hpbox{color:#f4f6ff}
+#hpicon{width:26px;height:30px}
+#spec{left:28px;bottom:92px;background:var(--panel);padding:10px 16px;border-radius:8px;text-align:left;min-width:340px;max-width:440px;border:1px solid #ffffff22}
+#specname{font-size:22px;font-weight:700;letter-spacing:.06em}#specname small{font-size:12px;letter-spacing:.16em;color:var(--muted);font-weight:600;margin-left:8px}
+#specinfo{font-size:15px;margin-top:3px;color:var(--ink)}#spechint{font-size:13px;margin-top:6px;color:var(--muted)}
+body.spectating #streak,body.spectating #reward,body.spectating #prog,body.spectating #boost,body.spectating #prompt,body.spectating #medal,body.spectating #killpop,body.spectating #death,body.spectating #zonevig,body.spectating #zonewarn,body.spectating #recon{display:none!important}
+#hpbox .hpt{display:grid;line-height:1.1}#hpbox small{font-size:11px;letter-spacing:.18em;color:var(--muted)}#hpbox b{font-size:19px;letter-spacing:.06em}
+#hptime{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:#fff}
+#hpbox .hpbar{grid-column:1/-1;height:3px;background:#ffffff1a}#hpbox .hpbar i{display:block;height:100%;background:currentColor;width:100%}
+#hpbox.locked{color:#c9d2e6}
+.modebtn span{font-size:13px;color:var(--muted)}.modebtn b{font-size:16px}.modebtn{padding:11px 16px}.modebtn.on{padding:10px 15px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:-4px}
+#medal{left:50%;top:calc(50% + 50px);transform:translateX(-50%);font-size:30px;font-weight:700;color:var(--amber);white-space:nowrap}
+#zonevig{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 0 6px #ff2a3a,inset 0 0 160px 60px rgba(255,30,50,.55);animation:zpulse .5s ease-in-out infinite alternate}
+@keyframes zpulse{from{opacity:.45}to{opacity:1}}
+#zonewarn{position:fixed;left:50%;top:30%;transform:translateX(-50%);text-align:center;pointer-events:none;text-shadow:0 0 12px #000,0 0 24px #ff1e32}
+#zonewarn .zt{font-size:44px;font-weight:700;color:#ff3b4e;letter-spacing:.06em;animation:zblink .3s steps(2) infinite}
+@keyframes zblink{50%{color:#fff}}
+#zonewarn .zs{font-size:22px;font-weight:700;color:#fff;letter-spacing:.2em;margin-top:2px}
+#zarrow{font-size:64px;line-height:1;color:#ffcf3d;margin-top:10px;display:inline-block;transition:transform .08s linear}
+#zonewarn .zd{font-size:16px;color:#ffd7db;letter-spacing:.15em}
+#announce{left:50%;top:24%;transform:translateX(-50%);font-size:34px;font-weight:700;white-space:nowrap;text-align:center}
+#hint{left:50%;bottom:110px;transform:translateX(-50%);text-align:center;font-size:14px;color:#e9eefc;transition:opacity .6s;width:min(92vw,980px)}
+#toast{left:50%;top:calc(50% - 90px);transform:translateX(-50%);color:var(--cyan);font-size:16px;font-weight:600}
+#death{position:fixed;inset:0;background:radial-gradient(ellipse at center,#2a0010aa,#12000699);display:grid;place-content:center;text-align:center;pointer-events:none}
+#death h2{margin:0;font-size:64px;line-height:1;color:var(--red)}
+#death p{margin:8px 0 0;font-size:20px}
+#death small{display:block;margin-top:6px;color:var(--muted);font-size:16px}
+/* match intro */
+body.intro #hud,body.intro #overlay{display:none}
+#cine{position:fixed;inset:0;pointer-events:none;z-index:4}
+#cine .bar{position:absolute;left:0;right:0;height:11vh;background:#000;transition:transform .6s ease}
+#cine .bar.t{top:0}#cine .bar.b{bottom:0}
+#cine.off .bar.t{transform:translateY(-100%)}#cine.off .bar.b{transform:translateY(100%)}
+#cine.off #cskip{opacity:0}
+#ctitle,#cteam,#cyou{position:absolute;opacity:0;text-shadow:0 0 18px #000}
+#ctitle{left:6vw;bottom:15vh}#ctitle b{display:block;font-size:64px;line-height:1;letter-spacing:.08em;color:#fff}
+#ctitle span{font-size:16px;letter-spacing:.35em;color:var(--cyan)}
+#cteam{left:6vw;bottom:15vh;border-left:4px solid var(--cyan);padding-left:16px}
+#cteam b{display:block;font-size:52px;line-height:1;letter-spacing:.12em;color:var(--cyan)}#cteam span{font-size:16px;letter-spacing:.2em;color:#e9eefc}
+#cyou{right:6vw;bottom:15vh;text-align:right}#cyou b{display:block;font-size:44px;letter-spacing:.1em;color:#fff}#cyou span{font-size:15px;letter-spacing:.3em;color:var(--cyan)}
+.ctag{position:absolute;left:0;top:0;opacity:0;text-align:center;white-space:nowrap}
+.ctag b{display:block;font-size:17px;letter-spacing:.12em;color:#fff;text-shadow:0 0 10px #000}
+.ctag span{font-size:11px;letter-spacing:.25em;color:var(--cyan)}
+#cskip{position:absolute;right:3vw;top:calc(11vh + 14px);font-size:12px;letter-spacing:.2em;color:#ffffff99;transition:opacity .4s}
+#count{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font-size:150px;font-weight:700;line-height:1;color:#fff;
+  text-shadow:0 0 30px var(--cyan),0 0 80px #22d3ff88}
+#countsub{position:absolute;left:50%;top:calc(42% + 92px);transform:translateX(-50%);font-size:16px;letter-spacing:.4em;color:var(--cyan);opacity:0;white-space:nowrap}
+#cine.off #countsub{opacity:1}
+#fade{position:fixed;inset:0;background:#000;pointer-events:none;opacity:0;z-index:5}
+</style>
+<div id="stage"></div>
+<canvas id="overlay"></canvas>
+<div id="hud" class="hidden">
+  <div id="score" class="hp"><b id="sv">0</b><div id="timer">10:00</div><b id="ss">0</b><div class="bar"><i id="bv"><span></span></i><i id="bs"><span></span></i></div></div>
+  <div id="recon" class="hp hidden"></div>
+  <div id="spec" class="hp hidden"><div id="specname"></div><div id="specinfo"></div><div id="spechint"></div></div>
+  <div id="hpbox" class="hp hidden"><svg id="hpicon" viewBox="0 0 28 32"><path d="M14 2 26 9v14l-12 7-12-7V9z" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="2.4"/><path id="hpglyph" d="" fill="currentColor"/></svg><div class="hpt"><small id="hplabel">HARDPOINT</small><b id="hpstat">NEUTRAL</b></div><span id="hptime">0:60</span><div class="hpbar"><i id="hpleft"></i></div></div>
+  <div id="feed" class="hp"></div>
+  <div id="vitals" class="hp">
+    <div id="streak"><div id="reward" class="hidden"></div><div id="prog"></div></div>
+    <div class="lbl">Armor integrity</div>
+    <div id="hpbar"><div id="hpfill"></div><div id="hpnum">100</div></div>
+    <div id="boost">BOOST READY</div>
+  </div>
+  <div id="ammo" class="hp">
+    <div id="equip">[G] Frag ×2 · [V] Melee</div>
+    <div id="wname">VX-9 PULSE RIFLE</div>
+    <div><span id="mag">32</span><span id="res">/ 192</span></div>
+    <div id="pips"></div>
+    <div id="slots">[1] Rifle · 2 Scatter</div>
+  </div>
+  <div id="prompt" class="hp"></div>
+  <div id="reload" class="hp hidden"><i></i></div>
+  <div id="medal" class="hp"></div>
+  <div id="killpop" class="hp"><div class="a"></div><div class="b"></div><div class="c"></div></div>
+  <div id="announce" class="hp"></div>
+  <div id="zonevig" class="hidden"></div>
+  <div id="zonewarn" class="hidden"><div class="zt">⚠ ORBITAL STRIKE ⚠</div><div class="zs" id="zsub">GET OUT OF THE ZONE</div><div id="zarrow">▲</div><div class="zd" id="zdist"></div></div>
+  <div id="toast" class="hp"></div>
+</div>
+<div id="death" class="hidden"><h2>ELIMINATED</h2><p id="dby"></p><small id="dtime"></small></div>
+
+<style>
+#board{position:fixed;left:50%;top:50%;transform:translate(-50%,-46%);width:min(94vw,980px);background:rgba(4,6,16,.88);border:1px solid #ffffff14;border-radius:8px;padding:22px 26px;pointer-events:none}
+#board .cols{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+#board h3{margin:0 0 10px;font-size:22px}
+#board table{width:100%;border-collapse:collapse;font-size:16px}
+#board th{color:var(--muted);font-weight:500;text-align:left;font-size:13px;padding:4px 0}
+#board td{padding:5px 0;border-top:1px solid #ffffff10}
+#board th:not(:first-child),#board td:not(:first-child){text-align:right;width:56px}
+#board tr.me td{color:#fff;font-weight:700}
+#result{position:fixed;left:50%;top:9%;transform:translateX(-50%);text-align:center;pointer-events:none}
+#result h1{margin:0;font-size:84px;line-height:1}
+#result p{margin:6px 0 0;color:var(--muted);font-size:18px}
+</style>
+<div id="cine" class="hidden"><i class="bar t"></i><i class="bar b"></i>
+  <div id="ctitle"><span>SKYDOCK 9 · YEAR 3000</span><b id="cmode">TEAM DEATHMATCH</b><span id="climit">FIRST TO 75 · 6 V 6</span></div>
+  <div id="cteam"></div>
+  <div id="cyou"><span>VANGUARD · OPERATOR</span><b>YOU</b></div>
+  <div id="ctags"></div>
+  <div id="cskip"></div>
+  <div id="count"></div><div id="countsub">HOLD FOR DEPLOYMENT</div>
+</div>
+<div id="fade"></div>
+<div id="result" class="hidden"><h1 id="rtitle">VICTORY</h1><p id="rsub"></p></div>
+
+<style>
+#menu{position:fixed;inset:0;display:grid;align-content:center;padding:clamp(20px,6vw,80px);background:linear-gradient(90deg,rgba(5,3,14,.92) 0%,rgba(5,3,14,.7) 40%,rgba(5,3,14,0) 75%);overflow:auto}
+#menu .wrap{max-width:560px;display:grid;gap:22px}
+#menu h1{margin:0;font-size:clamp(52px,9vw,104px);line-height:.92;font-weight:700;color:#fff;text-shadow:0 0 28px rgba(34,211,255,.55),0 0 2px #fff}
+#menu h1 span{color:var(--cyan)}
+#menu .sub{margin:0;font-size:19px;color:#d7def0}
+.btn{appearance:none;border:0;border-radius:6px;padding:16px 28px;font-size:22px;font-weight:700;background:var(--cyan);color:#02131b;cursor:pointer;justify-self:start;min-height:56px;box-shadow:0 0 30px rgba(34,211,255,.45)}
+.btn:hover{filter:brightness(1.12)}.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.btn.alt{background:#ffffff14;color:var(--ink);box-shadow:none;font-size:16px;padding:12px 18px;min-height:44px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;background:#ffffff0a;border:1px solid #ffffff12;border-radius:8px;padding:14px}
+.set label{display:grid;gap:6px;font-size:14px;color:var(--muted)}
+.set select,.set input[type=range]{width:100%;min-height:44px;background:#0b1020;border:1px solid #ffffff22;border-radius:6px;padding:0 8px;font-size:16px;accent-color:var(--cyan)}
+.set .chk{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:16px;cursor:pointer}
+.set .chk input{width:22px;height:22px;accent-color:var(--cyan)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px;color:#c9d2e6}
+.keys b{color:#fff;font-weight:600;white-space:nowrap}
+.keys .padh{margin-top:10px;color:var(--cyan)}
+#padpic{grid-column:1/-1;width:min(900px,90vw)}#padpic svg{width:100%;height:auto;display:block}
+#padpic text{font:600 13px system-ui,sans-serif;fill:#e9eefc}#padpic .k{fill:var(--cyan);font-weight:700}
+.padfocus{outline:2px solid var(--cyan);outline-offset:4px;border-radius:8px;box-shadow:0 0 18px rgba(34,211,255,.45)}
+.note{font-size:13px;color:var(--muted);margin:0}
+#loading{font-size:15px;color:var(--cyan)}
+#soundhint{font-size:13px;color:var(--muted);letter-spacing:.08em;animation:zpulse 1.2s ease-in-out infinite alternate}
+.maps{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mapbtn,.modebtn{appearance:none;text-align:left;border:1px solid #ffffff1f;border-radius:8px;background:#ffffff0d;color:var(--ink);padding:14px 16px;cursor:pointer;display:grid;gap:4px;font:inherit}
+.mapbtn b,.modebtn b{font-size:20px;letter-spacing:.06em;color:#fff}.mapbtn span{font-size:13px;color:var(--muted)}
+.mapbtn,.modebtn{position:relative;transition:opacity .2s,background .2s,border-color .2s,transform .2s}
+.mapbtn:not(.on),.modebtn:not(.on){opacity:.55}
+.mapbtn:not(.on):hover,.mapbtn:not(.on).padfocus,.modebtn:not(.on):hover,.modebtn:not(.on).padfocus{opacity:.85}
+.mapbtn.on,.modebtn.on{border:2px solid var(--cyan);padding:13px 15px;background:linear-gradient(135deg,rgba(34,211,255,.28),rgba(34,211,255,.08));box-shadow:0 0 28px rgba(34,211,255,.45),inset 0 0 18px rgba(34,211,255,.15);transform:translateY(-2px)}
+.mapbtn.on b,.modebtn.on b{color:var(--cyan);text-shadow:0 0 12px rgba(34,211,255,.7)}
+.mapbtn.on span,.modebtn.on span{color:#d8f6ff}
+.mapbtn.on::after,.modebtn.on::after{content:'✓ SELECTED';position:absolute;top:-11px;right:12px;background:var(--cyan);color:#041018;font:800 11px/1 system-ui,sans-serif;letter-spacing:.12em;padding:5px 8px;border-radius:5px;box-shadow:0 0 12px rgba(34,211,255,.6)}
+.mapbtn.padfocus,.modebtn.padfocus{outline-color:#fff}
+#ctrls{width:min(92vw,760px);text-align:left}
+#boarddim{position:fixed;inset:0;background:rgba(2,3,10,.45);pointer-events:none;z-index:29}
+#board{z-index:30}
+#pause h2{margin:0;font-size:56px;line-height:1}
+.pset{width:min(92vw,760px);text-align:left;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.pset .val{float:right;color:var(--cyan);font-weight:600}
+/* Settings: one vertical list (label · value · control) so up/down on a controller moves straight down the list. */
+#pause .pset{grid-template-columns:1fr;gap:2px;width:min(620px,92vw);padding:8px 10px;max-height:58vh;overflow-y:auto;text-align:left}
+#pause .pset label{grid-template-columns:1fr 64px 230px;align-items:center;gap:12px;padding:5px 10px;min-height:42px;border-radius:8px;color:var(--ink);font-size:15px}
+#pause .pset label .val{float:none;text-align:right}
+#pause .pset select,#pause .pset input[type=range]{min-height:32px}
+#pause .pset select{display:none}
+/* Sliders: a full-width track that fills to the value, with the knob reaching both ends. */
+#pause .pset input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;border:0;padding:0;margin:0;width:100%;min-height:28px;cursor:pointer;--p:50%}
+#pause .pset input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,var(--cyan) var(--p),#ffffff26 var(--p))}
+#pause .pset input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:#ffffff26}
+#pause .pset input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--cyan)}
+#pause .pset input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;background:#fff;border:3px solid var(--cyan);box-shadow:0 0 10px rgba(34,211,255,.6)}
+#pause .pset input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid var(--cyan)}
+/* Dropdowns: a button showing the choice; opens a list of every option. */
+.dd{grid-column:2/-1;justify-self:end;width:230px;position:relative}
+.ddbtn{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0b1020;border:1px solid #ffffff2e;border-radius:6px;color:var(--ink);font:inherit;font-size:15px;padding:6px 10px;cursor:pointer;text-align:left}
+.ddbtn i{font-style:normal;color:var(--cyan);transition:transform .15s}.dd.open .ddbtn{border-color:var(--cyan)}.dd.open .ddbtn i{transform:rotate(180deg)}
+.ddlist{position:fixed;z-index:60;background:#0b1020;border:1px solid var(--cyan);border-radius:6px;padding:4px;box-shadow:0 12px 30px rgba(0,0,0,.6),0 0 18px rgba(34,211,255,.25)}
+.ddlist div{padding:7px 10px;border-radius:4px;cursor:pointer;font-size:15px;color:var(--ink)}
+.ddlist div:hover,.ddlist div.hi{background:rgba(34,211,255,.16)}
+.ddlist div.sel{color:var(--cyan);font-weight:700}.ddlist div.sel::before{content:'✓ '}
+.trbox{padding:8px 10px;font-size:13px;line-height:1.5;color:var(--mute,#9aa6c8)}
+.trbox b{color:var(--ink)}.trbox .trh{color:var(--cyan);font-weight:600;margin-bottom:2px}
+.trbtns{display:flex;gap:8px;margin-top:8px}.trbtns .btn{padding:6px 12px;font-size:13px;min-width:0}
+#pause .pset .chk{display:flex;flex-direction:row-reverse;justify-content:space-between}
+.padfocus{outline-offset:2px}
+.kc{display:inline-block;border:1.5px solid currentColor;border-radius:5px;padding:0 .4em;font-size:.82em;line-height:1.45;min-width:1.5em;text-align:center;vertical-align:.08em;font-weight:700}
+.glyph{height:1.55em;width:auto;vertical-align:-.42em;overflow:visible}
+.pnote{margin:-6px 0 0;color:var(--muted);font-size:13px}
+</style>
+<div id="menu">
+  <div class="wrap">
+    <h1>NEON<br><span>FRONT</span></h1>
+    <div class="maps">
+      <button class="mapbtn" data-map="skydock"><b>SKYDOCK 9</b><span>Open arena above the megacity</span></button>
+      <button class="mapbtn" data-map="spire"><b>SPIRE 31</b><span>Indoor · three lanes</span></button>
+    </div>
+    <div class="modes">
+      <button class="modebtn" data-mode="tdm"><b>TEAM DEATHMATCH</b><span>First to 75 kills</span></button>
+      <button class="modebtn" data-mode="hp"><b>HARDPOINT</b><span>Hold the rotating hill · first to 250</span></button>
+    </div>
+    <div id="loading">Loading the engine…</div>
+    <div id="soundhint">♪ Click anywhere to turn on sound</div>
+    <div class="row"><button id="play" class="btn hidden">Deploy</button><button id="spectate" class="btn alt hidden">Spectate</button><button id="msettings" class="btn alt hidden">Settings</button><button id="fs" class="btn alt hidden">Fullscreen</button></div>
+  </div>
+</div>
+<div id="boarddim" class="hidden"></div>
+<div id="board" class="hidden"><div class="cols"><div><h3 style="color:var(--cyan)" id="bvh">Vanguard</h3><table id="bvt"></table></div><div><h3 style="color:var(--red)" id="bsh">Syndicate</h3><table id="bst"></table></div></div></div>
+<div id="pause" class="hidden" style="position:fixed;inset:0;display:grid;place-content:center;gap:18px;text-align:center;background:rgba(4,3,12,.72)">
+  <h2 id="ptitle">PAUSED</h2>
+  <div class="keys" id="ctrls" style="display:none">
+      <div id="kbrows" style="display:contents">
+      <b>WASD · Shift</b><span>Move · hold Shift to sprint (double-tap W or Option also work) · C / Ctrl tap to crouch or stand, slide out of a sprint, hold to go prone (tap again to get up)</span>
+      <b>Space</b><span>Jump, press again mid-air to thruster boost</span>
+      <b>Mouse</b><span>Right-click to aim down sights, click to fire</span>
+      <b>R · 1 2 Q</b><span>Reload · switch between the VX-9 pulse rifle and ARC-12 scatter</span>
+      <b>G · V · F</b><span>Frag grenade · melee · use killstreak</span>
+      <b>Tab · P</b><span>Scoreboard (hold) · pause menu</span>
+      <b>[ ]</b><span>Lower / raise mouse sensitivity in game</span>
+      </div>
+      <div id="padrows" style="display:contents"></div>
+    </div>
+  <div class="set pset">
+    <label>Mouse sensitivity <b class="val" data-for="sens"></b><input data-setting="sens" type="range" min="0.1" max="4" step="0.05"></label>
+    <label>Controller look speed <b class="val" data-for="padSens"></b><input data-setting="padSens" type="range" min="0.3" max="2.5" step="0.05"></label>
+    <label>Controller aim (ADS) look speed <b class="val" data-for="padAdsSens"></b><input data-setting="padAdsSens" type="range" min="0.3" max="1.5" step="0.05"></label>
+    <label>Mouse aim (ADS) sensitivity <b class="val" data-for="adsSens"></b><input data-setting="adsSens" type="range" min="0.3" max="1.5" step="0.05"></label>
+    <label>Field of view <b class="val" data-for="fov"></b><input data-setting="fov" type="range" min="80" max="120" step="1"></label>
+    <label>Camera motion <b class="val" data-for="camMotion"></b><input data-setting="camMotion" type="range" min="0" max="1.5" step="0.05"></label>
+    <label>Volume <b class="val" data-for="volume"></b><input data-setting="volume" type="range" min="0" max="1" step="0.05"></label>
+    <label>Bot difficulty <select data-setting="difficulty"><option value="recruit">Recruit</option><option value="regular">Regular</option><option value="veteran">Veteran</option><option value="master">Master</option><option value="varied">Varied</option><option value="trained">Trained (plays like you)</option></select></label>
+    <label>Graphics <select data-setting="quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+    <label class="chk"><input data-setting="invert" type="checkbox"> Invert look Y (mouse and controller)</label>
+    <label class="chk"><input data-setting="aimAssist" type="checkbox"> Controller aim assist</label>
+    <label class="chk"><input data-setting="rumble" type="checkbox"> Controller rumble</label>
+    <label class="chk"><input data-setting="infAmmo" type="checkbox"> Infinite reserve ammo</label>
+    <label class="chk devonly"><input data-setting="learn" type="checkbox"> Record my play for Trained bots</label>
+    <div class="trbox devonly"><div id="trainedinfo"></div><div class="trbtns"><button id="trexport" class="btn alt">Export training</button><button id="trload" class="btn alt">Load model</button><button id="trreset" class="btn alt">Reset training</button><input id="trfile" type="file" accept=".json,application/json" hidden></div></div>
+  </div>
+  <p class="pnote">Changes apply instantly. New bot difficulty kicks in as bots respawn.</p>
+  <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap"><button id="resume" class="btn">Resume</button><button id="pctrl" class="btn alt">Controls</button><button id="pfs" class="btn alt">Fullscreen</button><button id="quit" class="btn alt">Back to menu</button></div>
+  <p class="pnote" id="fsnote"></p>
+</div>
+<!--SCRIPT-->
+</body>
+</html>

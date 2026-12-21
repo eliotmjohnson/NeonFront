@@ -1,0 +1,309 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// =====================================================================  constants & helpers
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
+const randInt = (a, b) => Math.floor(rand(a, b + 1));
+const approach = (v, t, d) => (v < t ? Math.min(t, v + d) : Math.max(t, v - d));
+const damp = (v, t, speed, dt) => lerp(v, t, 1 - Math.exp(-speed * dt));
+const wrapAngle = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
+const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const tmpV = V3(), tmpV2 = V3(), tmpV3 = V3();
+
+// Forward vector for a yaw/pitch where yaw 0 looks down -Z.
+function dirFrom(yaw, pitch, out = V3()) {
+  const cp = Math.cos(pitch);
+  return out.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
+}
+function yawTo(from, to) { return Math.atan2(-(to.x - from.x), -(to.z - from.z)); }
+// Random direction inside a cone around dir (radians half-angle).
+function randomCone(dir, half, out = V3()) {
+  if (half <= 0) return out.copy(dir);
+  const u = Math.random(), v = Math.random();
+  const cosT = 1 - u * (1 - Math.cos(half)), sinT = Math.sqrt(1 - cosT * cosT), phi = v * Math.PI * 2;
+  const w = dir.clone().normalize();
+  const a = Math.abs(w.y) < 0.9 ? V3(0, 1, 0) : V3(1, 0, 0);
+  const uAxis = V3().crossVectors(a, w).normalize(), vAxis = V3().crossVectors(w, uAxis);
+  return out.copy(w).multiplyScalar(cosT).addScaledVector(uAxis, Math.cos(phi) * sinT).addScaledVector(vAxis, Math.sin(phi) * sinT);
+}
+
+const TEAM = { V: 0, S: 1 };
+const TEAM_NAME = ['VANGUARD', 'SYNDICATE'];
+const TEAM_COLOR = [new THREE.Color(0.05, 0.78, 1.0), new THREE.Color(1.0, 0.14, 0.18)];
+const TEAM_CSS = ['#22d3ff', '#ff3b4e'];
+
+// =====================================================================  settings
+const settings = { map: 'skydock', mode: 'tdm', infAmmo: true, padSens: 1, padAdsSens: 1, aimAssist: true, rumble: true, sens: 1, adsSens: 1, fov: 100, volume: 0.8, camMotion: 1, invert: false, quality: 'high', difficulty: 'regular', learn: true };
+try { Object.assign(settings, JSON.parse(localStorage.getItem('neonfront.settings') || '{}')); } catch (e) { /* storage blocked */ }
+// The chosen map also rides in the page address, so switching maps works even where storage is blocked.
+{ const m = /map=(\w+)/.exec(location.hash || ''); if (m) settings.map = m[1]; }
+{ const m = /mode=(\w+)/.exec(location.hash || ''); if (m) settings.mode = m[1]; }
+function saveSettings() { try { localStorage.setItem('neonfront.settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } }
+const QUALITY = {
+  // mp: most rendered megapixels. A big fullscreen window keeps the same cost as a large window instead of
+  // quietly rendering 2-3x the pixels (a 1728x1117 Retina screen at 1.5x would be 4.3 MP).
+  high: { pr: 1.5, shadows: 2048, bloom: true, city: 240, mp: 3.3 },
+  medium: { pr: 1.25, shadows: 1024, bloom: true, city: 160, mp: 2.4 },
+  low: { pr: 1, shadows: 0, bloom: false, city: 90, mp: 1.6 },
+};
+
+// =====================================================================  weapons
+const WEAPONS = {
+  rifle: { name: 'VX-9 PULSE RIFLE', dmg: 24, head: 1.5, interval: 0.085, auto: true, mag: 32, reserve: 192, reload: 1.9, pellets: 1,
+    hip: 2.2, ads: 0.25, range: 150, fall0: 35, fall1: 90, minScale: 0.75, kickP: 0.38, kickY: 0.18, adsFov: 62, tracer: new THREE.Color(0.1, 0.9, 1), width: 0.014, sound: 'rifle' },
+  scatter: { name: 'ARC-12 SCATTER', dmg: 15, head: 1.25, interval: 0.7, auto: false, mag: 6, reserve: 36, reload: 2.4, pellets: 9,
+    hip: 5, ads: 3.6, range: 40, fall0: 7, fall1: 22, minScale: 0.25, kickP: 2.4, kickY: 0.6, adsFov: 74, tracer: new THREE.Color(1, 0.42, 0.08), width: 0.011, sound: 'shotgun' },
+  carbine: { name: 'M-3 CARBINE', dmg: 13, head: 1.5, interval: 0.11, auto: true, mag: 30, reserve: 1e9, reload: 2.2, pellets: 1,
+    hip: 0, ads: 0, range: 120, fall0: 30, fall1: 80, minScale: 0.7, kickP: 0, kickY: 0, adsFov: 70, tracer: null, width: 0.012, sound: 'botshot' },
+};
+
+// =====================================================================  maps
+// Legend: . floor  # wall 5m  H tower 9m  P platform 2.5m  m mid cover 1.9m  c low cover 1.05m  W window (floor to ceiling)
+// L neon pylon  j jump pad  ~ open void  a Vanguard spawn  b Syndicate spawn
+// Every map is the same under a 180° turn, so both teams get the same layout.
+const MAPS = {
+  skydock: {
+    name: 'Skydock 9', title: 'SKYDOCK 9 · YEAR 3000',
+    blurb: 'An orbital landing platform floating above the megacity.',
+    ceiling: Infinity, indoor: false, laneX: 18,
+    // Intro pens: squad slots (grid x), row, and barrier walls [gx1, gy1, gx2, gy2] for Vanguard (Syndicate is mirrored).
+    start: { gx: [7.4, 5.9, 8.9, 10.3], gy: 25.9, back: [[6.65, 26.7], [9.6, 26.7]] }, pen: [[5, 25, 11, 25], [5, 25, 5, 27]],
+    // Syndicate's pen is the mirror of Vanguard's nudged by this many cells, so the two pens have no line of sight
+    // to each other before GO (checked from every point inside your pen).
+    enemyShift: [0.5, 0.3],
+    banners: { y: 7.6, w: 14, h: 3.5, xs: [-18, 18] },
+    // Hardpoint hills, in rotation order: grid cell rects [x1, y1, x2, y2] (inclusive). Pairs mirror each other.
+    hills: [{ name: 'West Hangar', r: [2, 11, 6, 16] }, { name: 'North Ring', r: [9, 8, 18, 11] }, { name: 'East Hangar', r: [21, 11, 25, 16] }, { name: 'South Ring', r: [9, 16, 18, 19] }],
+    rows: [
+      '############################',
+      '#..........#....#..........#',
+      '#..HH...b..#....#..b...HH..#',
+      '#..HH..........L.......HH..#',
+      '#.......b...cc...b.........#',
+      '#.c..mm.....##.......mm..c.#',
+      '#.c..........jj..........c.#',
+      '#....PPPP..#.......PPPP....#',
+      '#..m.PPPP..#m..m...PPPPj.m.#',
+      '#..m....###......###.......#',
+      '#m....L..HH...#....HH......#',
+      '#........HH...#c...HH...L..#',
+      '#..c..##....~~~~....#...c..#',
+      '#.....m.....~~~~.....m..##.#',
+      '#.##..m.....~~~~.....m.....#',
+      '#..c...#....~~~~....##..c..#',
+      '#..L...HH...c#...HH........#',
+      '#......HH....#...HH..L....m#',
+      '#.......###......###....m..#',
+      '#.m.jPPPP...m..m#..PPPP.m..#',
+      '#....PPPP.......#..PPPP....#',
+      '#.c..........jj..........c.#',
+      '#.c..mm.......##.....mm..c.#',
+      '#.........a...cc...a.......#',
+      '#..HH.......L..........HH..#',
+      '#..HH...a..#....#..a...HH..#',
+      '#..........#....#..........#',
+      '############################',
+    ],
+  },
+  spire: {
+    name: 'Spire 31', title: 'SPIRE 31 · OVERLOOKING SKYDOCK 9',
+    blurb: 'Floor 212 of a megatower: three lanes through glass-walled offices, Skydock 9 hanging in the sky outside.',
+    ceiling: 5, indoor: true, laneX: 25,
+    start: { gx: [3.9, 2.4, 5.4, 6.6], gy: 28.6, back: [[3.1, 29.6], [6.0, 29.6]] }, pen: [[1, 27, 7, 27], [7, 27, 7, 30]],
+    crane: [[10.5, 16], [9.2, 26.8]],
+    // Menu background: a slow loop through all three lanes and both spawn rooms (grid coords).
+    tour: [[10.5, 26.8], [12.5, 21.5], [7.5, 19], [7.5, 11], [7.5, 9.5], [4.4, 9.5], [4.4, 3.5], [11, 2.5], [17.4, 3.5], [17.4, 9.5], [17.4, 21.5], [13.5, 21.5], [12.5, 24.5]],   // intro fly-through: down the middle lane, through the spawn-room door
+    banners: { y: 3.1, w: 10, h: 2.4, xs: [-14, 14] },
+    hills: [{ name: 'Atrium', r: [7, 13, 14, 17] }, { name: 'West Lane', r: [1, 11, 4, 19] }, { name: 'North Offices', r: [6, 6, 15, 9] }, { name: 'East Lane', r: [17, 11, 20, 19] }, { name: 'South Offices', r: [6, 21, 15, 24] }],
+    rows: [
+      '######################',
+      'W....................W',
+      'W..mm.........b......W',
+      'W..........b.........W',
+      'W...c....c....c......W',
+      'W....#.##....##.#....W',
+      'W....#..........#....W',
+      'W.m..#..c....c..#..m.W',
+      'W....#..........#....W',
+      'W.........cc.........W',
+      'W....#..........#....W',
+      'W..m.#..mm..mm..#.m..W',
+      'W....#..........#....W',
+      'W....#....##....#....W',
+      'W.c..#....##....#..c.W',
+      'W.........##.........W',
+      'W.c..#....##....#..c.W',
+      'W....#....##....#....W',
+      'W....#..........#....W',
+      'W..m.#..mm..mm..#.m..W',
+      'W....#..........#....W',
+      'W.........cc.........W',
+      'W....#..........#....W',
+      'W.m..#..c....c..#..m.W',
+      'W....#..........#....W',
+      'W....#.##....##.#....W',
+      'W......c....c....c...W',
+      'W.........a..........W',
+      'W......a.........mm..W',
+      'W....................W',
+      '######################',
+    ],
+  },
+};
+// The active map can be swapped in place (no page reload), so everything map-dependent is rebuilt by setMapData().
+let MAP_ID = MAPS[settings.map] ? settings.map : 'skydock';
+let MAP_DEF = MAPS[MAP_ID];
+const CELL = 3;
+const HEIGHTS = { '#': 5, W: 5, H: 9, P: 2.5, m: 1.9, c: 1.05, L: 6.5 };
+const MAP = {
+  rows: MAP_DEF.rows, w: MAP_DEF.rows[0].length, h: MAP_DEF.rows.length, ceiling: MAP_DEF.ceiling,
+  at(x, y) { return x < 0 || y < 0 || x >= this.w || y >= this.h ? '#' : this.rows[y][x]; },
+  walkable(x, y) { const c = this.at(x, y); return c === '.' || c === 'a' || c === 'b' || c === 'j'; },
+  hasFloor(x, y) { return this.at(x, y) !== '~' && x >= 0 && y >= 0 && x < this.w && y < this.h; },
+  toWorld(x, y, h = 0, out = V3()) { return out.set((x - this.w / 2 + 0.5) * CELL, h, (y - this.h / 2 + 0.5) * CELL); },
+  gx(wx) { return wx / CELL + this.w / 2; },
+  gy(wz) { return wz / CELL + this.h / 2; },
+  cellOf(p) { return [Math.floor(this.gx(p.x)), Math.floor(this.gy(p.z))]; },
+  floorUnder(x, z) { return this.hasFloor(Math.floor(this.gx(x)), Math.floor(this.gy(z))); },
+};
+
+// Collision boxes for every solid cell.
+const BLOCKS = [];
+const SPAWNS = [[], []];
+const PADS = [];
+function setMapData(id) {
+  MAP_ID = MAPS[id] ? id : 'skydock'; MAP_DEF = MAPS[MAP_ID];
+  MAP.rows = MAP_DEF.rows; MAP.w = MAP.rows[0].length; MAP.h = MAP.rows.length; MAP.ceiling = MAP_DEF.ceiling;
+  BLOCKS.length = 0; SPAWNS[0].length = SPAWNS[1].length = 0; PADS.length = 0;
+for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) {
+  const c = MAP.at(x, y), p = MAP.toWorld(x, y);
+  let sx = CELL, sz = CELL;
+  if (c === 'm') sx = sz = CELL * 0.8;
+  if (c === 'c') { sx = CELL * 0.85; sz = CELL * 0.55; }
+  if (c === 'L') sx = sz = 0.75;
+  if (HEIGHTS[c]) BLOCKS.push({ minx: p.x - sx / 2, maxx: p.x + sx / 2, minz: p.z - sz / 2, maxz: p.z + sz / 2, miny: 0, maxy: HEIGHTS[c], kind: c, cx: x, cy: y });
+  if (c === 'a') SPAWNS[0].push(p.clone());
+  if (c === 'b') SPAWNS[1].push(p.clone());
+  if (c === 'j') PADS.push(p.clone());
+}
+}
+setMapData(MAP_ID);
+
+// Ray vs world. Returns distance to the first solid hit (blocks or deck), or Infinity.
+function rayWorld(o, d, maxDist = 300) {
+  let best = maxDist;
+  for (const b of BLOCKS) {
+    let t0 = 0, t1 = best;
+    for (const [oa, da, mn, mx] of [[o.x, d.x, b.minx, b.maxx], [o.y, d.y, b.miny, b.maxy], [o.z, d.z, b.minz, b.maxz]]) {
+      if (Math.abs(da) < 1e-9) { if (oa < mn || oa > mx) { t0 = Infinity; break; } continue; }
+      let ta = (mn - oa) / da, tb = (mx - oa) / da;
+      if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+      if (t0 > t1) break;
+    }
+    if (t0 <= t1 && t0 < best) best = t0;
+  }
+  // The deck: a plane at y = 0 (and its 4 m thick hull below) except over the void.
+  if (d.y < -1e-6 && o.y > 0) {
+    const t = -o.y / d.y;
+    if (t < best && MAP.floorUnder(o.x + d.x * t, o.z + d.z * t)) best = t;
+  }
+  return best < maxDist ? best : Infinity;
+}
+const _lcD = V3();
+function lineClear(a, b) {
+  const d = _lcD.subVectors(b, a); const len = d.length(); if (len < 1e-6) return true; d.divideScalar(len);
+  return rayWorld(a, d, len) === Infinity;
+}
+
+// 8-way A* over walkable cells.
+// cost/k (optional): extra cost per cell, e.g. a danger grid of known enemy sightlines.
+function findPath(sx, sy, gx, gy, cost = null, k = 0) {
+  if (!MAP.walkable(sx, sy) || !MAP.walkable(gx, gy)) return null;
+  const W = MAP.w, N = W * MAP.h, g = new Float32Array(N).fill(1e9), parent = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+  const open = [[sy * W + sx, 0]];
+  const hfn = (x, y) => { const dx = Math.abs(x - gx), dy = Math.abs(y - gy); return dx + dy + (1.4142 - 2) * Math.min(dx, dy); };
+  g[sy * W + sx] = 0;
+  const goal = gy * W + gx;
+  while (open.length) {
+    let bi = 0; for (let i = 1; i < open.length; i++) if (open[i][1] < open[bi][1]) bi = i;
+    const [cur] = open.splice(bi, 1)[0];
+    if (closed[cur]) continue;
+    if (cur === goal) break;
+    closed[cur] = 1;
+    const cx = cur % W, cy = (cur / W) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const nx = cx + dx, ny = cy + dy;
+      if (!MAP.walkable(nx, ny)) continue;
+      if (dx && dy && (!MAP.walkable(cx + dx, cy) || !MAP.walkable(cx, cy + dy))) continue;
+      const ni = ny * W + nx; if (closed[ni]) continue;
+      const ng = g[cur] + (dx && dy ? 1.4142 : 1) + (cost ? cost[ni] * k : 0);
+      if (ng < g[ni]) { g[ni] = ng; parent[ni] = cur; open.push([ni, ng + hfn(nx, ny)]); }
+    }
+  }
+  if (goal !== sy * W + sx && parent[goal] < 0) return null;
+  const path = [];
+  for (let i = goal; i >= 0; i = parent[i]) { path.push([i % W, (i / W) | 0]); if (i === sy * W + sx) break; }
+  return path.reverse();
+}
+function nearestWalkable(x, y) {
+  if (MAP.walkable(x, y)) return [x, y];
+  for (let r = 1; r < 30; r++) {
+    let best = null, bd = 1e9;
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+      if (MAP.walkable(x + dx, y + dy) && dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = [x + dx, y + dy]; }
+    }
+    if (best) return best;
+  }
+  return [x, y];
+}
+function randomWalkable() {
+  for (let i = 0; i < 300; i++) { const x = randInt(0, MAP.w - 1), y = randInt(0, MAP.h - 1); if (MAP.walkable(x, y)) return [x, y]; }
+  return nearestWalkable(MAP.w >> 1, MAP.h >> 1);
+}
+
+// Shared character physics: axis-separated box collision against blocks, step-up, deck and void.
+const STEP = 0.45;
+function groundHeight(x, z, r, feet) {
+  let h = feet >= -STEP && MAP.floorUnder(x, z) ? 0 : -1e9;
+  for (const b of BLOCKS) {
+    if (x + r <= b.minx || x - r >= b.maxx || z + r <= b.minz || z - r >= b.maxz) continue;
+    if (b.maxy <= feet + STEP && b.maxy > h) h = b.maxy;
+  }
+  return h;
+}
+function moveBody(e, dt) {
+  const r = e.radius;
+  for (const axis of ['x', 'z']) {
+    const step = e.vel[axis] * dt;
+    if (!step) continue;
+    e.pos[axis] += step;
+    for (const b of BLOCKS) {
+      if (b.maxy <= e.pos.y + STEP || b.miny >= e.pos.y + e.height) continue;
+      if (e.pos.x + r <= b.minx || e.pos.x - r >= b.maxx || e.pos.z + r <= b.minz || e.pos.z - r >= b.maxz) continue;
+      if (axis === 'x') e.pos.x = step > 0 ? b.minx - r - 1e-4 : b.maxx + r + 1e-4;
+      else e.pos.z = step > 0 ? b.minz - r - 1e-4 : b.maxz + r + 1e-4;
+      e.vel[axis] = 0; e.blocked = true;
+    }
+  }
+  const gh = groundHeight(e.pos.x, e.pos.z, r, e.pos.y);
+  if (e.onGround && e.pos.y - gh > 0.06 && e.pos.y - gh < STEP && e.vel.y <= 0) { e.pos.y = gh; } // stick down small steps
+  if (e.onGround && gh > e.pos.y && gh - e.pos.y <= STEP) e.pos.y = gh; // step up
+  if (e.pos.y > gh + 0.001 || e.vel.y > 0) {
+    e.vel.y -= 12.25 * dt;
+    e.pos.y += e.vel.y * dt;
+    const g2 = groundHeight(e.pos.x, e.pos.z, r, e.pos.y - e.vel.y * dt);
+    if (e.vel.y <= 0 && e.pos.y <= g2) { e.pos.y = g2; const wasAir = !e.onGround; e.vel.y = 0; e.onGround = true; if (wasAir) e.onLanded?.(); }
+    else e.onGround = false;
+    if (e.pos.y + e.height > MAP.ceiling - 0.05) { e.pos.y = MAP.ceiling - 0.05 - e.height; if (e.vel.y > 0) e.vel.y = 0; }   // indoor ceiling
+  } else { e.vel.y = 0; e.onGround = true; }
+}

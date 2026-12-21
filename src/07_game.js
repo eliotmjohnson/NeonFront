@@ -1,0 +1,705 @@
+
+// =====================================================================  match: 6v6 Team Deathmatch or Hardpoint (rules in 06h_hardpoint.js)
+const ALLY_NAMES = ['KADE-7', 'NYX', 'ORION', 'JAX', 'REYES'], ENEMY_NAMES = ['VEX', 'HEX-9', 'ROOK', 'SABLE', 'ZERO', 'KRAIT'];   // 6 v 6
+const player = new Player();
+const game = {
+  state: 'menu', spectate: false, mode: 'tdm', over: false, draw: false, winner: 0, scores: [0, 0], limit: 75, length: 600, hpTick: -100,
+  start: 0, end: 0, roster: [], feed: [], rewards: [], recon: [-1, -1], intel: [{ p: V3(), t: -100 }, { p: V3(), t: -100 }],
+  streak: 0, multi: 0, lastKill: -100, lastVictim: '', lastHead: false, killerName: '',
+  medal: '', medalT: -100, announce: '', announceCol: '#fff', announceT: -100,
+  phase: 'intro', phaseT: 0, pings: [],
+
+  setup() {
+    this.roster = [{ name: 'YOU', team: 0, player: true, ent: player }];
+    ALLY_NAMES.forEach(n => this.roster.push({ name: n, team: 0, ent: new Bot(0, n) }));
+    ENEMY_NAMES.forEach(n => this.roster.push({ name: n, team: 1, ent: new Bot(1, n) }));
+    this.roster.push({ name: 'ACE', team: 0, spare: true, ent: new Bot(0, 'ACE') });   // takes your slot in Spectate
+    this.roster.forEach((r, i) => { r.ent.rosterIndex = i; ENTITIES.push(r.ent); });
+    this.reset();
+  },
+  reset() {
+    clearExplosives(); clearDebris(); clearSpawnHistory(); TEAM_INTEL.forEach(m => m.clear());
+    this.mode = modeId(); this.limit = MODES[this.mode].limit; this.length = MODES[this.mode].length; resetHP(); updateMapTexts();
+    this.scores = [0, 0]; this.feed = []; this.rewards = []; this.recon = [-1, -1]; this.pings = []; this.intel.forEach(i => (i.t = -100));
+    this.over = false; this.draw = false; this.start = gameTime; this.streak = 0; this.multi = 0; this.lastKill = -100; this.medalT = -100; this.announceT = -100;
+    // Varied bot skill: every bot on both teams rolls Recruit, Regular, Veteran or Master for this match.
+    for (const r of this.roster) if (!r.player) r.ent.variedLevel = ['recruit', 'regular', 'veteran', 'master'][randInt(0, 3)];
+    for (const r of this.roster) { r.k = r.a = r.d = r.s = r.streak = r.ht = 0; r.onHill = false; r.ent.dmgBy = new Map(); r.ent.pendingOrbital = false; r.respawnAt = -1; r.ent.dead = true; if (r.ent.model) r.ent.model.group.visible = false; }
+    // Spectate: you sit out and the spare bot ACE plays your slot. Otherwise ACE sits out.
+    for (const r of this.roster) { r.inactive = this.spectate ? !!r.player : !!r.spare; r.ent.inactive = r.inactive; }
+    // Everyone lines up in their team's corner pen for the intro and countdown (ACE first, in your spot, when spectating).
+    const slot = [0, 0];
+    const order = this.spectate ? [...this.roster.filter(r => r.spare), ...this.roster.filter(r => !r.spare)] : this.roster;
+    for (const r of order) {
+      if (r.inactive) { r.ent.spawn(V3(0, -200, 0), 0); r.ent.dead = true; r.ent.vel.set(0, 0, 0); if (r.ent.model) r.ent.model.group.visible = false; continue; }   // spawned once so its state is valid, then parked
+      const s = startSlot(r.team, slot[r.team]++); r.ent.spawn(s.pos.clone(), s.yaw);
+    }
+    $('result').classList.add('hidden');
+    this.phase = 'intro'; this.phaseT = 0; this.skipT = -1; intro.begin();
+  },
+  get live() { return this.phase === 'live'; },
+  // Skipping fades straight to black and into the countdown (which fades back in), instead of jumping to the intro's last shot.
+  skipIntro() { if (this.phase === 'intro' && this.phaseT > 0.4 && this.phaseT < INTRO_LEN - 0.3 && this.skipT < 0) this.skipT = 0; },
+  updatePhase(dt) {
+    this.phaseT += dt;
+    const t = this.phaseT;
+    if (this.phase === 'intro') {
+      if (input.pressed.has('Space') || input.pressed.has('Enter') || input.pressed.has('Fire')) { this.skipIntro(); input.pressed.clear(); }
+      if (this.skipT >= 0) {
+        this.skipT += dt;
+        if (this.skipT >= 0.3) this.phaseT = INTRO_LEN;   // fully black: hand over to the countdown's fade-in
+        else { intro.update(this.phaseT); $('fade').style.opacity = clamp(this.skipT / 0.3, 0, 1); return; }   // after the intro's own fade
+      }
+      if (this.phaseT >= INTRO_LEN) { this.phase = 'countdown'; this.phaseT = 0; intro.end(); this.lastCount = 0; player.updateCamera(0); }
+      else intro.update(this.phaseT);
+      return;
+    }
+    if (this.phase === 'countdown') {
+      $('fade').style.opacity = clamp(1 - t / 0.45, 0, 1);
+      setBarriers(1, t + INTRO_LEN);
+      const n = Math.ceil(COUNT_LEN - t);
+      if (n !== this.lastCount && n > 0) { this.lastCount = n; play2D('beep', 0.9, n === 1 ? 1.1 : 0.85); }
+      const frac = 1 - (COUNT_LEN - t - (n - 1));
+      $('count').textContent = n > 0 ? String(n) : '';
+      $('count').style.transform = `translate(-50%,-50%) scale(${1.35 - 0.35 * Math.min(frac * 4, 1)})`;
+      $('count').style.opacity = n > 0 ? clamp((1 - frac) * 3, 0, 1) : 0;
+      $('countsub').style.opacity = 1;
+      if (t >= COUNT_LEN) {
+        this.phase = 'live'; this.phaseT = 0; this.start = gameTime;
+        play2D('beep', 1, 1.6); play2D('boost', 0.9, 1.1); play2D('orbital', 0.3, 1.4);
+        for (const b of barriers) for (const w of b.children) if (w.material.map) burst(w.position.clone().setY(1.5), TEAM_COLOR[b.userData.team], 40, 7, 0.7);
+        for (const r of this.roster) if (!r.player) { r.ent.nextThink = gameTime + rand(0, 0.3); r.ent.nextGrenade = gameTime + rand(4, 10); }
+        $('count').textContent = 'GO'; $('count').style.opacity = 1; $('countsub').style.opacity = 0;
+      }
+      return;
+    }
+    // Live: the GO flash fades and the barriers drop into the deck.
+    if (t < 0.9) { $('count').style.opacity = clamp(1 - t / 0.9, 0, 1); $('count').style.transform = `translate(-50%,-50%) scale(${1 + t * 0.6})`; }
+    else if (t - dt < 0.9) { $('count').textContent = ''; $('cine').classList.add('hidden'); }
+    setBarriers(clamp(1 - t / 0.6, 0, 1), t + INTRO_LEN + COUNT_LEN);
+  },
+  spawn(r) {
+    const { p } = chooseRespawn(r);
+    r.ent.spawn(p, spawnFacing(p, r.team)); r.ent.dmgBy = new Map();
+    r.ent.shieldUntil = gameTime + SPAWN.shield;
+    if (r.player) hud.toast('SPAWN SHIELD · fire to drop it');
+  },
+  timeLeft() { return this.phase !== 'live' ? this.length : Math.max(0, this.length - ((this.over ? this.end : gameTime) - this.start)); },
+  notifyKilled(killer, victim, head, weaponName) {
+    const T = gameTime, valid = killer && killer !== victim && killer.team !== victim.team;
+    const V = this.roster[victim.rosterIndex];
+    V.d++; V.respawnAt = this.over ? -1 : T + 3; recordDeath(victim, killer); V.streak = 0;
+    if (V.player) { this.streak = 0; this.killerName = valid ? killer.name : killer === victim ? 'YOUR OWN FRAG' : 'THE VOID'; }
+    if (valid) {
+      const K = this.roster[killer.rosterIndex];
+      K.k++; K.s += head ? 150 : 100;
+      // Assists: everyone else who damaged the victim in the last 10 s scores points equal to the damage they did.
+      if (victim.dmgBy) for (const [src, rec] of victim.dmgBy) {
+        if (src === killer || src.team === victim.team || T - rec.t > 10 || rec.d < 1) continue;
+        const A = this.roster[src.rosterIndex], pts = Math.min(95, Math.round(rec.d));
+        A.a = (A.a || 0) + 1; A.s += pts;
+        if (A.player) { this.assistT = T; this.assistPts = pts; this.assistVictim = victim.name; play2D('hit', 0.7, 0.85); }
+      } K.streak = (K.streak || 0) + 1;
+      if (!K.player && K.streak === 5) killer.pendingOrbital = true;   // bots earn the orbital strike too
+      if (!this.over && !isHP()) this.scores[killer.team]++;
+      // Hardpoint: kills on or at the hill are worth more (defending it, or clearing it).
+      if (isHP() && activeHill() && (inHill(victim, activeHill()) || inHill(killer, activeHill()))) {
+        const defend = inHill(killer, activeHill()) && !inHill(victim, activeHill());
+        K.s += 50; if (K.player) this.objKill = { t: T, label: defend ? 'HARDPOINT DEFEND' : 'HARDPOINT ASSAULT' };
+      }
+      if (K.player) {
+        this.multi = T - this.lastKill < 3.5 ? this.multi + 1 : 1;
+        this.lastKill = T; this.lastVictim = victim.name; this.lastHead = head; this.streak++;
+        const medals = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'FURY KILL', 'FRENZY KILL'];
+        if (this.multi >= 2) this.setMedal(medals[Math.min(this.multi, 5)]);
+        else if (weaponName === 'MELEE') this.setMedal('CLOSE QUARTERS');
+        else if (head) this.setMedal('HEADSHOT');
+        else if (this.objKill && this.objKill.t === T) this.setMedal(this.objKill.label);
+        // One of each reward at a time: an unused one isn't stacked again when you reach that streak on a later life.
+        if (this.streak === 3 && !this.rewards.includes('recon')) { this.rewards.push('recon'); this.say(`RECON DRONE READY · PRESS ${KEYH('streak')}`, '#22d3ff'); }
+        if (this.streak === 5 && !this.rewards.includes('orbital')) { this.rewards.push('orbital'); this.say(`ORBITAL STRIKE READY · PRESS ${KEYH('streak')}`, '#ff7a1a'); }
+      }
+    }
+    this.feed.push({ killer: valid ? killer.name : '', kt: valid ? killer.team : 0, victim: victim.name, vt: victim.team, weapon: valid ? weaponName : killer === victim ? 'SUICIDE' : 'FELL', head, t: T });
+    if (this.feed.length > 6) this.feed.shift();
+    if (!this.over && valid && this.scores[killer.team] >= this.limit) this.finish(false, killer.team);
+  },
+  setMedal(m) { this.medal = m; this.medalT = gameTime; },
+  say(text, col) { this.announce = text; this.announceCol = col; this.announceT = gameTime; play2D('streak', 0.8); },
+  reconActive(team) { return gameTime < this.recon[team]; },
+  useReward(p, aim) {
+    if (!this.rewards.length || p.dead || this.over) return false;
+    const r = this.rewards.shift();
+    if (r === 'recon') { this.recon[p.team] = gameTime + 25; this.say('RECON DRONE ONLINE', '#22d3ff'); }
+    else { STRIKES.push(new OrbitalStrike(p, aim)); this.say('ORBITAL STRIKE INBOUND', '#ff7a1a'); }
+    return true;
+  },
+  nextRewardAt() { return this.streak < 3 ? 3 : this.streak < 5 ? 5 : 0; },
+  finish(draw, winner) {
+    this.over = true; this.draw = draw; this.winner = winner; this.end = gameTime;
+    if (!this.spectate) trainedMatchEnd();
+    play2D('kill', 1, 0.6);
+    $('rtitle').textContent = draw ? 'DRAW' : winner === 0 ? 'VICTORY' : 'DEFEAT';
+    $('rtitle').style.color = draw ? '#fff' : winner === 0 ? '#22d3ff' : '#ff3b4e';
+    $('result').classList.remove('hidden');
+    input.fire = false;
+  },
+  update(dt) {
+    const T = gameTime;
+    if (!this.over && this.live && this.timeLeft() <= 0) { const [a, b] = this.scores; this.finish(a === b, a > b ? 0 : 1); }
+    if (this.over) {
+      const left = Math.ceil(Math.max(0, 12 - (T - this.end)));
+      const rs = `${TEAM_NAME[0]} ${this.scores[0]} – ${this.scores[1]} ${TEAM_NAME[1]} · Press ${KEYH('again')} to play again · next match in ${left}`;
+      if ($('rsub').innerHTML !== rs) $('rsub').innerHTML = rs;
+      if (T - this.end > 12 || input.pressed.has('Enter')) { input.pressed.delete('Enter'); this.reset(); }
+      return;
+    }
+    if (!this.live) return;
+    for (const r of this.roster) if (r.respawnAt >= 0 && T >= r.respawnAt) { r.respawnAt = -1; this.spawn(r); }
+    teamPings();
+    if (isHP()) hpTick(dt);
+    this.feed = this.feed.filter(f => T - f.t < 7);
+  },
+};
+
+// =====================================================================  HUD
+const _mmV = V3(), _tagV = V3(), _tagW = V3();
+const hud = {
+  cv: $('overlay'), g: $('overlay').getContext('2d'), cache: {}, w: 1, h: 1, dpr: 1,
+  resize() { this.dpr = Math.min(devicePixelRatio || 1, 2); this.w = innerWidth; this.h = innerHeight; this.cv.width = this.w * this.dpr; this.cv.height = this.h * this.dpr; },
+  set(id, v, prop = 'textContent') { const k = id + prop; if (this.cache[k] !== v) { this.cache[k] = v; if (prop === 'textContent') $(id).textContent = v; else if (prop === 'html') $(id).innerHTML = v; else $(id).style[prop] = v; } },
+  show(id, on) { const k = id + ':vis'; if (this.cache[k] !== on) { this.cache[k] = on; $(id).classList.toggle('hidden', !on); } },
+  toastT: -100,
+  toast(t) { this.set('toast', t); this.toastT = gameTime; },
+  esc: s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
+
+  update() {
+    document.body.classList.toggle('intro', game.state === 'play' && game.phase === 'intro');
+    const T = gameTime, p = game.spectate ? specView() || player : player, alive = !p.dead && game.state === 'play';
+    const t = Math.ceil(game.timeLeft());
+    this.set('sv', String(game.scores[0])); this.set('ss', String(game.scores[1]));
+    this.set('timer', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
+    $('bv').firstChild.style.width = `${(game.scores[0] / game.limit) * 100}%`; $('bs').firstChild.style.width = `${(game.scores[1] / game.limit) * 100}%`;
+    this.show('recon', game.reconActive(0)); if (game.reconActive(0)) this.set('recon', `RECON DRONE ACTIVE · ${Math.ceil(game.recon[0] - T)}`);
+    this.set('feed', game.feed.slice().reverse().map(f => `<div>${f.killer ? `<span style="color:${TEAM_CSS[f.kt]}">${this.esc(f.killer)}</span> <span class="w">[${this.esc(f.weapon)}${f.head ? ' · HS' : ''}]</span> ` : `<span class="w">[${this.esc(f.weapon)}]</span> `}<span style="color:${TEAM_CSS[f.vt]}">${this.esc(f.victim)}</span></div>`).join(''), 'html');
+
+    this.show('vitals', alive); this.show('ammo', alive);
+    if (alive) {
+      const hp = p.health / p.maxHealth;
+      this.set('hpnum', String(Math.ceil(p.health)));
+      $('hpfill').style.width = `${hp * 100}%`; $('hpfill').style.background = hp > 0.5 ? '#22d3ff' : hp > 0.25 ? '#ffc83d' : '#ff3b4e';
+      this.set('boost', p.boostUsed ? 'BOOST SPENT' : 'BOOST READY'); this.set('boost', p.boostUsed ? '#8f9bb3' : '#22d3ff', 'color');
+      const w = p.weapon, a = p.mag, low = a.mag <= Math.max(1, w.mag / 4);
+      this.set('wname', w.name); this.set('mag', String(a.mag)); this.set('mag', low ? '#ffc83d' : '#ffffff', 'color'); this.set('res', settings.infAmmo ? '/ ∞' : `/ ${a.reserve}`);
+      this.set('pips', Array.from({ length: w.mag }, (_, i) => `<i class="${i < a.mag ? '' : 'e'}"></i>`).join(''), 'html'); this.set('pips', low ? '#ffc83d' : '#ffffff', 'color');
+      this.set('equip', `Frag ×${p.grenades}`);
+      this.set('slots', '');
+      const reward = game.rewards[0];
+      this.show('reward', !!reward);
+      if (reward) { this.set('reward', `${KEYH('streak')} ${reward === 'recon' ? 'RECON DRONE' : 'ORBITAL STRIKE'}`, 'html'); this.set('reward', reward === 'recon' ? '#22d3ff' : '#ff7a1a', 'color'); $('reward').style.opacity = 0.6 + 0.4 * Math.sin(T * 6); }
+      const nx = game.nextRewardAt();
+      this.set('prog', nx ? `Streak ${game.streak} / ${nx} · next: ${nx === 3 ? 'Recon Drone' : 'Orbital Strike'}` : `Streak ${game.streak}`);
+      this.show('reload', p.reloading); if (p.reloading) $('reload').firstChild.style.width = `${p.reloadProgress() * 100}%`;
+      const cook = p.gn && p.gn.cookT !== undefined && p.gn.held ? p.gn.cookT : -1;
+      const prompt = cook >= 0 ? `COOKING ${Math.max(0, GREN_FUSE - cook).toFixed(1)}` : p.reloading ? '' : a.mag === 0 && a.reserve === 0 ? 'NO AMMO · SWAP WEAPON' : low ? `${KEYH('reload')} RELOAD` : '';
+      this.set('prompt', prompt, 'html'); this.set('prompt', cook >= 0 ? (GREN_FUSE - cook < 0.8 ? '#ff3b4e' : '#ffc83d') : a.mag === 0 && a.reserve === 0 ? '#ff3b4e' : '#ffc83d', 'color');
+    } else { this.set('prompt', '', 'html'); this.show('reload', false); }
+
+    const kp = T - game.lastKill, ap = T - (game.assistT ?? -100);
+    if (ap < 1.6 && ap < kp) {   // assist popup (newer than our last kill)
+      $('killpop').style.opacity = clamp((1.6 - ap) / 0.4, 0, 1);
+      $('killpop').children[0].textContent = `ASSIST · ${game.assistVictim}`; $('killpop').children[1].textContent = `+${game.assistPts}`; $('killpop').children[2].textContent = '';
+    } else $('killpop').style.opacity = kp < 1.6 ? clamp((1.6 - kp) / 0.4, 0, 1) : 0;
+    if (kp < 1.6 && !(ap < kp)) { $('killpop').children[0].textContent = `ELIMINATED ${game.lastVictim}`; $('killpop').children[1].textContent = game.lastHead ? '+150 HEADSHOT' : '+100'; $('killpop').children[2].textContent = game.streak >= 3 ? `${game.streak} kill streak` : ''; }
+    const md = T - game.medalT;
+    this.set('medal', md < 1.8 ? game.medal : ''); $('medal').style.opacity = clamp((1.8 - md) / 0.4, 0, 1); $('medal').style.transform = `translateX(-50%) scale(${1 + 0.35 * clamp(1 - md / 0.15, 0, 1)})`;
+    // Orbital strike danger: if you're inside a hostile strike's zone, the whole screen screams at you,
+    // with an arrow pointing the quickest way out (straight away from the centre) and the distance to safety.
+    let zone = null;
+    for (const s of STRIKES) {
+      if (s.done || !s.hostile || s.fired >= s.lances || p.dead || game.state !== 'play') continue;
+      const d = Math.hypot(p.pos.x - s.target.x, p.pos.z - s.target.z), edge = s.radius + s.blast;
+      if (d < edge + 6 && (!zone || edge - d > zone.inside)) zone = { s, d, edge, inside: edge - d };
+    }
+    const inZone = zone && zone.inside > 0;
+    this.show('zonevig', !!inZone); this.show('zonewarn', !!zone);
+    if (zone) {
+      const s = zone.s, out = Math.atan2(p.pos.x - s.target.x, p.pos.z - s.target.z) || 0;
+      // Arrow angle relative to where you're looking (0 = straight ahead).
+      const ahead = Math.atan2(-Math.sin(p.yaw), -Math.cos(p.yaw)), rel = out - ahead;
+      $('zarrow').style.transform = `rotate(${(-rel * 180 / Math.PI).toFixed(1)}deg)`;
+      const tLeft = s.leadTime - s.age;
+      this.set('zsub', inZone ? (tLeft > 0 ? `GET OUT · IMPACT IN ${tLeft.toFixed(1)}s` : 'GET OUT NOW') : 'DANGER ZONE NEARBY · STAY BACK');
+      this.set('zdist', inZone ? `${Math.ceil(zone.inside)} m TO SAFETY` : `${Math.ceil(-zone.inside)} m FROM THE EDGE`);
+      $('zonewarn').style.opacity = inZone ? 1 : 0.75;
+      if (inZone && T - (this.zoneBeep || -9) > (tLeft > 0 ? 0.22 : 0.14)) { this.zoneBeep = T; play2D('beep', 0.7, 1.9); }
+    }
+    const an = T - game.announceT;
+    this.set('announce', an < 2.6 ? game.announce : '', 'html'); this.set('announce', game.announceCol, 'color'); $('announce').style.opacity = clamp((2.6 - an) / 0.5, 0, 1);
+    $('toast').style.opacity = T - this.toastT < 1.5 ? 1 : 0;
+
+    this.show('death', game.state === 'play' && p.dead && !game.over);
+    if (p.dead && !game.over) { this.set('dby', `by ${game.killerName}`); const r = game.roster[0].respawnAt; this.set('dtime', `Redeploying in ${Math.max(0, r - T).toFixed(1)}`); }
+    // Hardpoint status: what the hill is doing, from your team's side, and how long it has left.
+    const hpOn = isHP() && game.state === 'play' && game.phase !== 'intro' && !game.over;
+    this.show('hpbox', hpOn);
+    if (hpOn) {
+      const h = activeHill(), mine = h && inHill(p, h) && !p.dead;
+      let stat, col, label = h ? `HARDPOINT ${h.num} · ${h.name.toUpperCase()}` : 'HARDPOINT';
+      if (!game.live) { stat = 'STANDBY'; col = '#c9d2e6'; }
+      else if (!h) { stat = 'ACTIVATING'; col = '#c9d2e6'; label = `HARDPOINT 1 · ${HP.hills[0].name.toUpperCase()}`; }
+      else if (HP.contested) { stat = 'CONTESTED'; col = '#ff9a3d'; }
+      else if (HP.owner === 0) { stat = mine ? 'SECURING' : 'DEFEND'; col = '#22d3ff'; }
+      else if (HP.owner === 1) { stat = 'ATTACK'; col = '#ff3b4e'; }
+      else { stat = mine ? 'CAPTURING' : 'CAPTURE'; col = '#f4f6ff'; }
+      const left = game.live ? HP.left : HP_FIRST, nx = nextHill();
+      this.set('hplabel', nx && h ? `NEXT: ${nx.name.toUpperCase()}` : label);
+      this.set('hpstat', stat); this.set('hpbox', col, 'color');
+      this.set('hptime', `0:${String(Math.ceil(left)).padStart(2, '0')}`);
+      $('hpleft').style.width = `${clamp(left / (h ? HP_LIFE : HP_FIRST), 0, 1) * 100}%`;
+      $('hpbox').classList.toggle('locked', !h);
+    }
+    // Scoreboard: hold Tab any time in a match (alive, dead, intro, countdown), and always at match end.
+    const board = game.state === 'play' && (game.over || input.down.has('Tab'));
+    this.show('board', board); this.show('boarddim', board);
+    if (board) for (const team of [0, 1]) {
+      this.set(team ? 'bsh' : 'bvh', `${TEAM_NAME[team]} · ${game.scores[team]}`);
+      const rows = game.roster.filter(r => r.team === team && !r.inactive).sort((a, b) => b.s - a.s);
+      this.set(team ? 'bst' : 'bvt', `<tr><th>Callsign</th><th>K</th><th>A</th><th>D</th>${isHP() ? '<th>Time</th>' : ''}<th>Score</th></tr>` + rows.map(r => `<tr class="${r.player ? 'me' : ''}"><td>${this.esc(r.name)}</td><td>${r.k}</td><td>${r.a || 0}</td><td>${r.d}</td>${isHP() ? `<td>${Math.floor((r.ht || 0) / 60)}:${String((r.ht || 0) % 60).padStart(2, '0')}</td>` : ''}<td>${r.s}</td></tr>`).join(''), 'html');
+    }
+    this.draw();
+  },
+
+  arc(cx, cy, angle, radius, color, width) {
+    const g = this.g; g.strokeStyle = color; g.lineWidth = width; g.beginPath();
+    g.arc(cx, cy, radius, angle - Math.PI / 2 - 0.24, angle - Math.PI / 2 + 0.24); g.stroke();
+  },
+  draw() {
+    const g = this.g, T = gameTime, p = game.spectate ? specTarget() || player : player, d = this.dpr;
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, this.w, this.h);
+    if (game.state !== 'play') return;
+    const cx = this.w / 2, cy = this.h / 2;
+    // Spectating: the watched bot's crosshair, aim and grenade warnings (first person only).
+    const cp = game.spectate ? specView() || player : player;
+    if (!cp.dead && !(game.spectate && SPEC.third)) {
+      // Crosshair
+      // Gap = where the edge of the bullet cone lands on screen. Uses the vertical FOV and screen height (exact);
+      // multiplying the vertical angle by the aspect ratio overstated the view and drew the gap ~30% too tight.
+      const spreadPx = Math.tan(THREE.MathUtils.degToRad(cp.spreadDeg())) / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * cy;
+      const alpha = (1 - cp.ads) * (cp.sprint ? 0.15 : 0.9);
+      if (!game.over && alpha > 0.02) {
+        const gap = spreadPx + 5, len = 10;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          g.lineCap = 'butt';
+          g.strokeStyle = `rgba(0,0,0,${alpha * 0.6})`; g.lineWidth = 4; g.beginPath(); g.moveTo(cx + dx * gap, cy + dy * gap); g.lineTo(cx + dx * (gap + len), cy + dy * (gap + len)); g.stroke();
+          g.strokeStyle = `rgba(255,255,255,${alpha})`; g.lineWidth = 2; g.beginPath(); g.moveTo(cx + dx * gap, cy + dy * gap); g.lineTo(cx + dx * (gap + len), cy + dy * (gap + len)); g.stroke();
+        }
+        g.fillStyle = `rgba(255,255,255,${alpha})`; g.fillRect(cx - 1, cy - 1, 2, 2);
+      } else if (cp.cur === 1 && !game.over) { g.fillStyle = 'rgba(255,200,61,.9)'; g.fillRect(cx - 2, cy - 2, 4, 4); }
+      // Hitmarker
+      const hs = T - cp.hitT;
+      if (hs < 0.3) {
+        const a = 1 - hs / 0.3, col = cp.hitKill ? `rgba(255,59,78,${a})` : cp.hitHead ? `rgba(255,200,61,${a})` : `rgba(255,255,255,${a})`;
+        const i0 = 7, i1 = cp.hitKill ? 19 : 15; g.strokeStyle = col; g.lineWidth = cp.hitKill ? 3 : 2;
+        for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { g.beginPath(); g.moveTo(cx + sx * i0, cy + sy * i0); g.lineTo(cx + sx * i1, cy + sy * i1); g.stroke(); }
+      }
+      // Damage direction + grenade warnings
+      for (const di of cp.dmgInd) {
+        const a = 1 - (T - di.t) / 1.5; if (a <= 0) continue;
+        const ang = wrapAngle(cp.yaw - yawTo(cp.pos, di.from));
+        this.arc(cx, cy, ang, 140, `rgba(255,40,50,${a * 0.9})`, 6);
+      }
+      for (const gr of GRENADES) {
+        if (gr.pos.distanceTo(cp.pos) > 6) continue;
+        const ang = wrapAngle(cp.yaw - yawTo(cp.pos, gr.pos)), b = 0.55 + 0.45 * Math.sin(T * 18);
+        this.arc(cx, cy, ang, 105, `rgba(255,122,26,${b})`, 5);
+        g.fillStyle = `rgba(255,122,26,${b})`; g.font = '700 22px "Chakra Petch",sans-serif'; g.textAlign = 'center';
+        g.fillText('!', cx + Math.sin(ang) * 130, cy - Math.cos(ang) * 130 + 8);
+      }
+    }
+    this.hpMarker(g, T, p);
+    this.nameTags(g, T, p, cx, cy);
+    this.minimap(g, T, p);
+  },
+  // Hardpoint waypoint: a hexagon over the hill (clamped to the screen edge when it's off-screen or behind you),
+  // coloured by who holds it, with what to do and how far. The next hill shows locked with its countdown.
+  hpMarker(g, T, p) {
+    if (!isHP() || game.phase === 'intro' || game.over || game.state !== 'play') return;
+    const h = activeHill(), nx = nextHill() || (!h && game.live ? HP.hills[0] : null);
+    camera.updateMatrixWorld();
+    for (const [hill, locked] of [[h, false], [nx, true]]) {
+      if (!hill || (!locked && !p.dead && inHill(p, hill))) continue;
+      const v = _tagV.set(hill.center.x, 2.4, hill.center.z).project(camera), behind = v.z > 1;
+      let x = (v.x * 0.5 + 0.5) * this.w, y = (-v.y * 0.5 + 0.5) * this.h;
+      if (behind) { x = this.w - x; y = this.h - y; }
+      const m = 54, dx = x - this.w / 2, dy = y - this.h / 2;
+      const k = Math.min((this.w / 2 - m) / Math.max(Math.abs(dx), 1e-3), (this.h / 2 - m) / Math.max(Math.abs(dy), 1e-3));
+      if (behind || k < 1) { x = this.w / 2 + dx * k; y = this.h / 2 + dy * k; }
+      let col, word;
+      if (locked) { col = '#9aa6cc'; word = `${h ? 'NEXT' : 'ACTIVE IN'} ${Math.ceil(HP.left)}`; }
+      else if (HP.contested) { col = '#ff9a3d'; word = 'CONTESTED'; }
+      else if (HP.owner === 0) { col = '#22d3ff'; word = 'DEFEND'; }
+      else if (HP.owner === 1) { col = '#ff3b4e'; word = 'ATTACK'; }
+      else { col = '#f4f6ff'; word = 'CAPTURE'; }
+      const dist = Math.round(Math.hypot(hill.center.x - p.pos.x, hill.center.z - p.pos.z)), r = locked ? 12 : 15, a = locked ? 0.75 : 1;
+      g.save(); g.globalAlpha = a; g.translate(x, y);
+      g.beginPath(); for (let i = 0; i < 6; i++) { const t = Math.PI / 3 * i - Math.PI / 2; g[i ? 'lineTo' : 'moveTo'](Math.cos(t) * r, Math.sin(t) * r); } g.closePath();
+      g.fillStyle = 'rgba(6,8,20,.55)'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = col; g.stroke();
+      g.fillStyle = col;
+      if (locked) {   // padlock
+        g.fillRect(-5, -2, 10, 8); g.lineWidth = 2; g.beginPath(); g.arc(0, -2, 3.6, Math.PI, 0); g.stroke();
+      } else { g.font = '800 13px "Chakra Petch",sans-serif'; g.textAlign = 'center'; g.fillText(String(hill.num), 0, 5); }
+      g.font = '700 12px "Chakra Petch",sans-serif'; g.textAlign = 'center';
+      g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 4;
+      g.fillText(word, 0, r + 15); g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText(`${dist}m`, 0, r + 29);
+      g.restore();
+    }
+  },
+  // Name tags. Teammates: always, in team colour, even through walls. Enemies: only while your crosshair is
+  // on or near them with a clear line of sight, as a red diamond and name that fades a moment after you look away.
+  nameTags(g, T, p, cx, cy) {
+    if (game.phase === 'intro') return;
+    camera.updateMatrixWorld();   // project with this frame's camera, not last frame's
+    const v = _tagV, eye = camera.position;
+    g.save(); g.textAlign = 'center'; g.textBaseline = 'bottom';
+    for (const r of game.roster) {
+      const e = r.ent; if (r.player || e.dead || e === p) continue;
+      v.set(e.pos.x, e.pos.y + e.height + 0.38, e.pos.z);
+      const dist = v.distanceTo(eye);
+      v.project(camera); if (v.z > 1 || v.z < -1) { if (r.team !== p.team) e.tagT = -100; continue; }
+      const sx = (v.x * 0.5 + 0.5) * this.w, sy = (-v.y * 0.5 + 0.5) * this.h;
+      if (r.team === p.team) {
+        const a = clamp(1.25 - dist / 70, 0.45, 1);
+        g.globalAlpha = a; g.font = '600 13px "Chakra Petch",sans-serif';
+        g.fillStyle = 'rgba(0,0,0,.55)'; g.fillText(r.name, sx + 1, sy - 6 + 1); g.fillStyle = TEAM_CSS[r.team]; g.fillText(r.name, sx, sy - 6);
+        g.beginPath(); g.moveTo(sx - 4, sy - 3); g.lineTo(sx + 4, sy - 3); g.lineTo(sx, sy + 2); g.closePath(); g.fill();
+        continue;
+      }
+      // Enemy: is the crosshair close to them (closer is stricter far away) and can we actually see them?
+      if (!p.dead && dist < 95) {
+        const near = Math.hypot(sx - cx, sy + (this.h * 0.02) - cy) < Math.max(26, 1100 / Math.max(dist, 1));
+        if (near && T - (e.tagCheck || -9) > 0.08) { e.tagCheck = T; e.tagSeen = lineClear(eye, _tagW.set(e.pos.x, e.pos.y + e.height * 0.7, e.pos.z)); }
+        if (near && e.tagSeen) e.tagT = T;
+      }
+      const age = T - (e.tagT ?? -100); if (age > 0.45) continue;
+      g.globalAlpha = age < 0.2 ? 1 : 1 - (age - 0.2) / 0.25;
+      const s = 6.5;
+      g.fillStyle = TEAM_CSS[r.team]; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(sx, sy - 6 - s * 2); g.lineTo(sx + s, sy - 6 - s); g.lineTo(sx, sy - 6); g.lineTo(sx - s, sy - 6 - s); g.closePath(); g.stroke(); g.fill();
+      g.font = '700 13px "Chakra Petch",sans-serif';
+      g.fillStyle = 'rgba(0,0,0,.6)'; g.fillText(r.name, sx + 1, sy - 6 - s * 2 - 3 + 1); g.fillStyle = TEAM_CSS[r.team]; g.fillText(r.name, sx, sy - 6 - s * 2 - 3);
+    }
+    g.restore();
+  },
+  // CoD-style radar: a small circle centred on you that turns with your view and shows ~32 m around you.
+  // Enemy gunfire leaves a red ping where it was fired from that fades out; the Recon Drone sweeps
+  // around every 1.5 s and pings each enemy as the sweep passes them (no constant tracking).
+  minimap(g, T, p) {
+    const R = clamp(this.w * 0.075, 70, 96), cx = 22 + R, cy = 22 + R, range = 32, k = R / range;
+    const pos = p.pos, f = dirFrom(p.yaw, 0), rot = -Math.PI / 2 - Math.atan2(f.z, f.x);
+    // Ping bookkeeping: unsuppressed fire pings (throttled per enemy), recon sweep pings.
+    for (const r of game.roster) {
+      const e = r.ent; if (r.team === 0 || e.dead) continue;
+      if (e.lastFire > (e.pingFire || -9) && e.lastFire - (e.pingT || -9) >= 0.3) { e.pingFire = e.lastFire; e.pingT = e.lastFire; game.pings.push({ x: e.pos.x, z: e.pos.z, t: T, life: 2 }); }
+    }
+    const reconOn = game.reconActive(0), SW = 1.5, sweep = ((T % SW) / SW) * Math.PI * 2;
+    if (reconOn) {
+      const prev = game.lastSweep ?? sweep;
+      const crossed = a => { const A = (a + Math.PI * 4) % (Math.PI * 2); return prev <= sweep ? A > prev && A <= sweep : A > prev || A <= sweep; };
+      for (const r of game.roster) {
+        const e = r.ent; if (r.team === 0 || e.dead) continue;
+        if (crossed(Math.atan2(e.pos.z - pos.z, e.pos.x - pos.x))) game.pings.push({ x: e.pos.x, z: e.pos.z, t: T, life: 1.4, recon: true });
+      }
+    }
+    game.lastSweep = reconOn ? sweep : undefined;
+    game.pings = game.pings.filter(q => T - q.t < q.life);
+
+    g.save();
+    g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fillStyle = 'rgba(6,8,20,.7)'; g.fill(); g.clip();
+    // World-space drawing: centre on the player, rotate so your view direction points up.
+    g.translate(cx, cy); g.rotate(rot); g.scale(k, k); g.translate(-pos.x, -pos.z);
+    const COL = { W: 'rgba(120,190,255,.9)', '#': 'rgba(96,110,140,.95)', H: 'rgba(150,163,190,.95)', P: 'rgba(60,74,100,.9)', m: 'rgba(80,86,98,.85)', c: 'rgba(80,86,98,.7)', L: 'rgba(140,51,255,.9)', j: 'rgba(51,255,115,.85)' };
+    const [px, py] = [MAP.gx(pos.x), MAP.gy(pos.z)], rc = Math.ceil(range / CELL) + 1;
+    for (let y = Math.max(0, Math.floor(py - rc)); y <= Math.min(MAP.h - 1, Math.ceil(py + rc)); y++)
+      for (let x = Math.max(0, Math.floor(px - rc)); x <= Math.min(MAP.w - 1, Math.ceil(px + rc)); x++) {
+        const c = MAP.at(x, y); if (c === '~') continue;
+        const w = MAP.toWorld(x, y, 0, _mmV);
+        g.fillStyle = COL[c] || 'rgba(22,28,42,.85)'; g.fillRect(w.x - CELL / 2 - 0.05, w.z - CELL / 2 - 0.05, CELL + 0.1, CELL + 0.1);
+      }
+    // Recon sweep: a bright arm with a fading trail.
+    if (reconOn) {
+      for (let i = 0; i < 14; i++) {
+        const a0 = sweep - i * 0.06; g.beginPath(); g.moveTo(pos.x, pos.z); g.arc(pos.x, pos.z, range * 1.5, a0 - 0.06, a0); g.closePath();
+        g.fillStyle = `rgba(34,211,255,${0.22 * (1 - i / 14)})`; g.fill();
+      }
+    }
+    if (isHP() && game.phase !== 'intro') {   // the hill (filled, team colour) and the next one (dashed)
+      const h = activeHill(), nx = nextHill() || (!h ? HP.hills[0] : null);
+      if (h) { const col = HP.contested ? '255,154,61' : HP.owner === 0 ? '34,211,255' : HP.owner === 1 ? '255,59,78' : '244,246,255'; g.fillStyle = `rgba(${col},.32)`; g.fillRect(h.min.x, h.min.z, h.w, h.d); g.strokeStyle = `rgb(${col})`; g.lineWidth = 0.8; g.strokeRect(h.min.x, h.min.z, h.w, h.d); }
+      if (nx) { g.setLineDash([1.6, 1.2]); g.strokeStyle = 'rgba(154,166,204,.85)'; g.lineWidth = 0.6; g.strokeRect(nx.min.x, nx.min.z, nx.w, nx.d); g.setLineDash([]); }
+    }
+    for (const s of STRIKES) { g.strokeStyle = s.hostile ? '#ff3b4e' : '#ff7a1a'; g.lineWidth = 0.7; g.beginPath(); g.arc(s.target.x, s.target.z, s.radius, 0, 7); g.stroke(); }
+    // Enemy pings: solid, then fade.
+    const edgeR = range - 1.6, offMap = [];
+    for (const q of game.pings) {
+      const dx = q.x - pos.x, dz = q.z - pos.z, d = Math.hypot(dx, dz);
+      if (d > edgeR) { offMap.push({ q, ang: Math.atan2(dz, dx) + rot, d }); continue; }
+      const a = 1 - (T - q.t) / q.life, grow = 1 + (1 - a) * 0.4;
+      g.fillStyle = `rgba(255,59,78,${(a * a * 0.95).toFixed(3)})`; g.beginPath(); g.arc(q.x, q.z, 1.25 * grow, 0, 7); g.fill();
+      if (T - q.t < 0.25) { g.strokeStyle = `rgba(255,120,130,${1 - (T - q.t) / 0.25})`; g.lineWidth = 0.35; g.beginPath(); g.arc(q.x, q.z, 1.25 + (T - q.t) * 12, 0, 7); g.stroke(); }
+    }
+    // Teammates: always shown, live.
+    for (const r of game.roster) { const e = r.ent; if (r.team !== 0 || r.player || e.dead) continue; g.fillStyle = '#22d3ff'; g.beginPath(); g.arc(e.pos.x, e.pos.z, 1.05, 0, 7); g.fill(); }
+    g.restore();
+    // Fixed overlay: your arrow (always points up), view cone, rim and a north marker that orbits as you turn.
+    g.save(); g.translate(cx, cy);
+    g.fillStyle = 'rgba(255,255,255,.08)'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55); g.closePath(); g.fill();
+    if (!p.dead) { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -8); g.lineTo(5.5, 6); g.lineTo(0, 3); g.lineTo(-5.5, 6); g.closePath(); g.fill(); }
+    g.strokeStyle = reconOn ? 'rgba(34,211,255,.95)' : 'rgba(34,211,255,.6)'; g.lineWidth = reconOn ? 2 : 1.5; g.beginPath(); g.arc(0, 0, R, 0, 7); g.stroke();
+    // Off-radar pings: a red chevron on the rim pointing toward where the shot came from.
+    // Fades like a normal ping; nearer shots get a bigger chevron.
+    for (const o of offMap) {
+      const a = 1 - (T - o.q.t) / o.q.life, sz = clamp(9 - (o.d - range) * 0.08, 5, 9);
+      g.save(); g.rotate(o.ang); g.translate(R - 2, 0);
+      g.fillStyle = `rgba(255,59,78,${(a * a * 0.95).toFixed(3)})`;
+      g.beginPath(); g.moveTo(sz * 0.55, 0); g.lineTo(-sz * 0.6, -sz * 0.7); g.lineTo(-sz * 0.25, 0); g.lineTo(-sz * 0.6, sz * 0.7); g.closePath(); g.fill();
+      if (T - o.q.t < 0.25) { g.strokeStyle = `rgba(255,120,130,${1 - (T - o.q.t) / 0.25})`; g.lineWidth = 1.5; g.beginPath(); g.arc(0, 0, sz + (T - o.q.t) * 30, 0, 7); g.stroke(); }
+      g.restore();
+    }
+    const nA = rot - Math.PI / 2;
+    g.fillStyle = '#e9eefc'; g.font = '700 11px "Chakra Petch",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('N', Math.cos(nA) * (R - 9), Math.sin(nA) * (R - 9));
+    g.restore();
+  },
+};
+
+// =====================================================================  menu, pause, loop
+const clock = new THREE.Clock();
+let attract = 0, tourCurve = null, tourYaw = null;
+function enterPlay() {
+  closeDropdowns();
+  initAudio(); setMusic(false);
+  game.state = 'play';
+  $('menu').classList.add('hidden'); $('pause').classList.add('hidden'); $('hud').classList.remove('hidden');
+  if (game.phase !== 'live') $('cine').classList.remove('hidden');
+  if (game.spectate) return;   // spectating: no mouse capture, clicks switch bots
+  try { const r = renderer.domElement.requestPointerLock?.(); r?.catch?.(() => { if (!PAD.usingPad) hud.toast('Mouse capture blocked: hold a mouse button and drag to look'); }); } catch (e) { if (!PAD.usingPad) hud.toast('Mouse capture blocked: hold a mouse button and drag to look'); }
+}
+function pause() {
+  if (game.state !== 'play') return;
+  hud.show('boarddim', false);
+  game.state = 'paused'; input.fire = input.ads = false; input.down.clear(); syncSettingsUI();
+  $('pause').classList.remove('hidden'); $('hud').classList.add('hidden'); $('cine').classList.add('hidden'); $('fade').style.opacity = 0; hud.show('death', false); hud.show('board', false);
+}
+// Esc is left to the browser (it releases the mouse / leaves fullscreen); it never opens the menu.
+// P opens and closes the pause menu. Losing the mouse just asks you to click back in.
+document.addEventListener('pointerlockchange', () => {
+  input.locked = !!document.pointerLockElement;
+  if (!input.locked && game.state === 'play' && !PAD.usingPad && !game.spectate) { input.fire = input.ads = false; hud.toast('Click to grab the mouse again · P to pause'); }
+});
+addEventListener('keydown', e => {
+  if (e.code === 'KeyP' && game.state === 'play') { e.preventDefault(); document.exitPointerLock?.(); pause(); return; }
+  if ((e.code === 'KeyP' || e.code === 'Enter') && game.state === 'paused') { e.preventDefault(); enterPlay(); }
+});
+// Switching away from the game (another app or tab) still pauses it.
+addEventListener('blur', () => { if (game.state === 'play') pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && game.state === 'play') pause(); });
+async function enterFullscreen() {
+  try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch (e) { /* not allowed here */ }
+  updateFsUI();
+}
+function toggleFullscreen() { if (document.fullscreenElement) document.exitFullscreen?.(); else enterFullscreen(); }
+function updateFsUI() { const t = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen'; $('pfs').textContent = t; $('fs').textContent = t; refreshHints(true); }
+document.addEventListener('fullscreenchange', updateFsUI);
+$('pfs').addEventListener('click', toggleFullscreen);
+updateFsUI();
+$('play').addEventListener('click', () => { game.spectate = false; nnMatchStart(); if (!game.roster.length) game.setup(); else game.reset(); enterPlay(); });
+$('resume').addEventListener('click', enterPlay);
+$('quit').addEventListener('click', () => {
+  if (game.state === 'settings') { closeMenuSettings(); return; } nnFlush(); game.state = 'menu'; intro.hide(); setMusic(true); $('pause').classList.add('hidden'); $('menu').classList.remove('hidden'); $('result').classList.add('hidden'); });
+$('fs').addEventListener('click', toggleFullscreen);
+// Main-menu Settings: the pause panel without Resume; Back returns to the main menu.
+function openMenuSettings() {
+  game.state = 'settings'; syncSettingsUI();
+  $('ptitle').textContent = 'SETTINGS'; $('resume').classList.add('hidden'); $('quit').textContent = 'Back';
+  $('menu').classList.add('hidden'); $('pause').classList.remove('hidden');
+}
+function closeMenuSettings() {
+  closeDropdowns();
+  game.state = 'menu'; $('pause').classList.add('hidden'); $('menu').classList.remove('hidden');
+  $('ptitle').textContent = 'PAUSED'; $('resume').classList.remove('hidden'); $('quit').textContent = 'Back to menu';
+  if ($('ctrls').style.display !== 'none') $('pctrl').click();
+}
+$('msettings').addEventListener('click', openMenuSettings);
+// Map picker: switching maps rebuilds the world, so it reloads the page onto the new map.
+for (const b of document.querySelectorAll('.mapbtn')) b.addEventListener('click', () => switchMap(b.dataset.map));
+// Pause menu: Controls toggles the key list in place of the settings.
+$('pctrl').addEventListener('click', () => {
+  const show = $('ctrls').style.display === 'none';
+  $('ctrls').style.display = show ? 'grid' : 'none';
+  document.querySelector('.pset').style.display = show ? 'none' : '';
+  for (const n of document.querySelectorAll('#pause .pnote')) n.style.display = show ? 'none' : '';
+  $('pctrl').textContent = show ? 'Settings' : 'Controls';
+});
+// Menu music: starts on your first click or key press on the menu (browsers block sound before that).
+const kickMusic = () => { if (game.state === 'menu') { initAudio(); setMusic(true); } setTimeout(() => $('soundhint').classList.toggle('hidden', audio.ctx?.state === 'running'), 300); };
+addEventListener('pointerdown', kickMusic); addEventListener('keydown', kickMusic);
+// Settings controls (main menu and pause menu share them; every [data-setting] control stays in sync).
+const FMT = { padSens: v => v.toFixed(2), padAdsSens: v => `${Math.round(v * 100)}%`, sens: v => v.toFixed(2), adsSens: v => `${Math.round(v * 100)}%`, fov: v => `${v}°`, volume: v => `${Math.round(v * 100)}%`, camMotion: v => `${Math.round(v * 100)}%` };
+function syncSettingsUI() {
+  for (const el of document.querySelectorAll('[data-setting]')) {
+    const k = el.dataset.setting;
+    if (el.type === 'checkbox') el.checked = !!settings[k]; else el.value = settings[k];
+    if (el.type === 'range') el.style.setProperty('--p', `${((+el.value - +el.min) / (+el.max - +el.min)) * 100}%`);
+  }
+  for (const el of document.querySelectorAll('[data-for]')) el.textContent = FMT[el.dataset.for](settings[el.dataset.for]);
+  syncDropdowns();
+}
+// Dropdowns: each settings <select> is shown as a button that opens a list of all its options (mouse or controller).
+// The hidden <select> still holds the value, so saving and syncing work as before.
+const DROPDOWNS = [];
+for (const sel of document.querySelectorAll('#pause select[data-setting]')) {
+  const dd = document.createElement('div'); dd.className = 'dd';
+  dd.innerHTML = '<button class="ddbtn" type="button"><span></span><i>▾</i></button>';
+  const list = document.createElement('div'); list.className = 'ddlist hidden';
+  for (const [i, o] of [...sel.options].entries()) { const it = document.createElement('div'); it.textContent = o.text; it.dataset.i = i; list.appendChild(it); }
+  dd.appendChild(list); sel.after(dd);
+  const D = { sel, dd, btn: dd.firstChild, list, hi: 0 };
+  D.btn.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); toggleDropdown(D); });
+  list.addEventListener('click', e => { e.stopPropagation(); const it = e.target.closest('[data-i]'); if (it) pickDropdown(D, +it.dataset.i); });
+  DROPDOWNS.push(D);
+}
+function openDropdown() { return DROPDOWNS.find(D => D.dd.classList.contains('open')) || null; }
+function closeDropdowns() { for (const D of DROPDOWNS) { D.dd.classList.remove('open'); D.list.classList.add('hidden'); } }
+function toggleDropdown(D) {
+  const was = D.dd.classList.contains('open'); closeDropdowns(); if (was) return;
+  const r = D.btn.getBoundingClientRect();
+  D.list.style.left = `${r.left}px`; D.list.style.width = `${r.width}px`;
+  D.list.classList.remove('hidden'); D.dd.classList.add('open'); D.hi = D.sel.selectedIndex;
+  const h = D.list.offsetHeight;   // open downward unless it would run off the screen
+  D.list.style.top = `${r.bottom + h + 6 > innerHeight ? r.top - h - 4 : r.bottom + 4}px`;
+  syncDropdowns();
+}
+function pickDropdown(D, i) {
+  D.sel.selectedIndex = i; D.sel.dispatchEvent(new Event('change', { bubbles: true })); closeDropdowns(); syncDropdowns();
+}
+function syncDropdowns() {
+  for (const D of DROPDOWNS) {
+    D.btn.firstChild.textContent = D.sel.options[D.sel.selectedIndex]?.text || '';
+    for (const it of D.list.children) { it.classList.toggle('sel', +it.dataset.i === D.sel.selectedIndex); it.classList.toggle('hi', +it.dataset.i === D.hi && D.dd.classList.contains('open')); }
+  }
+}
+addEventListener('pointerdown', e => { if (!e.target.closest('.dd')) closeDropdowns(); });
+for (const el of document.querySelectorAll('[data-setting]')) {
+  el.addEventListener(el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input', () => {
+    const k = el.dataset.setting;
+    settings[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+    saveSettings(); syncSettingsUI();
+    if (k === 'quality') applyQuality();
+    if (k === 'map') switchMap(settings.map);
+    if (k === 'volume' && audio.master) audio.master.gain.value = settings.volume;
+  });
+}
+syncSettingsUI();
+// Map names in the HUD, intro and menu.
+function updateMapTexts() {
+  const M = MODES[modeId()];
+  $('ctitle').firstElementChild.textContent = MAP_DEF.title;
+  $('cmode').textContent = M.name; $('climit').textContent = `FIRST TO ${M.limit} · 6 V 6`;
+  for (const b of document.querySelectorAll('.mapbtn')) b.classList.toggle('on', b.dataset.map === MAP_ID);
+  for (const b of document.querySelectorAll('.modebtn')) b.classList.toggle('on', b.dataset.mode === modeId());
+}
+for (const b of document.querySelectorAll('.modebtn')) b.addEventListener('click', () => { settings.mode = b.dataset.mode; saveSettings(); updateMapTexts(); });
+updateMapTexts();
+// Switch maps in place: rebuild collision, scenery, lighting, spawns, bot data and intro pens. No reload,
+// so menu music keeps playing.
+function switchMap(id) {
+  if (id === MAP_ID || !MAPS[id]) return;
+  setMapData(id); rebuildWorld(); rebuildBotMapData(); rebuildSpawnCandidates(); rebuildBarriers(); setBarriers(0, 0); buildHills(); resetHP();
+  settings.map = MAP_ID; saveSettings();
+  try { history.replaceState(null, '', '#map=' + MAP_ID); } catch (e) { /* ignore */ }
+  updateMapTexts();
+}
+renderer.domElement.addEventListener('click', () => { if (game.state === 'play' && !document.pointerLockElement) { try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } } });
+addEventListener('resize', resize);
+
+// Damage screen + heartbeat + muffled hearing, driven by your health. Rises fast when hit, eases off as you heal.
+const hurtFx = { h: 0, lastBeat: -9, pulse: 0 };
+function updateHurtFx(dt) {
+  const p = game.spectate ? specTarget() || player : player, live = game.state === 'play' || game.state === 'paused';
+  const hp = live ? (p.dead ? 0 : p.health / p.maxHealth) : 1;
+  const target = Math.pow(clamp((1 - hp - 0.04) / 0.96, 0, 1), 1.1);
+  hurtFx.h = damp(hurtFx.h, target, target > hurtFx.h ? 12 : 3, dt);
+  p.hitFlash = Math.max(0, (p.hitFlash || 0) - dt * 3.2);
+  // Heartbeat below 40% health, faster the lower you go.
+  const T = gameTime;
+  if (live && !p.dead && hp < 0.4 && game.state === 'play' && !game.spectate) {
+    const gap = lerp(0.62, 1.05, hp / 0.4);
+    if (T - hurtFx.lastBeat > gap) { hurtFx.lastBeat = T; play2D('heart', lerp(0.95, 0.5, hp / 0.4)); }
+  }
+  hurtFx.pulse = live && !p.dead && hp < 0.4 ? Math.exp(-(T - hurtFx.lastBeat) * 7) : 0;
+  const u = hurtPass.uniforms;
+  u.uHurt.value = hurtFx.h; u.uHit.value = live ? p.hitFlash : 0; u.uPulse.value = hurtFx.pulse; u.uTime.value = T;
+  hurtPass.enabled = hurtFx.h > 0.003 || u.uHit.value > 0.003;
+  if (audio.lp) audio.lp.frequency.value = lerp(20000, 650, hurtFx.h * hurtFx.h);
+}
+// Frame timing from the display's own vsync timestamps (not the time the callback happened to run), lightly
+// smoothed, so motion like the aim-down-sights zoom steps evenly instead of jittering when frames arrive unevenly.
+let lastTs = -1, smoothDt = 1 / 60;
+function frame(ts) {
+  const raw = lastTs < 0 || ts === undefined ? clock.getDelta() : Math.max(0, (ts - lastTs) / 1000); lastTs = ts ?? -1;
+  smoothDt = raw > 0.1 ? 1 / 60 : lerp(smoothDt, raw, raw > smoothDt * 1.8 ? 0.6 : 0.25);   // react quickly to real hitches
+  const dt = Math.min(smoothDt, 1 / 20);
+  pollPad(dt);
+  if (game.state === 'play') trackPerf(raw, player.ads > 0.01 && player.ads < 0.99 || input.fire);
+  if (game.state === 'play') {
+    gameTime += dt;
+    game.updatePhase(dt);
+    if (game.phase !== 'intro') for (const e of ENTITIES) if (!e.inactive && (!e.dead || e === player) && (game.live || e === player)) e.update(dt);
+    updateExplosives(dt);
+    game.update(dt);
+    if (game.spectate && game.phase !== 'intro') spectateCamera(dt);
+  } else if (game.state === 'menu' || game.state === 'settings') {
+    attract += dt * 0.05;
+    if (MAP_DEF.tour) {   // indoors: glide through the lanes and spawn rooms on a smooth closed loop
+      if (!tourCurve || tourCurve.mapId !== MAP_ID) {
+        tourCurve = new THREE.CatmullRomCurve3(MAP_DEF.tour.map(([gx, gy]) => gridToWorld(gx, gy).setY(2.3)), true, 'centripetal');
+        tourCurve.mapId = MAP_ID; tourYaw = null;
+      }
+      // ~5 minutes per loop (about walking pace). The view turns gently toward where the path is heading well ahead, so corners
+      // are taken with a slow pan instead of a whip.
+      const u = (attract * 0.07) % 1, p = tourCurve.getPointAt(u), ahead = tourCurve.getPointAt((u + 0.035) % 1);
+      const want = Math.atan2(ahead.x - p.x, ahead.z - p.z);
+      if (tourYaw === null) tourYaw = want;
+      tourYaw += clamp(wrapAngle(want - tourYaw) * Math.min(1, dt * 0.35), -0.22 * dt, 0.22 * dt);   // never faster than ~13°/s
+      camera.position.copy(p).setY(2.3 + Math.sin(attract * 1.2) * 0.05);
+      camera.lookAt(p.x + Math.sin(tourYaw) * 10, 1.9, p.z + Math.cos(tourYaw) * 10);
+    } else {
+      camera.position.set(Math.cos(attract) * 52, 22 + Math.sin(attract * 2) * 4, Math.sin(attract) * 52);
+      camera.lookAt(0, 3, 0);
+    }
+    camera.fov = vfov(95); camera.updateProjectionMatrix();
+  }
+  hpVisuals(gameTime);
+  recordTick(dt);
+  updateDebris(game.state === 'paused' ? 0 : dt);
+  updateFx(game.state === 'paused' ? 0 : dt);
+  updateTraffic(dt);
+  updateHurtFx(game.state === 'paused' ? 0 : dt);
+  vmScene.visible = game.state === 'play' && game.phase !== 'intro' && (game.spectate ? specVMOn() : !player.dead);
+  vmPass.enabled = vmScene.visible;
+  hud.update(); specHud();
+  input.pressed.clear(); input.mdx = input.mdy = 0;
+  composer.render();
+  requestAnimationFrame(frame);
+}
+
+// =====================================================================  boot
+rebuildWorld();
+buildSky();
+applyQuality();
+window.claude?.hot?.snapshot?.(() => ({ settings }));
+$('loading').classList.add('hidden');
+$('play').classList.remove('hidden'); $('fs').classList.remove('hidden'); $('msettings').classList.remove('hidden'); $('spectate').classList.remove('hidden');
+requestAnimationFrame(frame);
+/*TEST_HOOK*/

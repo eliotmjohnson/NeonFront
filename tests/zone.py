@@ -1,0 +1,40 @@
+import asyncio, re, subprocess, time, glob
+from playwright.async_api import async_playwright
+import os
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # project folder
+from _harness import PAGE, PORT, serve, ready
+src=open(f'{ROOT}/src/shell.html').read()
+js='\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/0*.js')))
+hook='''window.__zone = (cfg) => {
+  if (!game.roster.length) game.setup();
+  game.state = 'play'; game.phase = 'live'; intro.hide(); $('menu').classList.add('hidden'); $('hud').classList.remove('hidden');
+  STRIKES.length = 0;
+  player.spawn(V3(-37.5, 0, 28.5), cfg.yaw); player.shieldUntil = 0;
+  const bot = ENTITIES.find(e => e.team === 1);
+  STRIKES.push(new OrbitalStrike(bot, V3(-37.5 + cfg.dx, 0, 28.5 + cfg.dz)));
+  const dt = 1/60;
+  for (let i = 0; i < cfg.t / dt; i++) { gameTime += dt; updateExplosives(dt); player.update(dt); }
+  hud.update(); composer.render();
+  return [$('zsub').textContent, $('zdist').textContent, $('zarrow').style.transform];
+};'''
+lines=js.split('\n'); imports=[l for l in lines if l.startswith('import ')]; body='\n'.join(l for l in lines if not l.startswith('import '))
+body=body.replace('/*TEST_HOOK*/', hook).replace('requestAnimationFrame(frame);\n', '')
+html=src.replace('<!--SCRIPT-->','<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script><script type="module">\n'+'\n'.join(imports)+'\n{\n'+body+'\nwindow.__ready = 1;\n}\n</script>')
+html=re.sub(r'<link[^>]*fonts\.googleapis[^>]*>','',html)
+open(f'{ROOT}/tests/{PAGE}','w').write(html)
+srv=serve()
+VIEWS={"zin": {"yaw": 0, "dx": 6, "dz": 0, "t": 0.5}, "znear": {"yaw": 0, "dx": 0, "dz": -24, "t": 0.5}}
+async def main():
+    async with async_playwright() as p:
+        b=await p.chromium.launch(channel='chrome',headless=True,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        pg=await b.new_page(viewport={'width':1280,'height':720}); logs=[]
+        pg.on('pageerror',lambda e: logs.append(f'PAGEERROR: {e}'))
+        await pg.goto(f'http://localhost:{PORT}/{PAGE}'); await ready(pg)
+        for name,cfg in VIEWS.items():
+            import json
+            print(name, await pg.evaluate(f'window.__zone({json.dumps(cfg)})'))
+            await pg.wait_for_timeout(300)
+            await pg.screenshot(path=f'/tmp/v_{name}.png')
+        print('\n'.join(logs) or 'no page errors')
+        await b.close()
+asyncio.run(main()); srv.terminate()
