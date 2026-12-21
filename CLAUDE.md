@@ -19,7 +19,9 @@ important changes or a lesson is learned, add it here (especially to "Things to 
   (manual Export / Load model, no helper).
 - **Deploy**: GitHub repo `eliotmjohnson/NeonFront` (public, branch `main`). `.github/workflows/pages.yml` publishes the
   committed root `index.html` to https://eliotmjohnson.github.io/NeonFront/ on every push to `main`. CI doesn't build
-  (it has no `ml/data` or model), so run `python3 build.py` and commit `index.html` before pushing. `ml/data/` and
+  (it has no `ml/data` or model). Git hooks in `.githooks/` (`git config core.hooksPath .githooks`, set on this Mac)
+  make sure it's fresh: pre-commit runs `build.py` and adds `index.html` to every commit; pre-push to `main` rebuilds and
+  refuses if the committed `index.html` differs (e.g. a new model since the last commit). `ml/data/` and
   `ml/sim/` are git-ignored: never commit recordings. The built page includes Eliot's habit stats (public).
 - Syntax check: `cat src/0*.js > /tmp/all.mjs && node --check /tmp/all.mjs`.
 - `#map=spire&mode=hp` in the URL picks the map and mode. three.js comes from the CDN, so the game needs internet.
