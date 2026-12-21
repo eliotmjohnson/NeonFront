@@ -1,0 +1,5 @@
+#!/bin/sh
+# Every commit ships a fresh build: rebuild index.html from src/ + the current model and habits, and include it.
+cd "$(git rev-parse --show-toplevel)" || exit 1
+python3 build.py >/dev/null || { echo "pre-commit: build.py failed; nothing committed." >&2; exit 1; }
+git add index.html

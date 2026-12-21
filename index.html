@@ -5040,7 +5040,16 @@ async function nnServerCheck() {
   if (!NF.server) return;
   try {
     SRV.status = await (await fetch('/api/status')).json(); SRV.err = false;
-    if (!SRV.synced) { SRV.synced = true; nnSyncAll(new Set(SRV.status.ids)); }
+    if (!SRV.synced) {
+      SRV.synced = true; nnSyncAll(new Set(SRV.status.ids));
+      // The Mac is the real record. If this browser's habit stats are behind it (another browser or profile, cleared
+      // storage), take the Mac's copy so the panel and the bots use all of your play.
+      if ((SRV.status.habitsMatches || 0) > (TR.matches || 0)) {
+        const h = await (await fetch('/api/habits')).json();
+        if (h && h.st && (h.v === 1 || h.v === 2)) { delete h.samples; delete h.models; h.v = 2; h.st.bursts ||= [[], [], []]; h.st.gaps ||= [[], [], []];
+          for (const k of Object.keys(TR)) delete TR[k]; Object.assign(TR, h); saveTrained(); trainedProfile = null; }
+      }
+    }
     const want = SRV.status.model && SRV.status.model.trained, have = NN.model && NN.model.j.meta && NN.model.j.meta.trained;
     if (want && want !== have && (!SRV.pending || SRV.pending.meta.trained !== want)) {
       const j = await (await fetch('/api/model')).json();
@@ -5343,8 +5352,8 @@ function trainedUI() {
     net += SRV.err || !s ? `<div><b>Mac helper</b> not reachable: matches are kept in this browser; restart <code>ml/serve.py</code>.</div>`
       : `<div><b>Mac helper</b> ${s.matches} matches (${Math.round(s.minutes)} min) on the Mac · ${s.training ? 'training now…' : s.newMinutes >= s.threshold ? 'training soon' : `next training after ${Math.ceil(s.threshold - s.newMinutes)} more min of play`}${s.last ? ` · last run: ${hud.esc(s.last)}` : ''}${SRV.pending ? ' · new model ready for the next match' : ''}</div>`;
   }
-  const r = median(S.react);
-  el.innerHTML = `<div class="trh">${TR.matches} match${TR.matches === 1 ? '' : 'es'} learned · ${Math.round(mins)} min of your play · ${Math.round(recMin)} min recorded for the net (${NN.recMatches} matches)</div>`
+  const r = median(S.react), mac = NF.server && SRV.status && !SRV.err;   // with the helper, the Mac's recordings are the real count
+  el.innerHTML = `<div class="trh">${TR.matches} match${TR.matches === 1 ? '' : 'es'} learned · ${Math.round(mins)} min of your play · ${Math.round(mac ? SRV.status.minutes : recMin)} min recorded for the net (${mac ? SRV.status.matches : NN.recMatches} matches)</div>`
     + net + trigLine()
     + `<div><b>You</b> react ${r ? Math.round(r * 1000) + ' ms' : '–'} · accuracy ${S.shots ? Math.round(S.hits / S.shots * 100) + '%' : '–'} · headshots ${S.hits ? Math.round(S.heads / S.hits * 100) + '%' : '–'}${mins > 1 ? ` · ${Math.round(S.jumps / mins)} jumps, ${Math.round(S.slides / mins)} slides /min` : ''}</div>`;
 }
