@@ -1,7 +1,11 @@
 # NEON FRONT (browser version)
 
-A Call of Duty–style arena shooter in the browser. Open `index.html` in Chrome or Safari to play
-(it needs an internet connection because it loads three.js from a CDN).
+A Call of Duty–style arena shooter in the browser.
+
+**Play it: https://eliotmjohnson.github.io/NeonFront/**
+
+You can also open `index.html` in Chrome or Safari (it needs an internet connection because it loads three.js from a CDN).
+Every push to `main` deploys `index.html` to that address.
 
 - Source is in `src/`. `python3 build.py` makes the production `index.html` (best Trained model built in).
 - Dev mode with automatic training of the Trained bots: `ml/.venv/bin/python ml/serve.py`, then play at http://localhost:8800.
