@@ -50,7 +50,13 @@ important changes or a lesson is learned, add it here (especially to "Things to 
   `~/Downloads/neonfront-training*.json`. Its last line starts with `RESULT:` (the helper shows that in the game).
 - The network is written twice: PyTorch in `ml/train.py`, hand-written JS in `src/07n_neural.js`. Change both together;
   `tests/trained.py` checks they agree (parity). The observation layout (`nnObs`) is the contract: changing it means
-  bumping `NN_VERSION`, and old recordings and models stop loading.
+  bumping `NN_VERSION`, and old recordings and models stop loading (now v2: 79 inputs, the last 3 are own burst time,
+  time since last shot, sliding; 11 action heads incl. `slide`). Older match files are kept but skipped.
+- What the net controls for a Trained bot with a model (`nnNow()` / `nn.pick`): fight movement, sprint, stance, ADS,
+  push-vs-hold, fire, grenades, jumps, slides. Learned but unused: reload, yaw, pitch (aim stays with the measured aim
+  skill). Fire only after reaction time, on target, line clear; a clean shot held 1.5 s hands the trigger to the
+  standard burst logic for 1 s. Grenades only at a seen or legally known enemy. Without a model, or when unfamiliar:
+  habit rates (bursts, slides/min, jumps/min, grenade chance) as before.
 
 ## Tests (headless Chrome via Playwright)
 - One-time setup: the venv above, and `cd tests && npm install` (installs three.js for the test pages).
@@ -107,15 +113,22 @@ important changes or a lesson is learned, add it here (especially to "Things to 
 - The net's odds are per 0.1 s step and depend on what the bot is doing now ("raise the gun in the next tick, given I'm
   on the hip"), not "how often to do X". Follow its picks every step (stance, ADS, movement do); rolling them on a
   slower timer made Trained bots aim far less than the player they learned from.
+- Rare one-off actions (grenade, slide, jump): the net's rates match on recorded play (checked: predicted vs actual
+  within ~10%), so don't "calibrate" them. They were lost in live play because a "do it now" came when the game didn't
+  allow it; `nnWants` keeps it for a moment (`NN_HOLD`). A throw at an enemy in view needs a fresh pick, else the memory
+  turns "throw where he was" into "throw at him". The rest of the gap is fewer chances (Trained bots push less).
 - Synthetic test data is narrow, so the "unfamiliar situation" fallback fires constantly in real matches with the
   test model; tests that need the net in control set `NN.model.ood = Infinity`.
 - The player's `eyePos()` is the camera (with bob); for anything shared between player and bots use the body eye
   `pos.y + eye` (as `nnSees` does).
 - Hiding a test enemy by dropping it below the map doesn't hide it on Skydock (open void); move it far away instead.
 - `Bot.trainedBody` sets stance to stand when there's no model; temporarily set `lvl` to another tier to test stances.
-- Wall-hack hunt-to-hidden on Hardpoint uses a few hundred checks with a 0% chance level, so a single suspicious hunt
-  fails it now and then (seen with Veteran bots too). Rerun that config before suspecting a real leak; the strict
-  checks (unexplained knowledge, targets without sight) must always be 0.
+- Wall-hack hunt-to-hidden: a few hunts onto a hidden enemy happen by luck (seen with Veteran bots too), so it fails
+  only if the count is too high to be chance (Poisson, p < 0.001 at max(chance, 0.5%); e.g. 8+ of 367). The strict
+  checks (unexplained knowledge, targets without sight) must always be exactly 0.
+- `tests/trained.py` is deterministic: the page's `Math.random` is a seeded generator and training is seeded on the
+  CPU, so every run gives identical numbers. If it fails, it's a real change, not luck. Its "no enemy in view" trial
+  starts just after losing sight (as the scripted recordings do); with no last contact it was an unfamiliar situation.
 - Test servers need a big connection queue (`request_queue_size = 128`): Python's default of 5 drops connections when
   Chrome loads three.js's modules in a burst, a module fails, and the page never starts (looks like a random timeout).
 - zsh doesn't split `$var` into words; use `${=var}` or bash when a variable holds several arguments.
@@ -123,5 +136,7 @@ important changes or a lesson is learned, add it here (especially to "Things to 
 
 ## Planned next
 - Neural bots: steps 1–4 of `docs/neural-bot-plan.md` are built; what's left is real data (Eliot's play) and the
-  optional RL polish. Learned but not yet used in game: fire, reload, grenade, jump and look heads.
+  optional RL polish. Master-bot test (v2): bursts and jumps copied closely; grenades ~1/2 of target, slides ~3/4,
+  ADS low. Ideas: "plays like me" report vs Eliot's recordings,
+  pre-train on bot data then fine-tune (keep encoder, fresh heads), train after every match.
 - Trained-tier ideas not done yet: fade old map-heatmap positions; a plain-language "what it learned" panel.

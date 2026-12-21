@@ -168,7 +168,7 @@ body.intro #hud,body.intro #overlay{display:none}
 <div id="result" class="hidden"><h1 id="rtitle">VICTORY</h1><p id="rsub"></p></div>
 
 <style>
-#menu{position:fixed;inset:0;display:grid;align-content:center;padding:clamp(20px,6vw,80px);background:linear-gradient(90deg,rgba(5,3,14,.92) 0%,rgba(5,3,14,.7) 40%,rgba(5,3,14,0) 75%);overflow:auto}
+#menu{position:fixed;inset:0;display:grid;align-content:center;padding:clamp(20px,6vw,80px);scroll-padding:24px;background:linear-gradient(90deg,rgba(5,3,14,.92) 0%,rgba(5,3,14,.7) 40%,rgba(5,3,14,0) 75%);overflow:auto}
 #menu .wrap{max-width:560px;display:grid;gap:22px}
 #menu h1{margin:0;font-size:clamp(52px,9vw,104px);line-height:.92;font-weight:700;color:#fff;text-shadow:0 0 28px rgba(34,211,255,.55),0 0 2px #fff}
 #menu h1 span{color:var(--cyan)}
@@ -209,7 +209,8 @@ body.intro #hud,body.intro #overlay{display:none}
 .pset{width:min(92vw,760px);text-align:left;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
 .pset .val{float:right;color:var(--cyan);font-weight:600}
 /* Settings: one vertical list (label · value · control) so up/down on a controller moves straight down the list. */
-#pause .pset{grid-template-columns:1fr;gap:2px;width:min(620px,92vw);padding:8px 10px;max-height:58vh;overflow-y:auto;text-align:left}
+#pause .pset{grid-template-columns:1fr;gap:2px;width:min(620px,92vw);padding:14px 18px;max-height:58vh;overflow-y:auto;text-align:left;scroll-padding:18px 0}
+/* scroll-padding: a row the controller scrolls to stops short of the edge, so its focus glow isn't cut off */
 #pause .pset label{grid-template-columns:1fr 64px 230px;align-items:center;gap:12px;padding:5px 10px;min-height:42px;border-radius:8px;color:var(--ink);font-size:15px}
 #pause .pset label .val{float:none;text-align:right}
 #pause .pset select,#pause .pset input[type=range]{min-height:32px}
@@ -231,7 +232,7 @@ body.intro #hud,body.intro #overlay{display:none}
 .ddlist div.sel{color:var(--cyan);font-weight:700}.ddlist div.sel::before{content:'✓ '}
 .trbox{padding:8px 10px;font-size:13px;line-height:1.5;color:var(--mute,#9aa6c8)}
 .trbox b{color:var(--ink)}.trbox .trh{color:var(--cyan);font-weight:600;margin-bottom:2px}
-.trbtns{display:flex;gap:8px;margin-top:8px}.trbtns .btn{padding:6px 12px;font-size:13px;min-width:0}
+.trbtns{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-top:10px;max-width:260px}.trbtns .btn{padding:8px 12px;font-size:13px;min-width:0}
 #pause .pset .chk{display:flex;flex-direction:row-reverse;justify-content:space-between}
 .padfocus{outline-offset:2px}
 .kc{display:inline-block;border:1.5px solid currentColor;border-radius:5px;padding:0 .4em;font-size:.82em;line-height:1.45;min-width:1.5em;text-align:center;vertical-align:.08em;font-weight:700}

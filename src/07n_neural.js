@@ -16,10 +16,11 @@ const NF = window.NF_BUILD || { dev: true }, DEV = NF.dev !== false;
 const NN_HZ = 10, NN_DT = 1 / NN_HZ;
 const NN_K = 3, NN_ENT = 8, NN_SELF = 14, NN_RAYS = 12, NN_RAY_LEN = 12;
 // Observation layout: [self 14][visible enemies 3 x 8][known enemies 2 x 5][teammates 4][wall rays 12][objective 8][last contact 4]
-const NN_OBS = NN_SELF + NN_K * NN_ENT + 10 + 4 + NN_RAYS + 8 + 4;   // 76
-const NN_VERSION = 1;
-// What you did next. Trained bots use move / sprint / stance / ads today; the rest are recorded and learned for later.
-const NN_HEADS = { move: 9, sprint: 2, stance: 3, ads: 2, fire: 2, reload: 2, nade: 2, jump: 2, yaw: 9, pitch: 5 };
+const NN_OBS = NN_SELF + NN_K * NN_ENT + 10 + 4 + NN_RAYS + 8 + 4 + 3;   // 79 (the last 3: your trigger and slide, see nnObs)
+const NN_VERSION = 2;   // 2: slide action; own firing / sliding inputs (v1 recordings and models no longer load)
+// What you did next. Trained bots follow move / sprint / stance / ads / fire / nade / jump / slide; reload, yaw and
+// pitch are learned but not used (aim stays with the bot's measured aim skill, so the net can't make an aimbot).
+const NN_HEADS = { move: 9, sprint: 2, stance: 3, ads: 2, fire: 2, reload: 2, nade: 2, jump: 2, yaw: 9, pitch: 5, slide: 2 };
 const NN_HEAD_NAMES = Object.keys(NN_HEADS);
 const MOVE_NAMES = ['still', 'forward', 'forward-right', 'right', 'back-right', 'back', 'back-left', 'left', 'forward-left'];
 const YAW_EDGES = [-0.6, -0.25, -0.08, -0.02, 0.02, 0.08, 0.25, 0.6], PITCH_EDGES = [-0.15, -0.03, 0.03, 0.15];
@@ -29,6 +30,7 @@ const NN_COS_FOV = Math.cos(THREE.MathUtils.degToRad(52));
 function nnState(a) { return a.nnS ||= { seenP: V3(), seenT: -99, h: null, next: 0, out: null }; }
 const nnStance = a => (a.isPlayer ? (a.prone ? 2 : a.crouch ? 1 : 0) : a.stance === 'prone' ? 2 : a.stance === 'crouch' ? 1 : 0);
 const nnSprinting = a => (a.isPlayer ? !!a.sprint : Math.hypot(a.vel.x, a.vel.z) > 6.5);   // bots: running faster than a jog
+const nnSliding = a => (a.isPlayer ? !!a.slide : gameTime < (a.slideUntil ?? -1));
 // Own eyes only: in front (52 degrees either side of where you face), within 80 m, nothing in the way.
 function nnSees(a, e) {
   const dx = e.pos.x - a.pos.x, dz = e.pos.z - a.pos.z, d = Math.hypot(dx, dz);
@@ -95,6 +97,13 @@ function nnObs(a, vis) {
   // Last contact: where you last saw an enemy yourself, and how long ago.
   const age = T - S.seenT;
   if (age < 10) { const wx = S.seenP.x - a.pos.x, wz = S.seenP.z - a.pos.z; put(1); put(relF(wx, wz) / 40); put(relR(wx, wz) / 40); put(Math.min(Math.hypot(wx, wz), 60) / 40); }
+  else i += 4;
+  // Your trigger and slide: how long you've been holding fire (a burst; shots less than 0.25 s apart), how long since
+  // your last shot, and whether you're sliding. Without these the net can't tell a burst from a pause, so it couldn't
+  // learn how long you fire and how long you wait between bursts.
+  if (a.lastFire !== S.lf) { if (a.lastFire - (S.lf ?? -99) > 0.25) S.bf = a.lastFire; S.lf = a.lastFire; }
+  const sinceShot = T - (a.lastFire ?? -99);
+  put(sinceShot < 0.25 ? Math.min(2, T - (S.bf ?? T)) / 2 : 0); put(Math.min(1, sinceShot / 2)); put(nnSliding(a));
   return out;
 }
 // The direction for a move class, relative to where the agent faces (0 = still).
@@ -126,13 +135,14 @@ function nnRecordTick(p, R = NREC) {
     a[1] = nnSprinting(p) ? 1 : 0; a[2] = nnStance(p); a[3] = (p.isPlayer ? p.ads : p.adsA || 0) > 0.5 ? 1 : 0; a[4] = p.lastFire > P.fire ? 1 : 0;
     a[5] = p.reloading && !P.rel ? 1 : 0; a[6] = p.grenades < P.gren ? 1 : 0; a[7] = R.jumped ? 1 : 0;
     a[8] = nnBin(wrapAngle(p.yaw - P.yaw), YAW_EDGES); a[9] = nnBin(p.pitch - P.pitch, PITCH_EDGES);
+    a[10] = nnSliding(p) && !P.slid ? 1 : 0;   // started a slide
     M.obs.push(P.obs); M.act.push(a); M.ep.push(P.ep);
   }
   R.jumped = false;
   const vis = nnVisible(p); nnNoteSight(p, vis);
   const o = nnObs(p, vis), q = new Int16Array(NN_OBS);
   for (let j = 0; j < NN_OBS; j++) q[j] = clamp(Math.round(o[j] * 1000), -32767, 32767);
-  R.pend = { obs: q, ep: gap || !P ? 1 : 0, yaw: p.yaw, pitch: p.pitch, fire: p.lastFire, rel: p.reloading, gren: p.grenades };
+  R.pend = { obs: q, ep: gap || !P ? 1 : 0, yaw: p.yaw, pitch: p.pitch, fire: p.lastFire, rel: p.reloading, gren: p.grenades, slid: nnSliding(p) };
 }
 // Save this match's recording (end of match, or leaving it early).
 // Pack a recorder's frames into one compact match record.
@@ -184,8 +194,10 @@ async function nnDbClear() {
 function b64(buf) { const u = new Uint8Array(buf); let s = ''; for (let k = 0; k < u.length; k += 0x8000) s += String.fromCharCode.apply(null, u.subarray(k, k + 0x8000)); return btoa(s); }
 function unb64(s) { const b = atob(s), u = new Uint8Array(b.length); for (let k = 0; k < b.length; k++) u[k] = b.charCodeAt(k); return u.buffer; }
 // The export file for ml/train.py: every recorded match, plus the habit stats.
+// Recordings made before a format change (NN_VERSION) stay in the browser but are never sent or exported.
+const nnCurrent = m => m.obsDim === NN_OBS && m.act && m.act.byteLength === m.n * NN_HEAD_NAMES.length;
 async function nnExportJSON(habits) {
-  const ms = await nnDbAll();
+  const ms = (await nnDbAll()).filter(nnCurrent);
   const parts = ms.map(m => JSON.stringify({ id: m.id, date: m.date, map: m.map, mode: m.mode, n: m.n, obsDim: m.obsDim, obs: b64(m.obs), act: b64(m.act), ep: b64(m.ep) }));
   return `{"format":"neonfront-recordings","v":${NN_VERSION},"obsDim":${NN_OBS},"obsScale":1000,"heads":${JSON.stringify(NN_HEADS)},"habits":${JSON.stringify(habits)},"matches":[${parts.join(',')}]}`;
 }
@@ -238,6 +250,10 @@ function nnStep(M, h, obs) {
 const nnSample = p => { let r = Math.random(); for (let c = 0; c < p.length; c++) { r -= p[c]; if (r <= 0) return c; } return p.length - 1; };
 // A Trained bot's net, run 10 times a second. Returns its latest output (null without a model):
 // { probs, pick: { move, sprint, stance, ads }, ood: situation unlike your recordings, unsure: no clear movement habit here }.
+const NN_HOLD = [['nade', 1.0], ['slide', 0.5], ['jump', 0.3]];   // seconds a one-off "do it now" stays wanted
+// Does the net (still) want this one-off action? `use` clears it once the bot does it.
+function nnWants(bot, k) { const S = bot.nnS; return !!(S && S.want && gameTime < (S.want[k] ?? -1)); }
+function nnUse(bot, k) { if (bot.nnS && bot.nnS.want) bot.nnS.want[k] = -1; }
 function nnThink(bot) {
   const M = NN.model; if (!M) return null;
   const S = nnState(bot), T = gameTime;
@@ -246,7 +262,13 @@ function nnThink(bot) {
   if (!S.h || S.h.length !== M.H) S.h = new Float32Array(M.H);
   const vis = nnVisible(bot); nnNoteSight(bot, vis);
   const r = nnStep(M, S.h, nnObs(bot, vis)), P = r.probs;
-  r.pick = { move: nnSample(P.move), sprint: nnSample(P.sprint), stance: nnSample(P.stance), ads: nnSample(P.ads) };
+  r.pick = { move: nnSample(P.move), sprint: nnSample(P.sprint), stance: nnSample(P.stance), ads: nnSample(P.ads),
+    fire: nnSample(P.fire), nade: nnSample(P.nade), jump: nnSample(P.jump), slide: nnSample(P.slide) };
+  // One-off actions (grenade, slide, jump) only happen when the game allows them right then (a target in range, running
+  // fast enough, on the ground). The net's "do it now" can come a moment early, so it's kept for a short while
+  // instead of being dropped (see nnWants). Recorded play showed the net's rates are right; live matches lost these.
+  S.want ||= {};
+  for (const [k, hold] of NN_HOLD) if (r.pick[k] === 1) S.want[k] = T + hold;
   let ent = 0; for (const v of P.move) if (v > 1e-9) ent -= v * Math.log(v);
   r.unsure = ent / Math.log(P.move.length) > 0.92;
   return (S.out = r);
@@ -273,7 +295,7 @@ async function nnUpload(rec) {
 }
 // Matches the helper doesn't have yet (recorded while it was off, or before it existed): send them, oldest first.
 async function nnSyncAll(have) {
-  const ms = (await nnDbAll()).filter(m => !have.has(m.id)).sort((p, q) => (p.date < q.date ? -1 : 1));
+  const ms = (await nnDbAll()).filter(m => nnCurrent(m) && !have.has(m.id)).sort((p, q) => (p.date < q.date ? -1 : 1));
   for (const m of ms) if (!(await nnUpload(m))) return;
 }
 async function nnServerCheck() {

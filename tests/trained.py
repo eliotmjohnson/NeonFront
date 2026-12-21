@@ -17,6 +17,8 @@ from _harness import PAGE, PORT, serve, ready
 src = open(f'{ROOT}/src/shell.html').read()
 js = '\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/0*.js')))
 hook = r'''
+// Fixed random numbers (a seeded generator), so every run of this test records, trains and decides the same way.
+{ let s = 20261220; Math.random = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const stepAll = (n, dt = 1/30, each) => { for (let i = 0; i < n; i++) { gameTime += dt; game.updatePhase(dt); if (game.phase !== 'intro') for (const e of ENTITIES) if (!e.inactive && (!e.dead || e === player) && (game.live || e === player)) e.update(dt); updateExplosives(dt); game.update(dt); hpVisuals(gameTime); recordTick(dt); if (each) each(i); input.pressed.clear(); } };
 window.__clear = async () => { resetTrained(); await nnDbClear(); return 1; };
 window.__rec = () => {
@@ -93,7 +95,10 @@ window.__decide = () => {
     const c = { stand: 0, crouch: 0, prone: 0 }, mv = new Array(9).fill(0); let ads = 0, spr = 0, push = 0, n = 0, ood = 0;
     for (let t = 0; t < 40; t++) {
       const pr = pairAt(d || 20); b.pos.set(pr[0].x, 0, pr[0].z); b.nnS = null; b.stance = 'stand'; b.adsA = 0; b.tSprint = false; b.vel.set(0, 0, 0); b.health = 100;
-      if (d) { foe.pos.set(pr[1].x, 0, pr[1].z); foe.dead = false; b.yaw = yawTo(b.pos, foe.pos); } else foe.pos.set(5000, 0, 5000);
+      if (d) { foe.pos.set(pr[1].x, 0, pr[1].z); foe.dead = false; b.yaw = yawTo(b.pos, foe.pos); }
+      else {   // "no enemy in view" as in the recordings: it just dropped out of sight (where it was, 0.3 s ago)
+        foe.pos.set(5000, 0, 5000); b.yaw = yawTo(b.pos, pr[1]); const S = nnState(b); S.seenP.set(pr[1].x, 0, pr[1].z); S.seenT = gameTime - 0.3;
+      }
       let o;
       for (let s = 0; s < 10; s++) {   // closed loop: the bot's own choices feed back into what it sees next
         o = nnThink(b); b.nnS.next = 0; if (o.ood) { ood++; continue; }
@@ -199,7 +204,7 @@ async def main():
         print(await pg.evaluate("window.__load('/nn_test_model.json')"))
         jout = await pg.evaluate("(s) => window.__parity(s)", seq)
         diff = max(abs(jout[t][k][c] - torch_probs[k][t][c]) for t in range(len(seq)) for k in mj['heads'] for c in range(mj['heads'][k]))
-        print(f'{"PASS" if diff < 1e-4 else "FAIL"} parity: JS vs PyTorch, largest probability difference over 60 frames x 10 heads = {diff:.2e} ({"OK" if diff < 1e-4 else "MISMATCH"})')
+        print(f'{"PASS" if diff < 1e-4 else "FAIL"} parity: JS vs PyTorch, largest probability difference over 60 frames x {len(mj["heads"])} heads = {diff:.2e} ({"OK" if diff < 1e-4 else "MISMATCH"})')
         # 3) decisions
         await pg.evaluate("window.__habits()"); print(await pg.evaluate("window.__decide()"))
         await pg.close()

@@ -168,7 +168,7 @@ body.intro #hud,body.intro #overlay{display:none}
 <div id="result" class="hidden"><h1 id="rtitle">VICTORY</h1><p id="rsub"></p></div>
 
 <style>
-#menu{position:fixed;inset:0;display:grid;align-content:center;padding:clamp(20px,6vw,80px);background:linear-gradient(90deg,rgba(5,3,14,.92) 0%,rgba(5,3,14,.7) 40%,rgba(5,3,14,0) 75%);overflow:auto}
+#menu{position:fixed;inset:0;display:grid;align-content:center;padding:clamp(20px,6vw,80px);scroll-padding:24px;background:linear-gradient(90deg,rgba(5,3,14,.92) 0%,rgba(5,3,14,.7) 40%,rgba(5,3,14,0) 75%);overflow:auto}
 #menu .wrap{max-width:560px;display:grid;gap:22px}
 #menu h1{margin:0;font-size:clamp(52px,9vw,104px);line-height:.92;font-weight:700;color:#fff;text-shadow:0 0 28px rgba(34,211,255,.55),0 0 2px #fff}
 #menu h1 span{color:var(--cyan)}
@@ -209,7 +209,8 @@ body.intro #hud,body.intro #overlay{display:none}
 .pset{width:min(92vw,760px);text-align:left;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
 .pset .val{float:right;color:var(--cyan);font-weight:600}
 /* Settings: one vertical list (label · value · control) so up/down on a controller moves straight down the list. */
-#pause .pset{grid-template-columns:1fr;gap:2px;width:min(620px,92vw);padding:8px 10px;max-height:58vh;overflow-y:auto;text-align:left}
+#pause .pset{grid-template-columns:1fr;gap:2px;width:min(620px,92vw);padding:14px 18px;max-height:58vh;overflow-y:auto;text-align:left;scroll-padding:18px 0}
+/* scroll-padding: a row the controller scrolls to stops short of the edge, so its focus glow isn't cut off */
 #pause .pset label{grid-template-columns:1fr 64px 230px;align-items:center;gap:12px;padding:5px 10px;min-height:42px;border-radius:8px;color:var(--ink);font-size:15px}
 #pause .pset label .val{float:none;text-align:right}
 #pause .pset select,#pause .pset input[type=range]{min-height:32px}
@@ -231,7 +232,7 @@ body.intro #hud,body.intro #overlay{display:none}
 .ddlist div.sel{color:var(--cyan);font-weight:700}.ddlist div.sel::before{content:'✓ '}
 .trbox{padding:8px 10px;font-size:13px;line-height:1.5;color:var(--mute,#9aa6c8)}
 .trbox b{color:var(--ink)}.trbox .trh{color:var(--cyan);font-weight:600;margin-bottom:2px}
-.trbtns{display:flex;gap:8px;margin-top:8px}.trbtns .btn{padding:6px 12px;font-size:13px;min-width:0}
+.trbtns{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-top:10px;max-width:260px}.trbtns .btn{padding:8px 12px;font-size:13px;min-width:0}
 #pause .pset .chk{display:flex;flex-direction:row-reverse;justify-content:space-between}
 .padfocus{outline-offset:2px}
 .kc{display:inline-block;border:1.5px solid currentColor;border-radius:5px;padding:0 .4em;font-size:.82em;line-height:1.45;min-width:1.5em;text-align:center;vertical-align:.08em;font-weight:700}
@@ -291,7 +292,7 @@ body.intro #hud,body.intro #overlay{display:none}
   <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap"><button id="resume" class="btn">Resume</button><button id="pctrl" class="btn alt">Controls</button><button id="pfs" class="btn alt">Fullscreen</button><button id="quit" class="btn alt">Back to menu</button></div>
   <p class="pnote" id="fsnote"></p>
 </div>
-<script>window.NF_BUILD = {"dev":false,"habits":{"v":2,"matches":1,"st":{"bursts":[[[14,0],[5,0],[1,0],[7,1],[12,0],[10,1],[9,0],[3,0],[8,1],[5,0]],[[7,0],[9,0],[19,1],[18,1],[3,0],[5,0],[8,1],[9,1],[9,1],[16,0],[21,0],[14,0],[18,0],[5,0],[10,1],[8,1],[9,1],[14,1],[9,0],[11,1],[12,1],[5,0],[13,0],[11,1],[7,0],[17,0],[3,0],[19,1],[12,0],[10,0],[26,0],[11,1]],[[2,0],[19,0],[4,0],[7,1],[9,1],[19,1],[22,1],[1,0],[4,0],[9,0],[18,0],[10,1],[14,0],[13,1],[17,1],[7,1],[7,1],[13,1],[23,1]]],"gaps":[[1.775151951144764],[1.5509733215219086,1.4078805892885669,1.8548244544435306,0.6249312174239776],[0.3583488488010431,0.2168752235994873]],"react":[1.231641742884726,1.2503386403418517,0.10836747139786951,0.0328843114923103,0.2582971297646779,0.6582670952776226,1.0999887079590351,0.3500820260248574,0.40835029322744987,1.2083423281179364,0,0.32510781468582195,0.9196169904214315,1.311586175508566,0.5201476012098851,0.674979512640931,0.381534180713345,0.47504123622431393,0.39995266596284296,0.024989157112372595,0.27477085680692426,0.6833166346172561,0.7112919688631223,0.34242617771445794,0,1.0414081552745813,1.4713698188707838,0.4417502126076158,0.08324552795167506,1.3198350254374134,0.05843779970706464,0.14758259301115118,0.7333884646507443,0.5333353158009118,0.27499602402798473,0.3478807780103068,0.08351135973038026,1.108288994896128,0.008298692403542418,0.19150429748378883,0.758205793109596,0.01669449619981833,0.524592049267028,0.075078474476868,0.12338407723552791,0.3500082757726659,0.5166521830045099,0.7748349598298887,0.5170137999655253,0.2526020397301636,0.7250454339122712,1.1779124120095616,0.06669052943050247,0.6583506712798908,0.5000510360017074,0.3250132324239985,0.4197457124600419,0.6831435298782367,0.7917878592895704,0.7750277167447734,0.03336786598543995,1.0999332695048452,1.433543967064054,0,0.8583445896104536],"shots":691,"hits":159,"heads":12,"alive":301.4441742460881,"jumps":96,"slides":38,"boosts":20,"nades":13,"perchT":17.814734860423417,"reloadFrac":[0.5,0.40625,0.84375,0.78125,0.375,0.34375,0.3125,0.28125,0.75,0.53125,0.4375,0.6875,0.65625,0.125,0.40625,0.0625,0.375,0.40625,0.78125,0.21875,0.3125,0.21875,0.65625],"hpT":284.44061875905913,"hillT":28.221469902689343,"rotate":[0,0,0,0,0],"heat":{"spire":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.9085068178493841,0,0,0,0,0,0,0,0,0.04172054119549912,0,0,0,0,0.2244447646742539,0.2812184824375867,0.4080694272577698,0.9165831369461083,0,0,0,0,0.23334132130410704,0.2999341172076871,0.2501319792730829,0,0,0.8914505363977888,0.5535527523472609,0.36653852142798155,0.37827157078304846,0.3250784128753547,0.33362544165310304,0.8546515629836822,0.6648972604409517,0.5832197962243366,0.3092962839732306,0.25839616573463836,0.23335226415351412,1.5344158240321635,0.7244691541011593,0,0,0,0,0,0.041463211270887666,0.283185757563008,0.3131099975855209,0.878639835788876,0,0,0,0,0.6000205611673444,0,0,0,0,0,1.3701639042228932,0.24154873732415433,0,0,0,0,0,0,0,0,0,0,0,0,0,0.18321587236406975,0.15833954696858035,0,0,0.2499279941084827,0,0,1.0053005454114279,0,0,0,0,0,0,0,0,0,0,0.3665879895164988,1.7033018404922071,0,0,0.30011992742671767,0,0,0,0.300011209120971,0,0.24189107268234472,0.522502207376892,0.9669378058646911,0.08340290514805478,0,0,0,0,0,0,0,0,0.8249392178571238,0,0,0.07499827374000488,0.22497469484298663,0,0,0.16690465452720035,0.1250296664637286,0,0.28327973390828837,0.64963688763529,0,0.43286519425127074,0,0,0,0,0,0,0,0,1.1665638934268654,0,0,0.27480933420493336,0,0,0,0.5663518160924662,0,0,0.641651107137708,0.9248689603806737,0.22500689408783792,0.08373476979657617,0,0,0,0,0,0.9838670675202991,2.381064578164926,0.30000487648318136,0.4250442645070862,0,0,0.26681122129743307,0,0,0.2585162924417635,0.5416777205968186,0.9369991007786639,1.0499920081117564,1.5836600772367952,0,0.28298158957285985,0,0,0,0,0.4460248557308207,0.5080428677223552,0.1999063879365552,0,0,0.6082763793377032,0.28333199604381226,0.40013886187400916,0.3579705799693968,0.9084102960561752,1.9751254267853429,3.349295211056011,3.233503466836637,1.0416296464437997,0,0.11666177112055164,0.6664553064149061,0.26703095959915846,0,0,0,0.6618854374319089,1.0249353129918173,0,0,0,0,0.4583488583981206,0,0,1.3919857544283045,0.399845448684756,0,0,0.4999925239796515,2.02501191041116,0,0,0.13344714179763234,0.6167468033087559,0,0,0,0.2330783617878263,0.5417073618321147,0,0,0,0,0.07510123541793236,1.633896196544525,1.4582225766749235,0.3583414838968786,0,0,0.8495934863789028,1.1167988206107315,0.36673544454458495,0,0,0.2583687035867498,0.42501763471975434,0,0,0,0,0.557967439985953,0.0593134379949918,0,0,0,0.35835590889469165,1.3243310825618602,0.033361430374841634,0,0,0.36645838195733965,3.6990019869419477,1.1874117698743023,0,0,2.077891283044055,3.571089414698839,2.3750047532136827,0.3167731405701509,0,0,0,0,0.6107916066104044,0,0,0.09974028660834978,0.7002261185472634,0.9083383322043189,0,0,0,1.0694786310818594,5.499017512049376,0.2700581388645088,0,0,3.963548695511667,1.8543822117797755,0.8251518426844001,0,0,0,0,0,0.5666165212249467,2.8951936956562108,4.460127572994218,2.1746818400075485,0.3666553509043596,1.0250224656336187,0,0,0,4.051683814121248,5.346492881823456,1.4309151391316142,2.655479259273476,11.119327852051551,2.524333971061175,0.8278435073707711,0.20837010507468615,0,0,0,0,0,0.41685710761648814,1.921095068859444,0,0,1.1832547100731186,0.9581932981979893,0.20833818362772824,0,0,0.34162960315504814,3.1739355789951986,1.5195256952839917,0,0,0.2946768617685913,0,0,0,0,0,0,0,0.24993458036729418,0.03341465489456791,0,0,0.3833372325267875,0.6160178802483259,1.6497330438783946,0,0,0.6736184023056927,2.4248049534255403,2.0989728604664393,1.9521127271834513,0,0.19192099112381183,0.08339405838516493,0,0,0,0,0,0,0.2837313546692244,0,0,0.33319355630379455,0.0418073729151989,0.8492932245846487,0.5083400226259412,0.19529229486667096,0,2.2005389890277853,3.5246022929685403,3.25085050395979,3.41535482934647,0,0,0.25826460378628285,0,0,0,0,0,0.2548312491936276,0.033036917091355145,0,0,0.450117878303322,1.2166802279684767,0.2500150661083466,0.31665079240937144,1.399005937856527,0.3417988546281317,0,0.30826328128647973,4.491538709195745,1.4499068294566138,0,0,0.25848284167546437,0,0,0,0,0,0.2748483137157643,0,0.16666481787589274,0,1.0499764335377193,3.8752085720868488,4.813135376839509,0.8250089290667298,1.362238723464506,6.5384760386856975,7.132715543285979,12.946514619048056,13.06577217092543,1.4330635245279146,0,0.7582502155464498,0.31967892089771277,0,0,0,0,0.10864725836346542,0.16890129502228143,0,0.9834971968879197,0.8249460013645415,0.6666467857366136,0.5501012883338006,0.8084372287703345,0.8167913956460372,0.4994186709405975,0.4164609045163828,2.482950677025571,2.938618843046586,0.29217828469370916,0.9273130910769538,1.8114962614455206,1.619962540706752,1.7978947173913318,0.27485208938681005,0.05844987104870761,0,0,0.2750445449870995,0,0,0.6335502376304217,0,0,0.40001727398097686,0.2912489835000739,0,0.799874617630638,1.6417398710493225,0.7500178397322615,0.4754628589395795,1.6926390542651908,0.10849213595153975,0,0.299761269063583,1.5614123594566922,0.025002929583397206,0.01667237610008298,0,0,0.30856603434896174,0,0.02501943675960442,0.6000224286106098,0,0.1583554454091488,0.43341236610892026,0,0,0.6506260709048328,0.3577971137739811,0.8046866292612885,2.0286216257014558,2.236768994585567,0.8999142213547511,0,0,0,0,0,0,0,0.5828556480425829,0.016704067368838362,0.36648628094795344,0.28711345095027846,0,0.43358271255871916,0.16659415033368685,0,0,0.22495999248298842,0.4915060082358753,1.6168139343337649,0.8001096489636409,1.0915146811964764,0,0,0,0,0,0,0,0,0.058223189399996954,0.40005856564825903,0,1.1332983818099467,0,0.7498959176797625,0,0,0.08333427546885051,1.2750151263020866,0.7581306161925909,0.35868097138731947,0,0,0,0,0,0,0,0,0,0,0.8082473212219653,0,0,0,0,1.4171640072313272,1.3499831071101587,1.3998217578937007,1.350142809589028,0.4498074310773238,0.02493855722240835,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.13827039861273585,0.49414927138956094,0.3501030608916542,0.8665321065079679,1.3496117232097953,0.2421243987611766,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.12360955362760398,0.7092571010522607,0.6918472224391892,0.5331250879492638,1.0668689242786165,0.2416561731749593,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.8082091601799617,0.3999504813973722,1.7281203895860968,0.42483850206387624,0.15833679362783856,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}},"calib":{"err":1,"head":1}}};</script>
+<script>window.NF_BUILD = {"dev":false};</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -3174,11 +3175,11 @@ class Bot extends Combatant {
       if (obj.anchor && near && threat !== this.lastKnown) { this.lastKnown.copy(threat); this.lastKnownT = T - 1; }   // anchors go check it
       if (!(obj.anchor && near)) {
         this.state = 'obj'; this.objLook = near ? V3(threat.x, 1.5, threat.z) : obj.look;
-        if (this.grenades > 0 && near && T >= this.nextGrenade && Math.random() < this.skill.nade * 0.5) { this.throwAt(threat); this.nextGrenade = T + rand(8, 14); }
+        if (this.grenades > 0 && near && T >= this.nextGrenade && this.nadeOK(this.skill.nade * 0.5)) { this.throwAt(threat); this.nextGrenade = T + rand(8, 14); }
         // Clear a held or contested hill with a frag before pushing in: aim at an enemy known to be on it, else its middle.
         else if (this.v2 && this.skill.hp.nade && this.grenades > 0 && T >= this.nextGrenade && obj.hill === activeHill() && HP.counts[1 - this.team] > 0 && !inHill(this, obj.hill)) {
           const dh = Math.hypot(obj.hill.center.x - this.pos.x, obj.hill.center.z - this.pos.z);
-          if (dh > 8 && dh < 26 && Math.random() < this.skill.nade * 1.2) {
+          if (dh > 8 && dh < 26 && this.nadeOK(this.skill.nade * 1.2)) {
             const k = knownEnemies(this.team, 3).find(q => q.p.x > obj.hill.min.x && q.p.x < obj.hill.max.x && q.p.z > obj.hill.min.z && q.p.z < obj.hill.max.z);
             this.throwAt(k ? k.p : V3(obj.hill.center.x, 0, obj.hill.center.z)); this.nextGrenade = T + rand(8, 14);
           } else this.nextGrenade = T + 1.5;
@@ -3217,7 +3218,7 @@ class Bot extends Combatant {
     if (T - this.lastKnownT < 8) {
       this.state = 'hunt';
       const hd = Math.hypot(this.lastKnown.x - this.pos.x, this.lastKnown.z - this.pos.z);
-      if (this.grenades > 0 && T >= this.nextGrenade && hd > 7 && hd < 23 && T - this.lastKnownT < 3 && Math.random() < this.skill.nade) { this.throwAt(this.lastKnown); this.nextGrenade = T + rand(8, 14); }
+      if (this.grenades > 0 && T >= this.nextGrenade && hd > 7 && hd < 23 && T - this.lastKnownT < 3 && this.nadeOK(this.skill.nade)) { this.throwAt(this.lastKnown); this.nextGrenade = T + rand(8, 14); }
       if (T >= this.nextRepath || this.pathGoal.distanceTo(this.lastKnown) > 9) {
         // Each bot approaches from its own lane (left / centre / right) instead of everyone funnelling to the
         // same spot. If two teammates are already converging there, this one watches a flank instead.
@@ -3234,12 +3235,16 @@ class Bot extends Combatant {
     this.state = 'roam'; this.respondTo = null; this.search = null;
     if (this.pathIdx >= this.path.length) this.pathTo(this.roamGoal());
   }
+  // The net's current picks, for a Trained bot whose model is in control (null otherwise).
+  nnNow() { const o = this.lvl === 'trained' && this.nnS && this.nnS.out; return o && !o.ood ? o : null; }
+  // Throw a grenade now? Trained (neural): when you would. Everyone else: the tier's chance (same draw as always).
+  nadeOK(chance) { const nn = this.nnNow(); if (!nn) return Math.random() < chance; if (!nnWants(this, 'nade')) return false; nnUse(this, 'nade'); return true; }
   // Advanced movement, by difficulty: slide into fights and out of trouble, bunny hop while strafing or
   // closing distance, and fire the thruster mid-air for a double jump.
   movementTricks(T, dt, enemy) {
     if (this.stance !== 'stand') return;   // crouched / prone (Trained only): no hops or slides
-    const S = this.skill, sp = Math.hypot(this.vel.x, this.vel.z);
-    if (!S.bhop && !S.slide && !S.dbl) return;
+    const S = this.skill, sp = Math.hypot(this.vel.x, this.vel.z), nn = this.nnNow();
+    if (!nn && !S.bhop && !S.slide && !S.dbl) return;
     if (this.adsA > 0.3) return;   // aiming down sights: feet planted
     // Never trick-jump or slide toward a drop into the void.
     const v = V3(this.vel.x, 0, this.vel.z); if (v.lengthSq() > 0.01) v.setLength(4);
@@ -3258,6 +3263,16 @@ class Bot extends Combatant {
     if (!this.onGround || T < this.slideUntil) return;
     // Slide: when running hard (hunting, fleeing) or as a juke mid-fight.
     if (!safe) return;
+    if (nn) {   // Trained (neural): slide and jump when you would
+      if (nnWants(this, 'slide') && sp > 4.5) {
+        nnUse(this, 'slide'); const d = V3(this.vel.x, 0, this.vel.z).setLength(10.5);
+        this.vel.x = d.x; this.vel.z = d.z; this.slideUntil = T + 0.8; BOT_STATS.slide++; playAt('boost', this.pos, 0.35, 0.7, 25);
+      } else if (nnWants(this, 'jump')) {
+        nnUse(this, 'jump'); this.vel.y = 5.4; this.onGround = false; BOT_STATS.hop++;
+        if (sp > 0.1) { const k = Math.min(1.1, 7.6 / sp); this.vel.x *= k; this.vel.z *= k; }
+      }
+      return;
+    }
     if (T >= this.nextSlide && sp > 4.5 && this.wishSpeed >= 4) {
       this.nextSlide = T + rand(1.2, 2.4);
       if (Math.random() < S.slide * (engaged ? 0.55 : 0.4)) {
@@ -3505,7 +3520,13 @@ class Bot extends Combatant {
         if (d < 1.7) this.tryMelee();
         else {
           if (this.mag.mag === 0 && !this.reloading) this.startReload();
-          if (this.burst <= 0 && T >= this.nextBurst) {
+          // Trained (neural): the net pulls the trigger, so bursts and pauses are yours. Only once your reaction
+          // time has passed and the gun is on target (as for every bot). If it holds a clean shot for 1.5 s, the
+          // standard trigger takes over for a second so a bot never just stares at an enemy.
+          const netFire = nn && !nn.ood && T >= (this.nnFireOff || 0);
+          // At an enemy in view only if the net says so right now (a remembered "throw" was meant for where they were).
+          if (nn && !nn.ood && nn.pick.nade === 1 && this.grenades > 0 && T >= this.nextGrenade && d > 7 && d < 26) { nnUse(this, 'nade'); this.throwAt(enemy.pos); this.nextGrenade = T + rand(8, 14); }
+          if (!netFire && this.burst <= 0 && T >= this.nextBurst) {
             this.burst = d < 15 ? randInt(5, 9) : randInt(3, 5);
             const tb = this.lvl === 'trained' ? trainedBurst(d) : null;   // Trained: your burst length at this range, or hold until they drop
             if (tb) this.burst = tb[1] ? 999 : tb[0];
@@ -3518,10 +3539,15 @@ class Bot extends Combatant {
             if (along > 0.5 && along < L - 0.5 && Math.abs(mx * az - mz * ax) / L < 0.65) { clear = false; break; }
           }
           if (!clear) { this.blockedT += dt; if (this.blockedT > 0.35) { this.strafe = -this.strafe; this.still = false; this.nextStrafe = T + 0.6; this.blockedT = 0; } }
+          else if (netFire) {
+            if (nn.pick.fire === 1) { this.botShot(); this.nnIdle = 0; }
+            else if ((this.nnIdle = (this.nnIdle || 0) + dt) > 1.5) { this.nnIdle = 0; this.nnFireOff = T + 1; this.burst = 0; this.nextBurst = 0; }
+          }
           else if (this.burst > 0 && this.botShot() && --this.burst <= 0) this.nextBurst = T + ((this.lvl === 'trained' ? trainedPause(d) : null) ?? (d < 15 ? rand(0.15, 0.35) : rand(0.3, 0.6)));
         }
       }
     }
+    if (!enemy) this.nnIdle = 0;
     // Reload during lulls instead of mid-fight.
     if (!enemy && !this.reloading && this.mag.mag < this.weapon.mag * (this.skill.reloadAt ?? 0.5)) this.startReload();
     this.syncModel(dt);
@@ -4570,7 +4596,7 @@ updateFsUI();
 $('play').addEventListener('click', () => { game.spectate = false; nnMatchStart(); if (!game.roster.length) game.setup(); else game.reset(); enterPlay(); });
 $('resume').addEventListener('click', enterPlay);
 $('quit').addEventListener('click', () => {
-  if (game.state === 'settings') { closeMenuSettings(); return; } nnFlush(); game.state = 'menu'; intro.hide(); setMusic(true); $('pause').classList.add('hidden'); $('menu').classList.remove('hidden'); $('result').classList.add('hidden'); });
+  if (game.state === 'settings') { closeMenuSettings(); return; } nnFlush(); saveTrained(); game.state = 'menu'; intro.hide(); setMusic(true); $('pause').classList.add('hidden'); $('menu').classList.remove('hidden'); $('result').classList.add('hidden'); });
 $('fs').addEventListener('click', toggleFullscreen);
 // Main-menu Settings: the pause panel without Resume; Back returns to the main menu.
 function openMenuSettings() {
@@ -4776,10 +4802,11 @@ const NF = window.NF_BUILD || { dev: true }, DEV = NF.dev !== false;
 const NN_HZ = 10, NN_DT = 1 / NN_HZ;
 const NN_K = 3, NN_ENT = 8, NN_SELF = 14, NN_RAYS = 12, NN_RAY_LEN = 12;
 // Observation layout: [self 14][visible enemies 3 x 8][known enemies 2 x 5][teammates 4][wall rays 12][objective 8][last contact 4]
-const NN_OBS = NN_SELF + NN_K * NN_ENT + 10 + 4 + NN_RAYS + 8 + 4;   // 76
-const NN_VERSION = 1;
-// What you did next. Trained bots use move / sprint / stance / ads today; the rest are recorded and learned for later.
-const NN_HEADS = { move: 9, sprint: 2, stance: 3, ads: 2, fire: 2, reload: 2, nade: 2, jump: 2, yaw: 9, pitch: 5 };
+const NN_OBS = NN_SELF + NN_K * NN_ENT + 10 + 4 + NN_RAYS + 8 + 4 + 3;   // 79 (the last 3: your trigger and slide, see nnObs)
+const NN_VERSION = 2;   // 2: slide action; own firing / sliding inputs (v1 recordings and models no longer load)
+// What you did next. Trained bots follow move / sprint / stance / ads / fire / nade / jump / slide; reload, yaw and
+// pitch are learned but not used (aim stays with the bot's measured aim skill, so the net can't make an aimbot).
+const NN_HEADS = { move: 9, sprint: 2, stance: 3, ads: 2, fire: 2, reload: 2, nade: 2, jump: 2, yaw: 9, pitch: 5, slide: 2 };
 const NN_HEAD_NAMES = Object.keys(NN_HEADS);
 const MOVE_NAMES = ['still', 'forward', 'forward-right', 'right', 'back-right', 'back', 'back-left', 'left', 'forward-left'];
 const YAW_EDGES = [-0.6, -0.25, -0.08, -0.02, 0.02, 0.08, 0.25, 0.6], PITCH_EDGES = [-0.15, -0.03, 0.03, 0.15];
@@ -4789,6 +4816,7 @@ const NN_COS_FOV = Math.cos(THREE.MathUtils.degToRad(52));
 function nnState(a) { return a.nnS ||= { seenP: V3(), seenT: -99, h: null, next: 0, out: null }; }
 const nnStance = a => (a.isPlayer ? (a.prone ? 2 : a.crouch ? 1 : 0) : a.stance === 'prone' ? 2 : a.stance === 'crouch' ? 1 : 0);
 const nnSprinting = a => (a.isPlayer ? !!a.sprint : Math.hypot(a.vel.x, a.vel.z) > 6.5);   // bots: running faster than a jog
+const nnSliding = a => (a.isPlayer ? !!a.slide : gameTime < (a.slideUntil ?? -1));
 // Own eyes only: in front (52 degrees either side of where you face), within 80 m, nothing in the way.
 function nnSees(a, e) {
   const dx = e.pos.x - a.pos.x, dz = e.pos.z - a.pos.z, d = Math.hypot(dx, dz);
@@ -4855,6 +4883,13 @@ function nnObs(a, vis) {
   // Last contact: where you last saw an enemy yourself, and how long ago.
   const age = T - S.seenT;
   if (age < 10) { const wx = S.seenP.x - a.pos.x, wz = S.seenP.z - a.pos.z; put(1); put(relF(wx, wz) / 40); put(relR(wx, wz) / 40); put(Math.min(Math.hypot(wx, wz), 60) / 40); }
+  else i += 4;
+  // Your trigger and slide: how long you've been holding fire (a burst; shots less than 0.25 s apart), how long since
+  // your last shot, and whether you're sliding. Without these the net can't tell a burst from a pause, so it couldn't
+  // learn how long you fire and how long you wait between bursts.
+  if (a.lastFire !== S.lf) { if (a.lastFire - (S.lf ?? -99) > 0.25) S.bf = a.lastFire; S.lf = a.lastFire; }
+  const sinceShot = T - (a.lastFire ?? -99);
+  put(sinceShot < 0.25 ? Math.min(2, T - (S.bf ?? T)) / 2 : 0); put(Math.min(1, sinceShot / 2)); put(nnSliding(a));
   return out;
 }
 // The direction for a move class, relative to where the agent faces (0 = still).
@@ -4886,13 +4921,14 @@ function nnRecordTick(p, R = NREC) {
     a[1] = nnSprinting(p) ? 1 : 0; a[2] = nnStance(p); a[3] = (p.isPlayer ? p.ads : p.adsA || 0) > 0.5 ? 1 : 0; a[4] = p.lastFire > P.fire ? 1 : 0;
     a[5] = p.reloading && !P.rel ? 1 : 0; a[6] = p.grenades < P.gren ? 1 : 0; a[7] = R.jumped ? 1 : 0;
     a[8] = nnBin(wrapAngle(p.yaw - P.yaw), YAW_EDGES); a[9] = nnBin(p.pitch - P.pitch, PITCH_EDGES);
+    a[10] = nnSliding(p) && !P.slid ? 1 : 0;   // started a slide
     M.obs.push(P.obs); M.act.push(a); M.ep.push(P.ep);
   }
   R.jumped = false;
   const vis = nnVisible(p); nnNoteSight(p, vis);
   const o = nnObs(p, vis), q = new Int16Array(NN_OBS);
   for (let j = 0; j < NN_OBS; j++) q[j] = clamp(Math.round(o[j] * 1000), -32767, 32767);
-  R.pend = { obs: q, ep: gap || !P ? 1 : 0, yaw: p.yaw, pitch: p.pitch, fire: p.lastFire, rel: p.reloading, gren: p.grenades };
+  R.pend = { obs: q, ep: gap || !P ? 1 : 0, yaw: p.yaw, pitch: p.pitch, fire: p.lastFire, rel: p.reloading, gren: p.grenades, slid: nnSliding(p) };
 }
 // Save this match's recording (end of match, or leaving it early).
 // Pack a recorder's frames into one compact match record.
@@ -4944,8 +4980,10 @@ async function nnDbClear() {
 function b64(buf) { const u = new Uint8Array(buf); let s = ''; for (let k = 0; k < u.length; k += 0x8000) s += String.fromCharCode.apply(null, u.subarray(k, k + 0x8000)); return btoa(s); }
 function unb64(s) { const b = atob(s), u = new Uint8Array(b.length); for (let k = 0; k < b.length; k++) u[k] = b.charCodeAt(k); return u.buffer; }
 // The export file for ml/train.py: every recorded match, plus the habit stats.
+// Recordings made before a format change (NN_VERSION) stay in the browser but are never sent or exported.
+const nnCurrent = m => m.obsDim === NN_OBS && m.act && m.act.byteLength === m.n * NN_HEAD_NAMES.length;
 async function nnExportJSON(habits) {
-  const ms = await nnDbAll();
+  const ms = (await nnDbAll()).filter(nnCurrent);
   const parts = ms.map(m => JSON.stringify({ id: m.id, date: m.date, map: m.map, mode: m.mode, n: m.n, obsDim: m.obsDim, obs: b64(m.obs), act: b64(m.act), ep: b64(m.ep) }));
   return `{"format":"neonfront-recordings","v":${NN_VERSION},"obsDim":${NN_OBS},"obsScale":1000,"heads":${JSON.stringify(NN_HEADS)},"habits":${JSON.stringify(habits)},"matches":[${parts.join(',')}]}`;
 }
@@ -4998,6 +5036,10 @@ function nnStep(M, h, obs) {
 const nnSample = p => { let r = Math.random(); for (let c = 0; c < p.length; c++) { r -= p[c]; if (r <= 0) return c; } return p.length - 1; };
 // A Trained bot's net, run 10 times a second. Returns its latest output (null without a model):
 // { probs, pick: { move, sprint, stance, ads }, ood: situation unlike your recordings, unsure: no clear movement habit here }.
+const NN_HOLD = [['nade', 1.0], ['slide', 0.5], ['jump', 0.3]];   // seconds a one-off "do it now" stays wanted
+// Does the net (still) want this one-off action? `use` clears it once the bot does it.
+function nnWants(bot, k) { const S = bot.nnS; return !!(S && S.want && gameTime < (S.want[k] ?? -1)); }
+function nnUse(bot, k) { if (bot.nnS && bot.nnS.want) bot.nnS.want[k] = -1; }
 function nnThink(bot) {
   const M = NN.model; if (!M) return null;
   const S = nnState(bot), T = gameTime;
@@ -5006,7 +5048,13 @@ function nnThink(bot) {
   if (!S.h || S.h.length !== M.H) S.h = new Float32Array(M.H);
   const vis = nnVisible(bot); nnNoteSight(bot, vis);
   const r = nnStep(M, S.h, nnObs(bot, vis)), P = r.probs;
-  r.pick = { move: nnSample(P.move), sprint: nnSample(P.sprint), stance: nnSample(P.stance), ads: nnSample(P.ads) };
+  r.pick = { move: nnSample(P.move), sprint: nnSample(P.sprint), stance: nnSample(P.stance), ads: nnSample(P.ads),
+    fire: nnSample(P.fire), nade: nnSample(P.nade), jump: nnSample(P.jump), slide: nnSample(P.slide) };
+  // One-off actions (grenade, slide, jump) only happen when the game allows them right then (a target in range, running
+  // fast enough, on the ground). The net's "do it now" can come a moment early, so it's kept for a short while
+  // instead of being dropped (see nnWants). Recorded play showed the net's rates are right; live matches lost these.
+  S.want ||= {};
+  for (const [k, hold] of NN_HOLD) if (r.pick[k] === 1) S.want[k] = T + hold;
   let ent = 0; for (const v of P.move) if (v > 1e-9) ent -= v * Math.log(v);
   r.unsure = ent / Math.log(P.move.length) > 0.92;
   return (S.out = r);
@@ -5033,7 +5081,7 @@ async function nnUpload(rec) {
 }
 // Matches the helper doesn't have yet (recorded while it was off, or before it existed): send them, oldest first.
 async function nnSyncAll(have) {
-  const ms = (await nnDbAll()).filter(m => !have.has(m.id)).sort((p, q) => (p.date < q.date ? -1 : 1));
+  const ms = (await nnDbAll()).filter(m => nnCurrent(m) && !have.has(m.id)).sort((p, q) => (p.date < q.date ? -1 : 1));
   for (const m of ms) if (!(await nnUpload(m))) return;
 }
 async function nnServerCheck() {
@@ -5374,7 +5422,7 @@ $('trfile').addEventListener('change', async ev => {
   const f = ev.target.files && ev.target.files[0]; ev.target.value = ''; if (!f) return;
   try { nnLoadModel(JSON.parse(await f.text())); trainedUI(); } catch (e) { const el = $('trainedinfo'); if (el) el.insertAdjacentHTML('afterbegin', `<div style="color:var(--red)">Couldn't load that file: ${hud.esc(e.message)}</div>`); }
 });
-addEventListener('pagehide', () => { if (REC.on) nnFlush(); });
+addEventListener('pagehide', () => { if (REC.on) nnFlush(); saveTrained(); });   // quitting or closing keeps that match's habit stats too
 if (!DEV) for (const el of document.querySelectorAll('.devonly')) el.classList.add('hidden');   // production: no training controls
 trainedUI();
 

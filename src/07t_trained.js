@@ -185,6 +185,6 @@ $('trfile').addEventListener('change', async ev => {
   const f = ev.target.files && ev.target.files[0]; ev.target.value = ''; if (!f) return;
   try { nnLoadModel(JSON.parse(await f.text())); trainedUI(); } catch (e) { const el = $('trainedinfo'); if (el) el.insertAdjacentHTML('afterbegin', `<div style="color:var(--red)">Couldn't load that file: ${hud.esc(e.message)}</div>`); }
 });
-addEventListener('pagehide', () => { if (REC.on) nnFlush(); });
+addEventListener('pagehide', () => { if (REC.on) nnFlush(); saveTrained(); });   // quitting or closing keeps that match's habit stats too
 if (!DEV) for (const el of document.querySelectorAll('.devonly')) el.classList.add('hidden');   // production: no training controls
 trainedUI();

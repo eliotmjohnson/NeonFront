@@ -25,10 +25,10 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-VERSION = 1
+VERSION = 2                               # must match NN_VERSION in src/07n_neural.js
 SELF, K, ENT = 14, 3, 8                   # must match NN_SELF / NN_K / NN_ENT in src/07n_neural.js
-USED = ['move', 'sprint', 'stance', 'ads']  # heads the game uses today (decide whether a new model is better)
-OWN = list(range(2, 9))                     # your own current stance / ADS / sprint / velocity in the observation
+USED = ['move', 'sprint', 'stance', 'ads', 'fire', 'nade', 'jump', 'slide']   # heads the game uses (decide whether a new model is better)
+OWN = list(range(2, 9)) + [76, 77, 78]      # your own stance / ADS / sprint / velocity, and trigger (burst time, since last shot) / sliding
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 

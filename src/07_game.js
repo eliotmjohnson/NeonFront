@@ -516,7 +516,7 @@ updateFsUI();
 $('play').addEventListener('click', () => { game.spectate = false; nnMatchStart(); if (!game.roster.length) game.setup(); else game.reset(); enterPlay(); });
 $('resume').addEventListener('click', enterPlay);
 $('quit').addEventListener('click', () => {
-  if (game.state === 'settings') { closeMenuSettings(); return; } nnFlush(); game.state = 'menu'; intro.hide(); setMusic(true); $('pause').classList.add('hidden'); $('menu').classList.remove('hidden'); $('result').classList.add('hidden'); });
+  if (game.state === 'settings') { closeMenuSettings(); return; } nnFlush(); saveTrained(); game.state = 'menu'; intro.hide(); setMusic(true); $('pause').classList.add('hidden'); $('menu').classList.remove('hidden'); $('result').classList.add('hidden'); });
 $('fs').addEventListener('click', toggleFullscreen);
 // Main-menu Settings: the pause panel without Resume; Back returns to the main menu.
 function openMenuSettings() {

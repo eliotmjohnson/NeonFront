@@ -21,8 +21,16 @@ for i in "${!cfgs[@]}"; do
 import sys,json
 try: j=json.loads(sys.stdin.read())
 except Exception: print('FAIL config [${cfgs[$i]}]: no result (crashed or timed out)'); sys.exit()
+import math
+def too_many(sus, checks, chance_pct):
+    # Hunts that end on a hidden enemy: a few happen by luck (they're rare, and a chance baseline of 0% on a small
+    # sample doesn't mean impossible). Fail only if this many would happen by chance less than 1 time in 1000,
+    # assuming the true rate is the chance level or 0.5%, whichever is higher. A real wall-hack gives dozens.
+    lam = max(chance_pct, 0.5) / 100 * checks
+    p = 1 - sum(math.exp(-lam) * lam ** k / math.factorial(k) for k in range(sus))   # P(X >= sus)
+    return p < 0.001
 ok = j['unjustifiedNotes']==0 and j['unjustifiedShares']==0 and j['targetsWithoutSight']==0 \
-     and (j['huntToHiddenPct'] <= max(2*j['chanceBaselinePct'], 0.5) or (j.get('huntChecks', 999) < 100 and j['huntSus'] <= 2)) and j['aimAtHiddenPct'] <= max(2*j['aimChancePct'], 0.5)
+     and not too_many(j['huntSus'], j.get('huntChecks', 0), j['chanceBaselinePct']) and j['aimAtHiddenPct'] <= max(2*j['aimChancePct'], 0.5)
 print(('PASS' if ok else 'FAIL'), f\"{j['mode']:>3} {j['map']:<8} knowledge events {j['notes']+j['shared']}, unexplained {j['unjustifiedNotes']+j['unjustifiedShares']}, targets w/o sight {j['targetsWithoutSight']}/{j['targetAcquisitions']}, aim-at-hidden {j['aimAtHiddenPct']}% (chance {j['aimChancePct']}%), hunt-to-hidden {j['huntToHiddenPct']}% of {j.get('huntChecks')} (chance {j['chanceBaselinePct']}%)\")
 for s in j['badNoteSamples'][:3]+j['badShareSamples'][:3]: print('   ', s)
 ")

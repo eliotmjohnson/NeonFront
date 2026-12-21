@@ -466,11 +466,11 @@ class Bot extends Combatant {
       if (obj.anchor && near && threat !== this.lastKnown) { this.lastKnown.copy(threat); this.lastKnownT = T - 1; }   // anchors go check it
       if (!(obj.anchor && near)) {
         this.state = 'obj'; this.objLook = near ? V3(threat.x, 1.5, threat.z) : obj.look;
-        if (this.grenades > 0 && near && T >= this.nextGrenade && Math.random() < this.skill.nade * 0.5) { this.throwAt(threat); this.nextGrenade = T + rand(8, 14); }
+        if (this.grenades > 0 && near && T >= this.nextGrenade && this.nadeOK(this.skill.nade * 0.5)) { this.throwAt(threat); this.nextGrenade = T + rand(8, 14); }
         // Clear a held or contested hill with a frag before pushing in: aim at an enemy known to be on it, else its middle.
         else if (this.v2 && this.skill.hp.nade && this.grenades > 0 && T >= this.nextGrenade && obj.hill === activeHill() && HP.counts[1 - this.team] > 0 && !inHill(this, obj.hill)) {
           const dh = Math.hypot(obj.hill.center.x - this.pos.x, obj.hill.center.z - this.pos.z);
-          if (dh > 8 && dh < 26 && Math.random() < this.skill.nade * 1.2) {
+          if (dh > 8 && dh < 26 && this.nadeOK(this.skill.nade * 1.2)) {
             const k = knownEnemies(this.team, 3).find(q => q.p.x > obj.hill.min.x && q.p.x < obj.hill.max.x && q.p.z > obj.hill.min.z && q.p.z < obj.hill.max.z);
             this.throwAt(k ? k.p : V3(obj.hill.center.x, 0, obj.hill.center.z)); this.nextGrenade = T + rand(8, 14);
           } else this.nextGrenade = T + 1.5;
@@ -509,7 +509,7 @@ class Bot extends Combatant {
     if (T - this.lastKnownT < 8) {
       this.state = 'hunt';
       const hd = Math.hypot(this.lastKnown.x - this.pos.x, this.lastKnown.z - this.pos.z);
-      if (this.grenades > 0 && T >= this.nextGrenade && hd > 7 && hd < 23 && T - this.lastKnownT < 3 && Math.random() < this.skill.nade) { this.throwAt(this.lastKnown); this.nextGrenade = T + rand(8, 14); }
+      if (this.grenades > 0 && T >= this.nextGrenade && hd > 7 && hd < 23 && T - this.lastKnownT < 3 && this.nadeOK(this.skill.nade)) { this.throwAt(this.lastKnown); this.nextGrenade = T + rand(8, 14); }
       if (T >= this.nextRepath || this.pathGoal.distanceTo(this.lastKnown) > 9) {
         // Each bot approaches from its own lane (left / centre / right) instead of everyone funnelling to the
         // same spot. If two teammates are already converging there, this one watches a flank instead.
@@ -526,12 +526,16 @@ class Bot extends Combatant {
     this.state = 'roam'; this.respondTo = null; this.search = null;
     if (this.pathIdx >= this.path.length) this.pathTo(this.roamGoal());
   }
+  // The net's current picks, for a Trained bot whose model is in control (null otherwise).
+  nnNow() { const o = this.lvl === 'trained' && this.nnS && this.nnS.out; return o && !o.ood ? o : null; }
+  // Throw a grenade now? Trained (neural): when you would. Everyone else: the tier's chance (same draw as always).
+  nadeOK(chance) { const nn = this.nnNow(); if (!nn) return Math.random() < chance; if (!nnWants(this, 'nade')) return false; nnUse(this, 'nade'); return true; }
   // Advanced movement, by difficulty: slide into fights and out of trouble, bunny hop while strafing or
   // closing distance, and fire the thruster mid-air for a double jump.
   movementTricks(T, dt, enemy) {
     if (this.stance !== 'stand') return;   // crouched / prone (Trained only): no hops or slides
-    const S = this.skill, sp = Math.hypot(this.vel.x, this.vel.z);
-    if (!S.bhop && !S.slide && !S.dbl) return;
+    const S = this.skill, sp = Math.hypot(this.vel.x, this.vel.z), nn = this.nnNow();
+    if (!nn && !S.bhop && !S.slide && !S.dbl) return;
     if (this.adsA > 0.3) return;   // aiming down sights: feet planted
     // Never trick-jump or slide toward a drop into the void.
     const v = V3(this.vel.x, 0, this.vel.z); if (v.lengthSq() > 0.01) v.setLength(4);
@@ -550,6 +554,16 @@ class Bot extends Combatant {
     if (!this.onGround || T < this.slideUntil) return;
     // Slide: when running hard (hunting, fleeing) or as a juke mid-fight.
     if (!safe) return;
+    if (nn) {   // Trained (neural): slide and jump when you would
+      if (nnWants(this, 'slide') && sp > 4.5) {
+        nnUse(this, 'slide'); const d = V3(this.vel.x, 0, this.vel.z).setLength(10.5);
+        this.vel.x = d.x; this.vel.z = d.z; this.slideUntil = T + 0.8; BOT_STATS.slide++; playAt('boost', this.pos, 0.35, 0.7, 25);
+      } else if (nnWants(this, 'jump')) {
+        nnUse(this, 'jump'); this.vel.y = 5.4; this.onGround = false; BOT_STATS.hop++;
+        if (sp > 0.1) { const k = Math.min(1.1, 7.6 / sp); this.vel.x *= k; this.vel.z *= k; }
+      }
+      return;
+    }
     if (T >= this.nextSlide && sp > 4.5 && this.wishSpeed >= 4) {
       this.nextSlide = T + rand(1.2, 2.4);
       if (Math.random() < S.slide * (engaged ? 0.55 : 0.4)) {
@@ -797,7 +811,13 @@ class Bot extends Combatant {
         if (d < 1.7) this.tryMelee();
         else {
           if (this.mag.mag === 0 && !this.reloading) this.startReload();
-          if (this.burst <= 0 && T >= this.nextBurst) {
+          // Trained (neural): the net pulls the trigger, so bursts and pauses are yours. Only once your reaction
+          // time has passed and the gun is on target (as for every bot). If it holds a clean shot for 1.5 s, the
+          // standard trigger takes over for a second so a bot never just stares at an enemy.
+          const netFire = nn && !nn.ood && T >= (this.nnFireOff || 0);
+          // At an enemy in view only if the net says so right now (a remembered "throw" was meant for where they were).
+          if (nn && !nn.ood && nn.pick.nade === 1 && this.grenades > 0 && T >= this.nextGrenade && d > 7 && d < 26) { nnUse(this, 'nade'); this.throwAt(enemy.pos); this.nextGrenade = T + rand(8, 14); }
+          if (!netFire && this.burst <= 0 && T >= this.nextBurst) {
             this.burst = d < 15 ? randInt(5, 9) : randInt(3, 5);
             const tb = this.lvl === 'trained' ? trainedBurst(d) : null;   // Trained: your burst length at this range, or hold until they drop
             if (tb) this.burst = tb[1] ? 999 : tb[0];
@@ -810,10 +830,15 @@ class Bot extends Combatant {
             if (along > 0.5 && along < L - 0.5 && Math.abs(mx * az - mz * ax) / L < 0.65) { clear = false; break; }
           }
           if (!clear) { this.blockedT += dt; if (this.blockedT > 0.35) { this.strafe = -this.strafe; this.still = false; this.nextStrafe = T + 0.6; this.blockedT = 0; } }
+          else if (netFire) {
+            if (nn.pick.fire === 1) { this.botShot(); this.nnIdle = 0; }
+            else if ((this.nnIdle = (this.nnIdle || 0) + dt) > 1.5) { this.nnIdle = 0; this.nnFireOff = T + 1; this.burst = 0; this.nextBurst = 0; }
+          }
           else if (this.burst > 0 && this.botShot() && --this.burst <= 0) this.nextBurst = T + ((this.lvl === 'trained' ? trainedPause(d) : null) ?? (d < 15 ? rand(0.15, 0.35) : rand(0.3, 0.6)));
         }
       }
     }
+    if (!enemy) this.nnIdle = 0;
     // Reload during lulls instead of mid-fight.
     if (!enemy && !this.reloading && this.mag.mag < this.weapon.mag * (this.skill.reloadAt ?? 0.5)) this.startReload();
     this.syncModel(dt);

@@ -28,7 +28,9 @@ class Helper:
         self.lock, self.training, self.last = threading.Lock(), False, ''
         self.index = {}   # match id -> frames
         for f in os.listdir(os.path.join(self.data, 'matches')):
-            try: j = json.load(open(os.path.join(self.data, 'matches', f))); self.index[j['match']['id']] = j['match']['n']
+            try:
+                j = json.load(open(os.path.join(self.data, 'matches', f)))
+                if j.get('v') == build_version(): self.index[j['match']['id']] = j['match']['n']   # older formats: kept, not trained on
             except Exception: pass
         log = os.path.join(self.data, 'train.log')
         if os.path.exists(log): self.last = self._result(open(log).read())

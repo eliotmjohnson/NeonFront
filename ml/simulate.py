@@ -48,11 +48,25 @@ window.__record = (mode, level, maxSecs, tag) => {
 // Behaviour the net controls, measured the same way for any group of bots, 10 times a second.
 window.__measure = (mode, level, maxSecs, model) => {
   NN.model = null; if (model) { const M = nnLoadModel(model, false); }
-  const S = { move: new Array(9).fill(0), ads: [[0, 0], [0, 0], [0, 0]], sprint: [0, 0], push: [0, 0], net: { used: 0, unsure: 0, ood: 0 }, kills: 0 };
-  const orig = Bot.prototype.decideSearch;
+  const S = { move: new Array(9).fill(0), ads: [[0, 0], [0, 0], [0, 0]], sprint: [0, 0], push: [0, 0], net: { used: 0, unsure: 0, ood: 0 }, kills: 0,
+    fire: [0, 0], bursts: [], gaps: [], nades: 0, nadeD: [], nadeSeen: 0, slides: 0, jumps: 0, botSecs: 0 };
+  const orig = Bot.prototype.decideSearch, origThrow = Bot.prototype.throwAt;
   Bot.prototype.decideSearch = function (T) { const before = this.search; orig.call(this, T); if (this.search && this.search !== before) S.push[this.search.mode === 'push' ? 0 : 1]++; };
+  Bot.prototype.throwAt = function (...a) { S.nades++; const p = a[0]; if (p) S.nadeD.push(Math.hypot(p.x - this.pos.x, p.z - this.pos.z)); if (this.target && !this.target.dead && this.canSee(this.target)) S.nadeSeen++; return origThrow.apply(this, a); };
+  const M = new Map();   // per bot: last frame's ground / slide / shot, and the current burst
   let next = 0;
   const res = simRun(mode, level, maxSecs, () => {
+    for (const e of ENTITIES) {   // every frame: jumps, slides, bursts (shots less than 0.25 s apart) and the pauses between them
+      if (e.isPlayer || e.inactive || e.dead) continue;
+      let m = M.get(e); if (!m) M.set(e, m = { g: e.onGround, sl: false, lf: e.lastFire, b0: null, b1: null });
+      if (m.g && !e.onGround && e.vel.y > 3.5) S.jumps++;
+      const sl = gameTime < (e.slideUntil ?? -1); if (sl && !m.sl) S.slides++;
+      if (e.lastFire !== m.lf) {
+        if (m.b1 !== null && e.lastFire - m.b1 <= 0.25) m.b1 = e.lastFire;
+        else { if (m.b1 !== null) { S.bursts.push(m.b1 - m.b0); if (e.lastFire - m.b1 < 3) S.gaps.push(e.lastFire - m.b1); } m.b0 = m.b1 = e.lastFire; }
+      }
+      m.g = e.onGround; m.sl = sl; m.lf = e.lastFire; S.botSecs += 1 / 30;
+    }
     if (gameTime < next) return; next = gameTime + 0.1;
     for (const e of ENTITIES) {
       if (e.isPlayer || e.inactive || e.dead) continue;
@@ -61,11 +75,12 @@ window.__measure = (mode, level, maxSecs, model) => {
         const y = e.yaw, vf = -Math.sin(y) * e.vel.x - Math.cos(y) * e.vel.z, vr = Math.cos(y) * e.vel.x - Math.sin(y) * e.vel.z;
         S.move[sp < 1.2 ? 0 : 1 + ((Math.round(Math.atan2(vr, vf) / (Math.PI / 4)) % 8) + 8) % 8]++;
         const d = Math.hypot(t.pos.x - e.pos.x, t.pos.z - e.pos.z), b = d < 15 ? 0 : d < 30 ? 1 : 2; S.ads[b][0]++; if (e.adsA > 0.5) S.ads[b][1]++;
+        S.fire[0]++; if (gameTime - e.lastFire < 0.1) S.fire[1]++;
         const o = e.nnS && e.nnS.out; if (o) { if (o.ood) S.net.ood++; else if (o.unsure) S.net.unsure++; else S.net.used++; }
       } else if (!t) { S.sprint[0]++; if (sp > 6.5) S.sprint[1]++; }
     }
   });
-  Bot.prototype.decideSearch = orig;
+  Bot.prototype.decideSearch = orig; Bot.prototype.throwAt = origThrow;
   S.kills = game.roster.reduce((a, r) => a + r.k, 0); S.secs = res.secs; return S;
 };
 '''
@@ -115,6 +130,9 @@ async def record(a):
     print(f'done: {state["frames"] / 36000:.1f} h of {a.level} play in {a.out}/matches ({time.time() - t0:.0f}s)')
 
 
+def med(a): a = sorted(a); return a[len(a) // 2] if a else 0
+
+
 def summarise(name, runs):
     move = [sum(r['move'][i] for r in runs) for i in range(9)]; mt = max(1, sum(move))
     ads = [[sum(r['ads'][b][0] for r in runs), sum(r['ads'][b][1] for r in runs)] for b in range(3)]
@@ -124,7 +142,11 @@ def summarise(name, runs):
     return dict(name=name, move=[m / mt for m in move],
                 still=g(0), forward=g(1) + g(2) + g(8), strafe=g(3) + g(7), back=g(4) + g(5) + g(6),
                 ads=[x[1] / max(1, x[0]) for x in ads], sprint=spr[1] / max(1, spr[0]), push=push[0] / max(1, sum(push)), pushN=sum(push),
-                net=net, kills=sum(r['kills'] for r in runs) / max(1, sum(r['secs'] for r in runs)) * 60)
+                net=net, kills=sum(r['kills'] for r in runs) / max(1, sum(r['secs'] for r in runs)) * 60,
+                nadeD=med([x for r in runs for x in r['nadeD']]), nadeSeen=sum(r['nadeSeen'] for r in runs) / max(1, sum(r['nades'] for r in runs)),
+                fire=sum(r['fire'][1] for r in runs) / max(1, sum(r['fire'][0] for r in runs)),
+                burst=med([b for r in runs for b in r['bursts']]), gap=med([g for r in runs for g in r['gaps']]),
+                **{k: sum(r[k] for r in runs) / max(1, sum(r['botSecs'] for r in runs)) * 60 for k in ('nades', 'slides', 'jumps')})
 
 
 async def compare(a):
@@ -150,15 +172,22 @@ async def compare(a):
     for b, label in enumerate(['ADS in fights < 15 m', 'ADS in fights 15-30 m', 'ADS in fights > 30 m']): print(f'{label:30s}' + ''.join(f'{pct(s["ads"][b]):>24s}' for s in S))
     print(f'{"sprinting between fights":30s}' + ''.join(f'{pct(s["sprint"]):>24s}' for s in S))
     print(f'{"push after losing sight":30s}' + ''.join(f'{pct(s["push"]) + " of " + str(s["pushN"]):>24s}' for s in S))
+    print(f'{"firing when on target":30s}' + ''.join(f'{pct(s["fire"]):>24s}' for s in S))
+    print(f'{"burst length (median)":30s}' + ''.join(f'{s["burst"]:>23.2f}s' for s in S))
+    print(f'{"pause between bursts (median)":30s}' + ''.join(f'{s["gap"]:>23.2f}s' for s in S))
+    print(f'{"grenade: distance (median)":30s}' + ''.join(f'{s["nadeD"]:>23.1f}m' for s in S))
+    print(f'{"grenade: enemy in view":30s}' + ''.join(f'{pct(s["nadeSeen"]):>24s}' for s in S))
+    for k, label in (('nades', 'grenades per bot-minute'), ('slides', 'slides per bot-minute'), ('jumps', 'jumps per bot-minute')):
+        print(f'{label:30s}' + ''.join(f'{s[k]:>24.2f}' for s in S))
     print(f'{"kills per minute (all bots)":30s}' + ''.join(f'{s["kills"]:>24.1f}' for s in S))
     tgt = S[0]
     def gap(s):   # how far a group is from the target on the net-controlled behaviours (0 = identical)
         tv = 0.5 * sum(abs(x - y) for x, y in zip(s['move'], tgt['move']))
-        return tv, sum(abs(x - y) for x, y in zip(s['ads'], tgt['ads'])) / 3, abs(s['sprint'] - tgt['sprint']), abs(s['push'] - tgt['push'])
-    print('\nDistance from the target (0 = identical):  movement mix | ADS by range | sprint | push')
+        return tv, sum(abs(x - y) for x, y in zip(s['ads'], tgt['ads'])) / 3, abs(s['sprint'] - tgt['sprint']), abs(s['push'] - tgt['push']), abs(s['fire'] - tgt['fire'])
+    print('\nDistance from the target (0 = identical):  movement mix | ADS by range | sprint | push | firing')
     for s in S[1:]:
-        m, ad, sp, pu = gap(s); n = s['net']; tot = max(1, sum(n.values()))
-        print(f'  {s["name"]:22s} {m:.3f} | {ad:.3f} | {sp:.3f} | {pu:.3f}' + (f'   (net in control {n["used"] / tot * 100:.0f}% of fight time, unsure {n["unsure"] / tot * 100:.0f}%, unfamiliar {n["ood"] / tot * 100:.0f}%)' if n['used'] + n['unsure'] + n['ood'] else ''))
+        m, ad, sp, pu, fi = gap(s); n = s['net']; tot = max(1, sum(n.values()))
+        print(f'  {s["name"]:22s} {m:.3f} | {ad:.3f} | {sp:.3f} | {pu:.3f} | {fi:.3f}' + (f'   (net in control {n["used"] / tot * 100:.0f}% of fight time, unsure {n["unsure"] / tot * 100:.0f}%, unfamiliar {n["ood"] / tot * 100:.0f}%)' if n['used'] + n['unsure'] + n['ood'] else ''))
 
 
 def main():
