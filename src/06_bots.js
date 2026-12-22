@@ -1,56 +1,6 @@
 
 // =====================================================================  android bots
-const BOT_MAT = {
-  armor: new THREE.MeshStandardMaterial({ color: 0x1c2029, metalness: 0.8, roughness: 0.35, envMapIntensity: 0.5 }),
-  plate: new THREE.MeshStandardMaterial({ color: 0x434957, metalness: 0.7, roughness: 0.3 }),
-  joint: new THREE.MeshStandardMaterial({ color: 0x0c0d11, metalness: 0.6, roughness: 0.5 }),
-  neon: [neonMat(TEAM_COLOR[0], 3.5), neonMat(TEAM_COLOR[1], 3.5)],
-  dead: new THREE.MeshBasicMaterial({ color: 0x15161a }),
-};
-const botCyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 14);
 const DEBRIS = [];
-
-function buildBotModel(team) {
-  const g = new THREE.Group(), root = new THREE.Group(); root.position.y = 0.96; g.add(root);
-  const parts = [];
-  // (forward, right, up) in centimetres, matching the Unreal model; pitch/yaw in degrees.
-  const part = (parent, geo, mat, [f, r, u], [sf, sr, su], pitch = 0, yaw = 0, along = false) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(r / 100, u / 100, -f / 100);
-    if (along) { m.scale.set(sr / 100, sf / 100, su / 100); m.rotation.x = Math.PI / 2; }
-    else { m.scale.set(sr / 100, su / 100, sf / 100); m.rotation.set(THREE.MathUtils.degToRad(pitch), THREE.MathUtils.degToRad(-yaw), 0, 'YXZ'); }
-    m.castShadow = true; parent.add(m); parts.push(m); return m;
-  };
-  const N = BOT_MAT.neon[team];
-  const hipL = new THREE.Group(), hipR = new THREE.Group();
-  hipL.position.set(-0.13, -0.12, 0); hipR.position.set(0.13, -0.12, 0); root.add(hipL, hipR);
-  for (const hip of [hipL, hipR]) { part(hip, unitBox, BOT_MAT.armor, [0, 0, -40], [15, 14, 78]); part(hip, unitBox, BOT_MAT.joint, [5, 0, -81], [24, 14, 6]); }
-  part(root, unitBox, BOT_MAT.joint, [0, 0, -6], [26, 36, 14]);
-  part(root, unitBox, BOT_MAT.armor, [0, 0, 26], [30, 44, 48]);
-  part(root, unitBox, BOT_MAT.plate, [14, 0, 32], [6, 36, 30]);
-  part(root, unitBox, N, [17.5, 0, 38], [1.5, 22, 3]);
-  part(root, unitBox, BOT_MAT.joint, [-21, 0, 30], [14, 34, 40]);
-  part(root, botCyl, N, [-26, -10, 8], [8, 8, 8]);
-  part(root, botCyl, N, [-26, 10, 8], [8, 8, 8]);
-  part(root, unitBox, BOT_MAT.plate, [0, -27, 48], [18, 14, 10]);
-  part(root, unitBox, BOT_MAT.plate, [0, 27, 48], [18, 14, 10]);
-  part(root, botCyl, BOT_MAT.joint, [0, 0, 55], [10, 10, 10]);
-  part(root, unitBox, BOT_MAT.armor, [2, 0, 71], [24, 22, 22]);
-  part(root, unitBox, N, [14.5, 0, 73], [2, 18, 6]);
-  part(root, botCyl, BOT_MAT.joint, [-6, 8, 89], [14, 1.5, 1.5]);
-  const shL = new THREE.Group(), shR = new THREE.Group();
-  shL.position.set(-0.27, 0.42, -0.02); shR.position.set(0.27, 0.42, -0.02); root.add(shL, shR);
-  part(shL, unitBox, BOT_MAT.armor, [14, 6, -10], [34, 11, 11], -20, 20);
-  part(shR, unitBox, BOT_MAT.armor, [14, -4, -10], [34, 11, 11], -20, -12);
-  // The carbine lives in its own group so it can be raised to the eye when aiming down sights.
-  const gun = new THREE.Group(); root.add(gun);
-  const body = new THREE.Mesh(...BOT_GUN); body.position.set(0.08, 0.26, -0.34); body.castShadow = true; gun.add(body); parts.push(body);
-  part(gun, unitBox, N, [34, 11.8, 27], [30, 0.6, 1.4]);
-  part(gun, unitBox, N, [24, 8, 34.8], [8.4, 2.6, 1.8]);     // optic glass
-  scene.add(g);
-  return { group: g, root, hipL, hipR, shL, shR, gun, parts, muzzle: V3(0.08, 0.28, -0.70), muzzleBase: V3(0.08, 0.28, -0.70) };
-}
-
 
 // Every bot carries the VX-9 rifle you do (enemy sound and colours) with your spread and recoil: it misses because
 // of where its crosshair is (06m_aim.js), never because of a hidden accuracy roll.
@@ -223,7 +173,6 @@ class Bot extends Combatant {
     this.model.group.visible = false;
     const c = V3(this.pos.x, this.pos.y + 1, this.pos.z);
     explosionFx(c, TEAM_COLOR[this.team], 0.8);
-    playAt('explode', c, 1, rand(0.9, 1.1), 110);
   }
 
   // ---------------------------------------------------------------- senses (the rest: 06p_perceive.js)
@@ -570,20 +519,27 @@ class Bot extends Combatant {
     // Crouch / prone pose.
     this.pC = approach(this.pC || 0, this.stance === 'crouch' ? 1 : 0, dt * 6); this.pP = approach(this.pP || 0, this.stance === 'prone' ? 1 : 0, dt * 3.5);
     const pC = this.pC, pP = this.pP;
-    m.hipL.rotation.x = lerp(lerp(swing, 0.3 + swing * 0.3, pC), swing * 0.4, pP); m.hipR.rotation.x = lerp(lerp(-swing, -0.25 - swing * 0.3, pC), -swing * 0.4, pP);
-    m.hipL.scale.y = m.hipR.scale.y = lerp(1, 0.58, pC * (1 - pP));
     // Raise the carbine to the eye as ADS comes in; the muzzle point moves with it.
     const a = this.adsA || 0, ae = a * a * (3 - 2 * a);
-    // Prone: the body lies forward (root pitched -1.4) and the gun and arms are turned back level, at the shoulders.
-    m.gun.position.set(lerp(-0.05 * ae, 0, pP), lerp(0.33 * ae, 0.443, pP), lerp(0.07 * ae, -0.077, pP)); m.gun.rotation.x = 1.4 * pP + 0.3 * pC * (1 - pP);   // level the gun against the crouch lean / prone pitch
-    m.shL.rotation.x = m.shR.rotation.x = 0.55 * ae + 1.4 * pP + 0.3 * pC * (1 - pP);
+    // Prone: the body lies forward (root pitched -1.4) and the gun and arms are turned back level: low in front of the shoulder, under the eyes.
+    m.gun.position.set(lerp(-0.05 * ae, -0.06, pP), lerp(0.33 * ae, 0.58, pP), lerp(0.07 * ae, -0.283, pP)); m.gun.rotation.x = 1.4 * pP + 0.3 * pC * (1 - pP);   // level the gun against the crouch lean / prone pitch
     m.muzzle.copy(m.muzzleBase).applyEuler(m.gun.rotation).add(m.gun.position);
     const sl = gameTime < this.slideUntil;
     m.root.position.y = lerp(lerp((sl ? 0.55 : 0.96) + (sl ? 0 : Math.abs(Math.sin(this.walk)) * 0.025 * stride), 0.6, pC), 0.2, pP);
+    const back = 0.19 * pC * (1 - pP); m.root.position.z = back;   // crouched, the body leans forward: sit back so the head stays over the head hit area
     // Third-person carbine reload: dip the gun, cant it and bring it back up.
     const rl = this.reloading ? Math.sin(this.reloadProgress() * Math.PI) : 0;
     m.root.rotation.x = lerp(clamp(this.pitch, -0.5, 0.5) * 0.4 - 0.18 * rl - 0.3 * pC, -1.4, pP);
     m.root.rotation.z = 0.22 * rl * Math.sin(this.reloadProgress() * Math.PI * 2 + 0.6);
+    // Legs: each foot swings forward in the air and back along the floor; sliding, one leg is stretched out in front.
+    const air = approach(this.airA || 0, this.onGround || sl ? 0 : 1, dt * 8), slA = approach(this.slA || 0, sl ? 1 : 0, dt * 9); this.airA = air; this.slA = slA;
+    for (const i of [0, 1]) {
+      const ph = this.walk + (i ? Math.PI : 0), up = Math.max(0, Math.cos(ph)), base = back + (i ? -0.16 : 0.18) * pC * (1 - stride);
+      const fwd = base + Math.sin(ph) * lerp(0.38, 0.26, pC) * stride, lift = up * stride * lerp(0.1 + 0.02 * sp, 0.07, pC);
+      poseLeg(m, i, lerp(lerp(fwd, i ? 0.02 : 0.2, air), i ? 0.12 : 0.62, slA), lerp(lerp(lift, i ? 0.2 : 0.12, air), 0.02, slA), -0.35 * up * stride * (1 - slA) - 0.35 * air + 0.5 * slA * (1 - i), pP, Math.sin(ph) * 0.2 * stride);
+    }
+    poseArms(m, pP);
+    m.head.position.set(0, lerp(0.56, 0.638, pP), -0.064 * pP); m.head.rotation.x = lerp(0.3 * pC, 1.15, pP);   // eyes on what's ahead when crouched or lying down
     const pos = Math.sin(this.walk) >= 0;
     // Footsteps: enemies are loud and carry (heavier, louder when sprinting) so you can hear them coming;
     // teammates are almost silent so they don't mask enemy steps.

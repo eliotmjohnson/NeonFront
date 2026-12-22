@@ -17,12 +17,12 @@ const GUN_MAT = (() => {
   };
 })();
 class GunBuilder {
-  constructor() { this.b = new Map(); this.n = 0; }
+  constructor() { this.b = new Map(); this.n = 0; this.tint = null; }   // tint: linear colour painted on the next parts
   tri(mat, P, N, U, shade) {   // corners in any order: turned to face along their normals
     let d = this.b.get(mat); if (!d) this.b.set(mat, d = { p: [], n: [], u: [], c: [] });
     const [a, b, c] = P, e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], m = N[0].map((v, i) => v + N[1][i] + N[2][i]);
     const back = (e[1] * f[2] - e[2] * f[1]) * m[0] + (e[2] * f[0] - e[0] * f[2]) * m[1] + (e[0] * f[1] - e[1] * f[0]) * m[2] < 0;
-    for (const i of back ? [0, 2, 1] : [0, 1, 2]) { d.p.push(P[i][0] / 100, P[i][1] / 100, P[i][2] / 100); d.n.push(...N[i]); d.u.push(...U[i]); d.c.push(shade, shade, shade); }
+    for (const i of back ? [0, 2, 1] : [0, 1, 2]) { d.p.push(P[i][0] / 100, P[i][1] / 100, P[i][2] / 100); d.n.push(...N[i]); d.u.push(...U[i]); const c = this.tint; d.c.push(...(c ? c.map(v => v * shade) : [shade, shade, shade])); }
   }
   face(mat, pts, n, shade, place, off) {   // flat polygon in part space, textured by position so detail has one scale
     const A = n.map(Math.abs), T = 1 / 18, uv = p => (A[0] >= A[1] && A[0] >= A[2] ? [p[2] * -Math.sign(n[0]), p[1]] : A[1] >= A[2] ? [p[2], p[0]] : [p[0], p[1]]).map((v, i) => v * T + off[i]);

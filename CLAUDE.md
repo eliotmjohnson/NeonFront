@@ -170,6 +170,17 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
   origins (the reload animations move them). Nothing may stick up above u -1.5 in front of the sights.
 - Look at aiming and both reloads after changes, not just the hip view: large plain areas only show up close while aiming.
 
+## Graphics: soldiers (2026-12-21)
+- `05s_soldier.js`: built with `GunBuilder` too; one armour material, colours painted per vertex (`b.tint`), shapes shared per team,
+  shoulders and forearms in team paint. Each moving piece is one mesh (+ lights); those pieces are also what flies off on death.
+- Legs and arms bend by two-bone maths: `poseLeg` puts each foot at a spot on the floor for any stance, `poseArms` keeps both palms
+  on the carbine (`GRIPS`). Poses are set in `syncModel`; they're looks only and never change hits.
+- Hit areas (`rayHit`) don't follow the model: after changing size, head or stances, check the head mesh still sits in the head sphere.
+
+## Kill sound (Eliot, 2026-12-21)
+- Only your own kills make a sound (`frag` / `fraghead`, made in code in `03_audio.js`, played from `notifyKilled` so guns, melee, grenades
+  and orbitals all count). Other people's kills and deaths are silent; `explode` is only for grenades and orbitals. `kill` is the match-end sound.
+
 ## Tests (headless Chrome via Playwright)
 - One-time setup: `python3 -m venv .venv && .venv/bin/pip install playwright` and `cd tests && npm install` (installs
   three.js for the test pages). Run tests with `.venv/bin/python`. The tests use the installed Google Chrome.
@@ -236,8 +247,9 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 | `04_combat.js` | Shared soldier logic: firing, hitboxes (`rayHit`), damage, melee, grenades |
 | `04g_guns.js` | Gun, glove and grenade models (first person and the bots' rifle), muzzle flash |
 | `05_player.js`, `05c_camera.js`, `05r_reload.js` | Player controls, stances (tap crouch, hold for prone), camera bob, reload animations |
+| `05s_soldier.js` | Soldier model, team colours, leg and arm posing |
 | `05g_pad.js` | Controller support (Switch Pro), menu navigation, button glyph hints |
-| `06_bots.js` | Bot body and core: model, team knowledge (TEAM_INTEL, pings, dangerGrid), map data, `Bot` (spawn, gun, damage, cover, paths, perches, update loop, your movement speeds) |
+| `06_bots.js` | Bot body and core: team knowledge (TEAM_INTEL, pings, dangerGrid), map data, `Bot` (spawn, gun, damage, cover, paths, perches, update loop, your movement speeds) |
 | `06a_persona.js` | Lobby: ranks, playstyles, abilities, mood |
 | `06b_brain.js` | Decisions: plans per life, interrupts, fights, search, moves with triggers, crosshair placement, map sense |
 | `06h_hardpoint.js` | Hardpoint mode rules, visuals, bot objective logic |

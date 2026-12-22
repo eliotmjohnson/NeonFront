@@ -71,7 +71,7 @@ class Player extends Combatant {
     this.yaw += ky;
     this.kick = Math.min(this.kick + (w.pellets > 1 ? 1.6 : 0.7), 2); this.bloom = Math.min(this.bloom + 0.35, 3);
     this.flashT = gameTime; this.sprintBlock = gameTime + 0.25;
-    if (R.hit) { this.hitT = gameTime; this.hitKill = R.kill; this.hitHead = R.head; play2D(R.kill ? 'kill' : R.head ? 'headhit' : 'hit', R.kill ? 0.9 : 0.8); }
+    if (R.hit) { this.hitT = gameTime; this.hitKill = R.kill; this.hitHead = R.head; if (!R.kill) play2D(R.head ? 'headhit' : 'hit', 0.8); }   // kills have their own sound (notifyKilled)
     if (this.mag.mag <= 0) this.startReload();
   }
   onDamaged(amount, source, dir) {
@@ -82,7 +82,7 @@ class Player extends Combatant {
     addTrauma(this, amount / 60);
     if (gameTime - this.hurtT > 0.3) { this.hurtT = gameTime; play2D('hurt', 0.8, rand(0.9, 1.1)); }
   }
-  onDeath() { input.fire = false; VM.root.visible = false; play2D('explode', 0.5, 1.4); }
+  onDeath() { input.fire = false; VM.root.visible = false; }
 
   update(dt) {
     super.update(dt);
@@ -128,7 +128,7 @@ class Player extends Combatant {
     if (P.has('KeyQ') || P.has('Swap')) this.switchTo((this.cur + 1) % this.weapons.length);
     if (P.has('KeyG') && !this.gn && this.grenades > 0 && T >= this.nextThrow) this.startGrenade();
     this.updateGrenade(T, D);
-    if (P.has('KeyV')) { const R = this.tryMelee(); if (R.fired) { if (this.ra && !this.ra.cancelT) cancelPlayerReload(this); this.melee = 1; this.sprint = false; this.sprintBlock = T + 0.4; if (R.hit) { this.hitT = T; this.hitKill = R.kill; this.hitHead = false; play2D(R.kill ? 'kill' : 'hit', 0.8); } } }
+    if (P.has('KeyV')) { const R = this.tryMelee(); if (R.fired) { if (this.ra && !this.ra.cancelT) cancelPlayerReload(this); this.melee = 1; this.sprint = false; this.sprintBlock = T + 0.4; if (R.hit) { this.hitT = T; this.hitKill = R.kill; this.hitHead = false; if (!R.kill) play2D('hit', 0.8); } } }
     if (P.has('KeyF')) this.useStreak();
     if (P.has('BracketRight')) { settings.sens = clamp(settings.sens * 1.15, 0.1, 6); saveSettings(); hud.toast(`Mouse sensitivity ${settings.sens.toFixed(2)}`); }
     if (P.has('BracketLeft')) { settings.sens = clamp(settings.sens / 1.15, 0.1, 6); saveSettings(); hud.toast(`Mouse sensitivity ${settings.sens.toFixed(2)}`); }

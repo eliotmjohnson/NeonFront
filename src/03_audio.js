@@ -26,6 +26,14 @@ const A = {
   mix(...ts) { const n = Math.max(...ts.map(t => t.length)), o = new Float32Array(n); for (const t of ts) for (let i = 0; i < t.length; i++) o[i] += t[i]; return o; },
   click(at, n, freq = 3200, tau = 0.004) { const m = A.n(0.03), seg = A.mul(A.highpass(A.noise(m), freq), A.env(m, tau)), o = new Float32Array(n), s = A.n(at); for (let i = 0; i < m && s + i < n; i++) o[s + i] += seg[i]; return o; },
 };
+function fragSound(head) {
+  const n = A.n(0.7), bell = (at, f, tau, g) => A.gain(A.pad(A.mix(...[[1, 1, 1], [2, 0.45, 0.6], [2.76, 0.28, 0.4], [5.4, 0.12, 0.2]].map(([k, v, d]) => A.gain(A.mul(A.sweep(n, f * k, f * k), A.env(n, tau * d)), v))), at), g);
+  const x = A.mix(
+    A.gain(A.mul(A.sweep(n, 210, 52, 'sine', 6), A.env(n, 0.07)), 1.0),                              // punch
+    A.gain(A.mul(A.lowpass(A.highpass(A.noise(n), 700), 3800), A.env(n, 0.016)), 1.1), A.gain(A.click(0, n, 4500, 0.003), 0.7),   // snap
+    bell(0.035, 784, 0.1, 0.3), bell(0.1, 1175, 0.17, 0.36), ...(head ? [bell(0.165, 1760, 0.2, 0.3)] : []));
+  const e = x.map((v, i) => Math.tanh(v * 1.5) * Math.min(1, i / 40, (x.length - i) / 2000)), pk = e.reduce((m, v) => Math.max(m, Math.abs(v)), 0); return A.gain(e, 0.9 / pk);
+}
 const SOUNDS = {
   rifle: () => { const n = A.n(0.32); return A.mix(A.gain(A.lowpass(A.mul(A.sweep(n, 1900, 140, 'saw', 3), A.env(n, 0.05)), 5000), 0.5), A.gain(A.mul(A.highpass(A.noise(n), 1500), A.env(n, 0.018)), 0.9), A.gain(A.mul(A.lowpass(A.noise(n), 900), A.env(n, 0.06)), 0.8), A.gain(A.mul(A.sweep(n, 160, 45), A.env(n, 0.07)), 0.9)); },
   shotgun: () => { const n = A.n(0.75); return A.mix(A.mul(A.lowpass(A.noise(n), 1800), A.env(n, 0.12)), A.gain(A.mul(A.highpass(A.noise(n), 2500), A.env(n, 0.03)), 0.7), A.gain(A.mul(A.sweep(n, 120, 35), A.env(n, 0.16)), 1.2), A.gain(A.lowpass(A.mul(A.sweep(n, 700, 90, 'square', 2.5), A.env(n, 0.09)), 3000), 0.25)); },
@@ -33,6 +41,8 @@ const SOUNDS = {
   reload: () => { const n = A.n(0.9); const whir = A.mul(A.sweep(n, 300, 900, 'saw', 1), Float32Array.from({ length: n }, (_, i) => 0.25 * Math.sin(Math.PI * i / n))); return A.mix(A.click(0.02, n), A.click(0.38, n, 2400), A.click(0.72, n, 2000, 0.006), A.gain(A.lowpass(whir, 1500), 0.4)); },
   swap: () => { const n = A.n(0.3); return A.mix(A.gain(A.lowpass(A.mul(A.sweep(n, 500, 1400, 'saw', 1), A.env(n, 0.1)), 2500), 0.4), A.click(0.2, n, 2600)); },
   hit: () => { const n = A.n(0.06); return A.mix(A.mul(A.sweep(n, 2600, 2400), A.env(n, 0.012)), A.gain(A.click(0, n, 4000, 0.003), 0.6)); },
+  // Your kill: a tight punch and metal snap, then two bright bell notes rising a fifth. Headshots add a high ping.
+  frag: () => fragSound(false), fraghead: () => fragSound(true),
   kill: () => { const n = A.n(0.32); return A.mix(A.gain(A.mul(A.sweep(n, 1320, 1320), A.env(n, 0.06)), 0.7), A.gain(A.pad(A.mul(A.sweep(n, 1980, 1980), A.env(n, 0.09)), 0.07), 0.8)); },
   boost: () => { const n = A.n(0.45); return A.mix(A.mul(A.lowpass(A.noise(n), 2400), Float32Array.from({ length: n }, (_, i) => Math.sqrt(Math.sin(Math.PI * i / n)) * Math.exp(-i / (0.25 * SR)))), A.gain(A.mul(A.sweep(n, 180, 520), A.env(n, 0.12)), 0.4)); },
   pad: () => { const n = A.n(0.6); return A.mix(A.gain(A.mul(A.sweep(n, 160, 1100, 'sine', 0.6), A.env(n, 0.25)), 0.7), A.gain(A.mul(A.lowpass(A.noise(n), 3000), A.env(n, 0.2)), 0.5)); },

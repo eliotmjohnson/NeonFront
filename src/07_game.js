@@ -110,6 +110,8 @@ const game = {
       if (K.player) {
         this.multi = T - this.lastKill < 3.5 ? this.multi + 1 : 1;
         this.lastKill = T; this.lastVictim = victim.name; this.lastHead = head; this.streak++;
+        // The only kill anyone hears is your own, however you got it; quick multi-kills step up in pitch.
+        play2D(head ? 'fraghead' : 'frag', 0.85, 2 ** ((Math.min(this.multi, 5) - 1) / 6), 0.02);
         const medals = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'FURY KILL', 'FRENZY KILL'];
         if (this.multi >= 2) this.setMedal(medals[Math.min(this.multi, 5)]);
         else if (weaponName === 'MELEE') this.setMedal('CLOSE QUARTERS');

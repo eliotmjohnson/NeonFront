@@ -1728,6 +1728,14 @@ const A = {
   mix(...ts) { const n = Math.max(...ts.map(t => t.length)), o = new Float32Array(n); for (const t of ts) for (let i = 0; i < t.length; i++) o[i] += t[i]; return o; },
   click(at, n, freq = 3200, tau = 0.004) { const m = A.n(0.03), seg = A.mul(A.highpass(A.noise(m), freq), A.env(m, tau)), o = new Float32Array(n), s = A.n(at); for (let i = 0; i < m && s + i < n; i++) o[s + i] += seg[i]; return o; },
 };
+function fragSound(head) {
+  const n = A.n(0.7), bell = (at, f, tau, g) => A.gain(A.pad(A.mix(...[[1, 1, 1], [2, 0.45, 0.6], [2.76, 0.28, 0.4], [5.4, 0.12, 0.2]].map(([k, v, d]) => A.gain(A.mul(A.sweep(n, f * k, f * k), A.env(n, tau * d)), v))), at), g);
+  const x = A.mix(
+    A.gain(A.mul(A.sweep(n, 210, 52, 'sine', 6), A.env(n, 0.07)), 1.0),                              // punch
+    A.gain(A.mul(A.lowpass(A.highpass(A.noise(n), 700), 3800), A.env(n, 0.016)), 1.1), A.gain(A.click(0, n, 4500, 0.003), 0.7),   // snap
+    bell(0.035, 784, 0.1, 0.3), bell(0.1, 1175, 0.17, 0.36), ...(head ? [bell(0.165, 1760, 0.2, 0.3)] : []));
+  const e = x.map((v, i) => Math.tanh(v * 1.5) * Math.min(1, i / 40, (x.length - i) / 2000)), pk = e.reduce((m, v) => Math.max(m, Math.abs(v)), 0); return A.gain(e, 0.9 / pk);
+}
 const SOUNDS = {
   rifle: () => { const n = A.n(0.32); return A.mix(A.gain(A.lowpass(A.mul(A.sweep(n, 1900, 140, 'saw', 3), A.env(n, 0.05)), 5000), 0.5), A.gain(A.mul(A.highpass(A.noise(n), 1500), A.env(n, 0.018)), 0.9), A.gain(A.mul(A.lowpass(A.noise(n), 900), A.env(n, 0.06)), 0.8), A.gain(A.mul(A.sweep(n, 160, 45), A.env(n, 0.07)), 0.9)); },
   shotgun: () => { const n = A.n(0.75); return A.mix(A.mul(A.lowpass(A.noise(n), 1800), A.env(n, 0.12)), A.gain(A.mul(A.highpass(A.noise(n), 2500), A.env(n, 0.03)), 0.7), A.gain(A.mul(A.sweep(n, 120, 35), A.env(n, 0.16)), 1.2), A.gain(A.lowpass(A.mul(A.sweep(n, 700, 90, 'square', 2.5), A.env(n, 0.09)), 3000), 0.25)); },
@@ -1735,6 +1743,8 @@ const SOUNDS = {
   reload: () => { const n = A.n(0.9); const whir = A.mul(A.sweep(n, 300, 900, 'saw', 1), Float32Array.from({ length: n }, (_, i) => 0.25 * Math.sin(Math.PI * i / n))); return A.mix(A.click(0.02, n), A.click(0.38, n, 2400), A.click(0.72, n, 2000, 0.006), A.gain(A.lowpass(whir, 1500), 0.4)); },
   swap: () => { const n = A.n(0.3); return A.mix(A.gain(A.lowpass(A.mul(A.sweep(n, 500, 1400, 'saw', 1), A.env(n, 0.1)), 2500), 0.4), A.click(0.2, n, 2600)); },
   hit: () => { const n = A.n(0.06); return A.mix(A.mul(A.sweep(n, 2600, 2400), A.env(n, 0.012)), A.gain(A.click(0, n, 4000, 0.003), 0.6)); },
+  // Your kill: a tight punch and metal snap, then two bright bell notes rising a fifth. Headshots add a high ping.
+  frag: () => fragSound(false), fraghead: () => fragSound(true),
   kill: () => { const n = A.n(0.32); return A.mix(A.gain(A.mul(A.sweep(n, 1320, 1320), A.env(n, 0.06)), 0.7), A.gain(A.pad(A.mul(A.sweep(n, 1980, 1980), A.env(n, 0.09)), 0.07), 0.8)); },
   boost: () => { const n = A.n(0.45); return A.mix(A.mul(A.lowpass(A.noise(n), 2400), Float32Array.from({ length: n }, (_, i) => Math.sqrt(Math.sin(Math.PI * i / n)) * Math.exp(-i / (0.25 * SR)))), A.gain(A.mul(A.sweep(n, 180, 520), A.env(n, 0.12)), 0.4)); },
   pad: () => { const n = A.n(0.6); return A.mix(A.gain(A.mul(A.sweep(n, 160, 1100, 'sine', 0.6), A.env(n, 0.25)), 0.7), A.gain(A.mul(A.lowpass(A.noise(n), 3000), A.env(n, 0.2)), 0.5)); },
@@ -2205,12 +2215,12 @@ const GUN_MAT = (() => {
   };
 })();
 class GunBuilder {
-  constructor() { this.b = new Map(); this.n = 0; }
+  constructor() { this.b = new Map(); this.n = 0; this.tint = null; }   // tint: linear colour painted on the next parts
   tri(mat, P, N, U, shade) {   // corners in any order: turned to face along their normals
     let d = this.b.get(mat); if (!d) this.b.set(mat, d = { p: [], n: [], u: [], c: [] });
     const [a, b, c] = P, e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], m = N[0].map((v, i) => v + N[1][i] + N[2][i]);
     const back = (e[1] * f[2] - e[2] * f[1]) * m[0] + (e[2] * f[0] - e[0] * f[2]) * m[1] + (e[0] * f[1] - e[1] * f[0]) * m[2] < 0;
-    for (const i of back ? [0, 2, 1] : [0, 1, 2]) { d.p.push(P[i][0] / 100, P[i][1] / 100, P[i][2] / 100); d.n.push(...N[i]); d.u.push(...U[i]); d.c.push(shade, shade, shade); }
+    for (const i of back ? [0, 2, 1] : [0, 1, 2]) { d.p.push(P[i][0] / 100, P[i][1] / 100, P[i][2] / 100); d.n.push(...N[i]); d.u.push(...U[i]); const c = this.tint; d.c.push(...(c ? c.map(v => v * shade) : [shade, shade, shade])); }
   }
   face(mat, pts, n, shade, place, off) {   // flat polygon in part space, textured by position so detail has one scale
     const A = n.map(Math.abs), T = 1 / 18, uv = p => (A[0] >= A[1] && A[0] >= A[2] ? [p[2] * -Math.sign(n[0]), p[1]] : A[1] >= A[2] ? [p[2], p[0]] : [p[0], p[1]]).map((v, i) => v * T + off[i]);
@@ -2453,7 +2463,7 @@ class Player extends Combatant {
     this.yaw += ky;
     this.kick = Math.min(this.kick + (w.pellets > 1 ? 1.6 : 0.7), 2); this.bloom = Math.min(this.bloom + 0.35, 3);
     this.flashT = gameTime; this.sprintBlock = gameTime + 0.25;
-    if (R.hit) { this.hitT = gameTime; this.hitKill = R.kill; this.hitHead = R.head; play2D(R.kill ? 'kill' : R.head ? 'headhit' : 'hit', R.kill ? 0.9 : 0.8); }
+    if (R.hit) { this.hitT = gameTime; this.hitKill = R.kill; this.hitHead = R.head; if (!R.kill) play2D(R.head ? 'headhit' : 'hit', 0.8); }   // kills have their own sound (notifyKilled)
     if (this.mag.mag <= 0) this.startReload();
   }
   onDamaged(amount, source, dir) {
@@ -2464,7 +2474,7 @@ class Player extends Combatant {
     addTrauma(this, amount / 60);
     if (gameTime - this.hurtT > 0.3) { this.hurtT = gameTime; play2D('hurt', 0.8, rand(0.9, 1.1)); }
   }
-  onDeath() { input.fire = false; VM.root.visible = false; play2D('explode', 0.5, 1.4); }
+  onDeath() { input.fire = false; VM.root.visible = false; }
 
   update(dt) {
     super.update(dt);
@@ -2510,7 +2520,7 @@ class Player extends Combatant {
     if (P.has('KeyQ') || P.has('Swap')) this.switchTo((this.cur + 1) % this.weapons.length);
     if (P.has('KeyG') && !this.gn && this.grenades > 0 && T >= this.nextThrow) this.startGrenade();
     this.updateGrenade(T, D);
-    if (P.has('KeyV')) { const R = this.tryMelee(); if (R.fired) { if (this.ra && !this.ra.cancelT) cancelPlayerReload(this); this.melee = 1; this.sprint = false; this.sprintBlock = T + 0.4; if (R.hit) { this.hitT = T; this.hitKill = R.kill; this.hitHead = false; play2D(R.kill ? 'kill' : 'hit', 0.8); } } }
+    if (P.has('KeyV')) { const R = this.tryMelee(); if (R.fired) { if (this.ra && !this.ra.cancelT) cancelPlayerReload(this); this.melee = 1; this.sprint = false; this.sprintBlock = T + 0.4; if (R.hit) { this.hitT = T; this.hitKill = R.kill; this.hitHead = false; if (!R.kill) play2D('hit', 0.8); } } }
     if (P.has('KeyF')) this.useStreak();
     if (P.has('BracketRight')) { settings.sens = clamp(settings.sens * 1.15, 0.1, 6); saveSettings(); hud.toast(`Mouse sensitivity ${settings.sens.toFixed(2)}`); }
     if (P.has('BracketLeft')) { settings.sens = clamp(settings.sens / 1.15, 0.1, 6); saveSettings(); hud.toast(`Mouse sensitivity ${settings.sens.toFixed(2)}`); }
@@ -3320,59 +3330,115 @@ function applyReloadPose(p, P, dt) {
   }
 }
 
-
-// =====================================================================  android bots
+// =====================================================================  soldier models, drawn in code (GunBuilder, 04g_guns.js)
+// (forward, right, up) in centimetres from the hips (96 cm up). One mesh per moving piece plus its lights; colours are
+// painted per vertex, so all of a soldier's armour is one material. Shapes are built once per team and shared.
+// The overall size and the head's place match the hit areas in rayHit (04_combat.js): keep it that way.
 const BOT_MAT = {
-  armor: new THREE.MeshStandardMaterial({ color: 0x1c2029, metalness: 0.8, roughness: 0.35, envMapIntensity: 0.5 }),
-  plate: new THREE.MeshStandardMaterial({ color: 0x434957, metalness: 0.7, roughness: 0.3 }),
-  joint: new THREE.MeshStandardMaterial({ color: 0x0c0d11, metalness: 0.6, roughness: 0.5 }),
+  suit: new THREE.MeshStandardMaterial({ map: GUN_MAT.metal.map, normalMap: GUN_MAT.metal.normalMap, roughnessMap: GUN_MAT.metal.roughnessMap, metalness: 0.6, roughness: 0.85, envMapIntensity: 0.6, vertexColors: true }),
   neon: [neonMat(TEAM_COLOR[0], 3.5), neonMat(TEAM_COLOR[1], 3.5)],
   dead: new THREE.MeshBasicMaterial({ color: 0x15161a }),
 };
-const botCyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 14);
-const DEBRIS = [];
+const LEG = [0.4, 0.365], ANKLE = 0.09, ARM = [0.3, 0.31];   // thigh, shin, ankle height; upper arm, forearm to the palm
+const soldierShapes = [0, 1].map(team => {
+  const M = BOT_MAT.suit, N = BOT_MAT.neon[team], both = [-1, 1], flat = { bevel: 0.02, wear: 1 };
+  const DARK = [0.03, 0.032, 0.04], ARMOR = [0.085, 0.095, 0.12], PLATE = [0.3, 0.325, 0.385], PAINT = team ? [0.75, 0.05, 0.07] : [0.03, 0.42, 0.6];
+  const build = f => {   // f(box, tube, light) -> centred meshes' geometry and where they go
+    const b = new GunBuilder();
+    f((c, p, s, bevel = 1, o = {}) => { b.tint = c; b.box(M, p, s, { bevel, wear: 1.7, ...o }); }, (c, p, prof, seg = 14) => { b.tint = c; b.tube(M, p, prof, 'u', seg); }, (p, s) => { b.tint = null; b.box(N, p, s, flat); });
+    return b.geometries().map(([g, mat]) => { g.computeBoundingBox(); const c = g.boundingBox.getCenter(V3()); g.translate(-c.x, -c.y, -c.z); return [g, mat, c]; });
+  };
+  const leg = s => ({
+    thigh: build((box, tube) => {
+      tube(DARK, [0, 0, -36], [[0, 0], [0, 5.5], [34, 6.5], [38, 5], [38, 0]]);
+      box(ARMOR, [0, 0, -17], [14.5, 13.5, 25], 3.5); box(PLATE, [7.4, 0, -16], [2.6, 10, 19], 1.2); box(ARMOR, [0, s * 7, -14], [9, 2, 15], 0.9); box(DARK, [8.8, 0, -16], [0.4, 5, 1], 0.1);
+    }),
+    shin: build((box, tube) => {
+      tube(DARK, [0, 0, -34], [[0, 0], [0, 4.5], [30, 5.5], [37, 5.5], [38, 0]]);
+      box(PLATE, [5.5, 0, 0], [5, 11, 11], 2.4); box(ARMOR, [0, 0, -18], [12.5, 12, 25], 3.2); box(PLATE, [6.6, 0, -19], [2.4, 8, 20], 1.1); box(ARMOR, [-6, 0, -13], [4, 9, 14], 1.8);
+    }),
+    foot: build(box => { box(DARK, [4.5, 0, -6.6], [27, 12.5, 4.6], 1.2); box(ARMOR, [2, 0, -2], [17, 11.5, 9], 2.6); box(PLATE, [12.5, 0, -3.6], [9, 11.6, 5], 2); }),
+  });
+  const arm = s => ({
+    upper: build((box, tube) => { tube(DARK, [0, 0, -30], [[0, 0], [0, 4.6], [30, 5.4], [33, 4], [34, 0]]); box(ARMOR, [0, 0, -16], [10.5, 10, 16], 2.6); box(PLATE, [0, s * 5, -15], [7.5, 1.6, 12], 0.7); }),
+    fore: build((box, tube) => {
+      tube(DARK, [0, 0, -26], [[0, 0], [0, 4], [22, 4.8], [29, 4.8], [30, 0]]); box(ARMOR, [0, 0, -14], [10, 9.5, 18], 2.6); box(PAINT, [0, s * 4.8, -14], [6.5, 1.5, 14], 0.7);
+      box(DARK, [0, 0, -29.5], [8.5, 6.5, 8.5], 2); box(ARMOR, [0, s * 3, -28.5], [6.5, 1.6, 5.5], 0.7);
+    }),
+  });
+  return {
+    torso: build((box, tube, light) => {
+      box(DARK, [0, 0, -7], [20, 27, 13], 3); box(PLATE, [10, 0, -8], [3.5, 12, 12], 1.5); box(ARMOR, [-9.5, 0, -7], [4, 17, 11], 1.6);
+      for (const s of both) { box(ARMOR, [0, s * 14.5, -6], [15, 5, 12], 1.8); box(PLATE, [1, s * 17, -5], [8, 1.4, 7], 0.6); }
+      for (const u of [1.5, 5.5, 9.5]) box(DARK, [0, 0, u], [20, 28, 3.6], 1.4);                                    // flexible waist
+      for (const s of both) for (const u of [3.5, 9.5]) box(ARMOR, [10.2, s * 5.2, u], [2.4, 9, 5.2], 1);
+      box(ARMOR, [0, 0, 19], [25, 35, 14], 4); box(ARMOR, [0, 0, 36], [29, 44, 27], 6);
+      for (const s of both) { box(PLATE, [14, s * 10.2, 36.5], [5, 18, 20], 2.4); box(DARK, [16.6, s * 10.2, 31.5], [0.4, 9, 1], 0.1); box(DARK, [16.6, s * 10.2, 29.5], [0.4, 9, 1], 0.1); box(PLATE, [11.5, s * 8.5, 19], [4, 12, 9], 1.6); }
+      box(DARK, [16.4, 0, 40.6], [1.6, 23.5, 4.2], 0.5); light([17.3, 0, 40.6], [0.6, 22, 2.8]);
+      box(DARK, [0, 0, 50], [20, 26, 4], 1.4); tube(DARK, [0, 0, 48], [[0, 6], [13, 5.5]]);
+      // Shoulders in team paint, with a lower lip.
+      for (const s of both) { box(PAINT, [0, s * 27, 47.5], [20, 14.5, 9], 3); box(PLATE, [0, s * 32.4, 43], [15, 2.6, 9], 1); box(DARK, [0, s * 25, 41], [12, 6, 10], 2); }
+      // Jet pack.
+      box(DARK, [-16, 0, 31], [6, 30, 32], 2); box(ARMOR, [-21, 0, 33], [9, 18, 28], 2.6); box(PLATE, [-26, 0, 37], [2.6, 12, 14], 1.1); box(DARK, [-27.2, 0, 37], [0.4, 7, 1.2], 0.1); box(DARK, [-27.2, 0, 34], [0.4, 7, 1.2], 0.1);
+      for (const s of both) { tube(PLATE, [-22, s * 13, 14], [[0, 0], [0, 5], [2, 6], [27, 6], [31, 3.5], [32, 0]]); tube(DARK, [-22, s * 13, 23], [[0, 6.3], [2.5, 6.3]]); tube(DARK, [-22, s * 13, 11], [[0, 5], [3.4, 4]]); light([-22, s * 13, 9.2], [6.6, 6.6, 4]); light([-28.1, s * 13, 30], [0.4, 2, 12]); }
+    }),
+    head: build((box, tube, light) => {
+      box(ARMOR, [0.5, 0, 72], [23, 20, 20], 5); box(PLATE, [-1, 0, 81.2], [17, 7, 2.6], 1); box(DARK, [-9.5, 0, 66], [5, 14, 9], 2);
+      for (const s of both) { box(PLATE, [6, s * 9.6, 66], [13, 2.6, 9], 1); box(DARK, [-2, s * 10.6, 73], [7, 2, 7], 0.8); box(PAINT, [-2, s * 11.6, 73], [3.6, 0.8, 3.6], 0.3); }
+      box(DARK, [11.5, 0, 73.5], [3.5, 19.5, 8.4], 1.4); light([13.2, 0, 73.5], [1, 17.5, 5.6]); box(PLATE, [11, 0, 79], [5, 18, 3], 1); box(PLATE, [10, 0, 64.5], [8, 11, 6], 2); box(DARK, [14, 0, 64.5], [0.4, 6, 1], 0.1);
+      tube(DARK, [-6, 8.5, 80], [[0, 1], [3, 1], [3, 0.5], [10, 0.4], [10, 0]], 6);
+    }),
+    legs: both.map(leg), arms: both.map(arm),
+  };
+});
 
 function buildBotModel(team) {
-  const g = new THREE.Group(), root = new THREE.Group(); root.position.y = 0.96; g.add(root);
+  const g = new THREE.Group(), root = new THREE.Group(), S = soldierShapes[team], N = BOT_MAT.neon[team]; root.position.y = 0.96; g.add(root);
   const parts = [];
-  // (forward, right, up) in centimetres, matching the Unreal model; pitch/yaw in degrees.
-  const part = (parent, geo, mat, [f, r, u], [sf, sr, su], pitch = 0, yaw = 0, along = false) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(r / 100, u / 100, -f / 100);
-    if (along) { m.scale.set(sr / 100, sf / 100, su / 100); m.rotation.x = Math.PI / 2; }
-    else { m.scale.set(sr / 100, su / 100, sf / 100); m.rotation.set(THREE.MathUtils.degToRad(pitch), THREE.MathUtils.degToRad(-yaw), 0, 'YXZ'); }
-    m.castShadow = true; parent.add(m); parts.push(m); return m;
-  };
-  const N = BOT_MAT.neon[team];
-  const hipL = new THREE.Group(), hipR = new THREE.Group();
-  hipL.position.set(-0.13, -0.12, 0); hipR.position.set(0.13, -0.12, 0); root.add(hipL, hipR);
-  for (const hip of [hipL, hipR]) { part(hip, unitBox, BOT_MAT.armor, [0, 0, -40], [15, 14, 78]); part(hip, unitBox, BOT_MAT.joint, [5, 0, -81], [24, 14, 6]); }
-  part(root, unitBox, BOT_MAT.joint, [0, 0, -6], [26, 36, 14]);
-  part(root, unitBox, BOT_MAT.armor, [0, 0, 26], [30, 44, 48]);
-  part(root, unitBox, BOT_MAT.plate, [14, 0, 32], [6, 36, 30]);
-  part(root, unitBox, N, [17.5, 0, 38], [1.5, 22, 3]);
-  part(root, unitBox, BOT_MAT.joint, [-21, 0, 30], [14, 34, 40]);
-  part(root, botCyl, N, [-26, -10, 8], [8, 8, 8]);
-  part(root, botCyl, N, [-26, 10, 8], [8, 8, 8]);
-  part(root, unitBox, BOT_MAT.plate, [0, -27, 48], [18, 14, 10]);
-  part(root, unitBox, BOT_MAT.plate, [0, 27, 48], [18, 14, 10]);
-  part(root, botCyl, BOT_MAT.joint, [0, 0, 55], [10, 10, 10]);
-  part(root, unitBox, BOT_MAT.armor, [2, 0, 71], [24, 22, 22]);
-  part(root, unitBox, N, [14.5, 0, 73], [2, 18, 6]);
-  part(root, botCyl, BOT_MAT.joint, [-6, 8, 89], [14, 1.5, 1.5]);
-  const shL = new THREE.Group(), shR = new THREE.Group();
-  shL.position.set(-0.27, 0.42, -0.02); shR.position.set(0.27, 0.42, -0.02); root.add(shL, shR);
-  part(shL, unitBox, BOT_MAT.armor, [14, 6, -10], [34, 11, 11], -20, 20);
-  part(shR, unitBox, BOT_MAT.armor, [14, -4, -10], [34, 11, 11], -20, -12);
+  const add = (parent, shape) => { for (const [geo, mat, at] of shape) { const m = new THREE.Mesh(geo, mat); m.position.copy(at); m.castShadow = mat !== N; parent.add(m); parts.push(m); } };
+  const group = (parent, x, y, z, shape) => { const o = new THREE.Group(); o.position.set(x, y, z); parent.add(o); add(o, shape); return o; };
+  add(root, S.torso);
+  const head = group(root, 0, 0.56, 0, S.head.map(([geo, mat, at]) => [geo, mat, at.clone().setY(at.y - 0.56)]));   // turns at the neck
+  const legs = S.legs.map((L, i) => { const hip = group(root, i ? 0.115 : -0.115, -0.12, 0, L.thigh), knee = group(hip, 0, -LEG[0], 0, L.shin); return { hip, knee, foot: group(knee, 0, -LEG[1], 0, L.foot) }; });
+  const arms = S.arms.map((A, i) => ({ sh: V3(i ? 0.27 : -0.27, 0.42, -0.02), upper: group(root, i ? 0.27 : -0.27, 0.42, -0.02, A.upper), fore: group(root, 0, 0, 0, A.fore) }));
   // The carbine lives in its own group so it can be raised to the eye when aiming down sights.
   const gun = new THREE.Group(); root.add(gun);
   const body = new THREE.Mesh(...BOT_GUN); body.position.set(0.08, 0.26, -0.34); body.castShadow = true; gun.add(body); parts.push(body);
-  part(gun, unitBox, N, [34, 11.8, 27], [30, 0.6, 1.4]);
-  part(gun, unitBox, N, [24, 8, 34.8], [8.4, 2.6, 1.8]);     // optic glass
+  for (const [p, s] of [[[0.118, 0.27, -0.34], [0.006, 0.014, 0.3]], [[0.08, 0.348, -0.24], [0.026, 0.018, 0.084]]]) { const m = new THREE.Mesh(unitBox, N); m.position.set(...p); m.scale.set(...s); gun.add(m); parts.push(m); }   // side strip, optic glass
   scene.add(g);
-  return { group: g, root, hipL, hipR, shL, shR, gun, parts, muzzle: V3(0.08, 0.28, -0.70), muzzleBase: V3(0.08, 0.28, -0.70) };
+  const model = { group: g, root, head, legs, arms, gun, parts, muzzle: V3(0.08, 0.28, -0.70), muzzleBase: V3(0.08, 0.28, -0.70) };
+  poseArms(model); for (const i of [0, 1]) poseLeg(model, i, 0, 0);
+  return model;
+}
+// Bends a leg so the foot is `fwd` metres ahead of the hip and `lift` off the ground, whatever the body's height and lean.
+// `limp` (0..1) lets the leg trail behind instead (lying down), swung by `swing`.
+function poseLeg(m, i, fwd, lift, toe = 0, limp = 0, swing = 0) {
+  const { hip, knee, foot } = m.legs[i], [A, B] = LEG, lean = m.root.rotation.x;
+  const down = Math.max(0.12, m.root.position.y - 0.12 * Math.cos(lean) - ANKLE - lift), d = Math.min(Math.hypot(fwd, down), A + B - 0.003);
+  const thigh = Math.atan2(fwd, down) + Math.acos(clamp((A * A + d * d - B * B) / (2 * A * d), -1, 1)), bend = Math.acos(clamp((A * A + B * B - d * d) / (2 * A * B), -1, 1)) - Math.PI;
+  hip.rotation.x = lerp(thigh - lean, swing, limp); knee.rotation.x = lerp(bend, -Math.abs(swing), limp); foot.rotation.x = lerp(toe - thigh - bend, -0.9, limp);
+}
+// Bends the arms so both hands hold the carbine wherever it is.
+const GRIPS = [[V3(0.045, 0.225, -0.47), V3(-0.75, -0.75, 0.1)], [V3(0.095, 0.18, -0.17), V3(0.7, -0.8, 0.35)]];   // palm on the gun, way the elbow points
+const _hand = V3(), _dir = V3(), _pole = V3(), _elbow = V3(), DOWN = V3(0, -1, 0);
+const PRONE = [[V3(0.045, 0.19, -0.31), V3(-0.75, -0.1, -0.9)], [V3(0.095, 0.18, -0.17), V3(0.8, -0.3, -0.8)]];   // lying down: front hand further back, elbows on the floor
+const _grip = V3(), _side = V3();
+function poseArms(m, prone = 0) {
+  const [A, B] = ARM;
+  m.arms.forEach((a, i) => {
+    _grip.lerpVectors(GRIPS[i][0], PRONE[i][0], prone); _side.lerpVectors(GRIPS[i][1], PRONE[i][1], prone);
+    _hand.copy(_grip).applyEuler(m.gun.rotation).add(m.gun.position); _dir.subVectors(_hand, a.sh);
+    const d = clamp(_dir.length(), 0.12, A + B - 0.002), x = (A * A + d * d - B * B) / (2 * d); _dir.normalize();
+    _pole.copy(_side).addScaledVector(_dir, -_side.dot(_dir)).normalize();
+    _elbow.copy(a.sh).addScaledVector(_dir, x).addScaledVector(_pole, Math.sqrt(Math.max(0, A * A - x * x)));
+    a.upper.quaternion.setFromUnitVectors(DOWN, _pole.subVectors(_elbow, a.sh).normalize());
+    a.fore.position.copy(_elbow); a.fore.quaternion.setFromUnitVectors(DOWN, _pole.copy(a.sh).addScaledVector(_dir, d).sub(_elbow).normalize());
+  });
 }
 
+
+// =====================================================================  android bots
+const DEBRIS = [];
 
 // Every bot carries the VX-9 rifle you do (enemy sound and colours) with your spread and recoil: it misses because
 // of where its crosshair is (06m_aim.js), never because of a hidden accuracy roll.
@@ -3545,7 +3611,6 @@ class Bot extends Combatant {
     this.model.group.visible = false;
     const c = V3(this.pos.x, this.pos.y + 1, this.pos.z);
     explosionFx(c, TEAM_COLOR[this.team], 0.8);
-    playAt('explode', c, 1, rand(0.9, 1.1), 110);
   }
 
   // ---------------------------------------------------------------- senses (the rest: 06p_perceive.js)
@@ -3892,20 +3957,27 @@ class Bot extends Combatant {
     // Crouch / prone pose.
     this.pC = approach(this.pC || 0, this.stance === 'crouch' ? 1 : 0, dt * 6); this.pP = approach(this.pP || 0, this.stance === 'prone' ? 1 : 0, dt * 3.5);
     const pC = this.pC, pP = this.pP;
-    m.hipL.rotation.x = lerp(lerp(swing, 0.3 + swing * 0.3, pC), swing * 0.4, pP); m.hipR.rotation.x = lerp(lerp(-swing, -0.25 - swing * 0.3, pC), -swing * 0.4, pP);
-    m.hipL.scale.y = m.hipR.scale.y = lerp(1, 0.58, pC * (1 - pP));
     // Raise the carbine to the eye as ADS comes in; the muzzle point moves with it.
     const a = this.adsA || 0, ae = a * a * (3 - 2 * a);
-    // Prone: the body lies forward (root pitched -1.4) and the gun and arms are turned back level, at the shoulders.
-    m.gun.position.set(lerp(-0.05 * ae, 0, pP), lerp(0.33 * ae, 0.443, pP), lerp(0.07 * ae, -0.077, pP)); m.gun.rotation.x = 1.4 * pP + 0.3 * pC * (1 - pP);   // level the gun against the crouch lean / prone pitch
-    m.shL.rotation.x = m.shR.rotation.x = 0.55 * ae + 1.4 * pP + 0.3 * pC * (1 - pP);
+    // Prone: the body lies forward (root pitched -1.4) and the gun and arms are turned back level: low in front of the shoulder, under the eyes.
+    m.gun.position.set(lerp(-0.05 * ae, -0.06, pP), lerp(0.33 * ae, 0.58, pP), lerp(0.07 * ae, -0.283, pP)); m.gun.rotation.x = 1.4 * pP + 0.3 * pC * (1 - pP);   // level the gun against the crouch lean / prone pitch
     m.muzzle.copy(m.muzzleBase).applyEuler(m.gun.rotation).add(m.gun.position);
     const sl = gameTime < this.slideUntil;
     m.root.position.y = lerp(lerp((sl ? 0.55 : 0.96) + (sl ? 0 : Math.abs(Math.sin(this.walk)) * 0.025 * stride), 0.6, pC), 0.2, pP);
+    const back = 0.19 * pC * (1 - pP); m.root.position.z = back;   // crouched, the body leans forward: sit back so the head stays over the head hit area
     // Third-person carbine reload: dip the gun, cant it and bring it back up.
     const rl = this.reloading ? Math.sin(this.reloadProgress() * Math.PI) : 0;
     m.root.rotation.x = lerp(clamp(this.pitch, -0.5, 0.5) * 0.4 - 0.18 * rl - 0.3 * pC, -1.4, pP);
     m.root.rotation.z = 0.22 * rl * Math.sin(this.reloadProgress() * Math.PI * 2 + 0.6);
+    // Legs: each foot swings forward in the air and back along the floor; sliding, one leg is stretched out in front.
+    const air = approach(this.airA || 0, this.onGround || sl ? 0 : 1, dt * 8), slA = approach(this.slA || 0, sl ? 1 : 0, dt * 9); this.airA = air; this.slA = slA;
+    for (const i of [0, 1]) {
+      const ph = this.walk + (i ? Math.PI : 0), up = Math.max(0, Math.cos(ph)), base = back + (i ? -0.16 : 0.18) * pC * (1 - stride);
+      const fwd = base + Math.sin(ph) * lerp(0.38, 0.26, pC) * stride, lift = up * stride * lerp(0.1 + 0.02 * sp, 0.07, pC);
+      poseLeg(m, i, lerp(lerp(fwd, i ? 0.02 : 0.2, air), i ? 0.12 : 0.62, slA), lerp(lerp(lift, i ? 0.2 : 0.12, air), 0.02, slA), -0.35 * up * stride * (1 - slA) - 0.35 * air + 0.5 * slA * (1 - i), pP, Math.sin(ph) * 0.2 * stride);
+    }
+    poseArms(m, pP);
+    m.head.position.set(0, lerp(0.56, 0.638, pP), -0.064 * pP); m.head.rotation.x = lerp(0.3 * pC, 1.15, pP);   // eyes on what's ahead when crouched or lying down
     const pos = Math.sin(this.walk) >= 0;
     // Footsteps: enemies are loud and carry (heavier, louder when sprinting) so you can hear them coming;
     // teammates are almost silent so they don't mask enemy steps.
@@ -6001,6 +6073,8 @@ const game = {
       if (K.player) {
         this.multi = T - this.lastKill < 3.5 ? this.multi + 1 : 1;
         this.lastKill = T; this.lastVictim = victim.name; this.lastHead = head; this.streak++;
+        // The only kill anyone hears is your own, however you got it; quick multi-kills step up in pitch.
+        play2D(head ? 'fraghead' : 'frag', 0.85, 2 ** ((Math.min(this.multi, 5) - 1) / 6), 0.02);
         const medals = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'FURY KILL', 'FRENZY KILL'];
         if (this.multi >= 2) this.setMedal(medals[Math.min(this.multi, 5)]);
         else if (weaponName === 'MELEE') this.setMedal('CLOSE QUARTERS');
