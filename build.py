@@ -1,6 +1,6 @@
 """Build NEON FRONT into one self-contained HTML file.
 
-    python3 build.py          writes index.html (project root) and dist/index.html. Just open index.html and play.
+    python3 build.py          writes index.html (project root). Just open index.html and play.
     python3 tools/dev.py      dev server: the page rebuilt from src/ on every load, at http://localhost:8800.
 """
 import glob, os
@@ -23,7 +23,6 @@ def build(hook=''):
 
 
 if __name__ == '__main__':
-    os.makedirs(os.path.join(ROOT, 'dist'), exist_ok=True)
     out = build()
-    for p in ('dist/index.html', 'index.html'): open(os.path.join(ROOT, p), 'w').write(out)
-    print('built index.html and dist/index.html', len(out), 'bytes')
+    open(os.path.join(ROOT, 'index.html'), 'w').write(out)
+    print('built index.html', len(out), 'bytes')

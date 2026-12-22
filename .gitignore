@@ -1,5 +1,4 @@
 .DS_Store
-dist/
 tests/node_modules/
 tests/*.html
 tests/*.log

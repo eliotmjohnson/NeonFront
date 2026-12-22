@@ -10,7 +10,7 @@ important changes or a lesson is learned, add it here (especially to "Things to 
 ## Build and run
 - Source lives in `src/`; `build.py` concatenates `src/0*.js` (sorted by name) into `src/shell.html`, all inside one
   module block (so `game`, `Bot` etc. are not globals; page scripts can't reach them, only test hooks can).
-- `python3 build.py` writes `index.html` (project root) and `dist/index.html`.
+- `python3 build.py` writes `index.html` (project root).
 - Dev: `python3 tools/dev.py`, then play at http://localhost:8800 (the page is rebuilt from `src/` on every load).
 - **Deploy**: GitHub repo `eliotmjohnson/NeonFront` (public, branch `main`). `.github/workflows/pages.yml` publishes the
   committed root `index.html` to https://eliotmjohnson.github.io/NeonFront/ on every push to `main`. Git hooks in
