@@ -2,7 +2,7 @@ import asyncio, re, subprocess, time, glob
 from playwright.async_api import async_playwright
 import os
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # project folder
-from _harness import PAGE, PORT, serve, ready
+from _harness import PAGE, PORT, serve, ready, CHROME_ARGS
 src=open(f'{ROOT}/src/shell.html').read()
 js='\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/0*.js')))
 hook='''window.__pad = () => 'ok';
@@ -26,10 +26,10 @@ window.__find = (what) => {
   for (let i = 0; i < 3; i++) frame(performance.now() + i * 16);
   const t = specTarget(); return what + ': ' + game.roster.find(r => r.ent === t).name + ' ads=' + (t.adsA||0).toFixed(2) + ' reloading=' + t.reloading + ' vm=' + vmScene.visible + ' ammo ' + $('mag').textContent;
 };
-window.__forceReload = () => {
+window.__forceReload = () => {   /* renders only some frames: software GL rendering is the slow part */
   const t = specTarget(); t.mag.mag = 3; t.reloading = false; t.startReload();
   const log = [];
-  for (let i = 0; i < 60; i++) { gameTime += 1/30; t.update(1/30); game.update(1/30); frame(performance.now() + i * 16); if (i === 20) log.push('mid: bot reloading=' + t.reloading + ' anim=' + (SV.ra && SV.ra.kind) + ' reload bar shown=' + !$('reload').classList.contains('hidden')); if (i === 20) window.__shotNow = true; }
+  for (let i = 0; i < 60; i++) { gameTime += 1/30; t.update(1/30); game.update(1/30); if (i % 10 === 0 || i === 20 || i === 59) frame(performance.now() + i * 16); if (i === 20) log.push('mid: bot reloading=' + t.reloading + ' anim=' + (SV.ra && SV.ra.kind) + ' reload bar shown=' + !$('reload').classList.contains('hidden')); if (i === 20) window.__shotNow = true; }
   log.push('after 2 s: bot mag=' + t.mag.mag + ' anim done=' + !SV.ra);
   return log.join(' | ');
 };
@@ -43,8 +43,8 @@ srv=serve()
 VIEWS={"over":{}}
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(channel='chrome',headless=True,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-        pg=await b.new_page(viewport={'width':1280,'height':720}); logs=[]
+        b=await p.chromium.launch(channel='chrome',headless=True,args=CHROME_ARGS)
+        pg=await b.new_page(viewport={'width':800,'height':450}); logs=[]   # software rendering: smaller frames, faster test
         pg.on('pageerror',lambda e: logs.append(f'PAGEERROR: {e}'))
         await pg.goto(f'http://localhost:{PORT}/{PAGE}#mode=hp'); await ready(pg)
         for name,cfg in VIEWS.items():

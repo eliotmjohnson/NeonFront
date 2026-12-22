@@ -3,7 +3,7 @@ MAPH=('&map='+sys.argv[1]) if len(sys.argv)>1 and sys.argv[1]!='fair' else ''
 from playwright.async_api import async_playwright
 import os
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # project folder
-from _harness import PAGE, PORT, serve, ready
+from _harness import PAGE, PORT, serve, ready, CHROME_ARGS
 src=open(f'{ROOT}/src/shell.html').read()
 import glob
 js='\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/0*.js')))
@@ -18,7 +18,7 @@ hook='''window.__hp = (secs, dt) => {
     if (game.phase !== 'intro') for (const e of ENTITIES) if ((!e.dead || e === player) && (game.live || e === player)) e.update(dt);
     updateExplosives(dt); game.update(dt); updateDebris(dt); updateFx(dt);
     if (player.dead === false) { player.health = 100; player.pos.set(0, -50, 0); player.vel.set(0,0,0); }
-    if (window.FAIR) { const k = ENTITIES.find(e => e.name === 'KRAIT'); if (k && !k.dead) { k.health = 100; k.pos.set(5, -50, 0); k.vel.set(0,0,0); k.nextThink = gameTime + 99; } }   // park the test player off-map
+    if (window.FAIR) { const k = game.roster[11].ent; if (k && !k.dead) { k.health = 100; k.pos.set(5, -50, 0); k.vel.set(0,0,0); k.nextThink = gameTime + 99; } }   // park the test player off-map
     input.pressed.clear();
     if (game.live && !game.over && activeHill()) {
       if (HP.contested) st.contested += dt; else if (HP.owner === 0) st.owner0 += dt; else if (HP.owner === 1) st.owner1 += dt; else st.empty += dt;
@@ -46,7 +46,7 @@ open(f'{ROOT}/tests/{PAGE}','w').write(html)
 srv=serve()
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(channel='chrome',headless=True,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        b=await p.chromium.launch(channel='chrome',headless=True,args=CHROME_ARGS)
         pg=await b.new_page(); logs=[]
         pg.on('console',lambda m: logs.append(f'{m.type}: {m.text}') if m.type in ('error','warning') and 'GL Driver' not in m.text else None)
         pg.on('pageerror',lambda e: logs.append(f'PAGEERROR: {e}'))

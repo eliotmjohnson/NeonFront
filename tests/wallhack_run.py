@@ -6,21 +6,11 @@ SECS=180
 from playwright.async_api import async_playwright
 import os
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # project folder
-from _harness import PAGE, PORT, serve, ready
+from _harness import PAGE, PORT, serve, ready, CHROME_ARGS
 src=open(f'{ROOT}/src/shell.html').read()
 import glob
 js='\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/0*.js')))
-hook='''// Trained runs: the neural model trained by tests/trained.py (narrow synthetic data, so it calls most real situations
-// unfamiliar). Its "unfamiliar" fallback is switched off here so the net drives the bots everywhere: the strictest case.
-window.__synthTrain = async () => {
-  resetTrained();
-  const r = await fetch('/nn_test_model.json'); if (!r.ok) return 'MISSING tests/nn_test_model.json: run tests/trained.py first';
-  const M = nnLoadModel(await r.json(), false); M.ood = Infinity;
-  TR.st.react = new Array(20).fill(0.33); TR.st.reloadFrac = new Array(20).fill(0.3); TR.st.alive = 600; TR.st.jumps = 50; TR.st.slides = 30; TR.st.boosts = 10; TR.st.nades = 5;
-  settings.difficulty = 'trained'; trainedProfile = null;
-  return 'neural model loaded (' + M.j.meta.params + ' parameters), net in control everywhere';
-};
-window.__wallhack = (mode, secs) => {
+hook='''window.__wallhack = (mode, secs) => {
   // ---- Independent "was there a reason?" check, run at the moment any bot or team learns an enemy position.
   const T = () => gameTime, R = { notes: 0, bad: [], intel: 0, badIntel: [], targets: 0, badTargets: 0, focusChecks: 0, focusSus: 0, huntChecks: 0, huntSus: 0, reasons: {} };
   const lastHit = new Map();   // enemy -> time it last damaged anyone on the other team
@@ -92,14 +82,13 @@ open(f'{ROOT}/tests/{PAGE}','w').write(html)
 srv=serve()
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(channel='chrome',headless=True,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        b=await p.chromium.launch(channel='chrome',headless=True,args=CHROME_ARGS)
         pg=await b.new_page(); logs=[]
         pg.on('console',lambda m: logs.append(f'{m.type}: {m.text}') if m.type in ('error','warning') and 'GL Driver' not in m.text else None)
         pg.on('pageerror',lambda e: logs.append(f'PAGEERROR: {e}'))
         await pg.goto(f'http://localhost:{PORT}/{PAGE}'+MAPH); await ready(pg)
         
         import json
-        if 'trained' in args: print(await pg.evaluate("window.__synthTrain()"))
         r=await pg.evaluate("window.__wallhack('%s', %d)" % (MODE, SECS))
         print(json.dumps(r))
         print('\n'.join(logs[:30]))

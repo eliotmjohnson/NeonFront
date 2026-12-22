@@ -5,12 +5,9 @@ tests/*.html
 tests/*.png
 tests/*.log
 __pycache__/
-tests/nn_test_export*.json
-tests/nn_test_model.*.json
-ml/.venv/
-ml/*.candidate.json
-ml/data/
-ml/neonfront-model.json.tmp
-ml/sim/
-ml/__pycache__/
-tests/nn_test_model.json
+.venv/
+clips/
+
+# screenshots written by tests
+/padmenu.png
+/spec*.png

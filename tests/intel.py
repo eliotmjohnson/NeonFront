@@ -2,23 +2,28 @@ import asyncio, re, subprocess, time, glob
 from playwright.async_api import async_playwright
 import os
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # project folder
-from _harness import PAGE, PORT, serve, ready
+from _harness import PAGE, PORT, serve, ready, CHROME_ARGS
 src=open(f'{ROOT}/src/shell.html').read()
 js='\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/0*.js')))
 hook='''window.__pad = () => {
   const log = []; if (!game.roster.length) game.setup(); game.state = 'play'; game.phase = 'live';
   for (const e of ENTITIES) if (!e.isPlayer) e.dead = true;
-  const bot = ENTITIES.find(e => e.name === 'VEX'), foe = ENTITIES.find(e => e.name === 'KADE-7');
+  const bot = game.roster[6].ent, foe = game.roster[1].ent;
   const open = MAP.toWorld(1, 1);   // open floor
   bot.spawn(V3(open.x, 0, open.z), 0); foe.spawn(V3(open.x, 0, open.z + 6), 0);   // foe 6 m directly behind (bot faces -z)
   TEAM_INTEL.forEach(m => m.clear());
   foe.vel.set(0, 0, 0); foe.lastFire = -100;
   log.push('canSee=' + bot.canSee(foe) + ' bot=' + bot.pos.toArray().map(v=>v.toFixed(1)) + ' foe=' + foe.pos.toArray().map(v=>v.toFixed(1)) + ' fwd=' + dirFrom(bot.yaw,0).toArray().map(v=>v.toFixed(2)));
-  log.push('still enemy 6 m behind, silent -> noticed: ' + (bot.findTarget() === foe));
-  foe.vel.set(0, 0, 3); log.push('same enemy walking -> noticed: ' + (bot.findTarget() === foe));
-  foe.vel.set(0, 0, 0); foe.lastFire = gameTime; log.push('same enemy firing -> noticed: ' + (bot.findTarget() === foe));
+  // Run the bot's own loop for a while (the foe stays put): does it hear, turn round and notice them?
+  const live = (secs) => { for (let i = 0; i < secs * 60; i++) { gameTime += 1 / 60; foe.pos.set(open.x, 0, open.z + 6); if (foe.vel.z) foe.vel.set(0, 0, 3); bot.update(1 / 60); if (bot.target === foe) return true; } return false; };
+  const fresh = () => { bot.spawn(V3(open.x, 0, open.z), 0); bot.heard = null; TEAM_INTEL.forEach(m => m.clear()); bot.notice.clear(); };
+  foe.vel.set(0, 0, 0); foe.lastFire = -100; fresh();
+  log.push('still enemy 6 m behind, silent -> noticed: ' + live(2));
+  fresh(); foe.vel.set(0, 0, 3); log.push('same enemy walking -> noticed: ' + live(2) + ' (heard: ' + TEAM_INTEL[bot.team].has(foe) + ')');
+  fresh(); foe.vel.set(0, 0, 0); const fire = () => { foe.lastFire = gameTime; }; const lv = (secs) => { for (let i = 0; i < secs * 60; i++) { gameTime += 1 / 60; fire(); foe.pos.set(open.x, 0, open.z + 6); bot.update(1 / 60); if (bot.target === foe) return true; } return false; };
+  log.push('same enemy firing -> noticed: ' + lv(2));
   // unseen attacker: put foe behind a wall far away
-  const far = ENTITIES.find(e => e.name === 'NYX'); far.spawn(V3(-30, 0, 30), 0);
+  const far = game.roster[2].ent; far.spawn(V3(-30, 0, 30), 0);
   bot.lastKnown.set(0,0,0); far.lastFire = -100;
   const seen = bot.canSee(far);
   bot.onDamaged(20, far); const err = bot.lastKnown.distanceTo(far.pos);
@@ -37,7 +42,7 @@ srv=serve()
 VIEWS={"over":{}}
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(channel='chrome',headless=True,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        b=await p.chromium.launch(channel='chrome',headless=True,args=CHROME_ARGS)
         pg=await b.new_page(viewport={'width':1280,'height':720}); logs=[]
         pg.on('pageerror',lambda e: logs.append(f'PAGEERROR: {e}'))
         await pg.goto(f'http://localhost:{PORT}/{PAGE}'); await ready(pg)

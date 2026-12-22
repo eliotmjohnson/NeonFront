@@ -234,7 +234,7 @@ class Grenade {
     radialDamage(V3().copy(this.pos).setY(this.pos.y + 0.1), GREN_RADIUS, 220, this.thrower, this.team, 'FRAG', true, this.inHand ? 3 : 0.5);
     explosionFx(this.pos.clone().setY(this.pos.y + 0.3), new THREE.Color(1, 0.45, 0.1), 1.4);
     playAt('explode', this.pos, 1.1, rand(0.95, 1.1), 120);
-    { const cd = camera.position.distanceTo(this.pos); if (cd < 18) addTrauma(player, 0.75 * (1 - cd / 18)); }
+    { const cd = camera.position.distanceTo(this.pos); if (cd < 18) addTrauma(viewEnt() === player ? player : (viewEnt().specRig || player), 0.75 * (1 - cd / 18)); }
   }
 }
 
@@ -271,7 +271,7 @@ class OrbitalStrike {
     explosionFx(V3(ground.x, ground.y + 0.4, ground.z), col, 1.15);
     playAt('explode', ground, 1.3, rand(0.75, 0.9), 160);
     radialDamage(V3(ground.x, ground.y + 0.3, ground.z), this.blast, 320, this.caller, this.team, 'ORBITAL STRIKE', false);
-    const cd = camera.position.distanceTo(ground); if (cd < 34) addTrauma(player, 0.7 * (1 - cd / 34));
+    const cd = camera.position.distanceTo(ground); if (cd < 34) addTrauma(viewEnt() === player ? player : (viewEnt().specRig || player), 0.7 * (1 - cd / 34));
     this.fired++;
   }
 }

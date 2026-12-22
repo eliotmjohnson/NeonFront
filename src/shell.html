@@ -230,9 +230,6 @@ body.intro #hud,body.intro #overlay{display:none}
 .ddlist div{padding:7px 10px;border-radius:4px;cursor:pointer;font-size:15px;color:var(--ink)}
 .ddlist div:hover,.ddlist div.hi{background:rgba(34,211,255,.16)}
 .ddlist div.sel{color:var(--cyan);font-weight:700}.ddlist div.sel::before{content:'✓ '}
-.trbox{padding:8px 10px;font-size:13px;line-height:1.5;color:var(--mute,#9aa6c8)}
-.trbox b{color:var(--ink)}.trbox .trh{color:var(--cyan);font-weight:600;margin-bottom:2px}
-.trbtns{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-top:10px;max-width:260px}.trbtns .btn{padding:8px 12px;font-size:13px;min-width:0}
 #pause .pset .chk{display:flex;flex-direction:row-reverse;justify-content:space-between}
 .padfocus{outline-offset:2px}
 .kc{display:inline-block;border:1.5px solid currentColor;border-radius:5px;padding:0 .4em;font-size:.82em;line-height:1.45;min-width:1.5em;text-align:center;vertical-align:.08em;font-weight:700}
@@ -279,16 +276,14 @@ body.intro #hud,body.intro #overlay{display:none}
     <label>Field of view <b class="val" data-for="fov"></b><input data-setting="fov" type="range" min="80" max="120" step="1"></label>
     <label>Camera motion <b class="val" data-for="camMotion"></b><input data-setting="camMotion" type="range" min="0" max="1.5" step="0.05"></label>
     <label>Volume <b class="val" data-for="volume"></b><input data-setting="volume" type="range" min="0" max="1" step="0.05"></label>
-    <label>Bot difficulty <select data-setting="difficulty"><option value="recruit">Recruit</option><option value="regular">Regular</option><option value="veteran">Veteran</option><option value="master">Master</option><option value="varied">Varied</option><option value="trained">Trained (plays like you)</option></select></label>
+    <label>Bot difficulty <select data-setting="difficulty"><option value="recruit">Recruit</option><option value="regular">Regular</option><option value="veteran">Veteran</option><option value="master">Master</option><option value="varied">Varied</option></select></label>
     <label>Graphics <select data-setting="quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
     <label class="chk"><input data-setting="invert" type="checkbox"> Invert look Y (mouse and controller)</label>
     <label class="chk"><input data-setting="aimAssist" type="checkbox"> Controller aim assist</label>
     <label class="chk"><input data-setting="rumble" type="checkbox"> Controller rumble</label>
     <label class="chk"><input data-setting="infAmmo" type="checkbox"> Infinite reserve ammo</label>
-    <label class="chk devonly"><input data-setting="learn" type="checkbox"> Record my play for Trained bots</label>
-    <div class="trbox devonly"><div id="trainedinfo"></div><div class="trbtns"><button id="trexport" class="btn alt">Export training</button><button id="trload" class="btn alt">Load model</button><button id="trreset" class="btn alt">Reset training</button><input id="trfile" type="file" accept=".json,application/json" hidden></div></div>
   </div>
-  <p class="pnote">Changes apply instantly. New bot difficulty kicks in as bots respawn.</p>
+  <p class="pnote">Changes apply instantly. A new bot difficulty applies from the next match.</p>
   <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap"><button id="resume" class="btn">Resume</button><button id="pctrl" class="btn alt">Controls</button><button id="pfs" class="btn alt">Fullscreen</button><button id="quit" class="btn alt">Back to menu</button></div>
   <p class="pnote" id="fsnote"></p>
 </div>

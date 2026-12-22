@@ -2,7 +2,7 @@ import asyncio, re, subprocess, time
 from playwright.async_api import async_playwright
 import os
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # project folder
-from _harness import PAGE, PORT, serve, ready
+from _harness import PAGE, PORT, serve, ready, CHROME_ARGS
 src=open(f'{ROOT}/src/shell.html').read()
 import glob
 js='\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/0*.js')))
@@ -36,7 +36,7 @@ open(f'{ROOT}/tests/{PAGE}','w').write(html)
 srv=serve()
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(channel='chrome',headless=True,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        b=await p.chromium.launch(channel='chrome',headless=True,args=CHROME_ARGS)
         pg=await b.new_page(); logs=[]
         pg.on('console',lambda m: logs.append(f'{m.type}: {m.text}') if m.type in ('error','warning') and 'GL Driver' not in m.text else None)
         pg.on('pageerror',lambda e: logs.append(f'PAGEERROR: {e}'))

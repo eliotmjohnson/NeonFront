@@ -164,8 +164,9 @@ class Player extends Combatant {
   onLanded() { play2D('land', 0.15); this.boostUsed = false; camLand(this, -this.airVy); }
   onFired(R) {
     const w = this.weapon, k = lerp(1, 0.6, this.ads);
+    const ky = THREE.MathUtils.degToRad(rand(-1, 1) * w.kickY * k);
     this.pitch = clamp(this.pitch + THREE.MathUtils.degToRad(w.kickP * k * rand(0.8, 1.2)), -1.5, 1.5);
-    this.yaw += THREE.MathUtils.degToRad(rand(-1, 1) * w.kickY * k);
+    this.yaw += ky;
     this.kick = Math.min(this.kick + (w.pellets > 1 ? 1.6 : 0.7), 2); this.bloom = Math.min(this.bloom + 0.35, 3);
     this.flashT = gameTime; this.sprintBlock = gameTime + 0.25;
     if (R.hit) { this.hitT = gameTime; this.hitKill = R.kill; this.hitHead = R.head; play2D(R.kill ? 'kill' : R.head ? 'headhit' : 'hit', R.kill ? 0.9 : 0.8); }

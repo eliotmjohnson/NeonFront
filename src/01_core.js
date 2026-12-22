@@ -41,8 +41,10 @@ const TEAM_COLOR = [new THREE.Color(0.05, 0.78, 1.0), new THREE.Color(1.0, 0.14,
 const TEAM_CSS = ['#22d3ff', '#ff3b4e'];
 
 // =====================================================================  settings
-const settings = { map: 'skydock', mode: 'tdm', infAmmo: true, padSens: 1, padAdsSens: 1, aimAssist: true, rumble: true, sens: 1, adsSens: 1, fov: 100, volume: 0.8, camMotion: 1, invert: false, quality: 'high', difficulty: 'regular', learn: true };
+const settings = { map: 'skydock', mode: 'tdm', infAmmo: true, padSens: 1, padAdsSens: 1, aimAssist: true, rumble: true, sens: 1, adsSens: 1, fov: 100, volume: 0.8, camMotion: 1, invert: false, quality: 'high', difficulty: 'regular' };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('neonfront.settings') || '{}')); } catch (e) { /* storage blocked */ }
+if (!['recruit', 'regular', 'veteran', 'master', 'varied'].includes(settings.difficulty)) settings.difficulty = 'regular';   // the old Trained tier is gone
+delete settings.learn;
 // The chosen map also rides in the page address, so switching maps works even where storage is blocked.
 { const m = /map=(\w+)/.exec(location.hash || ''); if (m) settings.map = m[1]; }
 { const m = /mode=(\w+)/.exec(location.hash || ''); if (m) settings.mode = m[1]; }

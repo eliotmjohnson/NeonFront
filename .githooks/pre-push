@@ -6,7 +6,7 @@ while read -r lref lsha rref rsha; do [ "$rref" = "refs/heads/main" ] && to_main
 [ "$to_main" = 1 ] || exit 0
 python3 build.py >/dev/null || { echo "pre-push: build.py failed; not pushing." >&2; exit 1; }
 if ! git diff --quiet HEAD -- index.html; then
-  echo "pre-push: index.html in your last commit is not a fresh build (code, model or habits changed since)." >&2
+  echo "pre-push: index.html in your last commit is not a fresh build (code changed since)." >&2
   echo "          It has been rebuilt now: commit it (git commit -am 'Rebuild'), then push again." >&2
   exit 1
 fi

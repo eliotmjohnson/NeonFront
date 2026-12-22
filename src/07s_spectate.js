@@ -40,13 +40,35 @@ function driveSpecVM(b, dt) {
   Player.prototype.updateViewModel.call(SV, dt);
 }
 // The watched bot as the HUD sees it (health, ammo, reload bar, crosshair).
-const SPV = { b: null, boostUsed: false, gn: null, hitKill: false, hitHead: false, dmgInd: [],
+const SPV = { b: null, boostUsed: false, gn: null, dmgInd: [],
   get health() { return this.b.health; }, get maxHealth() { return this.b.maxHealth; }, get weapon() { return this.b.weapon; }, get mag() { return this.b.mag; },
   get grenades() { return this.b.grenades; }, get reloading() { return this.b.reloading; }, reloadProgress() { return this.b.reloadProgress(); },
   get dead() { return this.b.dead; }, get pos() { return this.b.pos; }, get yaw() { return this.b.yaw; }, get ads() { return this.b.adsA || 0; },
-  get sprint() { return SV.sprint; }, get cur() { return this.b.cur; }, spreadDeg() { return this.b.spreadDeg(); }, get hitT() { return this.b.hitT ?? -100; }, get team() { return this.b.team; } };
+  get sprint() { return SV.sprint; }, get cur() { return this.b.cur; }, spreadDeg() { return this.b.spreadDeg(); }, get hitT() { return this.b.hitT ?? -100; }, get hitKill() { return !!this.b.hitKill; }, get hitHead() { return !!this.b.hitHead; }, get team() { return this.b.team; } };
 function specView() { const b = specTarget(); if (!b) return null; SPV.b = b; return SPV; }
 
+// The team whose side the screen shows: yours, or the watched bot's in Spectate. Objective text, colours, scores,
+// the minimap and the kill feed are all drawn from this team's point of view (friendly is cyan, enemy red).
+function viewTeam() { return game.spectate ? (specTarget()?.team ?? 0) : player.team ?? 0; }
+// Whoever the camera is: you, or the watched bot. Explosions shake this one's camera.
+function viewEnt() { return game.spectate ? specTarget() || player : player; }
+// The watched bot gets the same camera motion as you: walk bob, strafe lean, landing dip, sprint nods, slide tilt,
+// and the shake from being shot or near an explosion (cameraRig in 05c_camera.js, fed from the bot's movement).
+function specRig(b, dt) {
+  let r = b.specRig;
+  if (!r) r = b.specRig = { vel: b.vel, bob: 0, yaw: 0, cam: null, onGround: true, airVy: 0, vBefore: 0, roll: 0 };
+  const T = gameTime, sp = Math.hypot(b.vel.x, b.vel.z), sliding = T < b.slideUntil;
+  r.slide = sliding; r.prone = b.stance === 'prone' && !sliding; r.crouch = (b.stance === 'crouch' || sliding) && !r.prone;
+  r.sprint = !!b.sprinting; r.ads = b.adsA || 0; r.yaw = b.yaw;
+  if (b.onGround && !r.onGround) camLand(r, -r.airVy);   // just landed
+  if (!b.onGround) r.airVy = Math.min(r.airVy, b.vel.y); else r.airVy = 0;
+  r.onGround = b.onGround;
+  if (b.onGround && !sliding) r.bob += dt * (r.prone ? (sp / 1.25) * 4.2 : r.crouch ? (sp / 2.6) * 6.5 : (sp / 5.2) * 9);
+  camAccel(r, r.vBefore, dt); r.vBefore = sp;
+  const c = camState(r); c.trauma = Math.max(c.trauma, Math.min(1, b.trauma || 0));   // shot: same flinch as its gun
+  r.roll = damp(r.roll, sliding ? -0.06 : 0, 8, dt);
+  const R = cameraRig(r, dt); R.roll += r.roll; return R;
+}
 function spectateCamera(dt) {
   const b = specTarget(); if (!b) return;
   if (SPEC.last !== b) { SPEC.last = b; SPEC.init = false; }
@@ -68,27 +90,32 @@ function spectateCamera(dt) {
   } else {
     camera.position.copy(SPEC.pos); camera.lookAt(SPEC.pos.clone().add(dir));
   }
+  if (!b.dead) {
+    const R = specRig(b, dt), k = SPEC.third ? 0.4 : 1;   // third person: the shake, softer, no head bob
+    if (!SPEC.third) { const rx = Math.cos(SPEC.yaw), rz = -Math.sin(SPEC.yaw); camera.position.x += rx * R.x; camera.position.y += R.y; camera.position.z += rz * R.x; }
+    camera.rotateY(R.yaw * k); camera.rotateX(R.pitch * k); camera.rotateZ(R.roll * k);
+  }
   // Same lens as playing: zooms in when the bot aims down sights (first person), wider sprinting.
   const fov = settings.fov || 100, hf = SPEC.third ? fov : lerp(fov + 8 * SV.sprintA, fov * (b.weapon.adsFov || 70) / 90, b.adsA || 0);
   camera.fov = vfov(hf); camera.updateProjectionMatrix();
   if (!b.dead && !SPEC.third) driveSpecVM(b, dt);
 }
 
-const SPEC_STATE = { engage: 'Fighting', hunt: 'Hunting a lost contact', hold: 'Holding an angle', cover: 'Taking cover', roam: 'Roaming', obj: 'Playing the objective', perch: 'Taking high ground' };
+const SPEC_STATE = { plan: 'Following the plan', engage: 'Fighting', hunt: 'Hunting a lost contact', hold: 'Holding an angle', cover: 'Taking cover', roam: 'Roaming', obj: 'Playing the objective', perch: 'Taking high ground' };
 function specHud() {
   const on = game.spectate && (game.state === 'play' || game.state === 'paused');
   if (document.body.classList.contains('spectating') !== on) document.body.classList.toggle('spectating', on);
   if (!on || game.state !== 'play') { hud.show('spec', false); return; }
   hud.show('spec', game.phase !== 'intro');
   const b = specTarget(); if (!b) return;
-  const r = game.roster.find(q => q.ent === b), lvl = (b.lvl || settings.difficulty).toUpperCase();
+  const r = game.roster.find(q => q.ent === b), lvl = b.P ? `${b.P.S.label.toUpperCase()} · RANK ${Math.round(b.P.rank * 100)}` : '';
   const team = r.team === 0 ? 'VANGUARD' : 'SYNDICATE', col = r.team === 0 ? 'var(--cyan)' : 'var(--red)';
   let doing = b.dead ? 'Eliminated · respawning' : SPEC_STATE[b.state] || b.state;
   if (!b.dead && b.state === 'obj' && b.obj) doing = b.obj.wait ? 'Waiting for a teammate to push the hill' : b.obj.anchor ? 'Guarding the hill approach' : inHill(b, b.obj.hill) ? 'Holding the hill' : b.obj.hill === activeHill() ? 'Heading to the hill' : 'Rotating to the next hill';
   if (!b.dead && b.state === 'hunt' && b.respondTo) doing = 'Checking a teammate\'s callout';
   if (!b.dead && b.perch && b.state !== 'engage') doing = 'Taking high ground';
   if (!b.dead && b.reloading) doing += ' · reloading';
-  if (!b.dead && b.lvl === 'trained') doing += nnDebug(b);
+  if (!b.dead && b.plan && b.plan.text && b.state !== 'engage') doing += ` · plan: ${b.plan.text}`;
   const html = `<span style="color:${col}">${hud.esc(r.name)}</span> <small>${lvl} · ${team} · ${SPEC.idx + 1}/${specBots().length}</small>`;
   if (hud._specName !== html) { $('specname').innerHTML = html; hud._specName = html; }
   hud.set('specinfo', `K ${r.k}  ·  D ${r.d}${isHP() ? `  ·  hill ${r.ht || 0}s` : ''}  ·  ${doing}`);

@@ -2,7 +2,7 @@ import asyncio, re, subprocess, time, glob
 from playwright.async_api import async_playwright
 import os
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # project folder
-from _harness import PAGE, PORT, serve, ready
+from _harness import PAGE, PORT, serve, ready, CHROME_ARGS
 src=open(f'{ROOT}/src/shell.html').read()
 js='\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/0*.js')))
 hook='''window.__gr = (cfg) => {
@@ -39,7 +39,7 @@ srv=serve()
 VIEWS={"tap": {"t": 4.0, "hold": 0.05, "promptAt": 0.5}, "cook1": {"t": 4.0, "hold": 1.2, "shotAt": 1.0, "promptAt": 1.0}, "overcook": {"t": 3.5, "hold": 5}}
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(channel='chrome',headless=True,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        b=await p.chromium.launch(channel='chrome',headless=True,args=CHROME_ARGS)
         pg=await b.new_page(viewport={'width':1280,'height':720}); logs=[]
         pg.on('pageerror',lambda e: logs.append(f'PAGEERROR: {e}'))
         await pg.goto(f'http://localhost:{PORT}/{PAGE}'); await ready(pg)

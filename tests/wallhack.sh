@@ -8,10 +8,10 @@ cd "$(dirname "$0")"
 # macOS has no `timeout`; this does the same with perl.
 to() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 fail=0
-PY="${PY:-../ml/.venv/bin/python}"   # needs playwright (pip install playwright in ml/.venv)
-# All six matches and the scenario checks run at the same time (each has its own page and port), then report in order.
+PY="${PY:-../.venv/bin/python}"   # needs playwright (pip install playwright in .venv)
+# All four matches and the scenario checks run at the same time (each has its own page and port), then report in order.
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
-cfgs=("" spire hp "hp spire" trained "hp spire trained")
+cfgs=("" spire hp "hp spire")
 for i in "${!cfgs[@]}"; do ( to 300 $PY wallhack_run.py ${cfgs[$i]} > "$OUT/m$i.log" 2>&1 ) & done
 ( to 200 $PY intel.py > "$OUT/intel.log" 2>&1 ) &
 wait
@@ -34,7 +34,6 @@ ok = j['unjustifiedNotes']==0 and j['unjustifiedShares']==0 and j['targetsWithou
 print(('PASS' if ok else 'FAIL'), f\"{j['mode']:>3} {j['map']:<8} knowledge events {j['notes']+j['shared']}, unexplained {j['unjustifiedNotes']+j['unjustifiedShares']}, targets w/o sight {j['targetsWithoutSight']}/{j['targetAcquisitions']}, aim-at-hidden {j['aimAtHiddenPct']}% (chance {j['aimChancePct']}%), hunt-to-hidden {j['huntToHiddenPct']}% of {j.get('huntChecks')} (chance {j['chanceBaselinePct']}%)\")
 for s in j['badNoteSamples'][:3]+j['badShareSamples'][:3]: print('   ', s)
 ")
-  [ -n "${cfgs[$i]}" ] && grep -q "trained" <<< "${cfgs[$i]}" && grep -h "neural model\|MISSING" "$OUT/m$i.log" | sed 's/^/INFO: /'
   echo "$res"; echo "$res" | grep -q "^FAIL" && fail=1
 done
 sc=$(cat "$OUT/intel.log")

@@ -22,8 +22,8 @@ const game = {
     this.mode = modeId(); this.limit = MODES[this.mode].limit; this.length = MODES[this.mode].length; resetHP(); updateMapTexts();
     this.scores = [0, 0]; this.feed = []; this.rewards = []; this.recon = [-1, -1]; this.pings = []; this.intel.forEach(i => (i.t = -100));
     this.over = false; this.draw = false; this.start = gameTime; this.streak = 0; this.multi = 0; this.lastKill = -100; this.medalT = -100; this.announceT = -100;
-    // Varied bot skill: every bot on both teams rolls Recruit, Regular, Veteran or Master for this match.
-    for (const r of this.roster) if (!r.player) r.ent.variedLevel = ['recruit', 'regular', 'veteran', 'master'][randInt(0, 3)];
+    // A fresh lobby every match: each bot gets a skill rank around the difficulty and a playstyle (names stay).
+    setupLobby(this.roster);
     for (const r of this.roster) { r.k = r.a = r.d = r.s = r.streak = r.ht = 0; r.onHill = false; r.ent.dmgBy = new Map(); r.ent.pendingOrbital = false; r.respawnAt = -1; r.ent.dead = true; if (r.ent.model) r.ent.model.group.visible = false; }
     // Spectate: you sit out and the spare bot ACE plays your slot. Otherwise ACE sits out.
     for (const r of this.roster) { r.inactive = this.spectate ? !!r.player : !!r.spare; r.ent.inactive = r.inactive; }
@@ -137,7 +137,6 @@ const game = {
   nextRewardAt() { return this.streak < 3 ? 3 : this.streak < 5 ? 5 : 0; },
   finish(draw, winner) {
     this.over = true; this.draw = draw; this.winner = winner; this.end = gameTime;
-    if (!this.spectate) trainedMatchEnd();
     play2D('kill', 1, 0.6);
     $('rtitle').textContent = draw ? 'DRAW' : winner === 0 ? 'VICTORY' : 'DEFEAT';
     $('rtitle').style.color = draw ? '#fff' : winner === 0 ? '#22d3ff' : '#ff3b4e';
@@ -177,11 +176,12 @@ const hud = {
     document.body.classList.toggle('intro', game.state === 'play' && game.phase === 'intro');
     const T = gameTime, p = game.spectate ? specView() || player : player, alive = !p.dead && game.state === 'play';
     const t = Math.ceil(game.timeLeft());
-    this.set('sv', String(game.scores[0])); this.set('ss', String(game.scores[1]));
+    const my = viewTeam(), th = 1 - my;
+    this.set('sv', String(game.scores[my])); this.set('ss', String(game.scores[th]));
     this.set('timer', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
-    $('bv').firstChild.style.width = `${(game.scores[0] / game.limit) * 100}%`; $('bs').firstChild.style.width = `${(game.scores[1] / game.limit) * 100}%`;
-    this.show('recon', game.reconActive(0)); if (game.reconActive(0)) this.set('recon', `RECON DRONE ACTIVE · ${Math.ceil(game.recon[0] - T)}`);
-    this.set('feed', game.feed.slice().reverse().map(f => `<div>${f.killer ? `<span style="color:${TEAM_CSS[f.kt]}">${this.esc(f.killer)}</span> <span class="w">[${this.esc(f.weapon)}${f.head ? ' · HS' : ''}]</span> ` : `<span class="w">[${this.esc(f.weapon)}]</span> `}<span style="color:${TEAM_CSS[f.vt]}">${this.esc(f.victim)}</span></div>`).join(''), 'html');
+    $('bv').firstChild.style.width = `${(game.scores[my] / game.limit) * 100}%`; $('bs').firstChild.style.width = `${(game.scores[th] / game.limit) * 100}%`;
+    { const vt = my; this.show('recon', game.reconActive(vt)); if (game.reconActive(vt)) this.set('recon', `RECON DRONE ACTIVE · ${Math.ceil(game.recon[vt] - T)}`); }
+    this.set('feed', game.feed.slice().reverse().map(f => `<div>${f.killer ? `<span style="color:${TEAM_CSS[f.kt === my ? 0 : 1]}">${this.esc(f.killer)}</span> <span class="w">[${this.esc(f.weapon)}${f.head ? ' · HS' : ''}]</span> ` : `<span class="w">[${this.esc(f.weapon)}]</span> `}<span style="color:${TEAM_CSS[f.vt === my ? 0 : 1]}">${this.esc(f.victim)}</span></div>`).join(''), 'html');
 
     this.show('vitals', alive); this.show('ammo', alive);
     if (alive) {
@@ -217,7 +217,7 @@ const hud = {
     // with an arrow pointing the quickest way out (straight away from the centre) and the distance to safety.
     let zone = null;
     for (const s of STRIKES) {
-      if (s.done || !s.hostile || s.fired >= s.lances || p.dead || game.state !== 'play') continue;
+      if (s.done || s.team === p.team || s.fired >= s.lances || p.dead || game.state !== 'play') continue;   // your team's strikes can't hurt you: no warning
       const d = Math.hypot(p.pos.x - s.target.x, p.pos.z - s.target.z), edge = s.radius + s.blast;
       if (d < edge + 6 && (!zone || edge - d > zone.inside)) zone = { s, d, edge, inside: edge - d };
     }
@@ -249,8 +249,8 @@ const hud = {
       if (!game.live) { stat = 'STANDBY'; col = '#c9d2e6'; }
       else if (!h) { stat = 'ACTIVATING'; col = '#c9d2e6'; label = `HARDPOINT 1 · ${HP.hills[0].name.toUpperCase()}`; }
       else if (HP.contested) { stat = 'CONTESTED'; col = '#ff9a3d'; }
-      else if (HP.owner === 0) { stat = mine ? 'SECURING' : 'DEFEND'; col = '#22d3ff'; }
-      else if (HP.owner === 1) { stat = 'ATTACK'; col = '#ff3b4e'; }
+      else if (HP.owner === viewTeam()) { stat = mine ? 'SECURING' : 'DEFEND'; col = '#22d3ff'; }
+      else if (HP.owner === 1 - viewTeam()) { stat = 'ATTACK'; col = '#ff3b4e'; }
       else { stat = mine ? 'CAPTURING' : 'CAPTURE'; col = '#f4f6ff'; }
       const left = game.live ? HP.left : HP_FIRST, nx = nextHill();
       this.set('hplabel', nx && h ? `NEXT: ${nx.name.toUpperCase()}` : label);
@@ -265,7 +265,7 @@ const hud = {
     if (board) for (const team of [0, 1]) {
       this.set(team ? 'bsh' : 'bvh', `${TEAM_NAME[team]} · ${game.scores[team]}`);
       const rows = game.roster.filter(r => r.team === team && !r.inactive).sort((a, b) => b.s - a.s);
-      this.set(team ? 'bst' : 'bvt', `<tr><th>Callsign</th><th>K</th><th>A</th><th>D</th>${isHP() ? '<th>Time</th>' : ''}<th>Score</th></tr>` + rows.map(r => `<tr class="${r.player ? 'me' : ''}"><td>${this.esc(r.name)}</td><td>${r.k}</td><td>${r.a || 0}</td><td>${r.d}</td>${isHP() ? `<td>${Math.floor((r.ht || 0) / 60)}:${String((r.ht || 0) % 60).padStart(2, '0')}</td>` : ''}<td>${r.s}</td></tr>`).join(''), 'html');
+      this.set(team ? 'bst' : 'bvt', `<tr><th>Callsign</th><th>Rank</th><th>K</th><th>A</th><th>D</th>${isHP() ? '<th>Time</th>' : ''}<th>Score</th></tr>` + rows.map(r => `<tr class="${r.player ? 'me' : ''}"><td>${this.esc(r.name)}</td><td>${r.ent.P ? Math.round(r.ent.P.rank * 100) : '—'}</td><td>${r.k}</td><td>${r.a || 0}</td><td>${r.d}</td>${isHP() ? `<td>${Math.floor((r.ht || 0) / 60)}:${String((r.ht || 0) % 60).padStart(2, '0')}</td>` : ''}<td>${r.s}</td></tr>`).join(''), 'html');
     }
     this.draw();
   },
@@ -310,7 +310,7 @@ const hud = {
         this.arc(cx, cy, ang, 140, `rgba(255,40,50,${a * 0.9})`, 6);
       }
       for (const gr of GRENADES) {
-        if (gr.pos.distanceTo(cp.pos) > 6) continue;
+        if (gr.pos.distanceTo(cp.pos) > 6 || (gr.team === cp.team && gr.thrower !== cp)) continue;   // teammates' grenades can't hurt you; your own can
         const ang = wrapAngle(cp.yaw - yawTo(cp.pos, gr.pos)), b = 0.55 + 0.45 * Math.sin(T * 18);
         this.arc(cx, cy, ang, 105, `rgba(255,122,26,${b})`, 5);
         g.fillStyle = `rgba(255,122,26,${b})`; g.font = '700 22px "Chakra Petch",sans-serif'; g.textAlign = 'center';
@@ -338,8 +338,8 @@ const hud = {
       let col, word;
       if (locked) { col = '#9aa6cc'; word = `${h ? 'NEXT' : 'ACTIVE IN'} ${Math.ceil(HP.left)}`; }
       else if (HP.contested) { col = '#ff9a3d'; word = 'CONTESTED'; }
-      else if (HP.owner === 0) { col = '#22d3ff'; word = 'DEFEND'; }
-      else if (HP.owner === 1) { col = '#ff3b4e'; word = 'ATTACK'; }
+      else if (HP.owner === viewTeam()) { col = '#22d3ff'; word = 'DEFEND'; }
+      else if (HP.owner === 1 - viewTeam()) { col = '#ff3b4e'; word = 'ATTACK'; }
       else { col = '#f4f6ff'; word = 'CAPTURE'; }
       const dist = Math.round(Math.hypot(hill.center.x - p.pos.x, hill.center.z - p.pos.z)), r = locked ? 12 : 15, a = locked ? 0.75 : 1;
       g.save(); g.globalAlpha = a; g.translate(x, y);
@@ -397,18 +397,21 @@ const hud = {
   minimap(g, T, p) {
     const R = clamp(this.w * 0.075, 70, 96), cx = 22 + R, cy = 22 + R, range = 32, k = R / range;
     const pos = p.pos, f = dirFrom(p.yaw, 0), rot = -Math.PI / 2 - Math.atan2(f.z, f.x);
-    // Ping bookkeeping: unsuppressed fire pings (throttled per enemy), recon sweep pings.
+    // The radar of whoever you are (or are spectating): their team's pings, teammates and recon. Bots get the same
+    // information in code (teamPings in 06_bots.js), for both teams.
+    const my = p.team ?? 0;
+    // Ping bookkeeping: unsuppressed fire pings (throttled per shooter, shown to the shooter's enemies), recon pings.
     for (const r of game.roster) {
-      const e = r.ent; if (r.team === 0 || e.dead) continue;
-      if (e.lastFire > (e.pingFire || -9) && e.lastFire - (e.pingT || -9) >= 0.3) { e.pingFire = e.lastFire; e.pingT = e.lastFire; game.pings.push({ x: e.pos.x, z: e.pos.z, t: T, life: 2 }); }
+      const e = r.ent; if (e.dead || r.inactive) continue;
+      if (e.lastFire > (e.pingFire || -9) && e.lastFire - (e.pingT || -9) >= 0.3) { e.pingFire = e.lastFire; e.pingT = e.lastFire; game.pings.push({ x: e.pos.x, z: e.pos.z, t: T, life: 2, for: 1 - r.team }); }
     }
-    const reconOn = game.reconActive(0), SW = 1.5, sweep = ((T % SW) / SW) * Math.PI * 2;
+    const reconOn = game.reconActive(my), SW = 1.5, sweep = ((T % SW) / SW) * Math.PI * 2;
     if (reconOn) {
       const prev = game.lastSweep ?? sweep;
       const crossed = a => { const A = (a + Math.PI * 4) % (Math.PI * 2); return prev <= sweep ? A > prev && A <= sweep : A > prev || A <= sweep; };
       for (const r of game.roster) {
-        const e = r.ent; if (r.team === 0 || e.dead) continue;
-        if (crossed(Math.atan2(e.pos.z - pos.z, e.pos.x - pos.x))) game.pings.push({ x: e.pos.x, z: e.pos.z, t: T, life: 1.4, recon: true });
+        const e = r.ent; if (r.team === my || e.dead || r.inactive) continue;
+        if (crossed(Math.atan2(e.pos.z - pos.z, e.pos.x - pos.x))) game.pings.push({ x: e.pos.x, z: e.pos.z, t: T, life: 1.4, recon: true, for: my });
       }
     }
     game.lastSweep = reconOn ? sweep : undefined;
@@ -435,13 +438,14 @@ const hud = {
     }
     if (isHP() && game.phase !== 'intro') {   // the hill (filled, team colour) and the next one (dashed)
       const h = activeHill(), nx = nextHill() || (!h ? HP.hills[0] : null);
-      if (h) { const col = HP.contested ? '255,154,61' : HP.owner === 0 ? '34,211,255' : HP.owner === 1 ? '255,59,78' : '244,246,255'; g.fillStyle = `rgba(${col},.32)`; g.fillRect(h.min.x, h.min.z, h.w, h.d); g.strokeStyle = `rgb(${col})`; g.lineWidth = 0.8; g.strokeRect(h.min.x, h.min.z, h.w, h.d); }
+      if (h) { const col = HP.contested ? '255,154,61' : HP.owner === my ? '34,211,255' : HP.owner === 1 - my ? '255,59,78' : '244,246,255'; g.fillStyle = `rgba(${col},.32)`; g.fillRect(h.min.x, h.min.z, h.w, h.d); g.strokeStyle = `rgb(${col})`; g.lineWidth = 0.8; g.strokeRect(h.min.x, h.min.z, h.w, h.d); }
       if (nx) { g.setLineDash([1.6, 1.2]); g.strokeStyle = 'rgba(154,166,204,.85)'; g.lineWidth = 0.6; g.strokeRect(nx.min.x, nx.min.z, nx.w, nx.d); g.setLineDash([]); }
     }
-    for (const s of STRIKES) { g.strokeStyle = s.hostile ? '#ff3b4e' : '#ff7a1a'; g.lineWidth = 0.7; g.beginPath(); g.arc(s.target.x, s.target.z, s.radius, 0, 7); g.stroke(); }
+    for (const s of STRIKES) { g.strokeStyle = s.team !== my ? '#ff3b4e' : '#ff7a1a'; g.lineWidth = 0.7; g.beginPath(); g.arc(s.target.x, s.target.z, s.radius, 0, 7); g.stroke(); }
     // Enemy pings: solid, then fade.
     const edgeR = range - 1.6, offMap = [];
     for (const q of game.pings) {
+      if ((q.for ?? 0) !== my) continue;
       const dx = q.x - pos.x, dz = q.z - pos.z, d = Math.hypot(dx, dz);
       if (d > edgeR) { offMap.push({ q, ang: Math.atan2(dz, dx) + rot, d }); continue; }
       const a = 1 - (T - q.t) / q.life, grow = 1 + (1 - a) * 0.4;
@@ -449,7 +453,7 @@ const hud = {
       if (T - q.t < 0.25) { g.strokeStyle = `rgba(255,120,130,${1 - (T - q.t) / 0.25})`; g.lineWidth = 0.35; g.beginPath(); g.arc(q.x, q.z, 1.25 + (T - q.t) * 12, 0, 7); g.stroke(); }
     }
     // Teammates: always shown, live.
-    for (const r of game.roster) { const e = r.ent; if (r.team !== 0 || r.player || e.dead) continue; g.fillStyle = '#22d3ff'; g.beginPath(); g.arc(e.pos.x, e.pos.z, 1.05, 0, 7); g.fill(); }
+    for (const r of game.roster) { const e = r.ent; if (r.team !== my || e === p || e.dead || r.inactive) continue; g.fillStyle = '#22d3ff'; g.beginPath(); g.arc(e.pos.x, e.pos.z, 1.05, 0, 7); g.fill(); }
     g.restore();
     // Fixed overlay: your arrow (always points up), view cone, rim and a north marker that orbits as you turn.
     g.save(); g.translate(cx, cy);
@@ -513,10 +517,10 @@ function updateFsUI() { const t = document.fullscreenElement ? 'Exit fullscreen'
 document.addEventListener('fullscreenchange', updateFsUI);
 $('pfs').addEventListener('click', toggleFullscreen);
 updateFsUI();
-$('play').addEventListener('click', () => { game.spectate = false; nnMatchStart(); if (!game.roster.length) game.setup(); else game.reset(); enterPlay(); });
+$('play').addEventListener('click', () => { game.spectate = false; if (!game.roster.length) game.setup(); else game.reset(); enterPlay(); });
 $('resume').addEventListener('click', enterPlay);
 $('quit').addEventListener('click', () => {
-  if (game.state === 'settings') { closeMenuSettings(); return; } nnFlush(); saveTrained(); game.state = 'menu'; intro.hide(); setMusic(true); $('pause').classList.add('hidden'); $('menu').classList.remove('hidden'); $('result').classList.add('hidden'); });
+  if (game.state === 'settings') { closeMenuSettings(); return; } game.state = 'menu'; intro.hide(); setMusic(true); $('pause').classList.add('hidden'); $('menu').classList.remove('hidden'); $('result').classList.add('hidden'); });
 $('fs').addEventListener('click', toggleFullscreen);
 // Main-menu Settings: the pause panel without Resume; Back returns to the main menu.
 function openMenuSettings() {
@@ -681,7 +685,6 @@ function frame(ts) {
     camera.fov = vfov(95); camera.updateProjectionMatrix();
   }
   hpVisuals(gameTime);
-  recordTick(dt);
   updateDebris(game.state === 'paused' ? 0 : dt);
   updateFx(game.state === 'paused' ? 0 : dt);
   updateTraffic(dt);

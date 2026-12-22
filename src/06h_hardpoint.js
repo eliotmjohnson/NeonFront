@@ -76,8 +76,8 @@ function hpTick(dt) {
   // Call-outs when control changes (from your team's point of view), throttled.
   if (h && (owner !== HP.owner || contested !== HP.contested) && gameTime - HP.lastSay > 2.5) {
     if (contested) game.say('HARDPOINT CONTESTED', '#ff9a3d');
-    else if (owner === 0) game.say('HARDPOINT SECURED', '#22d3ff');
-    else if (owner === 1) game.say(HP.owner === 0 || HP.contested ? 'HARDPOINT LOST' : 'ENEMY HAS THE HARDPOINT', '#ff3b4e');
+    else if (owner === viewTeam()) game.say('HARDPOINT SECURED', '#22d3ff');
+    else if (owner >= 0) game.say(HP.owner === viewTeam() || HP.contested ? 'HARDPOINT LOST' : 'ENEMY HAS THE HARDPOINT', '#ff3b4e');
     if (contested || owner >= 0) HP.lastSay = gameTime;
   }
   HP.owner = owner; HP.contested = contested;
@@ -100,7 +100,7 @@ function hpVisuals(T) {
     const vis = hill === h || hill === nx; hill.grp.visible = vis; if (!vis) continue;
     let col, wall, floor;
     if (hill === h) {
-      col = HP.contested ? '#ff8a2a' : HP.owner === 0 ? '#22d3ff' : HP.owner === 1 ? '#ff3b4e' : '#f4f6ff';   // nobody on it: white (contested is orange)
+      col = HP.contested ? '#ff8a2a' : HP.owner === viewTeam() ? '#22d3ff' : HP.owner >= 0 ? '#ff3b4e' : '#f4f6ff';   // nobody on it: white (contested is orange)
       wall = 0.36 + 0.06 * Math.sin(T * 1.6); floor = 0.1;
     } else { col = '#8a96bd'; wall = 0.1 + 0.05 * (0.5 + 0.5 * Math.sin(T * 2)); floor = 0.03; }   // next / locked hill: dim, pulsing slate
     hill.wallMat.color.set(col); hill.floorMat.color.set(col); hill.edgeMat.color.set(col);
@@ -109,13 +109,12 @@ function hpVisuals(T) {
 }
 
 // ---------------------------------------------------------------- bots: playing the objective
-// Roles per squad slot: most bots take and hold the hill; one "anchor" holds just outside it, on the side the
-// enemy comes from, to catch them before they reach it. Near the end of a hill, bots that aren't on it rotate to
+// Roles come from each bot's plan (06b_brain.js): most take and hold the hill; anchors hold just outside it, on the
+// side the enemy comes from, to catch them before they reach it. Near the end of a hill, bots that aren't on it rotate to
 // the next one; the ones on it stay until the last few seconds ("scrap time").
 const _hpV = V3();
 function hpRole(bot) {
-  const squad = ENTITIES.filter(e => !e.isPlayer && !e.inactive && e.team === bot.team).sort((a, b) => a.rosterIndex - b.rosterIndex);
-  const i = squad.indexOf(bot); return i === 4 && bot.skill.hp.anchor ? 'anchor' : 'hill';   // Recruits all just run for the hill
+  return bot.hpAnchor ? 'anchor' : 'hill';
 }
 // Where the enemy seems to be, from what this team knows (not their true positions); null if nothing recent.
 function enemyCentroid(team) {
@@ -123,22 +122,36 @@ function enemyCentroid(team) {
   if (!foes.length) return null;
   return foes.reduce((a, k) => a.add(k.p), V3()).multiplyScalar(1 / foes.length);
 }
+// A spot outside the hill with a clear view of p (an enemy on it), some cover beside it, 10-24 m away, not far from
+// the bot and not on a teammate.
+function clearingSpot(bot, hill, p) {
+  const [px, py] = MAP.cellOf(p), R = Math.ceil(24 / CELL);
+  let best = null, bs = -1e9;
+  for (let y = Math.max(1, py - R); y < Math.min(MAP.h - 1, py + R); y++) for (let x = Math.max(1, px - R); x < Math.min(MAP.w - 1, px + R); x++) {
+    if (!MAP.walkable(x, y) || VOID_NEAR[y * MAP.w + x]) continue;
+    const c = MAP.toWorld(x, y), d = Math.hypot(c.x - p.x, c.z - p.z);
+    if (d < 10 || d > 24 || (c.x >= hill.min.x - 1 && c.x <= hill.max.x + 1 && c.z >= hill.min.z - 1 && c.z <= hill.max.z + 1)) continue;
+    if (!gridLOS(x, y, px, py)) continue;
+    const cover = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => SOLID.includes(MAP.at(x + a, y + b)) || MAP.at(x + a, y + b) === 'c');
+    const s = (cover ? 4 : 0) - Math.abs(d - 16) * 0.25 - Math.hypot(c.x - bot.pos.x, c.z - bot.pos.z) * 0.2 - bot.crowdAt(c, 4) * 6 + Math.random();
+    if (s > bs) { bs = s; best = c; }
+  }
+  return best;
+}
 function hpObjective(bot) {
   if (!isHP() || !game.live || game.over || !HP.hills.length) return null;
   const T = gameTime, cur = activeHill();
   let hill = cur || HP.hills[0];
   const onCur = cur && inHill(bot, cur);
   const nx = nextHill();
-  if (nx && cur && bot.skill.hp.early) {   // Recruits don't rotate early; they move when the hill does
+  if (nx && cur && bot.ab.sense > 0.3) {   // weaker players don't rotate early; they move when the hill does
     const lead = game.scores[bot.team] - game.scores[1 - bot.team];
     const enemyHolds = HP.owner === 1 - bot.team;
     if (!onCur || HP.left < (lead > 20 ? 2 : 4) || (enemyHolds && HP.left < 8)) hill = nx;   // rotate early
   }
-  // Trained: leave for the next hill when you usually do (seconds left on the current one).
-  if (nx && cur && bot.lvl === 'trained' && bot.skill.rotateAt != null) hill = onCur && HP.left >= bot.skill.rotateAt ? cur : nx;
   // Don't trickle into a held hill one at a time: outside an enemy-held hill with no teammate nearby, wait a few
   // seconds for someone to push with (unless the hill is about to rotate anyway).
-  if (bot.v2 && bot.skill.hp.wait && hill === cur && !onCur && HP.owner === 1 - bot.team && HP.left > 15) {
+  if (bot.ab.sense > 0.55 && hill === cur && !onCur && HP.owner === 1 - bot.team && HP.left > 15) {
     const edge = Math.max(hill.w, hill.d) / 2, dH = Math.hypot(bot.pos.x - hill.center.x, bot.pos.z - hill.center.z);
     const near = bot.mates().filter(m => Math.hypot(m.pos.x - hill.center.x, m.pos.z - hill.center.z) < edge + 16).length;
     if (dH < edge + 14 && dH > edge + 3 && near === 0) {
@@ -146,6 +159,20 @@ function hpObjective(bot) {
       if (T - bot.waitT < 3.5) return { goal: bot.pos.clone(), hill, look: V3(hill.center.x, 1.5, hill.center.z), anchor: false, wait: true };
     } else if (near > 0) bot.waitT = 0;
   } else bot.waitT = 0;
+  // Enemies known to be on the hill: good players don't run in blind; they take a spot outside with a view of them
+  // and pick them off first, then move in once it's clear (or time's running out).
+  if (bot.ab.sense > 0.5 && hill === cur && !onCur && HP.left > 8) {
+    const onHill = bot.myKnown(3).filter(k => k.p.x >= hill.min.x - 1 && k.p.x <= hill.max.x + 1 && k.p.z >= hill.min.z - 1 && k.p.z <= hill.max.z + 1);
+    if (onHill.length) {
+      const k = onHill[0];
+      if (!bot.clearSpot || T > bot.clearSpot.until || bot.clearSpot.p.distanceTo(k.p) > 6) {
+        const spot = clearingSpot(bot, hill, k.p);
+        if (spot && !bot.clearSpot) botAct('hill', 'clear-from-outside');
+        bot.clearSpot = spot ? { s: spot, p: k.p.clone(), until: T + 4 } : null;
+      }
+      if (bot.clearSpot) return { goal: bot.clearSpot.s, hill, look: V3(k.p.x, 1.5, k.p.z), anchor: false, clearing: true };
+    }
+  }
   const role = hpRole(bot), ec = enemyCentroid(bot.team) || (bot.team === 0 ? V3(0, 0, -60) : V3(0, 0, 60));
   const toEnemy = _hpV.set(ec.x - hill.center.x, 0, ec.z - hill.center.z); if (toEnemy.lengthSq() < 1) toEnemy.set(0, 0, bot.team === 0 ? -1 : 1); toEnemy.normalize();
   const look = V3(hill.center.x + toEnemy.x * 30, 1.5, hill.center.z + toEnemy.z * 30);
