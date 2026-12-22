@@ -12,6 +12,8 @@ hook='''window.__switch = () => {
   document.querySelector('.mapbtn[data-map=spire]').click(); composer.render(); out.push(snap());
   document.querySelector('.mapbtn[data-map=skydock]').click(); composer.render(); out.push(snap());
   document.querySelector('.mapbtn[data-map=spire]').click(); composer.render(); out.push(snap());
+  document.querySelector('.mapbtn[data-map=zenith]').click(); composer.render(); out.push(snap());
+  document.querySelector('.mapbtn[data-map=spire]').click(); composer.render(); out.push(snap());
   // Play a few seconds of a match on the switched map
   game.setup(); game.state = 'play'; game.phase = 'live'; intro.hide();
   const dt = 1/30; for (let i = 0; i < 300; i++) { gameTime += dt; for (const e of ENTITIES) if (!e.dead || e === player) e.update(dt); updateExplosives(dt); game.update(dt); }

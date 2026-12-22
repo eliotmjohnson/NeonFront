@@ -37,7 +37,7 @@ async def main():
                 await pg.goto(f'http://localhost:{PORT}/{PAGE}{h}'); await ready(pg)
                 r = await pg.evaluate('([l, c]) => window.__soak(l, c)', [l, a.cap]); await pg.close()
                 out.append((l, h, r, errs))
-        await asyncio.gather(*(one(l, h) for l in ['recruit', 'regular', 'veteran', 'master', 'varied'] for h in ['#mode=tdm', '#map=spire&mode=tdm', '#mode=hp', '#map=spire&mode=hp']), return_exceptions=False)
+        await asyncio.gather(*(one(l, h) for l in ['recruit', 'regular', 'veteran', 'master', 'varied'] for h in ['#mode=tdm', '#map=spire&mode=tdm', '#map=zenith&mode=tdm', '#mode=hp', '#map=spire&mode=hp', '#map=zenith&mode=hp']), return_exceptions=False)
         await br.close()
     srv.terminate()
     for l, h, r, errs in sorted(out, key=lambda x: (x[0], x[1])):

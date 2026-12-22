@@ -7,6 +7,11 @@
 // it; how often and how well it's pulled off comes from rank and playstyle. Nothing runs on a random timer.
 const chance = p => Math.random() < p;
 
+// Direction index (0..23) for a yaw given as -dx, -dz (yaw 0 looks down -z).
+function viewDir(mx, mz) { const a = Math.atan2(mx, mz) / (Math.PI * 2) * VIEW_DIRS; return ((Math.round(a) % VIEW_DIRS) + VIEW_DIRS) % VIEW_DIRS; }
+function offMapAt(cx, cy, k) { return OFFMAP[(cy * MAP.w + cx) * VIEW_DIRS + (k + VIEW_DIRS) % VIEW_DIRS] === 1; }
+function viewAt(cx, cy, k) { const b = (cy * MAP.w + cx) * VIEW_DIRS, n = VIEW_DIRS; return VIEW[b + (k + n) % n] + 0.5 * (VIEW[b + (k + 1) % n] + VIEW[b + (k + n - 1) % n]); }
+
 // Map sense (once per map): corners and doorways where people appear, and power positions.
 function computeMapSense() {
   ANGLES.length = 0; POWER.length = 0;
@@ -33,6 +38,20 @@ function computeMapSense() {
     }
     const lowCover = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => MAP.at(x + a, y + b) === 'c');
     cand.push({ p: MAP.toWorld(x, y), x, y, view: n, low: lowCover, look: MAP.toWorld(x + sx / (n || 1) * 3, y + sy / (n || 1) * 3, 1.5) });
+  }
+  VIEW = new Float32Array(W * H * VIEW_DIRS);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!open(x, y)) continue; const base = (y * W + x) * VIEW_DIRS;
+    for (let yy = Math.max(0, y - 14); yy <= Math.min(H - 1, y + 14); yy++) for (let xx = Math.max(0, x - 14); xx <= Math.min(W - 1, x + 14); xx++) {
+      const d = Math.hypot(xx - x, yy - y); if (d < 2 || d > 14 || !open(xx, yy) || !gridLOS(x, y, xx, yy)) continue;
+      VIEW[base + viewDir(-(xx - x), -(yy - y))] += 1;   // each cell counts once: far ground fills more cells of a direction
+    }
+  }
+  OFFMAP = new Uint8Array(W * H * VIEW_DIRS);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (open(x, y)) for (let k = 0; k < VIEW_DIRS; k++) {
+    const a = k / VIEW_DIRS * Math.PI * 2, dx = -Math.sin(a), dy = -Math.cos(a); let floor = 0, wall = false;
+    for (let r = 0.6; r < 20; r += 0.5) { const cx = Math.floor(x + 0.5 + dx * r), cy = Math.floor(y + 0.5 + dy * r); if (cx < 0 || cy < 0 || cx >= W || cy >= H) break; if (cellBlocksSight(cx, cy)) { wall = true; break; } if (MAP.hasFloor(cx, cy)) floor += 0.5; }
+    if (!wall && floor * CELL < 12) OFFMAP[(y * W + x) * VIEW_DIRS + k] = 1;
   }
   cand.sort((a, b) => b.view - a.view);
   for (const c of cand) { if (POWER.length >= 24) break; if (POWER.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= 3)) POWER.push(c); }
@@ -85,7 +104,7 @@ Object.assign(Bot.prototype, {
     add('push', aggroNow(this) * (hp ? 0.55 : 1));
     add('flank', S.flank * (hp ? 0.75 : 1));
     if (POWER.length) add('power', S.camp * (hp ? 0.35 : 0.85));
-    if (PERCHES.length) add('perch', S.camp * 0.3 * A.tech);
+    if (PERCHES.length) add('perch', (0.3 + S.camp * 0.5 + S.jump * 0.35) * A.tech * (hp ? 0.6 : 1));   // high ground: good movers, not only campers
     const rv = this.P.revenge;
     if (why === 'spawn' && rv && T - rv.t < 10 && !rv.e.dead) add('revenge', aggroNow(this) * 0.7 + Math.max(0, -this.P.mood) * Math.max(0, S.tilt) * 0.6);
     if (this.style === PLAYSTYLES.support) add('support', 0.9);
@@ -100,7 +119,9 @@ Object.assign(Bot.prototype, {
     else if (kind === 'flank') {
       const side = this.lane() !== 0 ? Math.sign(this.lane()) : chance(0.5) ? 1 : -1, sx = side * laneX * (this.team === 0 ? 1 : -1) * 1.5;
       P.via = this.snap(V3(sx, 0, rand(-6, 6))); const h = hp ? (activeHill() || nextHill() || HP.hills[0]) : null;
-      P.goal = h ? h.center.clone() : this.snap(V3(sx * 0.6, 0, enemySide * rand(18, 32)));
+      P.goal = h ? h.center.clone() : [0, 1, 2, 3].map(() => this.snap(V3(sx * rand(0.3, 0.9), 0, enemySide * rand(12, 32)))).sort((a, b) => this.onward(b) - this.onward(a))[0];
+      if (why !== 'spawn' && (this.onward(P.via) < 0 || P.via.z * enemySide < this.pos.z * enemySide - 4)) P.viaDone = true;
+      if (h && P.via.distanceTo(this.pos) + P.via.distanceTo(h.center) > 1.7 * h.center.distanceTo(this.pos)) P.viaDone = true;   // the side route would mean running past the hill and back   // already past the side route
       P.toHill = !!h; P.text = `flank ${side * (this.team === 0 ? 1 : -1) > 0 ? 'right' : 'left'}${h ? ' to the hill' : ''}`;
     } else if (kind === 'power') {
       const spot = this.pickPower(); if (!spot) return this.fallbackPlan(P);
@@ -119,19 +140,28 @@ Object.assign(Bot.prototype, {
     for (let k = 0; k < 14; k++) {
       const x = chance(0.55) ? randInt(4, MAP.w - 5) : randInt(1, MAP.w - 2), y = chance(0.55) ? randInt(6, MAP.h - 7) : randInt(...enemyHalf);
       if (!MAP.walkable(x, y)) continue;
-      const p = MAP.toWorld(x, y), score = rand(0, 8) - Math.abs(p.x - laneX) * 0.25 - this.crowdAt(p, 12) * 14;
+      const p = MAP.toWorld(x, y), score = rand(0, 8) - Math.abs(p.x - laneX) * 0.25 - this.crowdAt(p, 12) * 14 + this.onward(p) * 7;
       if (score > bestScore) { bestScore = score; best = p; }
     }
     if (best) return best;
     const [x, y] = randomWalkable(); return MAP.toWorld(x, y);
   },
   snap(p) { const [x, y] = nearestWalkable(...MAP.cellOf(p)); return MAP.toWorld(x, y, 0); },
+  // How much p lies ahead of the way this player is already going (-1 behind .. 1 ahead), 0 if standing.
+  onward(p) {
+    const sp = Math.hypot(this.vel.x, this.vel.z), dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz);
+    return sp < 2 || d < 1 ? 0 : (this.vel.x * dx + this.vel.z * dz) / (sp * d);
+  },
+  // Coming out of a chase or round the side route: if the old goal now lies behind, pick one that carries on from here.
+  keepGoing(P) {
+    if ((P.kind === 'push' || P.kind === 'roam' || (P.kind === 'flank' && !P.toHill)) && P.goal && this.onward(P.goal) < 0) { P.goal = this.pushGoal(); if (P.via) P.viaDone = true; P.arrived = false; }
+  },
   pushGoal() {
     const enemySide = this.team === 0 ? -1 : 1, laneX = (this.team === 0 ? 1 : -1) * this.lane() * MAP_DEF.laneX;
     let best = null, bs = -1e9;
     for (let k = 0; k < 12; k++) {
-      const p = this.snap(V3(laneX + rand(-12, 12), 0, enemySide * rand(-4, 26)));
-      const s = -this.crowdAt(p, 10) * 10 - Math.abs(p.x - laneX) * 0.2 + rand(0, 6) + (this.myKnown(6).some(q => q.p.distanceTo(p) < 15) ? 8 * aggroNow(this) : 0);
+      const p = this.snap(V3(laneX + (k < 7 ? rand(-12, 12) : rand(-40, 40)), 0, enemySide * rand(-4, 26)));
+      const s = -this.crowdAt(p, 10) * 10 - Math.abs(p.x - laneX) * 0.2 + rand(0, 6) + (this.myKnown(6).some(q => q.p.distanceTo(p) < 15) ? 8 * aggroNow(this) : 0) + this.onward(p) * 9 - (p.distanceTo(this.pos) < 9 ? 8 : 0);
       if (s > bs) { bs = s; best = p; }
     }
     return best;
@@ -177,6 +207,7 @@ Object.assign(Bot.prototype, {
     if (this.search && this.search.mode === 'hold') {
       const H = this.search;
       if (T < H.until && this.lastKnown.distanceTo(H.at) < 6 && !this.reloading) { this.state = 'hold'; this.holdAim = V3(H.at.x, H.at.y + 1.45, H.at.z); return; }
+      if (P.kind === 'hill' && !this.hpAnchor) { this.search = null; this.respondTo = null; this.nextRepath = 0; return this.playHill(T); }   // objective players go back to the hill, not off after them
       this.search = { mode: 'push', at: this.predictedSpot(T) }; this.lastKnown.copy(this.search.at); this.lastKnownT = Math.max(this.lastKnownT, T - 3); this.nextRepath = 0;
     }
     // Hunting: a lost contact, a callout, a sound, the player who killed you.
@@ -184,20 +215,24 @@ Object.assign(Bot.prototype, {
       const goal = this.search ? this.search.at : this.respondTo ? this.respondTo : P.goal;
       if (T - this.lastKnownT < 8 || P.kind === 'revenge') {
         this.state = 'hunt';
-        if (this.pathGoal.distanceTo(goal) > 3 || T >= this.nextRepath) { this.pathTo(this.approachGoal(goal)); this.nextRepath = T + 2; }
+        if (!this.huntRaw || this.huntRaw.distanceTo(goal) > 3 || this.pathGoal.distanceTo(this.huntRaw.pgv) > 0.1 || T >= this.nextRepath) { const same = this.huntRaw && this.huntRaw.distanceTo(goal) <= 3 && this.pathGoal.distanceTo(this.huntRaw.pgv) < 0.1; this.pathTo(same ? this.huntRaw.pgv : this.approachGoal(goal)); this.huntRaw = goal.clone(); this.huntRaw.pgv = this.pathGoal.clone(); this.nextRepath = T + 2; }
         if (this.pathIdx >= this.path.length && this.pos.distanceTo(goal) < 6) { this.search = null; this.respondTo = null; if (P.kind === 'revenge') this.makePlan('done'); }
         return;
       }
       this.search = null; this.respondTo = null; if (P.kind === 'revenge') { this.makePlan('done'); P = this.plan; }
+      else this.keepGoing(P);
     }
     if (P.kind === 'hill') return this.playHill(T);
     if (P.kind === 'perch') { if (!this.perch) this.makePlan('done'); return; }
     this.state = 'plan';
     if (P.kind === 'support') {
       if (!P.mate || P.mate.dead) return this.makePlan('done');
-      const m = P.mate, back = V3(m.vel.x, 0, m.vel.z); if (back.lengthSq() > 1) back.normalize().multiplyScalar(-6);
+      const m = P.mate, back = V3(this.pos.x - m.pos.x, 0, this.pos.z - m.pos.z); if (back.lengthSq() > 1) back.normalize().multiplyScalar(5);   // near them, on my own side
       const g = this.snap(m.pos.clone().add(back));
-      if (g.distanceTo(this.pos) > 3 && (T >= this.nextRepath || this.pathGoal.distanceTo(g) > 4)) { this.pathTo(g); this.nextRepath = T + 1.5; }
+      // Stay loosely with them: when they turn or come my way, let them pass instead of running round behind them.
+      const md = m.pos.distanceTo(this.pos), coming = m.vel.x * (this.pos.x - m.pos.x) + m.vel.z * (this.pos.z - m.pos.z) > 2;
+      if (md < 10 && coming) { this.path = []; this.pathIdx = 0; }
+      else if (md > 8 && T >= this.nextRepath) { this.pathTo(g); this.nextRepath = T + 1.2; }
       if (T - P.made > 40) this.makePlan('done');
       return;
     }
@@ -205,9 +240,9 @@ Object.assign(Bot.prototype, {
     if (!target) return this.makePlan('none');
     const d = Math.hypot(target.x - this.pos.x, target.z - this.pos.z);
     if (!P.arrived) {
-      if (d < 2.2 || (this.pathIdx >= this.path.length && this.pathGoal.distanceTo(target) < 1 && d < 6)) {
-        if (target === P.via) { P.viaDone = true; this.path = []; this.pathIdx = 0; return; }
-        P.arrived = true; P.holdUntil = T + (P.hold || 0);
+      if (d < (target === P.via ? 6 : 2.2) || (this.pathIdx >= this.path.length && this.pathGoal.distanceTo(target) < 1 && d < 6)) {
+        if (target === P.via) { P.viaDone = true; if (!P.toHill) this.keepGoing(P); this.path = []; this.pathIdx = 0; return; }
+        P.arrived = true; P.holdUntil = T + (P.hold || (P.kind === 'push' || P.kind === 'flank' || P.kind === 'roam' ? rand(1, 2.2) + this.style.hold * 2 : 0));   // got there: stop and watch a moment before deciding what's next
         if (P.toHill) this.planHill('play the hill');
         return;
       }
@@ -253,7 +288,7 @@ Object.assign(Bot.prototype, {
       const k = this.plan ? this.plan.kind : 'roam';
       if (k === 'push' || k === 'roam' || k === 'support' || (k === 'flank' && chance(0.5)) || (k === 'hill' && this.hpAnchor)) {
         const d = Math.hypot(intel.p.x - this.pos.x, intel.p.z - this.pos.z), answering = this.mates().filter(m => m.respondTo && m.respondTo.distanceTo(intel.p) < 10).length;
-        if (d < 35 && answering < 2 && chance(0.4 + aggro * 0.6)) { this.lastKnown.copy(intel.p); this.lastKnownT = intel.t; this.respondTo = intel.p.clone(); }
+        if (d < 35 && answering < 2 && chance((0.4 + aggro * 0.6) * (d > 14 && this.onward(intel.p) < -0.3 ? 0.3 : 1))) { this.lastKnown.copy(intel.p); this.lastKnownT = intel.t; this.respondTo = intel.p.clone(); }
         else this.lastKnownT = Math.max(this.lastKnownT, intel.t);   // heard it, decided not to go
       }
     }
@@ -276,6 +311,11 @@ Object.assign(Bot.prototype, {
     return false;
   },
   // Grenades at people the team knows are there but can't shoot: dug in behind cover, bunched up, camping a spot.
+  // Where the throw really goes: people judge distance and angle by eye, worse from further away and with less practice.
+  nadeSpot(p) {
+    const s = lerp(2.6, 1.1, clamp(this.P.rank, 0, 1)) * Math.hypot(p.x - this.pos.x, p.z - this.pos.z) / 18;
+    const q = V3(p.x + gauss() * s, p.y, p.z + gauss() * s); return MAP.floorUnder(q.x, q.z) ? q : p.clone();
+  },
   nadeCheck(T) {
     // A throw already decided: turn to face the spot first and let go once roughly facing it (people don't lob
     // grenades sideways). Takes a moment; give up if it takes too long.
@@ -283,24 +323,26 @@ Object.assign(Bot.prototype, {
     if (W) {
       if (T > W.until) { this.windup = null; return; }
       const [y] = this.anglesTo(W.p);
-      if (Math.abs(wrapAngle(y - this.yaw)) < 0.3) { this.throwAt(W.p); botAct('nade', W.why); this.windup = null; this.nextGrenade = T + W.cd; }
+      if (Math.abs(wrapAngle(y - this.yaw)) < 0.3) { if (this.throwAt(W.p)) { botAct('nade', W.why); this.nextGrenade = T + W.cd; } this.windup = null; }
       return;
     }
     if (this.grenades <= 0 || T < this.nextGrenade) return;
     const S = this.style, A = this.ab;
     for (const [e, k] of TEAM_INTEL[this.team]) {
-      if (e.dead || T - k.t > 2.5) continue;
-      const key = e.name + '@' + Math.floor(k.t / 8);   // one decision per enemy per few seconds, not per sighting
+      if (e.dead || T - k.t > 4) continue;
+      const key = e.name + '@' + Math.floor(k.t / 6);   // one decision per enemy per few seconds, not per sighting
       if (this.nadeDone.has(key)) continue;
-      const d = Math.hypot(k.p.x - this.pos.x, k.p.z - this.pos.z); if (d < 8 || d > 26) continue;
+      const d = Math.hypot(k.p.x - this.pos.x, k.p.z - this.pos.z); if (d < 9 || d > 30) continue;
       if ((this.notice.get(e) || 0) >= 1 && this.canSee(e)) continue;
       const [cx, cy] = MAP.cellOf(k.p), dug = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => SOLID.includes(MAP.at(cx + a, cy + b)) || MAP.at(cx + a, cy + b) === 'c');
       const bunch = this.myKnown(2.5).filter(q => q.p.distanceTo(k.p) < 7).length >= 2;
       const camper = this.lastSeen && this.lastSeen.e === e && this.lastSeen.still && this.lastSeen.p.distanceTo(k.p) < 3;
-      const why = bunch ? 'bunched-up' : camper ? 'camper' : dug ? 'behind-cover' : null;
+      const ducked = this.lastSeen && this.lastSeen.e === e && T - this.lastSeen.t < 4;   // I was just fighting them and they got out of sight
+      const why = bunch ? 'bunched-up' : camper ? 'camper' : ducked ? 'flush-out' : dug ? 'behind-cover' : this.state === 'hunt' && this.lastKnown.distanceTo(k.p) < 6 ? 'before-push' : null;
+      if (!why) continue;   // no reason yet: decide when there is one
       this.nadeDone.add(key);
-      if (!why) continue;
-      if (chance(S.nade * lerp(0.06, 0.22, A.sense) * (bunch ? 2 : camper ? 1.5 : 1))) { this.windup = { p: k.p.clone(), why, until: T + 1.2, cd: rand(8, 14) }; return; }
+      if (this.mates().some(m => m.pos.distanceTo(k.p) < 5)) continue;
+      if (chance((0.25 + S.nade * 0.75) * lerp(0.35, 0.75, A.sense) * (bunch ? 1.6 : ducked || camper ? 1.5 : 1) * (isHP() ? 0.6 : 1.4)) && this.throwArc(this.eyePos(V3()), k.p)) { this.windup = { p: this.nadeSpot(k.p), why, until: T + 1.2, cd: rand(5, 9) }; return; }
     }
     // Clearing an enemy-held hill before pushing in.
     const h = isHP() ? activeHill() : null;
@@ -308,7 +350,7 @@ Object.assign(Bot.prototype, {
       const dh = Math.hypot(h.center.x - this.pos.x, h.center.z - this.pos.z), key = 'hill' + HP.idx + ':' + Math.floor(T / 15);
       if (dh > 8 && dh < 26 && !this.nadeDone.has(key)) {
         this.nadeDone.add(key);
-        if (chance(S.nade * lerp(0.15, 0.5, A.sense))) {
+        if (chance((0.25 + S.nade * 0.75) * lerp(0.25, 0.7, A.sense))) {
           const k = this.myKnown(3).find(q => q.p.x > h.min.x && q.p.x < h.max.x && q.p.z > h.min.z && q.p.z < h.max.z);
           this.windup = { p: (k ? k.p : V3(h.center.x, 0, h.center.z)).clone(), why: 'hill-clear', until: T + 1.2, cd: rand(6, 10) };
         }
@@ -323,7 +365,7 @@ Object.assign(Bot.prototype, {
     const look = e.aimDir ? e.aimDir(V3()) : dirFrom(e.yaw, 0), back = V3(this.pos.x - e.pos.x, 0, this.pos.z - e.pos.z).normalize();
     const threat = look.x * back.x + look.z * back.z > 0.9;   // they're looking at me
     const v = V3(this.vel.x, 0, this.vel.z), sp = v.length(), toE = V3(e.pos.x - this.pos.x, 0, e.pos.z - this.pos.z).normalize();
-    if (this.sprinting && sp > 6 && d > 5 && d < 20 && v.normalize().dot(toE) > 0.6 && chance(A.tech * S.slide * 0.8)) E.trick = 'slide';
+    if (this.sprinting && sp > 6 && d > 5 && d < 24 && v.normalize().dot(toE) > 0.5 && chance(A.tech * S.slide * 0.8)) E.trick = 'slide';
     else if (d < 22 && this.onGround && (threat || T - this.lastDamage < 0.6) && chance(Math.min(0.9, A.tech * A.tech * (0.6 + (S.prone + S.jump) * 0.4)))) {
       // Good players have a move for the moment someone sees them, and pick it for the situation: over low cover
       // or at someone above, jump (shoot over it); close on open, level ground, drop to prone; otherwise their habit.
@@ -420,13 +462,12 @@ Object.assign(Bot.prototype, {
   // ---------------------------------------------------------------- moving (every frame)
   drive(T, dt) {
     let moving = false; const e = this.target;
+    if (this.corner && (e || T < this.fleeUntil || this.state === 'cover' || this.state === 'hold' || this.gap)) this.cornerEnd(T, e ? 'found' : 'left');
+    if (this.gap && (this.gap.jumped || (T >= this.fleeUntil && this.state !== 'engage'))) { if (this.gapMove(T)) return true; } else this.gap = null;
     const preAim = V3(this.lastKnown.x, this.lastKnown.y + 1.5, this.lastKnown.z);
     if (T < this.fleeUntil) {   // a grenade or strike landing: run, whatever else is going on
       if (this.perch && this.perch.phase !== 'hold') this.perch = null;
-      const away = V3(this.pos.x - this.fleeFrom.x, 0, this.pos.z - this.fleeFrom.z);
-      if (away.lengthSq() < 0.01) dirFrom(this.yaw + Math.PI, 0, away); away.y = 0; away.normalize();
-      const probe = c => MAP.walkable(...MAP.cellOf(V3(this.pos.x + c.x * 2, 0, this.pos.z + c.z * 2)));
-      if (!probe(away)) { away.set(-away.z, 0, away.x); if (!probe(away)) away.negate(); }
+      const away = this.escapeDir(T); this.lookWhy = 'flee';
       this.wish.copy(away); this.wantSprint = !e; this.moveSpeed = 8.2; this.stanceWant = 'stand';
       this.focus = e ? this.aim : V3(this.pos.x + away.x * 8, 1.5, this.pos.z + away.z * 8);
       return true;
@@ -436,6 +477,7 @@ Object.assign(Bot.prototype, {
     if (this.state === 'cover') { moving = this.followPath(e ? 5.2 : 'sprint', !e); if (!moving && !e) { this.stanceWant = 'crouch'; this.stanceWhy = 'in-cover'; } }
     else if (e && this.state === 'engage') moving = this.fightMove(T, dt);
     else if (this.state === 'hold') moving = this.holdMove(T, dt);
+    else if (this.cornerThink(T)) moving = this.cornerMove(T);
     else moving = this.followPath(this.travelSpeed(T));
     // Standing still on the plan (holding a power spot, the hill, a guard spot): crouch behind low cover, prone on a
     // long angle if that's your thing.
@@ -443,11 +485,27 @@ Object.assign(Bot.prototype, {
     if (!e) this.pickLook(T, moving);
     return moving;
   },
+  // Which way to run from a grenade: away from it, along open deck with room to get clear, not at a wall or the edge.
+  escapeDir(T) {
+    const F = this.fleeFrom, c = this.escape;
+    if (c && T < c.until && c.from.distanceTo(F) < 2 && MAP.walkable(...MAP.cellOf(V3(this.pos.x + c.d.x * 1.8, 0, this.pos.z + c.d.z * 1.8)))) return c.d.clone();
+    const away = V3(this.pos.x - F.x, 0, this.pos.z - F.z);
+    if (away.lengthSq() < 0.01) dirFrom(this.yaw + Math.PI, 0, away); away.y = 0; away.normalize();
+    const [cx, cy] = MAP.cellOf(this.pos), d = V3(); let best = away.clone(), bs = -1e9;
+    for (let k = 0; k < VIEW_DIRS; k++) {
+      dirFrom(k / VIEW_DIRS * Math.PI * 2, 0, d); let room = 0;
+      while (room < 8 && MAP.walkable(...MAP.cellOf(V3(this.pos.x + d.x * (room + 1), 0, this.pos.z + d.z * (room + 1))))) room++;
+      const s = d.dot(away) * 5 + room * 0.8 - (room < 2 ? 6 : 0) - (MAP.walkable(cx, cy) && offMapAt(cx, cy, k) ? 1.5 : 0);
+      if (s > bs) { bs = s; best = d.clone(); }
+    }
+    this.escape = { d: best, from: F.clone(), until: T + 0.5 }; return best.clone();
+  },
   travelSpeed(T) {
     const A = this.ab;
     // Careful near danger: walk with the gun ready when the team knows enemies are close, or (good players) when a
     // likely angle is just ahead. Weak players sprint into everything.
     const near = this.myKnown(3).some(k => k.p.distanceTo(this.pos) < lerp(12, 28, A.sense));
+    if (this.state === 'hunt' && A.tech > 0.5 && aggroNow(this) > 0.5 && this.health > 60 && this.pos.distanceTo(this.lastKnown) > 7) return 'sprint';   // good, aggressive movers go in fast and slide
     if (this.state === 'hunt') return A.sense > 0.3 && this.pos.distanceTo(this.lastKnown) < 25 ? 5.2 : 'sprint';
     if (near && A.sense > 0.2) return 5.2;
     if (this.angleAhead && A.sense > 0.5 && !(isHP() && this.plan && this.plan.kind === 'hill' && HP.left < 8)) return 5.2;
@@ -457,8 +515,24 @@ Object.assign(Bot.prototype, {
   fightMove(T, dt) {
     const e = this.target, A = this.ab, S = this.style, E = this.eng, q = this.P.q;
     const d = Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z);
-    if ((d > 30 || this.fightPos) && this.pathIdx < this.path.length) return this.followPath(5.2, false);
-    if (this.plan && this.plan.kind === 'hill' && !this.hpAnchor && this.pathIdx < this.path.length) return this.followPath(5.2, false);
+    // Going to slide into this fight: keep running until the hands react (stopping first would kill the slide).
+    if (E && E.trick === 'slide' && !E.trickDone && T < E.react + 0.05 && this.onGround) {
+      const v = V3(this.vel.x, 0, this.vel.z);
+      if (v.length() > 6 && MAP.walkable(...MAP.cellOf(v.clone().multiplyScalar(0.25).add(this.pos)))) { this.wish.copy(v.normalize()); this.wantSprint = true; this.moveSpeed = 8.2; return true; }
+    }
+    // Found them on a peek: fight from the corner. Step back behind it when it's going badly or the mag is empty, and
+    // otherwise stay by its edge instead of drifting into the open.
+    const cf = this.cornerFight;
+    if (cf && (T > cf.until || Math.hypot(cf.out.x - this.pos.x, cf.out.z - this.pos.z) > 3 || d < 7)) this.cornerFight = null;
+    else if (cf && this.onGround) {
+      const back = this.reloading || (T - this.lastDamage < 0.8 && this.health < lerp(35, 65, A.sense) && this.health < 100 - (E ? E.dealt : 0));
+      const p = back ? cf.in : cf.out, w = V3(p.x - this.pos.x, 0, p.z - this.pos.z);
+      if (back && !cf.back) { cf.back = true; botAct('corner', 'step-back'); }
+      if (w.length() > (back ? 0.2 : 0.9)) { this.wish.copy(w.normalize()); this.moveSpeed = 5.2; return true; }
+      if (back) return false;
+    }
+    if ((d > 30 || this.fightPos) && this.pathIdx < this.path.length && !this.path[this.pathIdx].gap) return this.followPath(5.2, false);
+    if (this.plan && this.plan.kind === 'hill' && !this.hpAnchor && this.pathIdx < this.path.length && !this.path[this.pathIdx].gap) return this.followPath(5.2, false);
     const to = V3(e.pos.x - this.pos.x, 0, e.pos.z - this.pos.z).normalize(), right = V3(-to.z, 0, to.x);
     const style = E ? E.style : S.strafe, takingFire = T - this.lastDamage < 0.8;
     if (T >= this.nextStrafe) {
@@ -487,16 +561,116 @@ Object.assign(Bot.prototype, {
     else if (E && E.knife && d < 6) w.addScaledVector(to, 1.2);                                   // going for the knife
     if (w.lengthSq() < 0.001) return false;
     const ahead = V3().copy(this.pos).addScaledVector(w.clone().normalize(), 1.8);
-    if (!MAP.walkable(...MAP.cellOf(ahead)) || this.blocked || nearVoid(ahead.x, ahead.z)) { this.strafe *= -1; w.copy(right).multiplyScalar(this.strafe); this.nextStrafe = T + 0.5; }
+    if (!MAP.walkable(...MAP.cellOf(ahead)) || this.blocked || (nearVoid(ahead.x, ahead.z) && !nearVoid(this.pos.x, this.pos.z))) {
+      this.strafe *= -1; w.copy(right).multiplyScalar(this.strafe); this.nextStrafe = T + 0.5;
+      if (!MAP.floorUnder(this.pos.x + w.x * 1.2, this.pos.z + w.z * 1.2)) return false;   // an edge that way too: stand and shoot
+    }
     this.wish.copy(w.normalize()); this.moveSpeed = 5.2;
     return true;
+  },
+  // ---------------------------------------------------------------- corners
+  // Places someone could be aiming from, as far as this player knows: enemies they saw, heard or caught on the minimap,
+  // where they were shot from, a hill the enemy holds, and the well-known long sightlines on the enemy's side.
+  suspects(T) {
+    const out = [], A = this.ab;
+    for (const k of this.myKnown(lerp(3, 9, A.sense))) out.push({ p: k.p, w: 1.1 - (T - k.t) / 14, why: 'contact' });
+    if (this.hitFrom && T - this.hitFrom.t < 8) out.push({ p: this.hitFrom.p, w: 1, why: 'shot-from' });
+    const h = isHP() ? activeHill() : null; if (h && HP.owner === 1 - this.team && !inHill(this, h)) out.push({ p: h.center, w: 0.7, why: 'enemy-hill' });
+    const side = this.threatSpots().pop().p, sl = Math.hypot(side.x, side.z) || 1;
+    for (const c of POWER) {
+      const d = Math.hypot(c.p.x - this.pos.x, c.p.z - this.pos.z);
+      if (d > 12 && d < 42 && (c.p.x * side.x + c.p.z * side.z) / sl > 6 && !this.mates().some(m => m.pos.distanceTo(c.p) < 10)) out.push({ p: c.p, w: 0.3, why: 'sightline' });
+    }
+    return out;
+  },
+  // About to walk into the view of one of those spots? Then (the better and more careful the player, the likelier) stop
+  // short of the corner and peek it. Decided once per corner and spot. Real enemy positions are never looked at.
+  cornerThink(T) {
+    if (this.corner) return true;
+    if (T < this.nextCorner || !this.onGround || this.P.noCorner || this.windup) return false;
+    this.nextCorner = T + 0.15;
+    const A = this.ab, care = clamp((A.sense - 0.25) / 0.55, 0, 1); if (!care || this.pathIdx >= this.path.length) return false;
+    // The next few steps of my own route.
+    const pts = [], a = this.pos.clone(); let left = 4.5;
+    for (let i = this.pathIdx; i < this.path.length && left > 0; i++) {
+      const w = this.path[i]; if (w.gap) break;
+      const dx = w.x - a.x, dz = w.z - a.z, l = Math.hypot(dx, dz), n = Math.min(l, left);
+      for (let s = 0.5; s <= n; s += 0.5) pts.push(V3(a.x + dx / l * s, this.pos.y, a.z + dz / l * s));
+      left -= l; a.set(w.x, this.pos.y, w.z);
+    }
+    if (pts.length < 3) return false;
+    const eye = this.eyePos(V3()), from = V3(), to = V3(); let best = null;
+    for (const s of this.suspects(T)) {
+      if (best && s.w <= best.s.w) continue;
+      if (Math.hypot(s.p.x - this.pos.x, s.p.z - this.pos.z) < 6) continue;
+      to.set(s.p.x, (s.p.y || 0) + 1.5, s.p.z); if (lineClear(eye, to)) continue;   // already in the open to it
+      const i = pts.findIndex(p => lineClear(from.set(p.x, p.y + 1.6, p.z), to)); if (i < 1) continue;
+      const u = pts[i], w0 = pts[Math.max(0, i - 2)], tx = u.x - w0.x, tz = u.z - w0.z, ox = s.p.x - u.x, oz = s.p.z - u.z;
+      if ((tx * ox + tz * oz) / ((Math.hypot(tx, tz) || 1) * Math.hypot(ox, oz)) < -0.1) continue;   // behind where I'm heading: not what this corner opens up to
+      const [cx, cy] = MAP.cellOf(pts[i]), [sx, sy] = MAP.cellOf(s.p), key = cx + ',' + cy + ':' + (sx >> 1) + ',' + (sy >> 1);
+      if (T < (this.cornerDone.get(key) || 0)) continue;
+      best = { s, i, key };
+    }
+    if (!best) return false;
+    const { s, i, key } = best, out = pts[i], aggro = aggroNow(this);
+    this.cornerDone.set(key, T + 8);
+    if (this.mates().some(m => m.pos.distanceTo(out) < 5 && m.pos.distanceTo(s.p) < this.pos.distanceTo(s.p))) return false;   // a teammate is already going through first
+    const rush = isHP() && this.plan && this.plan.kind === 'hill' ? (HP.owner === this.team ? 0.7 : 0.15) : 1;   // the clock is running: getting on the hill beats being careful, unless the team already holds it
+    if (!chance(care * lerp(1.1, 0.45, aggro) * Math.min(1, s.w * 1.4) * rush)) return false;
+    const kind = this.style.peek;
+    this.corner = { spot: s.p.clone(), why: s.why, key, out, in: pts[Math.max(0, i - 2)], kind, phase: 'walk', t0: T, n: 0, peeks: kind === 'wide' ? 1 : rush === 1 && (kind === 'jiggle' || s.w > 0.85) ? 2 : 1 };
+    return true;
+  },
+  cornerEnd(T, how) {
+    const c = this.corner; this.corner = null; if (!c) return;
+    for (const k of this.cornerDone.keys()) if (this.cornerDone.get(k) < T) this.cornerDone.delete(k);
+    this.nextCorner = T + (how === 'clear' ? 1.2 : 0.3);
+    if (c.phase !== 'walk') botAct('corner', how);
+    if (how === 'found' && c.phase !== 'walk') this.cornerFight = { in: c.in, out: c.out, until: T + 5 };   // the corner is my cover in this fight
+  },
+  // Stop just behind the corner, crosshair up, step out far enough to see, step back, and go if it's clear.
+  cornerMove(T) {
+    const c = this.corner, A = this.ab, flat = p => Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
+    const go = p => { this.wish.set(p.x - this.pos.x, 0, p.z - this.pos.z).normalize(); this.moveSpeed = 5.2; return true; };
+    if (T - c.t0 > 5 || flat(c.in) > 6) { this.cornerEnd(T, 'left'); return this.followPath(this.travelSpeed(T)); }
+    if (c.phase === 'walk') {
+      if (flat(c.in) > 0.45 && flat(c.out) > 0.6) { if (this.followPath(5.2, false)) return true; this.cornerEnd(T, 'left'); return false; }
+      c.phase = 'set'; c.until = T + 0.7; botAct('peek', 'corner-' + c.why);
+    }
+    if (c.phase === 'set') {   // behind the corner: gun up at where they'd be, then out
+      const off = Math.abs(wrapAngle(yawTo(this.pos, c.spot) - this.yaw));
+      if (off > 0.2 && T < c.until) return false;
+      c.phase = 'out'; c.tOut = T; c.until = 0;
+    }
+    if (c.phase === 'out') {
+      if (!c.until) {
+        if (flat(c.out) > 0.25 && T - c.tOut < 0.7) return go(c.out);
+        c.until = T + (c.kind === 'wide' ? rand(0.35, 0.6) : c.kind === 'shoulder' ? rand(0.2, 0.35) : rand(0.12, 0.25));
+      }
+      const hit = this.lastDamage > c.tOut;
+      if (T < c.until && !hit) return false;
+      c.n++;
+      if (!hit && (c.kind === 'wide' || c.n >= c.peeks)) { this.cornerEnd(T, 'clear'); return this.followPath(this.travelSpeed(T)); }
+      if (hit) c.hit = true;
+      c.phase = 'back'; c.tBack = T; c.until = 0;
+    }
+    if (c.phase === 'back') {
+      if (!c.until) { if (flat(c.in) > 0.25 && T - c.tBack < 0.7) return go(c.in); c.until = T + (c.hit ? rand(0.6, 1.1) : rand(0.15, 0.4)) * lerp(1.3, 0.9, A.tech); }
+      if (T < c.until) return false;
+      if (c.hit && c.n >= 2) { this.nextRepath = 0; this.path = []; this.pathIdx = 0; this.cornerEnd(T, 'held'); return false; }   // someone has it covered: find another way (paths avoid known sightlines)
+      c.phase = 'out'; c.tOut = T; c.until = 0;
+    }
+    return false;
   },
   // Holding an angle after losing someone: watch it, and peek it in your style if you can't see it from here.
   holdMove(T, dt) {
     const H = this.search, eye = this.eyePos(V3()), seesSpot = lineClear(eye, this.holdAim);
-    this.focus = seesSpot ? this.holdAim : this.viewToward(this.holdAim, gameTime);
+    this.focus = seesSpot ? this.holdAim : this.viewToward(this.holdAim, gameTime) || this.focus;
     // Low cover between me and the spot: good players jump to look over it (and come back down behind it).
-    if (!seesSpot && this.onGround && T >= (this.nextJumpPeek || 0) && this.lowCoverToward(this.holdAim)) {
+    if (!seesSpot && this.onGround && T >= (this.nextJumpPeek || 0) && this.tallBoxToward(this.holdAim)) {
+      this.nextJumpPeek = T + rand(2, 4);
+      if (chance(this.ab.tech * (0.35 + this.style.jump * 0.6))) { this.doJump(T, 'jump-peek'); this.boostPeek = true; return false; }
+    } else if (!seesSpot && this.onGround && T >= (this.nextJumpPeek || 0) && this.lowCoverToward(this.holdAim)) {
       this.nextJumpPeek = T + rand(1.5, 3);
       if (chance(this.ab.tech * this.ab.tech * (0.4 + this.style.jump))) { this.doJump(T, 'jump-peek'); return false; }
     }
@@ -536,7 +710,7 @@ Object.assign(Bot.prototype, {
       this.nextSep = T + 0.1; this.sep = this.sep || V3(); this.sep.set(0, 0, 0);
       for (const m of this.mates()) { const dx = this.pos.x - m.pos.x, dz = this.pos.z - m.pos.z, d = Math.hypot(dx, dz); if (d < 3.5 && d > 0.01) { const k = (3.5 - d) / 3.5; this.sep.x += dx / d * k; this.sep.z += dz / d * k; } }
     }
-    if (this.sep && this.sep.lengthSq() > 0.0001 && T >= this.fleeUntil) {
+    if (!this.gap && this.sep && this.sep.lengthSq() > 0.0001 && T >= this.fleeUntil) {
       const w = this.wish.clone().addScaledVector(this.sep, 1.4), probe = V3().copy(this.pos).addScaledVector(this.sep.clone().normalize(), 1.2);
       if (w.lengthSq() > 0.0001 && MAP.walkable(...MAP.cellOf(probe))) { this.wish.copy(w.normalize()); if (!this.moveSpeed) this.moveSpeed = 3; }
     }
@@ -545,11 +719,12 @@ Object.assign(Bot.prototype, {
   // toward a known enemy (good players). Never while sprinting, sliding, in the air or reloading.
   updateAds(T, dt) {
     const e = this.target, A = this.ab, S = this.style, E = this.eng;
-    const blocked = this.reloading || T < this.slideUntil || T < this.fleeUntil || (this.state === 'cover' && !e) || (this.perch && this.perch.phase !== 'hold') || this.sprinting;
+    const blocked = this.reloading || this.gap || T < this.slideUntil || T < this.fleeUntil || (this.state === 'cover' && !e) || (this.perch && this.perch.phase !== 'hold') || this.sprinting;
     let want = false;
     if (!blocked) {
       if (e && E && T >= E.react - 0.05) want = Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z) > A.hipRange;
       else if (!e && this.focus && (this.state === 'hold' || ((this.state === 'plan' || this.state === 'obj') && !this.wish.lengthSq()))) want = Math.hypot(this.focus.x - this.pos.x, this.focus.z - this.pos.z) > 18 && S.camp + S.hold > 0.6;
+      else if (!e && this.corner && this.corner.phase !== 'walk') want = this.pos.distanceTo(this.corner.spot) > 12;
       else if (!e && this.state === 'hunt') want = A.sense > 0.5 && this.pos.distanceTo(this.lastKnown) < 16;
       if (!e && T < (this.stayAds || 0)) want = true;
       // Outside a fight, people raise the sights at a spot they can actually see, not at the wall in front of them.
@@ -578,14 +753,24 @@ Object.assign(Bot.prototype, {
 
   // ---------------------------------------------------------------- the moveset, each with its trigger
   moveTricks(T, dt) {
+    if (this.gap || (this.corner && this.onGround)) return;   // busy jumping a gap, or rounding a corner carefully
     const A = this.ab, S = this.style, E = this.eng, e = this.target;
     const v = V3(this.vel.x, 0, this.vel.z), sp = v.length();
-    const safeAhead = (dist) => { if (sp < 0.1) return !nearVoid(this.pos.x, this.pos.z); const u = v.clone().setLength(1); for (const k of [0.5, dist * 0.5, dist]) if (!MAP.floorUnder(this.pos.x + u.x * k, this.pos.z + u.z * k) || nearVoid(this.pos.x + u.x * k, this.pos.z + u.z * k)) return false; return true; };
+    const safeAhead = (dist) => { if (sp < 0.1) return !nearVoid(this.pos.x, this.pos.z); const u = v.clone().setLength(1); for (let k = 0.5; k < dist + 1.4; k += 1.4) if (!MAP.floorUnder(this.pos.x + u.x * k, this.pos.z + u.z * k) || nearVoid(this.pos.x + u.x * k, this.pos.z + u.z * k)) return false; return true; };
     // In the air: the thruster (double jump) to dodge when still taking fire at the top of a fight jump.
     if (!this.onGround) {
-      if (this.airDodge && !this.boostUsed && this.vel.y < 0.8 && this.vel.y > -3 && T - this.lastDamage < 0.5 && safeAhead(4)) {
-        this.airDodge = false;
-        if (chance(A.tech * 0.8)) {
+      // Peeking over a tall box: the thruster at the top of the jump lifts the eyes above it.
+      if (this.boostPeek && !this.boostUsed && this.vel.y < 0.6) { this.boostPeek = false; this.airBoost('peek'); }
+      // Covering ground: a second jump carries the speed further on a long clear run.
+      if (this.boostRun && !this.boostUsed && this.vel.y < 0.6 && !e) {
+        this.boostRun = false;
+        if (safeAhead(9)) { this.airBoost('travel'); const u = v.clone().normalize(); this.vel.x = this.vel.x * 0.8 + u.x * 3.2; this.vel.z = this.vel.z * 0.8 + u.z * 3.2; }
+      }
+      // In a fight: taking hits, or (once per jump) at the top of it with the enemy's gun on them.
+      const hit = T - this.lastDamage < 0.5, aimedAt = e && e.target === this && !this.airSeen && Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z) < 22;
+      if (this.airDodge && !this.boostUsed && this.vel.y < 0.8 && this.vel.y > -3 && (hit || aimedAt) && safeAhead(4)) {
+        if (hit) this.airDodge = false; else this.airSeen = true;
+        if (chance(A.tech * (hit ? 1 : 0.8))) {
           this.boostUsed = true; this.vel.y = 6.4; const r = e ? V3(-(e.pos.z - this.pos.z), 0, e.pos.x - this.pos.x).normalize().multiplyScalar(this.strafe) : dirFrom(this.yaw, 0);
           this.vel.x = this.vel.x * 0.8 + r.x * 3.2; this.vel.z = this.vel.z * 0.8 + r.z * 3.2;
           playAt('boost', this.pos, 0.55, 1.05, 30); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35); botAct('dbl', 'air-dodge');
@@ -593,7 +778,19 @@ Object.assign(Bot.prototype, {
       }
       return;
     }
-    if (T < this.slideUntil) return;
+    if (T < this.slideUntil) {
+      // Slide cancel: jump out of the slide while it's still fast, which keeps its speed (as your own slide jump does).
+      if (this.slideCancel && T >= this.slideCancel) {
+        this.slideCancel = 0;
+        const fight = e || this.slideWhy === 'entry' || this.slideWhy === 'fight-entry';
+        if (sp > 8 && safeAhead(fight ? 7 : 11)) {
+          this.slideUntil = -1; this.doJump(T, fight ? 'slide-cancel-fight' : 'slide-cancel'); this.vel.y = 5.4 * 1.05;
+          if (fight) this.airDodge = true;
+          else { this.slideSeg = null; this.nextSlide = T + 0.95; this.boostRun = chance(A.tech * 0.4); }   // chain another on the same stretch
+        }
+      }
+      return;
+    }
     // The fight-start move this player decided on, when their hand starts moving.
     if (E && E.trick && !E.trickDone && T >= E.react - 0.05) {
       E.trickDone = true;
@@ -626,6 +823,14 @@ Object.assign(Bot.prototype, {
     const wp = this.path[this.pathIdx], straight = wp ? Math.hypot(wp.x - this.pos.x, wp.z - this.pos.z) : 0, aligned = wp && v.clone().normalize().dot(V3(wp.x - this.pos.x, 0, wp.z - this.pos.z).normalize()) > 0.95;
     const quiet = !this.myKnown(3).some(k => k.p.distanceTo(this.pos) < 25);
     const urgent = this.plan && (this.plan.kind === 'hill' || this.plan.kind === 'push' || this.plan.kind === 'flank' || this.state === 'hunt');
+    // Going in on someone they know about but can't see yet: slide toward them (usually cancelled with a jump).
+    if (this.state === 'hunt' && A.tech > 0.45 && T >= this.nextSlide && this.entryFor !== this.lastKnownT) {
+      const kx = this.lastKnown.x - this.pos.x, kz = this.lastKnown.z - this.pos.z, kd = Math.hypot(kx, kz);
+      if (kd > 7 && kd < 20 && (v.x * kx + v.z * kz) / (sp * kd) > 0.7) {
+        this.entryFor = this.lastKnownT;
+        if (chance(A.tech * (0.3 + S.slide * 0.7)) && safeAhead(6)) return this.doSlide(T, 'entry');
+      }
+    }
     if (aligned && straight > 10 && quiet && urgent && T >= this.nextSlide && this.slideSeg !== wp) {
       this.slideSeg = wp;
       if (chance(A.tech * S.slide * 0.75) && safeAhead(7)) return this.doSlide(T, 'speed');
@@ -638,13 +843,19 @@ Object.assign(Bot.prototype, {
       }
     }
     // Bunny hops down a long open run (movement players).
-    if (aligned && straight > 12 && quiet && S.jump >= 0.6 && A.tech > 0.5) { if (!this.hopping && this.hopSeg !== wp) { this.hopSeg = wp; this.hopping = chance(A.tech * S.jump * 0.6); } }
+    if (aligned && straight > 11 && quiet && S.jump >= 0.3 && A.tech > 0.2) { if (!this.hopping && this.hopSeg !== wp) { this.hopSeg = wp; this.hopping = S.jump >= 0.6 && A.tech > 0.5 && straight > 12 && chance(A.tech * S.jump * 0.6); this.hopBoost = this.hopping || chance(A.tech * (0.3 + S.jump)); } }
     else this.hopping = false;
+    // The same long run, taken as one double jump (once per stretch), then hops or a sprint.
+    if (this.hopBoost && this.hopSeg === wp && aligned && straight > 11 && quiet && T >= this.nextJump && safeAhead(11)) { this.hopBoost = false; this.doJump(T, 'bhop'); this.boostRun = true; return; }
     if (this.hopping && T >= this.nextJump && safeAhead(4)) this.doJump(T, 'bhop');
   },
   doSlide(T, why) {
+    this.slideWhy = why;
     const d = V3(this.vel.x, 0, this.vel.z); if (d.lengthSq() < 0.01) dirFrom(this.yaw, 0, d);
     d.setLength(11.5); this.vel.x = d.x; this.vel.z = d.z; this.slideUntil = T + 0.85; this.nextSlide = T + 1.4; this.hopping = false;
+    // The better players cancel it with a jump, into a fight or down a long stretch (never when sliding into cover).
+    const k = clamp((this.ab.tech - 0.45) * 2.2, 0, 0.9);
+    this.slideCancel = why !== 'to-cover' && chance(k) ? T + lerp(0.38, 0.2, this.ab.tech) + gauss() * 0.03 : 0;
     playAt('boost', this.pos, 0.35, 0.7, 25); botAct('slide', why); this.lastAct = { what: 'slide:' + why, t: T };
   },
   lowCoverToward(p) {
@@ -652,7 +863,16 @@ Object.assign(Bot.prototype, {
     for (const k of [1.5, 3, 4.5]) { const [cx, cy] = MAP.cellOf(V3(this.pos.x + dx / d * k, 0, this.pos.z + dz / d * k)); if (MAP.at(cx, cy) === 'c') return true; }
     return false;
   },
+  tallBoxToward(p) {
+    const dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
+    for (const k of [1.5, 3]) { const c = MAP.at(...MAP.cellOf(V3(this.pos.x + dx / d * k, 0, this.pos.z + dz / d * k))); if (c === 'm') return true; if (!'.abjc'.includes(c)) return false; }
+    return false;
+  },
+  airBoost(why) {
+    this.boostUsed = true; this.vel.y = 6.4; playAt('boost', this.pos, 0.55, 1.05, 30); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35); botAct('dbl', why);
+  },
   doJump(T, why) {
+    this.airSeen = false; this.boostPeek = false; this.boostRun = false;
     const sp = Math.hypot(this.vel.x, this.vel.z);
     this.vel.y = 5.4; this.onGround = false; this.nextJump = T + 0.45; this.boostUsed = false;
     if (sp > 0.1 && why === 'bhop') { const k = Math.min(1.08, 8.6 / sp); this.vel.x *= k; this.vel.z *= k; }
@@ -663,62 +883,165 @@ Object.assign(Bot.prototype, {
   // Where to look for someone at p: straight at them if that's in view, otherwise where they'd come into view (the
   // furthest point you can see along the walk toward them: a doorway or corner), never at the wall in between.
   // Cached for a moment per spot.
+  // null when there's no such opening in view: then knowing they're there is all it's good for.
   viewToward(p, T) {
-    const c = this.viewCache, eye = this.eyePos(V3()), tgt = V3(p.x, (p.y || 0) + 1.4, p.z);
-    if (c && T - c.t < 0.6 && c.p.distanceToSquared(tgt) < 4) return c.v;
-    let v = tgt;
-    if (!lineClear(eye, tgt)) {
+    const C = this.viewCache || (this.viewCache = []), eye = this.eyePos(V3()), tgt = V3(p.x, (p.y || 0) + 1.4, p.z);
+    let c = C.find(q => q.p.distanceToSquared(tgt) < 9);
+    if (c && T - c.t < 0.5) { this.viewLen = c.len; return c.v; }
+    let v = null, len = eye.distanceTo(tgt);
+    if (lineClear(eye, tgt)) v = tgt;
+    else {
       const [sx, sy] = nearestWalkable(...MAP.cellOf(this.pos)), [gx, gy] = nearestWalkable(...MAP.cellOf(tgt)), cells = findPath(sx, sy, gx, gy);
       if (cells) {
-        let best = null; const dirY = Math.atan2(tgt.x - this.pos.x, tgt.z - this.pos.z);
+        len = cells.length * CELL; const still = this.vel.x * this.vel.x + this.vel.z * this.vel.z < 1, dirY = Math.atan2(tgt.x - this.pos.x, tgt.z - this.pos.z);
         for (let i = 1; i < cells.length; i++) {
-          const q = MAP.toWorld(cells[i][0], cells[i][1], this.pos.y + 1.4); if (q.distanceTo(this.pos) > 30) break;
-          if (Math.abs(wrapAngle(Math.atan2(q.x - this.pos.x, q.z - this.pos.z) - dirY)) > 1.4) continue;   // a route that doubles back: not where they'd show up
-          if (lineClear(eye, q)) best = q;
+          const q = MAP.toWorld(cells[i][0], cells[i][1], this.pos.y + 1.4), d = q.distanceTo(this.pos); if (d > 30) break;
+          // A long route that doubles back isn't where they'd show up next; the way round a near corner is.
+          if (Math.abs(wrapAngle(Math.atan2(q.x - this.pos.x, q.z - this.pos.z) - dirY)) > (still && len < 24 ? 2.4 : 1.4)) continue;
+          if (d > 2.5 && lineClear(eye, q)) v = q;
         }
-        if (best && best.distanceTo(this.pos) > 2.5) v = best;
       }
+      // Stay on the opening already being watched while it's still a good one, instead of hopping between two.
+      if (v && c && c.v && T - c.seen < 1.5 && c.v.distanceTo(this.pos) > 4 && lineClear(eye, c.v)) v = c.v;
     }
-    this.viewCache = { t: T, p: tgt, v };
-    return v;
+    const seen = c && c.v === v ? c.seen : T;
+    if (c) C.splice(C.indexOf(c), 1);
+    C.unshift({ t: T, seen, p: tgt, v, len }); if (C.length > 4) C.pop();
+    this.viewLen = len; return v;
   },
+  // Pre-aim the opening someone at p would come through. False if there's none in view, they're too far off to matter
+  // yet, or it would mean running along looking backwards for someone who isn't close.
+  watchOpening(why, p, T, urgent = false) {
+    const v = this.viewToward(p, T); if (!v) return false;
+    if (!urgent) {
+      if (this.viewLen > 42) return false;
+      const sp = Math.hypot(this.vel.x, this.vel.z), d = Math.hypot(v.x - this.pos.x, v.z - this.pos.z) || 1;
+      if (sp > 2 && (d < 4 || (this.viewLen > 15 && this.offRoute(v) > this.lookRange() + 0.25))) return false;
+    }
+    this.lookWhy = why; this.focus = v; this.lookNear = this.viewLen < 14; return true;   // someone this close breaks off whatever else they were watching
+  },
+  // Where enemies may be, from what this player can work out: recent contacts, the hill (or the next one), and the far side
+  // from the team, which is where the other team spawns. No knowledge of real positions.
+  threatSpots() {
+    const out = [];
+    for (const k of this.myKnown(10)) out.push({ p: k.p, w: 2.2 * (1 - (gameTime - k.t) / 13) });
+    const h = isHP() ? activeHill() || nextHill() || HP.hills[0] : null, nx = isHP() && HP.left < 12 ? nextHill() : null;
+    if (h && !inHill(this, h)) out.push({ p: h.center, w: 1.3 });
+    if (nx && nx !== h) out.push({ p: nx.center, w: 0.9 });
+    const c = this.pos.clone(); let n = 1; for (const m of this.mates()) { c.add(m.pos); n++; } c.multiplyScalar(-1 / n).setY(0);
+    if (c.length() < 12) c.set(0, 0, (this.team === 0 ? -1 : 1) * 40); else c.setLength(Math.max(c.length(), 38));
+    out.push({ p: c, w: 1 });
+    return out;
+  },
+  // The point `dist` metres further along my route (so eyes go into a turn before the feet do).
+  routeAhead(dist) {
+    const a = this.pos.clone(); let left = dist;
+    for (let i = this.pathIdx; i < this.path.length; i++) {
+      const w = this.path[i], dx = w.x - a.x, dz = w.z - a.z, l = Math.hypot(dx, dz);
+      if (l >= left) return V3(a.x + dx / l * left, this.pos.y, a.z + dz / l * left);
+      left -= l; a.set(w.x, this.pos.y, w.z);
+    }
+    if (a.distanceTo(this.pos) > 1.5) return a;
+    const sp = Math.hypot(this.vel.x, this.vel.z) || 1; return V3(this.pos.x + this.vel.x / sp * dist, this.pos.y, this.pos.z + this.vel.z / sp * dist);
+  },
+  // How far off the way I'm going (a few metres along the route) p lies, in radians.
+  offRoute(p) { return Math.abs(wrapAngle(yawTo(this.pos, p) - yawTo(this.pos, this.routeAhead(5)))); },
+  // How far off it people look on the move: little at a sprint, more at a walk.
+  lookRange() { return this.wantSprint || this.sprinting ? 0.6 : 0.85; },
+  // The direction most worth watching from here: one with ground someone could appear on, toward where enemies may be, and
+  // (on the move) roughly the way they're going. `smart` false: only looks where there's something to see.
+  watchPoint(moving, smart, toward = null) {
+    let [cx, cy] = MAP.cellOf(this.pos); [cx, cy] = nearestWalkable(cx, cy);
+    const ra = moving ? this.routeAhead(5) : null, md = moving ? V3(ra.x - this.pos.x, 0, ra.z - this.pos.z).normalize() : null, minDot = moving ? Math.cos(this.lookRange()) : -1, want = toward ? V3(toward.x - this.pos.x, 0, toward.z - this.pos.z).normalize() : null;
+    const spots = smart ? this.threatSpots().map(s => { const d = V3(s.p.x - this.pos.x, 0, s.p.z - this.pos.z), l = d.length(); return { d: d.normalize(), w: s.w * smart * (l < 4 ? 0 : 1) }; }) : [];
+    let top = 1; for (let k = 0; k < VIEW_DIRS; k++) top = Math.max(top, viewAt(cx, cy, k));
+    const lastK = gameTime - (this.lookKT ?? -9) < 2.5 ? this.lookK : -1;
+    let best = -1, bs = -1e9;
+    for (let k = 0; k < VIEW_DIRS; k++) {
+      const v = viewAt(cx, cy, k); if (v < top * 0.14) continue; const edge = offMapAt(cx, cy, k);
+      const d = dirFrom(k / VIEW_DIRS * Math.PI * 2, 0); let s = 0.35;
+      for (const t of spots) s += t.w * Math.exp(3.5 * (d.dot(t.d) - 1));
+      s *= Math.sqrt(v / top); if (edge) s *= 0.12;   // only space behind that bit of deck: last choice
+      if (md) { if (d.dot(md) < minDot) continue; s *= 0.25 + 0.75 * d.dot(md); }
+      if (want) s *= Math.exp(4 * (d.dot(want) - 1));
+      for (const m of this.mates()) if (m.lookK === k && m.pos.distanceTo(this.pos) < 9) s *= 0.7;   // teammates split the angles
+      // Keep watching the same way unless another is clearly better; standing still, look around now and then.
+      if (lastK >= 0) { const o = Math.abs(k - lastK), near = Math.min(o, VIEW_DIRS - o) <= 1; if (near) s *= moving ? 1.7 : 1.25; }
+      if (!moving) s *= 1 + rand(-0.12, 0.12);
+      if (s > bs) { bs = s; best = k; }
+    }
+    if (best < 0) return null; this.lookK = best; this.lookKT = gameTime;
+    // Aim at a corner that way if there is one, else at the furthest ground in view, at head height.
+    const d = dirFrom(best / VIEW_DIRS * Math.PI * 2, 0); let pt = null, ps = -1e9, corner = null;
+    for (const a of ANGLES) {
+      const dx = a.p.x - this.pos.x, dz = a.p.z - this.pos.z, l = Math.hypot(dx, dz); if (l < (moving ? 9 : 5) || l > 28) continue;   // on the move, nothing I'm about to run past
+      const c = (dx * d.x + dz * d.z) / l; if (c < 0.97 || !gridLOS(cx, cy, a.x, a.y)) continue;
+      const s = c * 40 - Math.abs(l - 14) * 0.2 + (this.look && this.look.a === a ? 2 : 0); if (s > ps) { ps = s; corner = a; pt = a.p; }
+    }
+    if (!pt) for (let r = 14; r >= 2 && !pt; r--) { const x = Math.floor(MAP.gx(this.pos.x) + d.x * r), y = Math.floor(MAP.gy(this.pos.z) + d.z * r); if (MAP.walkable(x, y) && gridLOS(cx, cy, x, y)) pt = MAP.toWorld(x, y, 1.5); }
+    return pt ? { p: V3(pt.x, lerp(1.1, 1.55, this.ab.placement), pt.z), a: corner } : null;
+  },
+  // Looking at empty space or a wall? Then turn to the nearest direction worth watching instead.
   pickLook(T, moving) {
+    if (!moving && this.wasMoving) { this.look = null; this.lookTry = 0; this.nextLook = 0; if (this.lookCommit && this.lookCommit.why.startsWith('path')) this.lookCommit = null; }   // stopped: pick something to watch, don't keep staring where I was running
+    this.wasMoving = moving;
+    this.settleLook(T, moving);
+    // People settle on a view for a moment. Unless something urgent happens, don't swing away and back again.
+    const U = ['nade', 'corner', 'gap', 'box', 'shot-from', 'heard', 'next-kill', 'hold'], c = this.lookCommit, f = this.focus; if (!f) return;
+    const yw = yawTo(this.pos, f);
+    if (c && T < c.until && !this.lookNear && !U.includes(this.lookWhy.split('+')[0]) && Math.abs(wrapAngle(yw - yawTo(this.pos, c.p))) > 0.5 && Math.hypot(c.p.x - this.pos.x, c.p.z - this.pos.z) > 3
+      && !(moving && (this.offRoute(c.p) > this.lookRange() + 0.1 || Math.hypot(c.p.x - this.pos.x, c.p.z - this.pos.z) < 5)) && lineClear(this.eyePos(V3()), c.p)) { this.focus = c.p; this.lookWhy = c.why; return; }
+    // A new idea about where to look has to last a moment before the head follows; a flicker doesn't move it.
+    if (c && !this.lookNear && !U.includes(this.lookWhy.split('+')[0]) && Math.abs(wrapAngle(yw - yawTo(this.pos, c.p))) > 0.5 && (!moving || this.offRoute(c.p) < this.lookRange() + 0.3) && Math.hypot(c.p.x - this.pos.x, c.p.z - this.pos.z) > 3) {
+      if (!this.lookPend || Math.abs(wrapAngle(this.lookPend.y - yw)) > 0.4 || T - this.lookPend.last > 0.1) this.lookPend = { y: yw, t: T };
+      this.lookPend.last = T;
+      if (T - this.lookPend.t < 0.25) { this.focus = c.p; this.lookWhy = c.why; return; }
+    }
+    if (!c || T >= c.until || Math.abs(wrapAngle(yw - yawTo(this.pos, c.p))) > 0.5) this.lookCommit = { p: f.clone(), why: this.lookWhy, until: T + (moving ? 1.3 : 1.8) * this.P.q.rhythm };
+    else { c.p.copy(f); c.why = this.lookWhy; }
+  },
+  settleLook(T, moving) {
+    this.lookNear = false;
+    this.chooseLook(T, moving);
+    if (!this.focus || ['nade', 'corner', 'gap', 'box', 'shot-from', 'heard', 'known', 'minimap', 'next-kill'].includes(this.lookWhy)) return;
+    const [cx, cy] = MAP.cellOf(this.pos); if (!MAP.walkable(cx, cy)) return;
+    const fx = this.focus.x - this.pos.x, fz = this.focus.z - this.pos.z; if (Math.hypot(fx, fz) < 0.5) return;
+    let top = 1; for (let k = 0; k < VIEW_DIRS; k++) top = Math.max(top, viewAt(cx, cy, k));
+    if (viewAt(cx, cy, viewDir(-fx, -fz)) >= top * 0.1 && !offMapAt(cx, cy, viewDir(-fx, -fz))) return;
+    if (!this.fixLook || T > this.fixLook.until) { const w = this.watchPoint(moving, true, this.focus); this.fixLook = w && { p: w.p, until: T + 0.6 }; }
+    if (this.fixLook) { this.focus = this.fixLook.p; this.lookWhy += '+turned'; }
+  },
+  chooseLook(T, moving) {
     const A = this.ab;
     if (this.windup) { const w = this.windup.p; this.lookWhy = 'nade'; this.focus = V3(w.x, w.y + 2.5, w.z); return; }   // about to throw: look up where it goes
-    if (T < (this.stayAds || 0) && this.nextLookAt) { this.lookWhy = 'next-kill'; this.focus = this.viewToward(this.nextLookAt, T); return; }   // swinging to the next one
-    if (this.hitFrom && T - this.hitFrom.t < 1.2) { this.lookWhy = 'shot-from'; this.focus = this.viewToward(this.hitFrom.p, T); return; }   // the damage indicator
-    if (this.heard && this.heard.look && T - this.heard.t < 1.5) { this.lookWhy = 'heard'; this.focus = this.viewToward(this.heard.p, T); return; }
-    if (this.watchThreat && T < this.watchThreat.until && !this.watchThreat.e.dead) { this.lookWhy = 'minimap'; this.focus = this.viewToward(this.watchThreat.p, T); return; }
-    if (this.state === 'hold' && this.holdAim) { this.lookWhy = 'hold'; this.focus = this.viewToward(this.holdAim, T); return; }
-    if (this.state === 'obj' && this.objLook && (!moving || (this.obj && Math.hypot(this.obj.goal.x - this.pos.x, this.obj.goal.z - this.pos.z) < 6))) { this.lookWhy = 'objective'; this.focus = this.viewToward(this.objLook, T); return; }
+    if (this.corner) { const c = this.corner; this.lookWhy = 'corner'; this.focus = c.phase === 'walk' ? this.viewToward(c.spot, T) || V3(c.out.x, this.pos.y + 1.5, c.out.z) : V3(c.spot.x, (c.spot.y || 0) + 1.5, c.spot.z); return; }   // crosshair where they'd be as the corner opens up
+    if (T < (this.stayAds || 0) && this.nextLookAt) { if (this.watchOpening('next-kill', this.nextLookAt, T, true)) return; }   // swinging to the next one
+    if (this.hitFrom && T - this.hitFrom.t < 1.2) { if (this.watchOpening('shot-from', this.hitFrom.p, T, true)) return; }   // the damage indicator
+    if (this.heard && this.heard.look && T - this.heard.t < 1.5) { if (this.watchOpening('heard', this.heard.p, T)) return; }
+    if (this.watchThreat && T < this.watchThreat.until && !this.watchThreat.e.dead) { if (this.watchOpening('minimap', this.watchThreat.p, T)) return; }
+    if (this.state === 'hold' && this.holdAim) { if (this.watchOpening('hold', this.holdAim, T, true)) return; }
+    if (this.state === 'obj' && this.objLook && (!moving || (this.obj && Math.hypot(this.obj.goal.x - this.pos.x, this.obj.goal.z - this.pos.z) < 6))) { if (this.watchOpening('objective', this.objLook, T, !moving)) return; }
     if (this.plan && this.plan.arrived && this.plan.look && !moving) { this.lookWhy = 'spot'; this.focus = this.scanFrom(T, this.plan.look); return; }
-    if (this.state === 'hunt' && this.lastKnown.distanceTo(this.pos) < 30) { this.lookWhy = 'hunt'; this.focus = this.viewToward(this.lastKnown, T); return; }
+    if (this.state === 'hunt' && this.lastKnown.distanceTo(this.pos) < 30) { if (this.watchOpening('hunt', this.lastKnown, T)) return; }
     // A teammate just called someone out nearby: watch that way.
     let bd = 35, known = null;
-    for (const k of this.myKnown(3)) { const d = Math.hypot(k.p.x - this.pos.x, k.p.z - this.pos.z); if (d < bd) { bd = d; known = k.p; } }
-    if (known) { this.lookWhy = 'known'; this.focus = this.viewToward(known, T); return; }
-    // Otherwise: the likeliest angle ahead at head height (good players), or down the path (everyone else).
-    if (T >= this.nextLook || !this.look) {
-      this.nextLook = T + lerp(1.1, 0.5, A.placement) * this.P.q.rhythm;
-      const wp = this.path[this.pathIdx], dir = wp ? V3(wp.x - this.pos.x, 0, wp.z - this.pos.z).normalize() : dirFrom(this.yaw, 0);
-      this.angleAhead = null; this.look = null;
-      if (chance(A.placement)) {
-        const [cx, cy] = MAP.cellOf(this.pos), enemySide = this.team === 0 ? -1 : 1;
-        let best = null, bs = -1e9;
-        for (const a of ANGLES) {
-          const dx = a.p.x - this.pos.x, dz = a.p.z - this.pos.z, d = Math.hypot(dx, dz);
-          if (d < 4 || d > 26) continue;
-          const ahead = (dx * dir.x + dz * dir.z) / d; if (ahead < (moving ? 0.45 : -0.2)) continue;
-          if (!gridLOS(cx, cy, a.x, a.y)) continue;
-          const s = -Math.abs(d - 12) * 0.25 + ahead * 3 + enemySide * dz / 20 - (this.mates().some(m => m.focus && Math.hypot(m.focus.x - a.p.x, m.focus.z - a.p.z) < 3) ? 3 : 0) + rand(0, 1.5);
-          if (s > bs) { bs = s; best = a; }
-        }
-        if (best) { this.look = { p: V3(best.p.x, lerp(1.1, 1.55, A.placement), best.p.z), a: best }; if (best.p.distanceTo(this.pos) < 11) this.angleAhead = best; }
-      }
+    for (const k of this.myKnown(3)) { const d = Math.hypot(k.p.x - this.pos.x, k.p.z - this.pos.z) - (k.e === this.knownE ? 7 : 0); if (d < bd) { bd = d; known = k; } }
+    this.knownE = known && known.e;   // stay with one contact unless another is clearly closer
+    if (known && this.watchOpening('known', known.p, T)) return;
+    // Otherwise: watch where someone could come from. Good players weigh up contacts, the hill and the enemy's side;
+    // weaker ones on the move mostly look ahead. Standing still, everyone keeps watching (and re-checks now and then).
+    // On the move the view goes along: once the spot is close or slides off to the side, it's done with (staring at a
+    // point while running past it drags the view round into the wall).
+    const passed = moving && this.look && (this.offRoute(this.look.p) > this.lookRange() + 0.1 || Math.hypot(this.look.p.x - this.pos.x, this.look.p.z - this.pos.z) < 5);
+    if (passed) this.look = null;
+    if (T >= this.nextLook || (!this.look && T >= (this.lookTry || 0))) {
+      this.lookTry = T + 0.2;
+      this.nextLook = T + (moving ? lerp(1.1, 0.5, A.placement) : lerp(2.6, 1.3, A.sense)) * this.P.q.rhythm;
+      this.look = this.watchPoint(moving, moving ? lerp(0.35, 1, A.placement) : 1);
+      this.angleAhead = this.look && this.look.a && this.look.a.p.distanceTo(this.pos) < 11 ? this.look.a : null;
     }
     if (this.look) { this.lookWhy = 'angle'; this.focus = this.look.p; return; }
-    const wp = this.path[this.pathIdx];
-    if (wp) { this.lookWhy = 'path'; const far = V3(wp.x - this.pos.x, 0, wp.z - this.pos.z).normalize().multiplyScalar(8); this.focus = V3(this.pos.x + far.x, lerp(0.3, 1.4, A.placement), this.pos.z + far.z); }
+    if (moving) { this.lookWhy = 'path'; const q = this.routeAhead(9); this.focus = V3(q.x, this.pos.y + lerp(1.1, 1.5, A.placement), q.z); this.lookTry = Math.max(this.lookTry || 0, T + 0.5); }
   },
   // Holding a spot: sweep the main sightline and the corners near it now and then, not a fixed stare.
   scanFrom(T, base) {

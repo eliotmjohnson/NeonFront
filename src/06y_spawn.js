@@ -16,7 +16,7 @@ function rebuildSpawnCandidates() {
   for (let y = 1; y < MAP.h - 1; y++) for (let x = 1; x < MAP.w - 1; x++) {
     const c = MAP.at(x, y);
     if (c !== '.' && c !== 'a' && c !== 'b') continue;
-    let ok = true;
+    let ok = !(MAP_DEF.noSpawn || []).some(([x1, y1, x2, y2]) => x >= x1 && x <= x2 && y >= y1 && y <= y2);
     for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1; dx++) if (MAP.at(x + dx, y + dy) === '~' || MAP.at(x + dx, y + dy) === 'j') { ok = false; break; }
     if (ok) SPAWN_CANDIDATES.push({ x, y, p: MAP.toWorld(x, y), lastUsed: -100 });
   }

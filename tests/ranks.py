@@ -24,7 +24,7 @@ async def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     open(f'{root}/tests/{PAGE}', 'w').write(page_html(HOOK)); srv = serve()
     pairs = [tuple(map(float, p.split(':'))) for p in a.pairs.split(',')]
-    jobs = [(lo, hi, h, sw) for lo, hi in pairs for h in ['#mode=tdm', '#map=spire&mode=tdm', '#mode=hp', '#map=spire&mode=hp'] for sw in (0, 1)]
+    jobs = [(lo, hi, h, sw) for lo, hi in pairs for h in ['#mode=tdm', '#map=spire&mode=tdm', '#map=zenith&mode=tdm', '#mode=hp', '#map=spire&mode=hp', '#map=zenith&mode=hp'] for sw in (0, 1)]
     out = {}
     async with async_playwright() as pw:
         br = await pw.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS)

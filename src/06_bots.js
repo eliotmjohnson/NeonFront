@@ -44,10 +44,9 @@ function buildBotModel(team) {
   part(shR, unitBox, BOT_MAT.armor, [14, -4, -10], [34, 11, 11], -20, -12);
   // The carbine lives in its own group so it can be raised to the eye when aiming down sights.
   const gun = new THREE.Group(); root.add(gun);
-  part(gun, unitBox, BOT_MAT.joint, [34, 8, 26], [46, 7, 10]);
-  part(gun, botCyl, BOT_MAT.joint, [62, 8, 28], [14, 3, 3], 0, 0, true);
+  const body = new THREE.Mesh(...BOT_GUN); body.position.set(0.08, 0.26, -0.34); body.castShadow = true; gun.add(body); parts.push(body);
   part(gun, unitBox, N, [34, 11.8, 27], [30, 0.6, 1.4]);
-  part(gun, unitBox, N, [24, 8, 32.5], [4, 2.4, 2.4]);     // optic
+  part(gun, unitBox, N, [24, 8, 34.8], [8.4, 2.6, 1.8]);     // optic glass
   scene.add(g);
   return { group: g, root, hipL, hipR, shL, shR, gun, parts, muzzle: V3(0.08, 0.28, -0.70), muzzleBase: V3(0.08, 0.28, -0.70) };
 }
@@ -116,7 +115,7 @@ function dangerGrid(team) {
 
 // High ground: the tops of the 2.5 m platforms, each with a ground cell beside it to jump up from.
 const PERCHES = [];
-// Cells within two cells (~6 m) of the open void: no trick movement there.
+// Cells within two cells (~6 m; MAP_DEF.voidR overrides) of the open void: no trick movement there.
 let VOID_NEAR = new Uint8Array(1);
 function rebuildBotMapData() {
   PERCHES.length = 0;
@@ -127,8 +126,8 @@ function rebuildBotMapData() {
       PERCHES.push({ top: MAP.toWorld(x, y, 2.5), from: MAP.toWorld(x + dx, y + dy, 0) });
     }
   }
-  VOID_NEAR = new Uint8Array(MAP.w * MAP.h);
-  for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) if (MAP.at(x, y) === '~') for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < MAP.w && Y < MAP.h) VOID_NEAR[Y * MAP.w + X] = 1; }
+  VOID_NEAR = new Uint8Array(MAP.w * MAP.h); const vr = MAP_DEF.voidR ?? 2;
+  for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) if (MAP.at(x, y) === '~') for (let dy = -vr; dy <= vr; dy++) for (let dx = -vr; dx <= vr; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < MAP.w && Y < MAP.h) VOID_NEAR[Y * MAP.w + X] = 1; }
   computeMapSense();
 }
 
@@ -136,6 +135,11 @@ function nearVoid(wx, wz) { const x = Math.floor(MAP.gx(wx)), y = Math.floor(MAP
 // Map sense, worked out once per map (06b_brain.js): corners and doorways where people appear (ANGLES, for crosshair
 // placement), and power positions with long sightlines and cover (POWER, for campers and anchors).
 const ANGLES = [], POWER = [];
+// VIEW: from each floor cell, how much floor (weighted by distance) can be seen in each of 24 directions. Empty space or a
+// wall counts for nothing, so bots can tell a direction someone could come from.
+const VIEW_DIRS = 24; let VIEW = new Float32Array(1);
+// OFFMAP: the same directions, 1 where the view runs out over the edge into empty space with little floor on the way.
+let OFFMAP = new Uint8Array(1);
 rebuildBotMapData();
 
 class Bot extends Combatant {
@@ -152,12 +156,12 @@ class Bot extends Combatant {
     Object.assign(this, { dead: false, health: 100, lastDamage: -100, reloading: false, grenades: 2, nextFire: 0, nextMelee: 0, nextThrow: 0, switchReady: 0 });
     this.give([BOT_RIFLE]);
     this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = yaw; this.pitch = 0; this.onGround = true;
-    Object.assign(this, { windup: null, watchThreat: null, sprayUntil: 0, trauma: 0, state: 'roam', target: null, eng: null, lastAttacker: null, acquired: 0, lastKnown: V3(), lastKnownT: -100, aim: V3(),
+    Object.assign(this, { corner: null, cornerFight: null, lookCommit: null, lookPend: null, look: null, lookKT: -9, lookTry: 0, fixLook: null, viewCache: null, knownE: null, escape: null, guard: null, clearSpot: null, rotating: null, huntRaw: null, wasMoving: false, cornerDone: new Map(), nextCorner: 0, windup: null, watchThreat: null, sprayUntil: 0, trauma: 0, state: 'roam', target: null, eng: null, lastAttacker: null, acquired: 0, lastKnown: V3(), lastKnownT: -100, aim: V3(),
       path: [], pathIdx: 0, pathGoal: V3(1e9, 0, 0), nextThink: gameTime + rand(0, 0.2), lastThinkT: gameTime, nextRepath: 0, strafe: 1, nextStrafe: 0, still: false,
       stuck: 0, walk: 0, stepPos: true, nextGrenade: gameTime + rand(2, 5), fleeUntil: -1, fleeFrom: V3(), focus: null, flashT: -1, bloom: 0,
       cover: null, coverUntil: 0, nextCoverTry: 0, lostSight: -100, wish: V3(), wantSprint: false, sprinting: false, moveSpeed: 0,
       search: null, ownContactT: -100, lastSeen: null, respondTo: null, blockedT: 0, fightPos: null, nextPos: 0, adsA: 0, adsWant: false,
-      perch: null, slideUntil: -1, nextSlide: 0, nextJump: 0, boostUsed: false, height: 1.85, eye: 1.65, stance: 'stand', stanceUntil: 0, proneUntil: 0,
+      perch: null, gap: null, slideUntil: -1, nextSlide: 0, nextJump: 0, boostUsed: false, height: 1.85, eye: 1.65, stance: 'stand', stanceUntil: 0, proneUntil: 0,
       pC: 0, pP: 0, notice: new Map(), heard: null, hitFrom: null, plan: null, lifeStart: gameTime, nadeDone: new Set(), firing: false, burstLeft: 0, nextBurst: 0,
       look: null, nextLook: 0, hopping: false, trick: null, hpAnchor: false });
     this.makePlan('spawn');
@@ -312,21 +316,36 @@ class Bot extends Combatant {
     return true;
   }
   pathTo(goal) {
+    if (this.gap && this.gap.jumped) return;   // mid-jump over the void: land first
+    this.gap = null;
+    const oldPath = this.path.slice(this.pathIdx), oldEnd = oldPath[oldPath.length - 1];
     this.pathGoal.copy(goal); this.path = []; this.pathIdx = 0;
     const [sx, sy] = nearestWalkable(...MAP.cellOf(this.pos)), [gx, gy] = nearestWalkable(...MAP.cellOf(goal));
     // Tactical paths (game sense): route around cells known enemies can see, unless running for cover. Weak players
     // walk straight through open sightlines (one of the classic mistakes).
     const tact = this.ab.sense < 0.2 ? 0 : this.ab.sense * 5, tac = tact > 0 && this.state !== 'cover' && T_safe(this);
     // On the objective, time matters more than safety: only a light detour.
-    const cells = findPath(sx, sy, gx, gy, tac ? dangerGrid(this.team) : null, tac ? tact * (this.state === 'obj' ? 0.3 : 1) : 0) || (tac ? findPath(sx, sy, gx, gy) : null);
+    // Jumping the void: good movers treat it as a shortcut, weak ones take the walkway when there is one.
+    const jk = lerp(4, 0.8, this.ab.tech);
+    const cells = findPath(sx, sy, gx, gy, tac ? dangerGrid(this.team) : null, tac ? tact * (this.state === 'obj' ? 0.3 : 1) : 0, jk) || (tac ? findPath(sx, sy, gx, gy, null, 0, jk) : null);
     if (!cells) return;
-    const pts = cells.slice(1).map(([x, y]) => MAP.toWorld(x, y, this.pos.y));
+    const pts = cells.slice(1).map(([x, y], i) => {
+      const p = MAP.toWorld(x, y, this.pos.y), [px, py] = cells[i], n = Math.max(Math.abs(x - px), Math.abs(y - py)) - 1;
+      const mid = n === 1 ? MAP.at((x + px) / 2, (y + py) / 2) : '~';
+      if (n > 0) p.gap = { from: MAP.toWorld(px, py), n, box: mid === '~' ? null : mid };   // a jump over n cells of void lands here
+      return p;
+    });
     // String-pull: skip waypoints we can walk straight past.
     let anchor = this.pos.clone(), i = 0;
     while (i < pts.length) {
       let j = pts.length - 1;
-      while (j > i && !this.walkLine(anchor, pts[j])) j--;
+      while (j > i && (pts[j].gap || !this.walkLine(anchor, pts[j]))) j--;
       this.path.push(pts[j]); anchor = pts[j]; i = j + 1;
+    }
+    // Already on the way there: don't turn round halfway for a route that's only a little better.
+    if (oldEnd && this.path.length && this.state !== 'cover' && oldEnd.distanceTo(this.path[this.path.length - 1]) < 4 && this.onward(oldPath[0]) > 0.5 && this.onward(this.path[0]) < 0.2 && !oldPath.some(p => p.gap)) {
+      const L = P => { let s = 0, a = this.pos; for (const p of P) { s += a.distanceTo(p); a = p; } return s; };
+      if (L(oldPath) < L(this.path) + 25 && this.walkLine(this.pos, oldPath[0])) { this.path = oldPath; this.pathIdx = 0; }
     }
   }
   // Call in an earned orbital strike on the biggest group of enemies this team knows about.
@@ -358,6 +377,70 @@ class Bot extends Combatant {
     this.pathTo(this.perch.from); this.state = 'perch';
     return true;
   }
+  // Jumping a gap over the void: line up a little behind the edge, sprint at it, jump at the edge and steer to the
+  // landing, using the thruster if the jump alone won't reach. How late the jump comes and how quickly a short
+  // jump is noticed depend on movement skill: jump too late and not catch it in time, and they fall, as people do.
+  gapMove(T) {
+    if (this.gap.box) return this.boxMove(T);
+    const G = this.gap, dir = V3(G.to.x - G.from.x, 0, G.to.z - G.from.z).normalize();
+    const along = (this.pos.x - G.from.x) * dir.x + (this.pos.z - G.from.z) * dir.z, side = -(this.pos.x - G.from.x) * dir.z + (this.pos.z - G.from.z) * dir.x;
+    const right = V3(-dir.z, 0, dir.x), edge = CELL / 2, landing = edge + G.n * CELL, tech = clamp(this.ab.tech, 0, 1);
+    this.stanceWant = 'stand'; this.focus = V3(G.to.x + dir.x * 6, 1.5, G.to.z + dir.z * 6); this.lookWhy = 'gap';
+    if (!G.jumped) {
+      if (T - G.t0 > 4 || along < -CELL * 2 || along > edge + 0.3 && this.onGround || Math.abs(side) > CELL * 1.6) { this.gap = null; this.nextRepath = 0; this.path = []; this.pathIdx = 0; return false; }
+      if (G.takeoff === undefined) { G.takeoff = edge - 0.35 + gauss() * lerp(0.5, 0.12, tech); G.wake = Math.max(0.05, lerp(0.42, 0.1, tech) + gauss() * lerp(0.16, 0.03, tech)); }
+      const facing = Math.abs(wrapAngle(yawTo(this.pos, this.focus) - this.yaw)) < 0.5;
+      if (!G.run && (along > -0.6 || Math.abs(side) > 0.6 || !facing)) {   // step back into the run-up and face the gap
+        const p = V3(G.from.x - dir.x * 1.6, 0, G.from.z - dir.z * 1.6), to = p.sub(this.pos).setY(0), d = to.length();
+        if (d > 0.3) { this.wish.copy(to.normalize()); this.moveSpeed = Math.min(5.2, 1 + d * 4); }
+        if (d > 0.5 || !facing) return true;
+      }
+      G.run = true; this.wish.copy(dir).addScaledVector(right, clamp(-side, -0.3, 0.3)).normalize(); this.wantSprint = true; this.moveSpeed = 8.2;
+      if (along >= G.takeoff && this.onGround) {
+        this.vel.y = 5.4; this.onGround = false; this.boostUsed = false; G.jumped = true; G.off = T; botAct('hop', 'gap');
+      } else if (!this.onGround) { G.jumped = true; G.off = T; this.boostUsed = false; G.late = true; }   // ran off the edge before jumping
+      return true;
+    }
+    if (this.onGround) { if (T - G.off > 0.05) { this.gap = null; if (this.pathIdx < this.path.length) this.pathIdx++; } this.wish.copy(dir); this.moveSpeed = 5.2; return true; }
+    // In the air: keep going until over the landing, then settle; correct sideways drift.
+    const over = along > landing + 0.5; this.wish.copy(dir).multiplyScalar(over ? -1 : 1).addScaledVector(right, clamp(-side, -0.4, 0.4)); if (this.wish.lengthSq() > 1) this.wish.normalize(); this.moveSpeed = 8.2;
+    if (!this.boostUsed && T - G.off > G.wake) {
+      const v = this.vel.x * dir.x + this.vel.z * dir.z, vy = this.vel.y, y = this.pos.y, disc = vy * vy + 2 * 12.25 * y;
+      const reach = disc < 0 ? -1 : along + v * (vy + Math.sqrt(disc)) / 12.25;
+      if (reach < landing + 0.3 && vy < 1.2) {
+        this.boostUsed = true; this.vel.y = 6.4; this.vel.x = this.vel.x * 0.8 + dir.x * 3.2; this.vel.z = this.vel.z * 0.8 + dir.z * 3.2; botAct('dbl', 'gap');
+        playAt('boost', this.pos, 0.55, 1.05, 30); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35);
+      }
+    }
+    return true;
+  }
+  // Over a box in the way instead of round it: run at it and jump; a tall one needs the thruster at the top of the jump.
+  // Slower hands fire the thruster later and scrape the edge, or don't make it and have to go again.
+  boxMove(T) {
+    const G = this.gap, dir = V3(G.to.x - G.from.x, 0, G.to.z - G.from.z).normalize(), right = V3(-dir.z, 0, dir.x), tall = G.box === 'm';
+    const along = (this.pos.x - G.from.x) * dir.x + (this.pos.z - G.from.z) * dir.z, side = (this.pos.x - G.from.x) * right.x + (this.pos.z - G.from.z) * right.z;
+    const done = ok => { this.gap = null; if (ok) { if (this.pathIdx < this.path.length) this.pathIdx++; } else { this.path = []; this.pathIdx = 0; this.nextRepath = 0; } return ok; };
+    if (T - G.t0 > 3) return done(false);
+    if (G.wake === undefined) G.wake = Math.max(0, lerp(0.22, 0.02, clamp(this.ab.tech, 0, 1)) + gauss() * 0.04);
+    this.stanceWant = 'stand'; this.focus = V3(G.to.x + dir.x * 6, 1.5, G.to.z + dir.z * 6); this.lookWhy = 'box';
+    this.wish.copy(dir).addScaledVector(right, clamp(-side, -0.4, 0.4)).normalize(); this.moveSpeed = 6.5; this.wantSprint = !G.jumped;
+    if (!G.jumped) {
+      const face = CELL - (tall ? 1.2 : 0.83 + 0.45 * Math.abs(dir.x)), lead = (tall ? 1.3 : 0.9) + Math.hypot(this.vel.x, this.vel.z) * 0.12;
+      if (Math.abs(side) > 0.9) { this.wish.copy(right).multiplyScalar(-Math.sign(side)); this.moveSpeed = 4; }   // line up with it first
+      else if (this.onGround && along > face - lead) { this.vel.y = 5.4; this.onGround = false; this.boostUsed = false; G.jumped = true; botAct('hop', tall ? 'tall-box' : 'box'); }
+      return true;
+    }
+    if (tall && !this.onGround && !this.boostUsed && this.vel.y < 1.6 - G.wake * 12.25 && along < CELL + 0.4) {
+      this.boostUsed = true; this.vel.y = 6.4; botAct('dbl', 'tall-box'); playAt('boost', this.pos, 0.55, 1.05, 30); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35);
+    }
+    if (this.onGround && this.pos.y < 0.3) { if (along > CELL + 0.6) return done(true); if (T - G.t0 > 0.6) return done(false); }
+    return true;
+  }
+  // Is there floor under a step of (vx, vz) from here? Used to stay off edges unless jumping on purpose.
+  floorStep(vx, vz) {
+    const s = Math.hypot(vx, vz); if (s < 0.05) return true;
+    const k = (s * 0.1 + 0.35) / s; return MAP.floorUnder(this.pos.x + vx * k, this.pos.z + vz * k);
+  }
   // Getting up there: run at the edge, jump, fire the thruster at the top of the jump and pull onto it.
   perchMove(T, dt, enemy, preAim) {
     const P = this.perch;
@@ -387,11 +470,21 @@ class Bot extends Combatant {
     if (enemy && T >= this.nextStrafe) { this.still = true; this.nextStrafe = T + 1; }
     return true;
   }
+  // The flattest throw that reaches the spot without hitting a wall on the way (then higher lobs); null if there's none.
+  throwArc(start, target) {
+    const d = Math.hypot(target.x - start.x, target.z - start.z), a = V3(), b = V3();
+    for (const k of [1, 1.25, 1.55]) {
+      const T = clamp(d / 11 * k, 0.6, 2), vel = V3((target.x - start.x) / T, (target.y + 0.1 - start.y) / T + 0.5 * 12.25 * T, (target.z - start.z) / T);
+      const at = (t, o) => o.set(start.x + vel.x * t, start.y + vel.y * t - 0.5 * 12.25 * t * t, start.z + vel.z * t);
+      let ok = true; for (let i = 0; i < 7 && ok; i++) ok = lineClear(at(T * 0.92 * i / 7, a), at(T * 0.92 * (i + 1) / 7, b));
+      if (ok) return vel;
+    }
+    return null;
+  }
   throwAt(target) {
     const start = this.eyePos().addScaledVector(dirFrom(this.yaw, 0), 0.4);
-    const d = Math.hypot(target.x - start.x, target.z - start.z), T = clamp(d / 11, 0.6, 1.6);
-    const vel = V3((target.x - start.x) / T, (target.y + 0.1 - start.y) / T + 0.5 * 12.25 * T, (target.z - start.z) / T);
-    this.throwGrenade(start, vel);
+    const vel = this.throwArc(start, target); if (!vel) return false;
+    this.throwGrenade(start, vel); return true;
   }
   botShot() { const R = this.tryFire(); if (R.fired) { this.statShots = (this.statShots || 0) + 1; if (R.hit) { if (this.eng) this.eng.dealt += this.weapon.dmg * (R.head ? this.weapon.head : 1); this.statHits = (this.statHits || 0) + 1; if (R.head) this.statHeads = (this.statHeads || 0) + 1; this.noteHit(R); } } return R.fired; }
   // Last hit, for the hitmarker when you spectate this bot (white hit, gold headshot, red kill).
@@ -400,9 +493,17 @@ class Bot extends Combatant {
   // ---------------------------------------------------------------- acting (decisions: 06b_brain.js)
   followPath(speed, lookAhead = true) {
     if (this.pathIdx >= this.path.length) return false;
+    // Head for the furthest waypoint with a clear walk to it. Never go back to touch one that was run past or left
+    // behind in a fight.
+    if (gameTime >= (this.nextSkip || 0)) {
+      this.nextSkip = gameTime + 0.12;
+      while (this.pathIdx < this.path.length - 1 && !this.path[this.pathIdx].gap && !this.path[this.pathIdx + 1].gap && this.walkLine(this.pos, this.path[this.pathIdx + 1])) this.pathIdx++;
+    }
     let wp = this.path[this.pathIdx], to = V3(wp.x - this.pos.x, 0, wp.z - this.pos.z);
     const last = this.pathIdx === this.path.length - 1;
     if (to.length() < (last ? 0.5 : 0.9)) { this.pathIdx++; if (this.pathIdx >= this.path.length) return false; wp = this.path[this.pathIdx]; to.set(wp.x - this.pos.x, 0, wp.z - this.pos.z); }
+    if (wp.gap) { if (this.state === 'engage') return false;   // not in the middle of a gunfight
+      this.gap = { from: wp.gap.from, to: wp.clone(), n: wp.gap.n, box: wp.gap.box, t0: gameTime, run: false, jumped: false }; return this.gapMove(gameTime); }
     // speed: a cap (5.2 walk); Infinity or 'sprint' sprints when the body allows it (see locomotion).
     this.wish.copy(to.normalize()); if (speed === 'sprint') { this.wantSprint = true; this.moveSpeed = 8.2; } else this.moveSpeed = speed;
     if (lookAhead) this.focus = V3(wp.x, this.pos.y + 1.5, wp.z);
@@ -441,11 +542,18 @@ class Bot extends Combatant {
     const ws = Math.min(speed, this.moveSpeed || speed);
     if (sliding && this.onGround) { const s = Math.max(0, hv.length() - 4.2 * dt); hv.setLength(s); if (s < 3) this.slideUntil = -1; }
     else if (this.onGround) { const dv = this.wish.clone().multiplyScalar(ws).sub(hv), len = dv.length(); if (len > 0) hv.addScaledVector(dv, Math.min(1, 55 * dt / len)); }
-    else if (this.wish.lengthSq() > 0.01) { const before = hv.length(); hv.addScaledVector(this.wish, 14 * dt); const cap = Math.max(before, ws); if (hv.length() > cap) hv.setLength(cap); }
+    else if (this.wish.lengthSq() > 0.01 && (this.gap || this.floorStep(hv.x + this.wish.x * 2, hv.z + this.wish.z * 2))) { const before = hv.length(); hv.addScaledVector(this.wish, 14 * dt); const cap = Math.max(before, ws); if (hv.length() > cap) hv.setLength(cap); }
     const st = sliding ? 'crouch' : this.stance;
     this.height = sliding ? 1.2 : st === 'prone' ? 0.62 : st === 'crouch' ? 1.4 : 1.85; this.eye = sliding ? 1.05 : st === 'prone' ? 0.42 : st === 'crouch' ? 1.25 : 1.65;   // crouch matches the squat pose
+    // Nobody strafes off a ledge they can see: without a planned jump, drop the part of the step that has no floor.
+    let edge = false;
+    if (this.onGround && !this.gap && this.pos.y < 1 && MAP.floorUnder(this.pos.x, this.pos.z) && !this.floorStep(hv.x, hv.z)) {
+      edge = true;
+      if (this.floorStep(hv.x, 0)) hv.z = 0; else if (this.floorStep(0, hv.z)) hv.x = 0; else hv.set(0, 0, 0);
+      this.slideUntil = Math.min(this.slideUntil, T);
+    }
     this.vel.x = hv.x; this.vel.z = hv.z; this.blocked = false;
-    moveBody(this, dt);
+    moveBody(this, dt); if (edge) this.blocked = true;
     // Walking into something: hop and find another way, as a person would.
     if (moving && this.onGround && !sliding && Math.hypot(this.vel.x, this.vel.z) < 0.4) this.stuck += dt; else this.stuck = 0;
     if (this.stuck > 0.7) {

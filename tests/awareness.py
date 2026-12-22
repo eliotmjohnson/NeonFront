@@ -63,7 +63,7 @@ async def main():
         async def one(h):
             pg = await br.new_page(); await pg.goto(f'http://localhost:{PORT}/{PAGE}{h}'); await ready(pg)
             r = await pg.evaluate('([l, s]) => window.__aware(l, s)', [a.level, a.secs]); await pg.close(); W.extend(r['watch']); D.extend(r['deaths'])
-        await asyncio.gather(*(one(h) for h in ['#mode=tdm', '#map=spire&mode=tdm', '#mode=hp', '#map=spire&mode=hp'] for _ in range(2)))
+        await asyncio.gather(*(one(h) for h in ['#mode=tdm', '#map=spire&mode=tdm', '#map=zenith&mode=tdm', '#mode=hp', '#map=spire&mode=hp', '#map=zenith&mode=hp'] for _ in range(2)))
         await br.close()
     srv.terminate()
     import statistics as st

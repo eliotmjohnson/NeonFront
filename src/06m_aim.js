@@ -23,6 +23,7 @@ Object.assign(Bot.prototype, {
     let react = Math.max(0.1, A.react + gauss() * A.reactSd);
     if (off < 0.12) react *= 0.8;               // they walked into my crosshair
     else if (off > 0.9) react *= 1.25;          // from the side of the screen
+    if (this.corner && this.corner.phase !== 'walk' && this.corner.spot.distanceTo(e.pos) < 5) react *= 0.7;   // peeked for exactly this: ready for it
     if (e === this.lastSeen?.e && T - this.lostSight < 1.5) react *= 0.5;   // they re-peeked the angle I was watching
     this.eng = { e, t0: T, react: T + react, mode: 'react', h: clamp(this.ab.head + gauss() * 0.05, 0.45, 0.98), pv: V3(e.vel.x, 0, e.vel.z), lastTY: null, lastTP: null,
       knife: Math.random() < lerp(0.45, 0.95, this.P.rank), pre: this.focus ? this.focus.clone() : null, subs: 0, dealt: 0, hp0: this.health, theyFirst: this.lastAttacker === e && T - this.lastDamage < 1.2, surprised: off > 0.9 || T - this.lastDamage < 0.5 };

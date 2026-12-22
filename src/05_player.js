@@ -23,104 +23,6 @@ addEventListener('mouseup', e => { if (e.button === 0) input.fire = false; if (e
 addEventListener('wheel', e => { if (game.state === 'play') input.pressed.add('Swap'); }, { passive: true });
 addEventListener('contextmenu', e => e.preventDefault());
 
-// =====================================================================  first-person weapon models
-const VM = { root: new THREE.Group(), rifle: new THREE.Group(), scatter: new THREE.Group(), muzzle: [V3(0, -0.05, -0.41), V3(0, -0.046, -0.39)] };
-{
-  const gun = new THREE.MeshStandardMaterial({ color: 0x15171d, metalness: 0.85, roughness: 0.32, envMapIntensity: 0.35 });
-  const poly = new THREE.MeshStandardMaterial({ color: 0x23262e, metalness: 0.2, roughness: 0.65, envMapIntensity: 0.25 });
-  const neon = c => new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.15) });
-  const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 18);
-  // Part positions are written in centimetres as (forward, right, up), like the Unreal version.
-  const part = (grp, geo, mat, [fx, ry, uz], [sf, sr, su], rotPitchDeg = 0, along = false) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(ry / 100, uz / 100, -fx / 100);
-    if (along) { m.scale.set(sr / 100, sf / 100, su / 100); m.rotation.x = Math.PI / 2; }
-    else { m.scale.set(sr / 100, su / 100, sf / 100); m.rotation.x = THREE.MathUtils.degToRad(rotPitchDeg); }
-    grp.add(m); return m;
-  };
-  const R = VM.rifle, S = VM.scatter, cyan = NEON.cyan, orange = new THREE.Color(1, 0.4, 0.05);
-  part(R, unitBox, gun, [0, 0, -6.5], [30, 5, 7.5]);
-  part(R, unitBox, poly, [20, 0, -6], [13, 5.8, 6]);
-  part(R, cyl, gun, [31, 0, -5], [14, 1.8, 1.8], 0, true);
-  part(R, cyl, neon(cyan), [38.5, 0, -5], [3, 3, 3], 0, true);
-  // Detachable energy magazine, its in-hand double and the charging handle (animated by the reloads).
-  const buildMag = () => {
-    const m = new THREE.Group();
-    part(m, unitBox, poly, [0, 0, 0], [4.5, 3, 10]);
-    part(m, unitBox, gun, [0, 0, 4.6], [4.8, 3.3, 1]);
-    part(m, unitBox, neon(cyan), [-2.3, 0, -1], [0.3, 1.6, 6.5]);
-    return m;
-  };
-  VM.mag = buildMag(); VM.mag.position.set(0, -0.135, -0.05); VM.mag.rotation.x = THREE.MathUtils.degToRad(12); R.add(VM.mag);
-  VM.magRest = { p: VM.mag.position.clone(), r: VM.mag.rotation.x };
-  VM.dropMag = buildMag(); VM.dropMag.visible = false;
-  VM.charge = new THREE.Group(); VM.charge.position.set(-0.026, -0.05, 0.07); R.add(VM.charge);
-  part(VM.charge, unitBox, gun, [0, -0.6, 0], [3.2, 1.4, 1.6]); part(VM.charge, unitBox, gun, [-1, -1.6, 0], [1.2, 1.2, 1.6]);
-  part(VM.charge, unitBox, neon(cyan), [-1, -2.25, 0], [1, 0.2, 1]);
-  part(R, unitBox, poly, [-13, 0, -7.5], [7, 4, 6]);
-  part(R, unitBox, poly, [-5, 0, -12.5], [3.2, 2.8, 7], -14);
-  part(R, unitBox, gun, [2, 0, -2.2], [8, 4, 1.2]);
-  part(R, unitBox, gun, [2, -2.3, 0], [6, 0.5, 3.6]);
-  part(R, unitBox, gun, [2, 2.3, 0], [6, 0.5, 3.6]);
-  part(R, unitBox, gun, [2, 0, 2], [6, 5.1, 0.5]);
-  part(R, unitBox, new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.15, 0.15) }), [4, 0, 0], [0.18, 0.18, 0.18]);
-  part(R, unitBox, neon(cyan), [1, -2.6, -5], [24, 0.3, 0.6]);
-  part(R, unitBox, neon(cyan), [1, 2.6, -5], [24, 0.3, 0.6]);
-  part(R, unitBox, neon(cyan), [-6, 0, -2.6], [7, 2.4, 0.6]);
-
-  part(S, unitBox, gun, [1, 0, -7], [34, 6.5, 9]);
-  part(S, cyl, gun, [28, -1.7, -4.6], [20, 2.6, 2.6], 0, true);
-  part(S, cyl, gun, [28, 1.7, -4.6], [20, 2.6, 2.6], 0, true);
-  VM.fore = part(S, unitBox, poly, [22, 0, -9.5], [11, 7.2, 4.5]); VM.foreRest = VM.fore.position.z;
-  part(S, unitBox, neon(orange), [6, -3.4, -6.5], [6, 0.3, 2]);   // shell port on the left side
-  part(S, unitBox, poly, [4, 0, -13], [7, 4.6, 5]);
-  part(S, unitBox, poly, [-13, 0, -8], [7, 4.6, 6.5]);
-  part(S, unitBox, poly, [-5, 0, -13.5], [3.2, 2.8, 7], -14);
-  part(S, unitBox, gun, [-3, -1.4, -1.6], [1.2, 0.8, 2.2]);
-  part(S, unitBox, gun, [-3, 1.4, -1.6], [1.2, 0.8, 2.2]);
-  part(S, unitBox, neon(orange), [34, 0, -1.8], [0.8, 0.5, 1.4]);
-  part(S, unitBox, neon(orange), [2, -3.35, -6], [28, 0.3, 0.9]);
-  part(S, unitBox, neon(orange), [2, 3.35, -6], [28, 0.3, 0.9]);
-
-  VM.root.add(VM.rifle, VM.scatter, VM.dropMag);
-  // Armoured gloves and forearms. Forearms run from each hand to a fixed elbow point just off screen.
-  const glove = new THREE.MeshStandardMaterial({ color: 0x2a2e38, metalness: 0.45, roughness: 0.5, envMapIntensity: 0.3 });
-  const sleeve = new THREE.MeshStandardMaterial({ color: 0x1a1d25, metalness: 0.6, roughness: 0.42, envMapIntensity: 0.3 });
-  const mkHand = (side) => {
-    const h = new THREE.Group();
-    part(h, unitBox, glove, [0, 0, 0], [7, 3.4, 4.2]);
-    part(h, unitBox, glove, [3.6, 0.6 * side, -1.6], [3, 3.6, 3]);
-    part(h, unitBox, sleeve, [-2.6, 0, 1.6], [3, 3.2, 1.2]);
-    part(h, unitBox, neon(cyan), [-2.6, 0, 2.3], [2, 0.4 * 3, 0.3]);
-    const arm = new THREE.Group(), a = new THREE.Mesh(unitBox, sleeve); a.scale.set(0.046, 0.042, 1); a.position.z = 0.5; arm.add(a);
-    const t = new THREE.Mesh(unitBox, neon(cyan)); t.scale.set(0.004, 0.012, 0.7); t.position.set(0.028 * side, 0.008, 0.45); arm.add(t);
-    VM.root.add(h, arm);
-    return { h, arm };
-  };
-  const L = mkHand(-1), Rh = mkHand(1);
-  VM.lh = L.h; VM.larm = L.arm; VM.rh = Rh.h; VM.rarm = Rh.arm;
-  VM.lElbow = V3(-0.2, -0.36, 0.1); VM.rElbow = V3(0.14, -0.42, 0.14);
-  VM.rh.position.set(0.004, -0.122, 0.045); VM.rh.rotation.set(0.25, 0, 0.1);
-  // An energy shell for the scatter gun, carried by the left hand.
-  VM.shell = new THREE.Group(); VM.lh.add(VM.shell);
-  part(VM.shell, cyl, neon(orange), [4, 0, 0], [5, 1.8, 1.8], 0, true);
-  part(VM.shell, cyl, gun, [1.2, 0, 0], [1.2, 2, 2], 0, true);
-  VM.shell.visible = false;
-  // Frag held in the left hand while the pin is pulled / cooking (camera space, not attached to the gun).
-  VM.gren = new THREE.Group();
-  const gb = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), new THREE.MeshStandardMaterial({ color: 0x15171d, metalness: 0.85, roughness: 0.3 }));
-  VM.grenBand = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.01, 18), new THREE.MeshBasicMaterial({ color: NEON.cyan.clone().multiplyScalar(2) }));
-  VM.grenPin = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0025, 8, 16), new THREE.MeshStandardMaterial({ color: 0xb8bcc6, metalness: 1, roughness: 0.25 }));
-  VM.grenPin.position.set(0.018, 0.03, 0); VM.grenPin.rotation.y = Math.PI / 2;
-  const glove2 = new THREE.Mesh(unitBox, glove); glove2.scale.set(0.05, 0.03, 0.06); glove2.position.set(0, -0.03, 0.012);
-  VM.gren.add(gb, VM.grenBand, VM.grenPin, glove2); VM.gren.visible = false; vmScene.add(VM.gren);
-  VM.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-  VM.flash.scale.setScalar(0.06); VM.root.add(VM.flash);
-  VM.light = new THREE.PointLight(0x66ddff, 0, 2, 2); VM.root.add(VM.light);
-  vmScene.add(VM.root, new THREE.HemisphereLight(0x8a7cff, 0x101018, 0.4));
-  const key = new THREE.DirectionalLight(0xffb48a, 1.3); key.position.set(-1, 1.2, 0.6); vmScene.add(key);
-  const fill = new THREE.DirectionalLight(0x5fd4ff, 0.5); fill.position.set(1, 0.2, -0.4); vmScene.add(fill);
-}
 const HIP = V3(0.12, -0.092, -0.3), ADS = V3(0, 0, -0.27);
 
 // =====================================================================  the player
@@ -408,7 +310,7 @@ class Player extends Combatant {
     const mz = VM.muzzle[this.cur], grp = this.cur === 0 ? VM.rifle : VM.scatter;
     VM.flash.visible = on; VM.flash.position.copy(mz).add(grp.position);
     VM.flash.material.color.copy(this.weapon.tracer).multiplyScalar(2.2);
-    VM.flash.material.rotation = rand(0, 6);
+    if (on && VM.flashAt !== this.flashT) { VM.flashAt = this.flashT; VM.flash.material.rotation = rand(0, 6); VM.flash.scale.setScalar(rand(0.075, 0.115) * (this.cur === 1 ? 1.3 : 1)); }
     VM.light.position.copy(VM.flash.position); VM.light.color.copy(this.weapon.tracer); VM.light.intensity = on ? 0.8 : 0;
     if (on) flash(this.muzzlePos(), this.weapon.tracer, 6, 0.05, 6);
   }

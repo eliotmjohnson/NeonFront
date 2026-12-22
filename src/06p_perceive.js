@@ -73,8 +73,9 @@ Object.assign(Bot.prototype, {
       if (!loud && !steps) continue;
       if ((this.notice.get(o) || 0) >= 1 && this.canSee(o)) continue;   // already watching them
       if (T - this.lastKnownT > 0.8 || this.lastKnown.distanceTo(o.pos) > 4) { this.lastKnown.copy(o.pos); this.lastKnownT = T - 0.5; noteEnemy(this.team, o); } this.know(o, o.pos);
+      // Two sounds at once: stay with the first a moment unless the other is much closer (no swinging between them).
       // Turning toward a sound: attentive players nearly always do, others now and then (once per sound source).
-      if (!this.target && (!this.heard || this.heard.e !== o || T - this.heard.t > 3)) {
+      if (!this.target && (!this.heard || T - this.heard.t > 3 || (this.heard.e !== o && (T - this.heard.t > 1.6 || d < this.heard.p.distanceTo(this.pos) * 0.5)))) {
         this.heard = { e: o, t: T, p: o.pos.clone(), look: (steps || d < lerp(18, 28, this.ab.sense)) && Math.random() < lerp(0.35, 1, this.ab.sense) };   // distant gunfire: noted, not worth turning for
       }
     }

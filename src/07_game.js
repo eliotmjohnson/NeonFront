@@ -679,7 +679,8 @@ function frame(ts) {
       camera.position.copy(p).setY(2.3 + Math.sin(attract * 1.2) * 0.05);
       camera.lookAt(p.x + Math.sin(tourYaw) * 10, 1.9, p.z + Math.cos(tourYaw) * 10);
     } else {
-      camera.position.set(Math.cos(attract) * 52, 22 + Math.sin(attract * 2) * 4, Math.sin(attract) * 52);
+      const [or, oh] = MAP_DEF.orbit || [52, 22];
+      camera.position.set(Math.cos(attract) * or, oh + Math.sin(attract * 2) * 4, Math.sin(attract) * or);
       camera.lookAt(0, 3, 0);
     }
     camera.fov = vfov(95); camera.updateProjectionMatrix();
@@ -687,7 +688,7 @@ function frame(ts) {
   hpVisuals(gameTime);
   updateDebris(game.state === 'paused' ? 0 : dt);
   updateFx(game.state === 'paused' ? 0 : dt);
-  updateTraffic(dt);
+  updateTraffic(dt); updateSpace(dt);
   updateHurtFx(game.state === 'paused' ? 0 : dt);
   vmScene.visible = game.state === 'play' && game.phase !== 'intro' && (game.spectate ? specVMOn() : !player.dead);
   vmPass.enabled = vmScene.visible;

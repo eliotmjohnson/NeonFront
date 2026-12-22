@@ -1,6 +1,6 @@
 import asyncio, re, subprocess, time, sys
 args=sys.argv[1:]
-MAPH='#map=spire' if 'spire' in args else ''
+MAPH=next(('#map='+m for m in ('spire','zenith') if m in args),'')
 MODE='hp' if 'hp' in args else 'tdm'
 SECS=180
 from playwright.async_api import async_playwright
@@ -61,17 +61,17 @@ hook='''window.__wallhack = (mode, secs) => {
         if (b.focus) { R.focusChecks++; if (Math.hypot(b.focus.x - e.pos.x, b.focus.z - e.pos.z) < 1.2 && !b.canSee(e)) R.focusSus++;
           const old = hist.length > 60 ? hist[hist.length - 61].get(e) : null;
           if (old) { R.aimBaseChecks = (R.aimBaseChecks || 0) + 1; if (Math.hypot(b.focus.x - old.x, b.focus.z - old.z) < 1.2) R.aimBaseSus = (R.aimBaseSus || 0) + 1; } }
-        if (b.state === 'hunt' && b.pathGoal && !(isHP() && activeHill() && inHill({ pos: V3(b.pathGoal.x, 0, b.pathGoal.z) }, activeHill()))) { R.huntChecks++;   // walking onto the hill is the objective, not a hunt
-          if (Math.hypot(b.pathGoal.x - e.pos.x, b.pathGoal.z - e.pos.z) < 2 && !b.canSee(e)) R.huntSus++;
+        if (b.state === 'hunt' && b.pathGoal && !(isHP() && activeHill() && inHill({ pos: V3(b.pathGoal.x, 0, b.pathGoal.z) }, activeHill()))) { R.huntChecks++; const ep = b.name + '>' + e.name + '@' + b.pathGoal.x.toFixed(0) + ',' + b.pathGoal.z.toFixed(0);   /* one hunt: same bot, enemy and goal */   // walking onto the hill is the objective, not a hunt
+          if (Math.hypot(b.pathGoal.x - e.pos.x, b.pathGoal.z - e.pos.z) < 2 && !b.canSee(e)) { R.huntSus++; (R.susEp = R.susEp || new Set()).add(ep); }
           const old = hist.length > 60 ? hist[hist.length - 61].get(e) : null;   // where this enemy was 30 s ago
-          if (old) { R.baseChecks++; if (Math.hypot(b.pathGoal.x - old.x, b.pathGoal.z - old.z) < 2) R.baseSus++; } }
+          if (old) { R.baseChecks++; if (Math.hypot(b.pathGoal.x - old.x, b.pathGoal.z - old.z) < 2) { R.baseSus++; (R.baseEp = R.baseEp || new Set()).add(ep); } } }
       }
     }
   }
   Combatant.prototype.damage = origDamage; noteEnemy = origNote; Bot.prototype.shareIntel = origShare; Bot.prototype.findTarget = origFind;
   return { mode, map: MAP_ID, kills: game.roster.reduce((a, r) => a + r.k, 0), notes: R.notes, unjustifiedNotes: R.bad.length, badNoteSamples: R.bad.filter(x => typeof x === 'string'),
     shared: R.intel, unjustifiedShares: R.badIntel.length, badShareSamples: R.badIntel.slice(0, 5), targetAcquisitions: R.targets, targetsWithoutSight: R.badTargets,
-    reasons: R.reasons, aimAtHiddenPct: +(R.focusSus / Math.max(1, R.focusChecks) * 100).toFixed(3), huntToHiddenPct: +(R.huntSus / Math.max(1, R.huntChecks) * 100).toFixed(3), aimSus: R.focusSus, huntSus: R.huntSus, huntChecks: R.huntChecks, chanceBaselinePct: +(R.baseSus / Math.max(1, R.baseChecks) * 100).toFixed(3), aimChancePct: +((R.aimBaseSus || 0) / Math.max(1, R.aimBaseChecks || 0) * 100).toFixed(3) };
+    reasons: R.reasons, aimAtHiddenPct: +(R.focusSus / Math.max(1, R.focusChecks) * 100).toFixed(3), huntToHiddenPct: +(R.huntSus / Math.max(1, R.huntChecks) * 100).toFixed(3), aimSus: R.focusSus, huntSus: R.huntSus, huntSusHunts: R.susEp ? R.susEp.size : 0, baseSus: R.baseSus, baseHunts: R.baseEp ? R.baseEp.size : 0, huntChecks: R.huntChecks, chanceBaselinePct: +(R.baseSus / Math.max(1, R.baseChecks) * 100).toFixed(3), aimChancePct: +((R.aimBaseSus || 0) / Math.max(1, R.aimBaseChecks || 0) * 100).toFixed(3) };
 };'''
 lines=js.split('\n'); imports=[l for l in lines if l.startswith('import ')]; body='\n'.join(l for l in lines if not l.startswith('import '))
 body=body.replace('/*TEST_HOOK*/', hook)

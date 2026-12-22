@@ -7,9 +7,8 @@ Stop it with Ctrl+C.
 """
 import argparse, http.server, os, sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
-import build  # noqa: E402  (the project's build.py)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import build  # noqa: E402  (tools/build.py)
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):

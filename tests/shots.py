@@ -42,7 +42,7 @@ async def main():
         async def one(h):
             pg = await br.new_page(); await pg.goto(f'http://localhost:{PORT}/{PAGE}{h}'); await ready(pg)
             rows.extend(await pg.evaluate('([l, s]) => window.__shots(l, s)', [a.level, a.secs])); await pg.close()
-        await asyncio.gather(*(one(h) for h in ['#mode=tdm', '#map=spire&mode=tdm', '#mode=hp', '#map=spire&mode=hp']))
+        await asyncio.gather(*(one(h) for h in ['#mode=tdm', '#map=spire&mode=tdm', '#map=zenith&mode=tdm', '#mode=hp', '#map=spire&mode=hp', '#map=zenith&mode=hp']))
         await br.close()
     srv.terminate()
     print(f'{len(rows)} shots, hit rate {100*sum(r[6] for r in rows)/len(rows):.0f}%')

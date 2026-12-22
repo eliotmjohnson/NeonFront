@@ -51,7 +51,7 @@ function buildHills() {
 }
 buildHills();
 
-function inHill(e, h) { return !!h && e.pos.x >= h.min.x && e.pos.x <= h.max.x && e.pos.z >= h.min.z && e.pos.z <= h.max.z && e.pos.y < 6; }
+function inHill(e, h) { return !!h && e.pos.x >= h.min.x && e.pos.x <= h.max.x && e.pos.z >= h.min.z && e.pos.z <= h.max.z && e.pos.y < 6 && e.pos.y > -1; }
 const activeHill = () => (HP.idx >= 0 ? HP.hills[HP.idx] : null);
 const nextHill = () => (HP.nextIdx >= 0 ? HP.hills[HP.nextIdx] : null);
 function resetHP() { HP.idx = -1; HP.nextIdx = -1; HP.left = 0; HP.acc = [0, 0]; HP.counts = [0, 0]; HP.owner = -1; HP.contested = false; HP.lastSay = -100; HP.prevKey = ''; for (const h of HP.hills) h.grp.visible = false; }
@@ -125,13 +125,13 @@ function enemyCentroid(team) {
 // A spot outside the hill with a clear view of p (an enemy on it), some cover beside it, 10-24 m away, not far from
 // the bot and not on a teammate.
 function clearingSpot(bot, hill, p) {
-  const [px, py] = MAP.cellOf(p), R = Math.ceil(24 / CELL);
+  const [px, py] = MAP.cellOf(p), [bx, by] = MAP.cellOf(bot.pos), R = Math.ceil(24 / CELL);
   let best = null, bs = -1e9;
   for (let y = Math.max(1, py - R); y < Math.min(MAP.h - 1, py + R); y++) for (let x = Math.max(1, px - R); x < Math.min(MAP.w - 1, px + R); x++) {
     if (!MAP.walkable(x, y) || VOID_NEAR[y * MAP.w + x]) continue;
     const c = MAP.toWorld(x, y), d = Math.hypot(c.x - p.x, c.z - p.z);
     if (d < 10 || d > 24 || (c.x >= hill.min.x - 1 && c.x <= hill.max.x + 1 && c.z >= hill.min.z - 1 && c.z <= hill.max.z + 1)) continue;
-    if (!gridLOS(x, y, px, py)) continue;
+    if (!gridLOS(x, y, px, py) || (Math.hypot(c.x - bot.pos.x, c.z - bot.pos.z) > 6 && !gridLOS(bx, by, x, y))) continue;   // somewhere I can see from here, not a trip round the block
     const cover = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => SOLID.includes(MAP.at(x + a, y + b)) || MAP.at(x + a, y + b) === 'c');
     const s = (cover ? 4 : 0) - Math.abs(d - 16) * 0.25 - Math.hypot(c.x - bot.pos.x, c.z - bot.pos.z) * 0.2 - bot.crowdAt(c, 4) * 6 + Math.random();
     if (s > bs) { bs = s; best = c; }
@@ -147,8 +147,9 @@ function hpObjective(bot) {
   if (nx && cur && bot.ab.sense > 0.3) {   // weaker players don't rotate early; they move when the hill does
     const lead = game.scores[bot.team] - game.scores[1 - bot.team];
     const enemyHolds = HP.owner === 1 - bot.team;
-    if (!onCur || HP.left < (lead > 20 ? 2 : 4) || (enemyHolds && HP.left < 8)) hill = nx;   // rotate early
+    if (bot.rotating === nx || !onCur || HP.left < (lead > 20 ? 2 : 4) || (enemyHolds && HP.left < 8)) { hill = nx; bot.rotating = nx; }   // rotate early
   }
+  if (hill !== nx) bot.rotating = null;
   // Don't trickle into a held hill one at a time: outside an enemy-held hill with no teammate nearby, wait a few
   // seconds for someone to push with (unless the hill is about to rotate anyway).
   if (bot.ab.sense > 0.55 && hill === cur && !onCur && HP.owner === 1 - bot.team && HP.left > 15) {
@@ -165,8 +166,11 @@ function hpObjective(bot) {
     const onHill = bot.myKnown(3).filter(k => k.p.x >= hill.min.x - 1 && k.p.x <= hill.max.x + 1 && k.p.z >= hill.min.z - 1 && k.p.z <= hill.max.z + 1);
     if (onHill.length) {
       const k = onHill[0];
-      if (!bot.clearSpot || T > bot.clearSpot.until || bot.clearSpot.p.distanceTo(k.p) > 6) {
-        const spot = clearingSpot(bot, hill, k.p);
+      if (!bot.clearSpot || T > bot.clearSpot.until || (bot.clearSpot.p.distanceTo(k.p) > 6 && !lineClear(V3(bot.clearSpot.s.x, 1.6, bot.clearSpot.s.z), V3(k.p.x, 1.5, k.p.z)))) {
+        // Keep a spot that still has a view of them.
+        const old = bot.clearSpot && bot.clearSpot.s, keep = old && old.distanceTo(k.p) > 8 && old.distanceTo(k.p) < 26 && lineClear(V3(old.x, 1.6, old.z), V3(k.p.x, 1.5, k.p.z));
+        let spot = keep ? old : clearingSpot(bot, hill, k.p);
+        if (spot && bot.onward(spot) < -0.2 && spot.distanceTo(bot.pos) > 4) spot = null;   // it's behind me: not worth turning round for
         if (spot && !bot.clearSpot) botAct('hill', 'clear-from-outside');
         bot.clearSpot = spot ? { s: spot, p: k.p.clone(), until: T + 4 } : null;
       }
@@ -181,6 +185,9 @@ function hpObjective(bot) {
     const out = Math.max(hill.w, hill.d) / 2 + 7, side = (bot.rosterIndex % 2 ? 1 : -1) * 5;
     const g = V3(hill.center.x + toEnemy.x * out - toEnemy.z * side, 0, hill.center.z + toEnemy.z * out + toEnemy.x * side);
     const [gx, gy] = nearestWalkable(...MAP.cellOf(g)); MAP.toWorld(gx, gy, 0, g);
+    // Settle there: the enemy's direction shifts all the time, the guard spot shouldn't.
+    const G = bot.guard; if (G && G.hill === hill && T < G.until && G.g.distanceTo(g) < 16) return { goal: G.g, hill, look, anchor: true };
+    bot.guard = { g: g.clone(), hill, until: T + 9 };
     return { goal: g, hill, look, anchor: true };
   }
   // A cell inside the hill that's not already taken by a teammate; reshuffled every so often so holders don't stand still.

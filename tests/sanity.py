@@ -20,7 +20,7 @@ window.__sanity = (level, secs) => {
   const ex = new Map(), key = (a, b) => a.name + '>' + b.name;
   const oShot = Bot.prototype.botShot;
   Bot.prototype.botShot = function () {
-    const e = this.target; if (e) { const k = key(this, e), x = ex.get(k); if (!x || gameTime - x.last > 3) ex.set(k, { start: gameTime, last: gameTime }); else x.last = gameTime; }
+    const e = this.target; if (e) { const k = key(this, e), x = ex.get(k); if (!x || gameTime - x.last > 0.6) ex.set(k, { start: gameTime, last: gameTime }); else x.last = gameTime; }
     return oShot.call(this);
   };
   const oSpawn = Bot.prototype.spawn; Bot.prototype.spawn = function (...a) { this.spawnT = gameTime; return oSpawn.apply(this, a); };
@@ -30,7 +30,7 @@ window.__sanity = (level, secs) => {
       R.deaths++; if (gameTime - (this.spawnT ?? -99) < 3) R.spawnDeaths++;
       if (killer && killer !== this && killer.team !== this.team) {
         const k = ex.get(key(killer, this)), v = ex.get(key(this, killer));
-        if (k && gameTime - k.last < 1) R.duels.push({ ks: k.start, vs: v && gameTime - v.last < 3 ? v.start : null, t: gameTime });
+        if (k && gameTime - k.last < 1) { let other = 0; if (this.dmgBy) for (const [s, r] of this.dmgBy) if (s !== killer && gameTime - r.t < 3) other += r.d; R.duels.push({ ks: k.start, vs: v && gameTime - v.last < 0.6 ? v.start : null, t: gameTime, other }); }
       }
     }
     return oDie.call(this, killer, ...a);
@@ -75,12 +75,12 @@ async def main():
         async def one(h):
             pg = await br.new_page(); await pg.goto(f'http://localhost:{PORT}/{PAGE}{h}'); await ready(pg)
             res.append(await pg.evaluate('([l, s]) => window.__sanity(l, s)', [a.level, a.secs])); await pg.close()
-        await asyncio.gather(*(one(h) for h in ['#mode=tdm', '#map=spire&mode=tdm', '#mode=hp', '#map=spire&mode=hp']))
+        await asyncio.gather(*(one(h) for h in ['#mode=tdm', '#map=spire&mode=tdm', '#map=zenith&mode=tdm', '#mode=hp', '#map=spire&mode=hp', '#map=zenith&mode=hp']))
         await br.close()
     srv.terminate()
-    duels = [d for r in res for d in r['duels']]; both = [d for d in duels if d['vs'] is not None]
+    duels = [d for r in res for d in r['duels']]; both = [d for d in duels if d['vs'] is not None and not d['other']]   # one on one, one exchange
     first = sum(d['ks'] < d['vs'] for d in both)
-    print(f"kills from a fight: {len(duels)}; both fired in {len(both)}: first to shoot won {100*first/max(1,len(both)):.0f}% (online ~65-75%)")
+    print(f"kills from a fight: {len(duels)}; one-on-one with both firing {len(both)}: first to shoot won {100*first/max(1,len(both)):.0f}% (online ~65-75%)")
     print(f"fight length (first shot -> kill): median {st.median([d['t'] - d['ks'] for d in duels]):.2f} s, 90th {sorted(d['t'] - d['ks'] for d in duels)[int(len(duels)*.9)]:.2f} s")
     S = sum(r['samples'] for r in res); D = sum(r['deaths'] for r in res)
     print(f"looking at a wall within 2 m (not fighting): {100*sum(r['wall'] for r in res)/S:.1f}% of the time; on top of a teammate (<1.2 m): {100*sum(r['bunch'] for r in res)/S:.1f}%")

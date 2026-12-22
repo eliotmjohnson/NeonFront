@@ -8,16 +8,16 @@ Owner: Eliot. He wants Claude to do the building; explain results plainly. Keep 
 important changes or a lesson is learned, add it here (especially to "Things to remember").
 
 ## Build and run
-- Source lives in `src/`; `build.py` concatenates `src/0*.js` (sorted by name) into `src/shell.html`, all inside one
+- Source lives in `src/`; `tools/build.py` concatenates `src/0*.js` (sorted by name) into `src/shell.html`, all inside one
   module block (so `game`, `Bot` etc. are not globals; page scripts can't reach them, only test hooks can).
-- `python3 build.py` writes `index.html` (project root).
+- `python3 tools/build.py` writes `index.html` (project root).
 - Dev: `python3 tools/dev.py`, then play at http://localhost:8800 (the page is rebuilt from `src/` on every load).
 - **Deploy**: GitHub repo `eliotmjohnson/NeonFront` (public, branch `main`). `.github/workflows/pages.yml` publishes the
   committed root `index.html` to https://eliotmjohnson.github.io/NeonFront/ on every push to `main`. Git hooks in
-  `.githooks/` (`git config core.hooksPath .githooks`, set on this Mac): pre-commit runs `build.py` and adds
+  `.githooks/` (`git config core.hooksPath .githooks`, set on this Mac): pre-commit runs `tools/build.py` and adds
   `index.html` to every commit; pre-push to `main` rebuilds and refuses if the committed `index.html` is stale.
 - Syntax check: `cat src/0*.js > /tmp/all.mjs && node --check /tmp/all.mjs`.
-- `#map=spire&mode=hp` in the URL picks the map and mode. three.js comes from the CDN, so the game needs internet.
+- `#map=spire&mode=hp` (maps: skydock, spire, zenith) in the URL picks the map and mode. three.js comes from the CDN, so the game needs internet.
 - No machine learning any more (removed 2026-12-21 at Eliot's request: he didn't want to train bots, and had the
   backup patch and recordings deleted). The old neural Trained tier survives only in git history (`d269a88`).
 
@@ -99,6 +99,77 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
   (`hpObjective`; anchors come from the bot's plan via `bot.hpAnchor`).
 - Spectate shows each bot's playstyle, rank and current plan.
 
+## Zenith Station (third map, 2026-12-21)
+- In orbit above the planet Skydock and Spire are on. Eliot's wishes: a very large planet below that is *just a planet*
+  (no visible city or maps; the elevator cable is fine), a bit larger than the others, long range and close quarters,
+  gaps you must jump or die, ships overhead, same gravity. Two islands are jump-only; everything else is walkable.
+- Map flags (`MAPS.zenith`): `space` (scenery in `02s_space.js`, no fog/city), `jumps` (bots may jump the void), `voidR`
+  (how near an edge counts as `nearVoid`), `noSpawn` rects (the islands), `shadow` (half-width with shadows), `orbit` (menu camera).
+- **Jump links** (`JUMP_LINKS`, built in `setMapData`): straight over 1-3 void cells with a run-up cell and a spare cell
+  behind the landing. 2 cells = sprint jump, 3 = needs the thruster. `findPath` uses them at an extra cost (`jumpK`, higher
+  for weak movers). `gapMove` (`06_bots.js`) does the jump; late take-off and slow thruster reaction (by `tech`) make
+  weak bots fall now and then (~95-97% made at rank 0.1, ~100% from 0.5). Logged `hop:gap`, `dbl:gap`.
+- **Boxes and double jumps** (all maps; Eliot, 2026-12-21: more double jumps, and over boxes): `JUMP_LINKS` with `box` cross
+  a single box (`boxMove`: 'c' jump, 'm' double jump; not toward a ledge). Double jumps also for travel on long quiet
+  runs (`dbl:travel`), dodging when hit or aimed at in the air (`dbl:air-dodge`), peeking over a tall box (`dbl:peek`) and
+  perches. The perch plan used to lose to `power` every time (0 climbs on any map); check `dbl:perch` stays above 0.
+- **Slide cancels** (Eliot, 2026-12-21; high ranks only, from `tech` 0.45 up): a jump 0.2-0.4 s into a slide keeps the slide's
+  ~11 m/s, chained along long stretches (`hop:slide-cancel`) or into a fight (`hop:slide-cancel-fight`). Same rule as your slide jump.
+- **Where bots look** (Eliot, 2026-12-21: always toward where enemies might be, the hill, the other spawn; never off the map):
+  `watchPoint` scores 24 directions by how much floor is in view (`VIEW`, once per map) times `threatSpots` (own contacts,
+  hill / next hill, the far side from the team = likely enemy spawn, no real positions). `pickLook` turns away from any
+  look at empty space (`lookWhy` ends in `+turned`). The old rule took any wall corner, and at a ledge that faced space.
+- **Steady looks, no running back** (Eliot, 2026-12-21: jostling views, looking at walls because of pings, random running back).
+  A ping never makes a bot look through a wall: `viewToward` returns the opening they'd come through, or null (then they just
+  know); `watchOpening` skips far ones and ones behind them on the move. On the move they look along the route and into the next
+  turn (`routeAhead`, `lookRange`), dropping a point as they pass it; `pickLook` commits to a view (`lookCommit`, `lookPend`).
+  Running: `followPath` skips to the furthest waypoint with a clear walk (it used to run back to touch missed ones), `pathTo`
+  keeps the current route unless the new one is much shorter, `onward` / `keepGoing` choose goals ahead. Objective players go
+  back to the hill after holding an angle, not off after someone. `tests/jitter.py`, before -> after per bot-minute: views
+  swung away and back ~8 -> ~4, over 70 deg ~2.4 -> ~1, running back 0.6 -> 0.4 (HP) and 2.1 -> 0.4 (TDM), facing a wall ~8.5% -> ~5.7%.
+- A committed view must yield to someone close (`lookNear`, under 14 m): without it weak bots missed an enemy walking up behind
+  them 5-35% of the time (caught by the wall-hack suite's "walking is heard"; that failure was real, not a flake). New per-life
+  look or route state must be cleared in `spawn`.
+- **Why bots looked off the map** (measured case by case): fleeing a grenade straight away from it, even over the edge (now
+  `escapeDir`: along open deck with room); a route about to end extended 9 m past the edge; "hold this spot" points with no floor.
+  `OFFMAP` (per cell and direction, built with `VIEW`) marks views that run out into space; `settleLook` and `watchPoint` avoid
+  them. What's left is mostly turning the short way round past the edge, or running along the last bit of deck.
+- **Corner peeks** (Eliot, 2026-12-21; more with rank, none below sense 0.25): `cornerThink` walks the bot's own next 4.5 m of
+  route and finds the step where a *suspected* spot (`suspects`: own contacts, shot-from, enemy-held hill, `POWER` sightlines
+  on the enemy side; never real positions) would first see it. `cornerMove`: stop short, gun up, step out, back, go if clear
+  (by `style.peek`; aggressive players skip it more). Finding someone starts `cornerFight`: fight from the edge, step back behind
+  it when losing or reloading. Without that, peeking didn't help at all (measured rank 0.85 with vs without, 24 matches:
+  K/D 1.12 vs 0.89 TDM, 1.20 vs 0.83 HP). In Hardpoint it cost wins despite the better K/D (9/24): `rush` now makes hill players
+  mostly skip it unless their team holds the hill (then 18/30 at 0.85, 14/30 at 0.5). Judge by wins, not K/D. `P.noCorner` switches it off for such tests. Logged `peek:corner-*`, `corner:*`.
+- **Grenades**: `nadeCheck` reasons: behind-cover, bunched-up, camper, flush-out (they ducked away from me), before-push,
+  hill-clear. Only thrown if the arc is clear (`throwArc`); lands off by rank (`nadeSpot`). ~0.8-2.3 per bot-minute (Zenith lowest), lower
+  weight in Hardpoint, where crowded hills give many more chances (frags were a third of all kills without it).
+- Helpers in `06b_brain.js` used by `computeMapSense` must be `function`s: it runs from `06_bots.js`, before 06b's `const`s exist.
+- `makePlan` picks the highest weight, so a plan with a low weight is never chosen, not rarely chosen.
+- Zenith's layout is symmetric by rotation: when editing rows 18/19 set both sides, or one half overwrites the other (the
+  side bridges once ended up one lane wide with a crate on it, and no bot could use them).
+- **Edge guard** (`floorStep` in `locomotion`, all maps): without a planned jump a bot never steps where there's no floor.
+- Missing a ledge you hit the side of the hull (`sunk` in `moveBody`), and falling players don't count on a hill.
+- No windows on Zenith (Eliot disliked them, 2026-12-21; now solid walls). Glass (`W`) inside a map is a full solid block, as thick as its collision; on the border it's a thin pane.
+- The planet is tilted (`PLANET_TILT`) so its edge rises above eye level in the east; painted once into textures.
+
+## Graphics: surfaces (2026-12-21, the "cheap step" towards a PS5 look; all in code, no downloads)
+- `makeSurface` paints colour, height (-> normal map) and roughness together with a fixed seed, for deck/wall/tower/plat/cover.
+  Roughness maps multiply `material.roughness` (map average ~0.57), so material values look high on purpose.
+- `worn()` adds world-position stains (no visible repeats) and corner shading to a material. The corner shading is baked from
+  the map grid in `bakeCorners` on each map build; walls darken near the floor. No per-frame AO pass.
+- Reflections: `ENVS` (city / office / space), one small baked scene per map kind. They're also the main fill light on
+  metal: too dark an environment turns everything black, a saturated one tints every wall.
+- Cost: +0.5-0.9 ms per frame on High, ~+0.15 s start, +13 KB. Next step if wanted: scanned textures / real models (downloads).
+
+## Graphics: guns (2026-12-21, also all in code)
+- `04g_guns.js`: `GunBuilder` makes bevelled boxes (`box`; bevels are brighter through vertex colours = worn edges, undersides darker)
+  and turned parts (`tube`, with bores), in cm as (forward, right, up), merged into one mesh per material: ~5,000 triangles in 15-19
+  draw calls. Materials in `GUN_MAT`; bots share one simplified rifle (`BOT_GUN`, centred so it tumbles properly when dropped).
+- Keep fixed: `VM.muzzle`, the sight openings and dot (aim line x = y = 0), and `VM.mag`, `VM.charge`, `VM.fore`, `VM.shell` and the hands'
+  origins (the reload animations move them). Nothing may stick up above u -1.5 in front of the sights.
+- Look at aiming and both reloads after changes, not just the hip view: large plain areas only show up close while aiming.
+
 ## Tests (headless Chrome via Playwright)
 - One-time setup: `python3 -m venv .venv && .venv/bin/pip install playwright` and `cd tests && npm install` (installs
   three.js for the test pages). Run tests with `.venv/bin/python`. The tests use the installed Google Chrome.
@@ -126,6 +197,7 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
     `botstats.py` also prints fight moves per bot-minute by rank.
   - `tests/awareness.py`: minimap / sound reaction by rank and blindsided deaths (killed by someone never noticed;
     ~15-18%, mostly crossfire while fighting someone else). Most turns toward pings are from hearing the gunfire.
+  - `tests/jitter.py`: back-and-forth looks, running back and facing walls, with causes (numbers above). Not in the suite.
   - `tests/styleprobe.py --style slayer --rank 0.85`: one playstyle at a set rank: time by state, why it looks where
     it looks, retreats per minute by reason, moving toward/away from known enemies.
   - `tests/vsplayer.py`: bots vs a test player (invulnerable, not shooting) that stands still, strafes steadily,
@@ -139,6 +211,10 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
   - `tests/clips.py`: records captioned GIFs (+ contact sheets) of bots in Spectate doing specific things into
     `tests/out/clips/` (git-ignored): aim at high/low rank, movement tricks, patient players, the hill. For eyeballing "does it look
     human"; read the `_sheet.jpg` files to review quickly. About a minute.
+  - `tests/gfx.py --tag x`: fixed views on every map to `tests/out/gfx_*_x.png` and GPU ms per frame by quality. Compare against
+    the old build in back-to-back runs: a single run varied by 50% with other load on the Mac.
+  - `tests/zenith.py`: Zenith's layout (symmetry, reachability, pens), the player and bots clearing every jump link, missed
+    jumps fatal; `--shots` saves views to `tests/out/zen_*.png`. Run it after any change to the layout or movement.
   - `tests/spec.py`: Spectate mode. `tests/hpsim.py`: Hardpoint bot matches.
 - Test output (screenshots saved with a bare file name, clips) goes to `tests/out/` (git-ignored; `_harness.py`
   redirects `page.screenshot`), so the project folder stays clean.
@@ -152,10 +228,13 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 | File | What it holds |
 |---|---|
 | `00_sfx.js` | Embedded sound effects |
-| `01_core.js` | Settings, weapons, maps (Skydock, Spire), collision, pathfinding (`findPath` with cost) |
+| `01_core.js` | Settings, weapons, maps (Skydock, Spire, Zenith), collision, pathfinding (`findPath` with cost, jump links) |
+| `01t_surfaces.js` | Map surfaces drawn in code: colour, normal and roughness maps, wear, baked corner shading |
 | `02_render.js` | Renderer, bloom chain (RenderPass, viewmodel, UnrealBloom, hurt, output), materials, skyline |
+| `02s_space.js` | Zenith's scenery: stars, planet, warships, fighters, shuttles, space elevator, asteroids, solar wings |
 | `03_audio.js` | Audio (`play2D`, `playAt`) |
 | `04_combat.js` | Shared soldier logic: firing, hitboxes (`rayHit`), damage, melee, grenades |
+| `04g_guns.js` | Gun, glove and grenade models (first person and the bots' rifle), muzzle flash |
 | `05_player.js`, `05c_camera.js`, `05r_reload.js` | Player controls, stances (tap crouch, hold for prone), camera bob, reload animations |
 | `05g_pad.js` | Controller support (Switch Pro), menu navigation, button glyph hints |
 | `06_bots.js` | Bot body and core: model, team knowledge (TEAM_INTEL, pings, dangerGrid), map data, `Bot` (spawn, gun, damage, cover, paths, perches, update loop, your movement speeds) |
@@ -168,6 +247,7 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 | `07_game.js` | Game loop, modes (TDM 75, Hardpoint 250), HUD, scoreboard, menus, settings, killstreaks |
 | `07s_spectate.js` | Spectate (bot testing) mode: watch any bot first or third person |
 | `shell.html` | Page layout, HUD, menus, CSS |
+| `tools/build.py` | Builds `index.html` from `src/` |
 | `tools/dev.py` | Dev server |
 | `tools/sfx_design.py` | Builds the sound effects (CC0 Kenney samples + synthesis) that go into `00_sfx.js` |
 
@@ -180,6 +260,8 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 - After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; the full suite before shipping.
 
 ## Things to remember
+- First-shot win rate needs a big sample: 150 s runs gave 58-67%, 700 s x 6 (722 fights) gave 69% (82% counting victims who
+  never fired back). Don't tune on one short run.
 - Game variables (`game`, `settings` ...) live inside the module: a test can't reach them with `page.evaluate`;
   put the code in the injected hook and expose a `window.__xxx` function.
 - A corrective flick that fires whenever the crosshair is off also cancels the hand's own noise (Recruits hit a
@@ -201,6 +283,11 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
   `pos.y + eye`.
 - Hiding a test enemy by dropping it below the map doesn't hide it on Skydock (open void); move it far away instead.
   Parking a bot at y -50 kills it by the void every frame: exclude it from fall counts.
+- First-shot wins (2026-12-21, ~1,900 kills each): one-on-one, both firing, 67% now vs 71% before Zenith; counting third-party damage
+  and old exchanges made `sanity.py` read lower and jump 58-67% between runs. It now counts clean one-on-ones only; ~130 fights a
+  run still means about +-4%, so don't tune bots on one run.
+- The wall-hack hunt check counts hunts, not samples (one lucky hunt was sampled up to 20+ times and failed the suite), plus a check
+  over all six matches. After changing it, prove it still fails a cheating bot (a copy where 25% of hunts go to a true position).
 - Wall-hack hunt-to-hidden: a few hunts onto a hidden enemy happen by luck, so it fails only if the count is too high
   to be chance (Poisson, p < 0.001 at max(chance, 0.5%)). The strict checks (unexplained knowledge, targets without
   sight) must always be exactly 0.

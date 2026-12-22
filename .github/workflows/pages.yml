@@ -1,4 +1,4 @@
-# Deploys the built game (index.html, made by `python3 build.py`) to GitHub Pages on every push to main.
+# Deploys the built game (index.html, made by `python3 tools/build.py`) to GitHub Pages on every push to main.
 name: Deploy to GitHub Pages
 on:
   push:

@@ -77,6 +77,10 @@ JOBS = [
     dict(name='aim-low', hash='#mode=tdm', styles=[], third=False, low=True, want=['engage'], n=2, secs=150, level='recruit'),
     dict(name='moves', hash='#mode=tdm', styles=['slayer', 'flanker'], third=True, low=False, want=['slide:', 'hop:jump-shot', 'hop:dodge', 'dbl:air-dodge', 'crouch:strafe-spam', 'hop:bhop'], n=4, secs=240, level='veteran'),
     dict(name='patient', hash='#map=spire&mode=tdm', styles=['anchor', 'lurker'], third=True, low=False, want=['peek:', 'prone:', 'nade:', 'crouch:low-cover'], n=3, secs=240, level='veteran'),
+    dict(name='cancel', hash='#map=zenith&mode=tdm', styles=['slayer', 'flanker'], third=True, low=False, want=['hop:slide-cancel'], n=2, secs=60, level='master'),
+    dict(name='support', hash='#map=zenith&mode=hp', styles=['support'], third=False, low=False, want=['plan:', 'crouch:', 'nade:'], n=3, secs=60, level='regular'),
+    dict(name='corner', hash='#map=zenith&mode=tdm', styles=['anchor', 'objective', 'support', 'lurker'], third=False, low=False, want=['peek:corner-contact', 'peek:corner-sightline'], n=3, secs=60, level='master'),
+    dict(name='gaps', hash='#map=zenith&mode=hp', styles=['objective', 'flanker', 'slayer'], third=True, low=False, want=['hop:gap'], n=3, secs=150, level='veteran'),
     dict(name='hill', hash='#map=spire&mode=hp', styles=['objective', 'support'], third=True, low=False, want=['nade:hill-clear', 'plan:rotate', 'engage', 'slide:'], n=2, secs=200, level='regular'),
 ]
 

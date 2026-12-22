@@ -4,7 +4,6 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // =====================================================================  constants & helpers
 const $ = id => document.getElementById(id);
@@ -159,6 +158,59 @@ const MAPS = {
       '######################',
     ],
   },
+  zenith: {
+    name: 'Zenith Station', title: 'ZENITH STATION · IN ORBIT ABOVE SKYDOCK 9',
+    blurb: 'A broken orbital station: long outer spines, a tight reactor core, and two islands you can only reach by jumping.',
+    ceiling: Infinity, indoor: false, space: true, laneX: 28,
+    jumps: true,       // bots may cross open void by jumping (JUMP_LINKS)
+    voidR: 1,          // much of the station is near an edge, so "near the void" means the next cell only
+    // No respawning on the two jump-only islands: cell rects [x1, y1, x2, y2].
+    noSpawn: [[7, 24, 11, 28], [22, 9, 26, 13]],
+    shadow: 82, orbit: [70, 30],
+    start: { gx: [9.4, 7.9, 10.9, 12.3], gy: 35.2, back: [[8.6, 36.3], [11.6, 36.3]] }, pen: [[6, 34, 14, 34], [14, 34, 14, 37]],
+    banners: { y: 7.6, w: 14, h: 3.5, xs: [-18, 18] },
+    hills: [{ name: 'Reactor Core', r: [13, 15, 20, 22] }, { name: 'West Island', r: [7, 24, 11, 28] }, { name: 'North Habitat', r: [7, 8, 11, 12] }, { name: 'East Island', r: [22, 9, 26, 13] }, { name: 'South Habitat', r: [22, 25, 26, 29] }],
+    rows: [
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+      '~~~~~~.b.........b..........~~~~~~',
+      '~~~~~~.....m..H....H...b.b..~~~~~~',
+      '~~~~~~..HH..b...PP..........~~~~~~',
+      '~L......HH.....jPP..m...c.......L~',
+      '~....c......##......##....##.....~',
+      '~.................c..............~',
+      '~..c.~#.##.##~~L...~~~~~~~~~~..c.~',
+      '~...m~#..#..#~~....~~~~~~~~~~....~',
+      '~....~#m...c#~~....~~~.c...~~m...~',
+      '~............~~..c.~~~.....~~....~',
+      '~.c......#..#~~....~~~..P.c~~.c..~',
+      '~....~#..#..#~~.c..~~~..P..~~....~',
+      '~m...~#######~~....~~~m....~~....~',
+      '~....~~~~~~~####..####~~~~~~~....~',
+      '~..c.~~~~~~~#c......m#~~~~~~~...c~',
+      '~....~~~~~~~#..#..##.#~~~~~~~....~',
+      '~....~~~~~~~#.c......#~~~~~~~...m~',
+      '~.......c.......HH...............~',
+      '~...............HH.......c.......~',
+      '~m...~~~~~~~#......c.#~~~~~~~....~',
+      '~....~~~~~~~#.##..#..#~~~~~~~....~',
+      '~c...~~~~~~~#m......c#~~~~~~~.c..~',
+      '~....~~~~~~~####..####~~~~~~~....~',
+      '~....~~....m~~~....~~#######~...m~',
+      '~....~~..P..~~~..c.~~#..#..#~....~',
+      '~..c.~~c.P..~~~....~~#..#......c.~',
+      '~....~~.....~~~.c..~~............~',
+      '~...m~~...c.~~~....~~#c...m#~....~',
+      '~....~~~~~~~~~~....~~#..#..#~m...~',
+      '~.c..~~~~~~~~~~...L~~##.##.#~.c..~',
+      '~..............c.................~',
+      '~.....##....##......##......c....~',
+      '~L.......c...m..PPj.....HH......L~',
+      '~~~~~~..........PP...a..HH..~~~~~~',
+      '~~~~~~..a.a...H....H..m.....~~~~~~',
+      '~~~~~~..........a.........a.~~~~~~',
+      '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+    ],
+  },
 };
 // The active map can be swapped in place (no page reload), so everything map-dependent is rebuilt by setMapData().
 let MAP_ID = MAPS[settings.map] ? settings.map : 'skydock';
@@ -181,6 +233,10 @@ const MAP = {
 const BLOCKS = [];
 const SPAWNS = [[], []];
 const PADS = [];
+// Places where a sprint jump (1-2 cells of void) or a double jump (3 cells) crosses open void: cell index -> [{ to, n }].
+// Straight across only, with a cell to run up from and a cell to spare behind the landing.
+// Links with `box` go over a box instead ('c' low cover: jump; 'm' tall: double jump), on every map.
+const JUMP_LINKS = new Map();
 function setMapData(id) {
   MAP_ID = MAPS[id] ? id : 'skydock'; MAP_DEF = MAPS[MAP_ID];
   MAP.rows = MAP_DEF.rows; MAP.w = MAP.rows[0].length; MAP.h = MAP.rows.length; MAP.ceiling = MAP_DEF.ceiling;
@@ -196,6 +252,21 @@ for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) {
   if (c === 'b') SPAWNS[1].push(p.clone());
   if (c === 'j') PADS.push(p.clone());
 }
+  JUMP_LINKS.clear();
+  // Over a single box, on every map: low cover ('c') takes a jump, a tall box ('m') the double jump. Not where the far
+  // side ends at a ledge.
+  for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const box = MAP.at(x + dx, y + dy); if ((box !== 'c' && box !== 'm') || !MAP.walkable(x, y) || !MAP.walkable(x + dx * 2, y + dy * 2) || MAP.at(x + dx * 3, y + dy * 3) === '~') continue;
+    const i = y * MAP.w + x; if (!JUMP_LINKS.has(i)) JUMP_LINKS.set(i, []);
+    JUMP_LINKS.get(i).push({ to: (y + dy * 2) * MAP.w + x + dx * 2, n: 1, box });
+  }
+  if (MAP_DEF.jumps) for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    if (!MAP.walkable(x, y) || !MAP.walkable(x - dx, y - dy)) continue;
+    let n = 0; while (n < 4 && MAP.at(x + dx * (n + 1), y + dy * (n + 1)) === '~') n++;
+    if (!n || n > 3 || !MAP.walkable(x + dx * (n + 1), y + dy * (n + 1)) || !MAP.walkable(x + dx * (n + 2), y + dy * (n + 2))) continue;
+    const i = y * MAP.w + x; if (!JUMP_LINKS.has(i)) JUMP_LINKS.set(i, []);
+    JUMP_LINKS.get(i).push({ to: (y + dy * (n + 1)) * MAP.w + x + dx * (n + 1), n });
+  }
 }
 setMapData(MAP_ID);
 
@@ -228,7 +299,8 @@ function lineClear(a, b) {
 
 // 8-way A* over walkable cells.
 // cost/k (optional): extra cost per cell, e.g. a danger grid of known enemy sightlines.
-function findPath(sx, sy, gx, gy, cost = null, k = 0) {
+// Jumps over the void (JUMP_LINKS) are neighbours too, at an extra cost times jumpK (a jump is a risk).
+function findPath(sx, sy, gx, gy, cost = null, k = 0, jumpK = 1) {
   if (!MAP.walkable(sx, sy) || !MAP.walkable(gx, gy)) return null;
   const W = MAP.w, N = W * MAP.h, g = new Float32Array(N).fill(1e9), parent = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
   const open = [[sy * W + sx, 0]];
@@ -249,6 +321,12 @@ function findPath(sx, sy, gx, gy, cost = null, k = 0) {
       const ni = ny * W + nx; if (closed[ni]) continue;
       const ng = g[cur] + (dx && dy ? 1.4142 : 1) + (cost ? cost[ni] * k : 0);
       if (ng < g[ni]) { g[ni] = ng; parent[ni] = cur; open.push([ni, ng + hfn(nx, ny)]); }
+    }
+    const links = JUMP_LINKS.get(cur);
+    if (links) for (const L of links) {
+      if (closed[L.to]) continue;
+      const ng = g[cur] + L.n + 1 + (L.box ? (L.box === 'c' ? 0.7 : 1.4) : L.n < 3 ? 3 : 6) * jumpK + (cost ? cost[L.to] * k : 0);
+      if (ng < g[L.to]) { g[L.to] = ng; parent[L.to] = cur; open.push([L.to, ng + hfn(L.to % W, (L.to / W) | 0)]); }
     }
   }
   if (goal !== sy * W + sx && parent[goal] < 0) return null;
@@ -284,11 +362,12 @@ function groundHeight(x, z, r, feet) {
   return h;
 }
 function moveBody(e, dt) {
-  const r = e.radius;
+  const r = e.radius, sunk = e.pos.y < -STEP && e.pos.y > -4 - e.height && !MAP.floorUnder(e.pos.x, e.pos.z);
   for (const axis of ['x', 'z']) {
     const step = e.vel[axis] * dt;
     if (!step) continue;
     e.pos[axis] += step;
+    if (sunk && MAP.floorUnder(e.pos.x, e.pos.z)) { e.pos[axis] -= step; e.vel[axis] = 0; e.blocked = true; continue; }   // missed the ledge: you hit the side of the hull, not the inside of it
     for (const b of BLOCKS) {
       if (b.maxy <= e.pos.y + STEP || b.miny >= e.pos.y + e.height) continue;
       if (e.pos.x + r <= b.minx || e.pos.x - r >= b.maxx || e.pos.z + r <= b.minz || e.pos.z - r >= b.maxz) continue;

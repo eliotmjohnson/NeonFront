@@ -1,6 +1,6 @@
 """How the bots actually play: headless bot-only matches, measured.
 
-    .venv/bin/python tests/botstats.py                     4 matches (TDM + Hardpoint, both maps), Varied lobby
+    .venv/bin/python tests/botstats.py                     6 matches (TDM + Hardpoint, all maps), Varied lobby
     .venv/bin/python tests/botstats.py --level veteran     lobby difficulty
     .venv/bin/python tests/botstats.py --secs 300 --json   match length (game seconds); raw numbers as JSON
 
@@ -32,7 +32,7 @@ window.__botstats = (secs, level, fair) => {
   const oUpd = Bot.prototype.update; Bot.prototype.update = function (dt) { who = this; oUpd.call(this, dt); who = null; };
   const oAct = botAct; botAct = (kind, why) => { oAct(kind, why); if (who && who.P) { const b = who.P.rank < 0.35 ? 'low' : who.P.rank < 0.65 ? 'mid' : 'high', k = kind + ':' + why; L.byRank[b][k] = (L.byRank[b][k] || 0) + 1; } };
   L.falls = []; const oDie = Combatant.prototype.die;
-  Combatant.prototype.die = function (killer, head, wn) { if (wn === 'THE VOID' && this.P && !(fair && this === game.roster[11].ent)) L.falls.push(`${this.state}${gameTime < this.fleeUntil ? ' fleeing' : ''}${this.lastAct && gameTime - this.lastAct.t < 3 ? ' after ' + this.lastAct.what : ''}${gameTime - this.lastDamage < 2 ? ' hit' : ''}`); return oDie.call(this, killer, head, wn); };
+  Combatant.prototype.die = function (killer, head, wn) { if (wn === 'THE VOID' && this.P && !(fair && this === game.roster[11].ent)) L.falls.push(`${this.gap ? `missed ${this.gap.n}-cell jump${this.gap.late ? ' (ran off late)' : ''}${this.boostUsed ? '' : ' no thruster'} rank ${this.P.rank.toFixed(2)}, ` : ''}${this.state}${gameTime < this.fleeUntil ? ' fleeing' : ''}${this.lastAct && gameTime - this.lastAct.t < 3 ? ' after ' + this.lastAct.what : ''}${gameTime - this.lastDamage < 2 ? ' hit' : ''}`); return oDie.call(this, killer, head, wn); };
   const dt = 1 / 60;
   for (let i = 0; i < secs / dt; i++) {
     gameTime += dt; game.updatePhase(dt);
@@ -103,7 +103,7 @@ def report(runs):
         tot = {}
         for r in runs:
             for k, v in r['byRank'][b].items(): tot[k] = tot.get(k, 0) + v
-        keys = ['hop:strafe-jump', 'hop:jump-shot', 'hop:dodge', 'dbl:air-dodge', 'prone:drop-shot', 'prone:drop-shot-losing', 'crouch:strafe-spam', 'slide:fight-entry', 'reload:cancel', 'ads:stay-for-next', 'back-off:losing']
+        keys = ['peek:corner-contact', 'peek:corner-sightline', 'corner:found', 'corner:step-back', 'hop:slide-cancel', 'hop:slide-cancel-fight', 'slide:speed', 'dbl:travel', 'hop:box', 'dbl:tall-box', 'hop:strafe-jump', 'hop:jump-shot', 'hop:dodge', 'dbl:air-dodge', 'prone:drop-shot', 'prone:drop-shot-losing', 'crouch:strafe-spam', 'slide:fight-entry', 'slide:entry', 'reload:cancel', 'ads:stay-for-next', 'back-off:losing']
         print(f'  fight moves per bot-minute, rank {b:4}: ' + ', '.join(f"{k} {tot.get(k, 0) / bm:.2f}" for k in keys if tot.get(k)))
     plans, why = {}, {}
     for r in runs:
@@ -121,14 +121,14 @@ async def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--level', default='varied'); ap.add_argument('--secs', type=int, default=300)
     ap.add_argument('--only', help='e.g. tdm-skydock'); ap.add_argument('--json', action='store_true'); ap.add_argument('--fair', action='store_true'); a = ap.parse_args()
     open(f'{ROOT}/tests/{PAGE}', 'w').write(page_html()); srv = serve()
-    cfgs = [('tdm', 'skydock'), ('hp', 'skydock'), ('tdm', 'spire'), ('hp', 'spire')]
+    cfgs = [('tdm', 'skydock'), ('hp', 'skydock'), ('tdm', 'spire'), ('hp', 'spire'), ('tdm', 'zenith'), ('hp', 'zenith')]
     if a.only: cfgs = [c for c in cfgs if '-'.join(c) == a.only]
     async with async_playwright() as p:
         br = await p.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS)
         async def run(mode, mapname):
             pg = await br.new_page(); errs = []
             pg.on('pageerror', lambda e: errs.append(str(e)))
-            await pg.goto(f'http://localhost:{PORT}/{PAGE}#mode={mode}' + ('&map=spire' if mapname == 'spire' else '')); await ready(pg)
+            await pg.goto(f'http://localhost:{PORT}/{PAGE}#mode={mode}' + ('' if mapname == 'skydock' else '&map=' + mapname)); await ready(pg)
             r = await pg.evaluate(f"window.__botstats({a.secs}, '{a.level}', {'true' if a.fair else 'false'})"); r['errors'] = errs[:5]; await pg.close(); return r
         runs = await asyncio.gather(*(run(m, mp) for m, mp in cfgs))
         await br.close()

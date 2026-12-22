@@ -1,11 +1,11 @@
 """Build NEON FRONT into one self-contained HTML file.
 
-    python3 build.py          writes index.html (project root). Just open index.html and play.
+    python3 tools/build.py    writes index.html (project root). Just open index.html and play.
     python3 tools/dev.py      dev server: the page rebuilt from src/ on every load, at http://localhost:8800.
 """
 import glob, os
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 THREE = '0.180.0'
 
 

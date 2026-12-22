@@ -18,9 +18,24 @@ const vmScene = new THREE.Scene();
 const vmCamera = new THREE.PerspectiveCamera(58, 1, 0.01, 10);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
-const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environment = envTex;
-vmScene.environment = envTex;
+// What shiny things reflect: a small scene per map (sky, sun or light panels, neon), baked once each.
+//   top / mid / low: colours overhead, at the horizon and below; lights: [x, y, z, width, height, colour, strength]
+const ENVS = {
+  city: { top: 0x6a5f96, mid: 0xb08a9c, low: 0x5a5a70, k: 2.1, lights: [[-11, 6, -15, 6, 6, 0xffb48c, 14], [14, 4, 2, 1, 16, 0x7fdcff, 8], [-4, 4, 15, 16, 1, 0xff86a4, 6], [5, 14, 0, 9, 4, 0xc4bcff, 8]] },
+  office: { top: 0x8a8494, mid: 0x968c98, low: 0x5c5862, k: 2.1, lights: [[-6, 12, -8, 3, 9, 0xfff0dc, 12], [-6, 12, 7, 3, 9, 0xfff0dc, 12], [6, 12, -8, 3, 9, 0xfff0dc, 12], [6, 12, 7, 3, 9, 0xfff0dc, 12], [-17, 4, 0, 26, 6, 0xffb48c, 4]] },
+  space: { top: 0x55596a, mid: 0x7d8394, low: 0x6f86a4, k: 2.1, lights: [[9, 11, 9, 4, 4, 0xfff4e4, 40], [-14, 4, 0, 1, 18, 0x7fdcff, 8], [2, 4, -15, 18, 1, 0xff9cb0, 5], [-6, 13, -7, 10, 4, 0xc4d2f4, 10]] },
+};
+const envCache = {};
+function envFor(name) {
+  if (envCache[name]) return envCache[name];
+  const E = ENVS[name], s = new THREE.Scene(), c = h => new THREE.Color(h).multiplyScalar(E.k);
+  s.add(new THREE.Mesh(new THREE.SphereGeometry(40, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: c(E.top) }, b: { value: c(E.mid) }, d: { value: c(E.low) } },
+    vertexShader: 'varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec3 v; uniform vec3 a, b, d; void main(){ float y = normalize(v).y; gl_FragColor = vec4(y > 0.0 ? mix(b, a, pow(y, 0.55)) : mix(b, d, pow(-y, 0.45)), 1.0); }' })));
+  for (const [x, y, z, w, h, col, k] of E.lights) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); }
+  const t = pmrem.fromScene(s, 0.02).texture; s.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+  return envCache[name] = t;
+}
 
 const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, rt);
@@ -141,16 +156,7 @@ function panels(g, s, n, seam, light) {
   g.fillStyle = seam;
   for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) for (const [ox, oy] of [[6, 6], [step - 6, 6], [6, step - 6], [step - 6, step - 6]]) { g.beginPath(); g.arc(x * step + ox, y * step + oy, s / 256, 0, 7); g.fill(); }
 }
-const TEX = {
-  deck: canvasTex(512, (g, s) => { noiseFill(g, s, '#2a2f3d', 18); panels(g, s, 2, '#0d1017', '#454c5e55'); g.fillStyle = '#ffffff08'; g.fillRect(s * 0.1, s * 0.1, s * 0.3, s * 0.05); }),
-  wall: canvasTex(512, (g, s) => { noiseFill(g, s, '#272c3c', 14); panels(g, s, 4, '#0b0d14', '#5a637a44'); }, 1, 1.6),
-  tower: canvasTex(512, (g, s) => { noiseFill(g, s, '#1a1e2a', 10); g.fillStyle = '#0a0c12'; for (let i = 0; i < 8; i++) g.fillRect(i * s / 8, 0, 3, s); g.fillStyle = '#ffffff0c'; for (let j = 0; j < 12; j++) g.fillRect(0, j * s / 12, s, 2); }, 1, 3),
-  plat: canvasTex(512, (g, s) => { noiseFill(g, s, '#3b4152', 16); panels(g, s, 3, '#141720', '#7a849944'); }),
-  cover: canvasTex(256, (g, s) => {
-    noiseFill(g, s, '#30343f', 16); panels(g, s, 2, '#11131a', '#ffffff18');
-    g.save(); g.beginPath(); g.rect(0, 0, s, s * 0.16); g.clip(); g.fillStyle = '#e9b21f'; g.fillRect(0, 0, s, s * 0.16);
-    g.fillStyle = '#111'; for (let x = -s; x < s * 2; x += s / 6) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + s / 12, 0); g.lineTo(x + s / 12 - s * 0.16, s * 0.16); g.lineTo(x - s * 0.16, s * 0.16); g.fill(); } g.restore();
-  }),
+const TEX = {   // (map surfaces: 01t_surfaces.js)
   glow: canvasTex(128, (g, s) => { const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.25, '#ffffffaa'); gr.addColorStop(1, '#ffffff00'); g.fillStyle = gr; g.fillRect(0, 0, s, s); }),
 };
 function bannerTex(text, color) {
@@ -167,14 +173,14 @@ function bannerTex(text, color) {
 
 // =====================================================================  materials
 const MAT = {
-  deck: new THREE.MeshStandardMaterial({ map: TEX.deck, metalness: 0.75, roughness: 0.38, envMapIntensity: 0.3 }),
-  wall: new THREE.MeshStandardMaterial({ map: TEX.wall, metalness: 0.6, roughness: 0.5, envMapIntensity: 0.28 }),
-  tower: new THREE.MeshStandardMaterial({ map: TEX.tower, metalness: 0.9, roughness: 0.25, envMapIntensity: 0.5 }),
-  plat: new THREE.MeshStandardMaterial({ map: TEX.plat, metalness: 0.55, roughness: 0.45, envMapIntensity: 0.32 }),
-  cover: new THREE.MeshStandardMaterial({ map: TEX.cover, metalness: 0.5, roughness: 0.5, envMapIntensity: 0.28 }),
+  deck: worn(new THREE.MeshStandardMaterial({ ...SURF.deck, metalness: 0.75, roughness: 0.67 })),
+  wall: worn(new THREE.MeshStandardMaterial({ ...SURF.wall, metalness: 0.6, roughness: 0.88 })),
+  tower: worn(new THREE.MeshStandardMaterial({ ...SURF.tower, metalness: 0.9, roughness: 0.44 })),
+  plat: worn(new THREE.MeshStandardMaterial({ ...SURF.plat, metalness: 0.55, roughness: 0.79 })),
+  cover: worn(new THREE.MeshStandardMaterial({ ...SURF.cover, metalness: 0.5, roughness: 0.88 })),
   chrome: new THREE.MeshStandardMaterial({ color: 0x15161c, metalness: 1, roughness: 0.18, envMapIntensity: 1.2 }),
   glass: new THREE.MeshStandardMaterial({ color: 0x9cc8ff, metalness: 0.9, roughness: 0.04, envMapIntensity: 1.4, transparent: true, opacity: 0.13, depthWrite: false }),
-  ceiling: new THREE.MeshStandardMaterial({ map: TEX.wall, color: 0x8a8f9c, metalness: 0.3, roughness: 0.7, envMapIntensity: 0.2 }),
+  ceiling: new THREE.MeshStandardMaterial({ map: SURF.wall.map, normalMap: SURF.wall.normalMap, color: 0x8a8f9c, metalness: 0.3, roughness: 0.7, envMapIntensity: 0.2 }),
 };
 function neonMat(color, k) { return new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(k) }); }
 const NEON = { cyan: new THREE.Color(0.05, 0.8, 1), red: new THREE.Color(1, 0.08, 0.3), orange: new THREE.Color(1, 0.38, 0.04), green: new THREE.Color(0.2, 1, 0.45), violet: new THREE.Color(0.55, 0.2, 1) };
@@ -213,6 +219,7 @@ function applyQuality() {
     scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => (m.needsUpdate = true)); });
   }
   bloom.enabled = q.bloom;
+  spaceQuality();
   if (world.city) world.city.count = world.caps.count = Math.min(q.city, world.cityMax);
   resize();
 }
@@ -259,7 +266,13 @@ function buildArena(M = MAP, off = V3(), decor = false) {
     deck.push([p.x, p.y - 2, p.z, CELL, 4, CELL]);
     if (c === '#') { walls.push([p.x, p.y + 2.5, p.z, CELL, 5, CELL]); strips(x, y, p.y + 4.4, 0.14, n => n !== '#' && n !== 'W'); }
     if (c === 'W') {   // floor-to-ceiling glass: a thin pane in the middle of the cell, framed at each cell edge
+      const outer = x === 0 || y === 0 || x === M.w - 1 || y === M.h - 1;
       const alongZ = x === 0 || x === M.w - 1;
+      if (!outer) {   // a window inside the map: a solid block of armoured glass, the same size as what stops you
+        windows.push([p.x, p.y + 2.5, p.z, CELL - 0.02, 5, CELL - 0.02]);
+        mullions.push([p.x, p.y + 0.15, p.z, CELL + 0.06, 0.3, CELL + 0.06], [p.x, p.y + 4.85, p.z, CELL + 0.06, 0.3, CELL + 0.06]);
+        continue;
+      }
       windows.push([p.x, p.y + 2.5, p.z, alongZ ? 0.06 : CELL, 5, alongZ ? CELL : 0.06]);
       mullions.push([p.x + (alongZ ? 0 : -CELL / 2), p.y + 2.5, p.z + (alongZ ? -CELL / 2 : 0), 0.18, 5, 0.18]);
       mullions.push([p.x, p.y + 0.08, p.z, alongZ ? 0.3 : CELL, 0.16, alongZ ? CELL : 0.3]);
@@ -436,7 +449,7 @@ function buildSky() {
       }`,
   }));
   sky.renderOrder = -10;
-  scene.add(sky);
+  scene.add(sky); world.skies = [sky];
 
   const planetPos = V3(-760, 420, -1150);
   const planet = new THREE.Mesh(new THREE.SphereGeometry(300, 64, 32), new THREE.ShaderMaterial({
@@ -473,6 +486,7 @@ function buildSky() {
   ring.position.copy(planetPos);
   ring.rotation.set(-1.15, 0.25, 0.4);
   scene.add(ring);
+  world.skies.push(planet, ring); for (const o of world.skies) o.visible = !MAP_DEF.space;
 }
 
 // =====================================================================  effects pools
@@ -554,21 +568,33 @@ function updateFx(dt) {
 }
 
 // Per-map lighting and material look. Outdoor values are captured once so switching back restores them.
-const LOOK0 = { hemiI: hemi.intensity, hemiC: hemi.color.getHex(), hemiG: hemi.groundColor.getHex(), sunI: sun.intensity, bloom: bloom.strength, deckM: MAT.deck.metalness, deckR: MAT.deck.roughness, fog: scene.fog ? scene.fog.density : 0 };
+const LOOK0 = { sunC: sun.color.getHex(), rimI: rim.intensity,  hemiI: hemi.intensity, hemiC: hemi.color.getHex(), hemiG: hemi.groundColor.getHex(), sunI: sun.intensity, bloom: bloom.strength, deckM: MAT.deck.metalness, deckR: MAT.deck.roughness, fog: scene.fog ? scene.fog.density : 0 };
 function applyMapLook() {
+  scene.environment = vmScene.environment = envFor(MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city');
   hemi.intensity = LOOK0.hemiI; hemi.color.setHex(LOOK0.hemiC); hemi.groundColor.setHex(LOOK0.hemiG);
   sun.intensity = LOOK0.sunI; bloom.strength = LOOK0.bloom; MAT.deck.metalness = LOOK0.deckM; MAT.deck.roughness = LOOK0.deckR;
   if (scene.fog) scene.fog.density = LOOK0.fog;
+  sun.color.setHex(LOOK0.sunC); sun.position.copy(MAP_DEF.space ? SPACE_SUN : SUN_DIR).multiplyScalar(80); rim.intensity = LOOK0.rimI;
+  const sc = sun.shadow.camera, sr = MAP_DEF.shadow || 48;   // half-width of the area that gets shadows
+  if (sc.right !== sr) { sc.left = sc.bottom = -sr; sc.right = sc.top = sr; sc.updateProjectionMatrix(); }
+  for (const o of world.skies || []) o.visible = !MAP_DEF.space;
+  if (MAP_DEF.space) {   // hard white sun, blue light coming up from the planet, no haze
+    hemi.intensity = 0.7; hemi.color.set(0x8a93c8); hemi.groundColor.set(0x16335c);
+    sun.color.set(0xfff1df); sun.intensity = 2.5; rim.intensity = 0.45; bloom.strength = 0.5;
+    MAT.deck.metalness = 0.5; MAT.deck.roughness = 0.9;   // the hard sun glares on polished floor
+    if (scene.fog) scene.fog.density = 0;
+    return;
+  }
   if (!MAP_DEF.indoor) return;
   hemi.intensity = 0.8; hemi.color.set(0xb6a4ff); hemi.groundColor.set(0x2a2230);   // warm office fill
   sun.intensity = 0.85;                 // low dusk sun through the west glass, not a floodlight
   bloom.strength = 0.45;                // light panels and neon in a closed room glow less
-  MAT.deck.metalness = 0.35; MAT.deck.roughness = 0.62;   // office flooring: less mirror-like sun glare
+  MAT.deck.metalness = 0.35; MAT.deck.roughness = 1.05;   // office flooring: less mirror-like sun glare
   if (scene.fog) scene.fog.density = LOOK0.fog * 0.35;
 }
 // Tear down the current map's scenery and build the active one.
 function rebuildWorld() {
   for (const o of [...world.mapRoot.children]) { world.mapRoot.remove(o); if (o.isInstancedMesh) o.dispose?.(); }
-  world.pylons = []; world.pads = []; world.cars = []; world.padMesh = null;
-  buildArena(); buildCity(); applyMapLook();
+  world.pylons = []; world.pads = []; world.cars = []; world.padMesh = null; world.city = world.caps = world.traffic = null;
+  bakeCorners(); buildArena(); if (MAP_DEF.space) buildSpace(); else buildCity(); applyMapLook();
 }
