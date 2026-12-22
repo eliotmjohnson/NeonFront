@@ -203,7 +203,10 @@ scene.add(rim);
 const FLASHES = [];
 for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffffff, 0, 14, 2); scene.add(l); FLASHES.push({ light: l, t: 0, life: 1, peak: 0 }); }
 let flashIdx = 0;
+// Through a scope a glow made for the normal view fills the screen (a kill's is 5 m wide), so glows shrink and dim as you zoom.
+function zoomK() { return clamp(Math.tan(camera.fov * Math.PI / 360) / 0.6 * 1.3, 0.3, 1); }
 function flash(pos, color, peak = 40, life = 0.12, dist = 14) {
+  peak *= zoomK();
   const f = FLASHES[flashIdx++ % FLASHES.length];
   f.light.position.copy(pos); f.light.color.copy(color); f.light.distance = dist; f.peak = peak; f.life = life; f.t = 0;
 }
@@ -524,6 +527,7 @@ function tracer(a, b, color, width = 0.02, life = 0.07) {
 }
 function glowAt(pos, color, size = 0.6, life = 0.14, k = 4) {
   const g = FX.sprites[FX.spi++ % FX.sprites.length];
+  const z = zoomK(); size *= z; k *= Math.sqrt(z);
   g.s.position.copy(pos); g.col.copy(color).multiplyScalar(k); g.s.material.color.copy(g.col);
   g.s.scale.setScalar(size); g.s.visible = true; g.t = 0; g.life = life; g.size = size;
 }

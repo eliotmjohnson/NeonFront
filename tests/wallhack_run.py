@@ -25,6 +25,8 @@ hook='''window.__wallhack = (mode, secs) => {
     if (game.reconActive(team)) return 'recon drone';
     const sp = Math.hypot(e.vel.x, e.vel.z);
     if (sp > 1.2 && ENTITIES.some(t => t.team === team && !t.dead && t.pos.distanceTo(e.pos) < 28)) return 'footsteps';
+    /* a spinning Cyclone or a charging Judge can be heard (you hear it too, up to 35-40 m) */
+    if ((e.charging() || e.spin > 0.3) && ENTITIES.some(t => t.team === team && !t.dead && t.pos.distanceTo(e.pos) < 23.5)) return 'spin-up / charge hum';
     return null;
   }
   const origNote = noteEnemy;

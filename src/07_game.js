@@ -182,7 +182,7 @@ const hud = {
     this.set('sv', String(game.scores[my])); this.set('ss', String(game.scores[th]));
     this.set('timer', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
     $('bv').firstChild.style.width = `${(game.scores[my] / game.limit) * 100}%`; $('bs').firstChild.style.width = `${(game.scores[th] / game.limit) * 100}%`;
-    { const vt = my; this.show('recon', game.reconActive(vt)); if (game.reconActive(vt)) this.set('recon', `RECON DRONE ACTIVE · ${Math.ceil(game.recon[vt] - T)}`); }
+    { const vt = my; this.show('recon', game.reconActive(vt)); if (game.reconActive(vt)) this.set('recon', isHP() ? '158px' : '114px', 'top'), this.set('recon', `RECON DRONE ACTIVE · ${Math.ceil(game.recon[vt] - T)}`); }
     this.set('feed', game.feed.slice().reverse().map(f => `<div>${f.killer ? `<span style="color:${TEAM_CSS[f.kt === my ? 0 : 1]}">${this.esc(f.killer)}</span> <span class="w">[${this.esc(f.weapon)}${f.head ? ' · HS' : ''}]</span> ` : `<span class="w">[${this.esc(f.weapon)}]</span> `}<span style="color:${TEAM_CSS[f.vt === my ? 0 : 1]}">${this.esc(f.victim)}</span></div>`).join(''), 'html');
 
     this.show('vitals', alive); this.show('ammo', alive);
@@ -193,9 +193,11 @@ const hud = {
       this.set('boost', p.boostUsed ? 'BOOST SPENT' : 'BOOST READY'); this.set('boost', p.boostUsed ? '#8f9bb3' : '#22d3ff', 'color');
       const w = p.weapon, a = p.mag, low = a.mag <= Math.max(1, w.mag / 4);
       this.set('wname', w.name); this.set('mag', String(a.mag)); this.set('mag', low ? '#ffc83d' : '#ffffff', 'color'); this.set('res', settings.infAmmo ? '/ ∞' : `/ ${a.reserve}`);
-      this.set('pips', Array.from({ length: w.mag }, (_, i) => `<i class="${i < a.mag ? '' : 'e'}"></i>`).join(''), 'html'); this.set('pips', low ? '#ffc83d' : '#ffffff', 'color');
+      const big = w.mag > 40;
+      if (big) this.set('pips', `<u style="width:${(a.mag / w.mag * 100).toFixed(1)}%"></u>`, 'html'); else this.set('pips', Array.from({ length: w.mag }, (_, i) => `<i class="${i < a.mag ? '' : 'e'}"></i>`).join(''), 'html'); this.set('pips', low ? '#ffc83d' : '#ffffff', 'color');
       this.set('equip', `Frag ×${p.grenades}`);
-      this.set('slots', '');
+      const other = !game.spectate && p.weapons && p.weapons[1 - p.cur]; if ($('pips').classList.contains('bar') !== big) $('pips').classList.toggle('bar', big);
+      this.set('slots', other ? `${other.short} · ${p.ammo[1 - p.cur].mag}` : ''); this.set('wname', '#' + w.trim.getHexString(), 'color');
       const reward = game.rewards[0];
       this.show('reward', !!reward);
       if (reward) { this.set('reward', `${KEYH('streak')} ${reward === 'recon' ? 'RECON DRONE' : 'ORBITAL STRIKE'}`, 'html'); this.set('reward', reward === 'recon' ? '#22d3ff' : '#ff7a1a', 'color'); $('reward').style.opacity = 0.6 + 0.4 * Math.sin(T * 6); }
@@ -203,8 +205,8 @@ const hud = {
       this.set('prog', nx ? `Streak ${game.streak} / ${nx} · next: ${nx === 3 ? 'Recon Drone' : 'Orbital Strike'}` : `Streak ${game.streak}`);
       this.show('reload', p.reloading); if (p.reloading) $('reload').firstChild.style.width = `${p.reloadProgress() * 100}%`;
       const cook = p.gn && p.gn.cookT !== undefined && p.gn.held ? p.gn.cookT : -1;
-      const prompt = cook >= 0 ? `COOKING ${Math.max(0, GREN_FUSE - cook).toFixed(1)}` : p.reloading ? '' : a.mag === 0 && a.reserve === 0 ? 'NO AMMO · SWAP WEAPON' : low ? `${KEYH('reload')} RELOAD` : '';
-      this.set('prompt', prompt, 'html'); this.set('prompt', cook >= 0 ? (GREN_FUSE - cook < 0.8 ? '#ff3b4e' : '#ffc83d') : a.mag === 0 && a.reserve === 0 ? '#ff3b4e' : '#ffc83d', 'color');
+      const prompt = cook >= 0 ? `COOKING ${Math.max(0, GREN_FUSE - cook).toFixed(1)}` : p.reloading ? '' : a.mag === 0 && a.reserve === 0 ? 'NO AMMO · SWAP WEAPON' : low ? `${KEYH('reload')} RELOAD` : scopeOn(p) && !game.spectate ? (p.winded ? 'OUT OF BREATH' : p.steady ? '' : `${KEYH('steady')} HOLD BREATH`) : '';
+      this.set('prompt', prompt, 'html'); this.set('prompt', scopeOn(p) ? 'calc(50% + 31vh)' : '', 'top'); this.set('prompt', cook >= 0 ? (GREN_FUSE - cook < 0.8 ? '#ff3b4e' : '#ffc83d') : a.mag === 0 && a.reserve === 0 ? '#ff3b4e' : '#ffc83d', 'color');
     } else { this.set('prompt', '', 'html'); this.show('reload', false); }
 
     const kp = T - game.lastKill, ap = T - (game.assistT ?? -100);
@@ -241,7 +243,7 @@ const hud = {
     $('toast').style.opacity = T - this.toastT < 1.5 ? 1 : 0;
 
     this.show('death', game.state === 'play' && p.dead && !game.over);
-    if (p.dead && !game.over) { this.set('dby', `by ${game.killerName}`); const r = game.roster[0].respawnAt; this.set('dtime', `Redeploying in ${Math.max(0, r - T).toFixed(1)}`); }
+    if (p.dead && !game.over) { this.set('dby', `by ${game.killerName}`); const r = game.roster[0].respawnAt; this.set('dtime', `Redeploying in ${Math.max(0, r - T).toFixed(1)}`); this.set('dload', `${KEYH('loadout')} change loadout`, 'html'); }
     // Hardpoint status: what the hill is doing, from your team's side, and how long it has left.
     const hpOn = isHP() && game.state === 'play' && game.phase !== 'intro' && !game.over;
     this.show('hpbox', hpOn);
@@ -284,6 +286,7 @@ const hud = {
     // Spectating: the watched bot's crosshair, aim and grenade warnings (first person only).
     const cp = game.spectate ? specView() || player : player;
     if (!cp.dead && !(game.spectate && SPEC.third)) {
+      this.scopeView(g, cp, cx, cy);
       // Crosshair
       // Gap = where the edge of the bullet cone lands on screen. Uses the vertical FOV and screen height (exact);
       // multiplying the vertical angle by the aspect ratio overstated the view and drew the gap ~30% too tight.
@@ -297,7 +300,13 @@ const hud = {
           g.strokeStyle = `rgba(255,255,255,${alpha})`; g.lineWidth = 2; g.beginPath(); g.moveTo(cx + dx * gap, cy + dy * gap); g.lineTo(cx + dx * (gap + len), cy + dy * (gap + len)); g.stroke();
         }
         g.fillStyle = `rgba(255,255,255,${alpha})`; g.fillRect(cx - 1, cy - 1, 2, 2);
-      } else if (cp.cur === 1 && !game.over) { g.fillStyle = 'rgba(255,200,61,.9)'; g.fillRect(cx - 2, cy - 2, 4, 4); }
+      } else if (cp.weapon.pellets > 1 && !game.over) { g.fillStyle = 'rgba(255,200,61,.9)'; g.fillRect(cx - 2, cy - 2, 4, 4); }
+      // Spin-up and charge: an arc round the crosshair that fills up.
+      const w = cp.weapon, fill = w.mode === 'spin' ? cp.spin || 0 : w.mode === 'charge' && cp.charging && cp.charging() ? cp.chargeA() : 0;
+      if (fill > 0.02 && !game.over) {
+        g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(cx, cy, 30, Math.PI * 0.75, Math.PI * 2.25); g.stroke();
+        g.strokeStyle = fill >= 1 ? '#fff' : '#' + w.trim.getHexString(); g.beginPath(); g.arc(cx, cy, 30, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * fill)); g.stroke();
+      }
       // Hitmarker
       const hs = T - cp.hitT;
       if (hs < 0.3) {
@@ -322,6 +331,23 @@ const hud = {
     this.hpMarker(g, T, p);
     this.nameTags(g, T, p, cx, cy);
     this.minimap(g, T, p);
+  },
+  // The full-screen scope: black all round, a fine cross with range marks and a red dot, blurred edge.
+  scopeView(g, cp, cx, cy) {
+    if (!cp.weapon || cp.weapon.scope !== 'full' || cp.ads < 0.7) return;
+    const on = scopeOn(cp), R = cy * 0.86;
+    if (!on) { g.fillStyle = `rgba(0,0,0,${clamp((cp.ads - 0.7) / 0.23, 0, 1) * 0.85})`; g.fillRect(0, 0, this.w, this.h); return; }
+    g.fillStyle = '#000'; g.beginPath(); g.rect(0, 0, this.w, this.h); g.arc(cx, cy, R, 0, Math.PI * 2, true); g.fill();
+    const q = g.createRadialGradient(cx, cy, R * 0.8, cx, cy, R); q.addColorStop(0, 'rgba(0,0,0,0)'); q.addColorStop(1, 'rgba(0,0,0,.95)'); g.fillStyle = q; g.beginPath(); g.arc(cx, cy, R + 1, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(190,240,255,.28)'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, R * 0.985, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = 'rgba(0,0,0,.92)';
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      g.lineWidth = 1.5; g.beginPath(); g.moveTo(cx + dx * 7, cy + dy * 7); g.lineTo(cx + dx * R, cy + dy * R); g.stroke();
+      g.lineWidth = 5; g.beginPath(); g.moveTo(cx + dx * R * 0.52, cy + dy * R * 0.52); g.lineTo(cx + dx * R, cy + dy * R); g.stroke();
+      g.lineWidth = 1.5; for (let i = 1; i <= 4; i++) { const k = R * 0.1 * i, t = i % 2 ? 5 : 9; g.beginPath(); g.moveTo(cx + dx * k - dy * t, cy + dy * k - dx * t); g.lineTo(cx + dx * k + dy * t, cy + dy * k + dx * t); g.stroke(); }
+    }
+    g.fillStyle = '#ff3b4e'; g.beginPath(); g.arc(cx, cy, 2.2, 0, Math.PI * 2); g.fill();
+    if (cp.breath !== undefined && cp.breath < 0.995) { g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(cx - 60, cy + R * 0.66, 120, 3); g.fillStyle = cp.winded ? '#ff7a1a' : '#bfefff'; g.fillRect(cx - 60, cy + R * 0.66, 120 * cp.breath, 3); }
   },
   // Hardpoint waypoint: a hexagon over the hill (clamped to the screen edge when it's off-screen or behind you),
   // coloured by who holds it, with what to do and how far. The next hill shows locked with its countdown.
@@ -537,6 +563,47 @@ function closeMenuSettings() {
   if ($('ctrls').style.display !== 'none') $('pctrl').click();
 }
 $('msettings').addEventListener('click', openMenuSettings);
+// =====================================================================  loadout
+// Pick a primary and a pistol. Opens from the main menu, the pause menu, or with L while you're down; what you pick is
+// saved and used from your next spawn (straight away if the match hasn't started yet).
+const LOAD = { from: 'menu' };
+// The bars on each card, 0..1, worked out from the gun's real numbers.
+function gunBars(w) {
+  const shot = w.dmg * w.pellets, hits = Math.ceil(100 / shot - 1e-6), ttk = (hits - 1) * w.interval, k = v => clamp(v, 0.05, 1);
+  return [['Damage', k(shot / 110)], ['Kill speed', k(1 - ttk / 0.72 - (w.mode === 'spin' ? 0.15 : 0) - (w.mode === 'bolt' ? 0.05 : 0))], ['Range', k((w.fall0 + w.fall1) / 150)],
+    ['Control', k(1 - (w.kickP + w.kickY) / (w.mode === 'auto' || w.mode === 'spin' ? 1.7 : 4.2))], ['Mobility', k((w.move - 0.9) / 0.17 * 0.6 + (0.4 - w.adsTime) / 0.3 * 0.4)]];
+}
+function buildLoadout() {
+  $('guns').innerHTML = CATEGORIES.map(([cat, label]) => `<section><h3>${label}</h3><div class="pair">` + Object.values(WEAPONS).filter(w => w.cat === cat).map(w =>
+    `<button class="guncard" type="button" data-gun="${w.id}" style="--c:#${w.trim.getHexString()}"><b>${w.name}</b><em>${w.blurb}</em><span class="bars">${gunBars(w).map(([n, v]) => `<i>${n}</i><u><s style="width:${(v * 100).toFixed(0)}%"></s></u>`).join('')}</span><small>${w.mag} rounds</small></button>`).join('') + '</div></section>').join('');
+  for (const b of document.querySelectorAll('.guncard')) b.addEventListener('click', () => pickGun(b.dataset.gun));
+}
+function pickGun(id) {
+  const w = WEAPONS[id]; settings[w.slot] = id; saveSettings(); syncLoadout();
+  if (LOAD.from !== 'menu' && !game.spectate && !game.live && !player.dead) { player.give(loadoutGuns()); player.onSwitch(); }   // still in the countdown: take it now
+}
+function syncLoadout() {
+  const [a, b] = loadoutGuns(); for (const c of document.querySelectorAll('.guncard')) c.classList.toggle('on', c.dataset.gun === a.id || c.dataset.gun === b.id);
+  $('mload').innerHTML = `Loadout <small>${a.short} + ${b.short}</small>`;
+}
+function openLoadout() {
+  if (game.state === 'loadout') return;
+  if (game.state === 'play') { document.exitPointerLock?.(); LOAD.from = 'play'; pause(); $('pause').classList.add('hidden'); } else LOAD.from = game.state === 'menu' ? 'menu' : 'paused';
+  $('menu').classList.add('hidden'); $('pause').classList.add('hidden'); $('loadout').classList.remove('hidden'); game.state = 'loadout'; syncLoadout();
+  $('lnote').textContent = LOAD.from === 'menu' ? 'One primary, one pistol. Saved for every match.' : 'Changes apply from your next spawn.';
+}
+function closeLoadout() {
+  $('loadout').classList.add('hidden');
+  if (LOAD.from === 'menu') { game.state = 'menu'; $('menu').classList.remove('hidden'); }
+  else if (LOAD.from === 'play') { game.state = 'paused'; enterPlay(); }
+  else { game.state = 'paused'; $('pause').classList.remove('hidden'); }
+}
+buildLoadout(); syncLoadout();
+$('mload').addEventListener('click', openLoadout); $('pload').addEventListener('click', openLoadout); $('lback').addEventListener('click', closeLoadout);
+addEventListener('keydown', e => {
+  if (e.code === 'KeyL' && game.state === 'play' && player.dead && !game.spectate && !game.over) { e.preventDefault(); openLoadout(); }
+  else if ((e.code === 'KeyL' || e.code === 'Escape' || e.code === 'Enter' && !e.target.closest?.('.guncard')) && game.state === 'loadout') { e.preventDefault(); closeLoadout(); }
+});
 // Map picker: switching maps rebuilds the world, so it reloads the page onto the new map.
 for (const b of document.querySelectorAll('.mapbtn')) b.addEventListener('click', () => switchMap(b.dataset.map));
 // Pause menu: Controls toggles the key list in place of the settings.
@@ -632,7 +699,7 @@ addEventListener('resize', resize);
 // Damage screen + heartbeat + muffled hearing, driven by your health. Rises fast when hit, eases off as you heal.
 const hurtFx = { h: 0, lastBeat: -9, pulse: 0 };
 function updateHurtFx(dt) {
-  const p = game.spectate ? specTarget() || player : player, live = game.state === 'play' || game.state === 'paused';
+  const p = game.spectate ? specTarget() || player : player, live = game.state === 'play' || game.state === 'paused' || (game.state === 'loadout' && LOAD.from !== 'menu');
   const hp = live ? (p.dead ? 0 : p.health / p.maxHealth) : 1;
   const target = Math.pow(clamp((1 - hp - 0.04) / 0.96, 0, 1), 1.1);
   hurtFx.h = damp(hurtFx.h, target, target > hurtFx.h ? 12 : 3, dt);
@@ -665,7 +732,7 @@ function frame(ts) {
     updateExplosives(dt);
     game.update(dt);
     if (game.spectate && game.phase !== 'intro') spectateCamera(dt);
-  } else if (game.state === 'menu' || game.state === 'settings') {
+  } else if (game.state === 'menu' || game.state === 'settings' || (game.state === 'loadout' && LOAD.from === 'menu')) {
     attract += dt * 0.05;
     if (MAP_DEF.tour) {   // indoors: glide through the lanes and spawn rooms on a smooth closed loop
       if (!tourCurve || tourCurve.mapId !== MAP_ID) {
@@ -688,11 +755,12 @@ function frame(ts) {
     camera.fov = vfov(95); camera.updateProjectionMatrix();
   }
   hpVisuals(gameTime);
-  updateDebris(game.state === 'paused' ? 0 : dt);
-  updateFx(game.state === 'paused' ? 0 : dt);
+  const frozen = game.state === 'paused' || (game.state === 'loadout' && LOAD.from !== 'menu');
+  updateDebris(frozen ? 0 : dt);
+  updateFx(frozen ? 0 : dt);
   updateTraffic(dt); updateSpace(dt);
-  updateHurtFx(game.state === 'paused' ? 0 : dt);
-  vmScene.visible = game.state === 'play' && game.phase !== 'intro' && (game.spectate ? specVMOn() : !player.dead);
+  updateHurtFx(frozen ? 0 : dt);
+  vmScene.visible = game.state === 'play' && game.phase !== 'intro' && (game.spectate ? specVMOn() : !player.dead) && !scopeOn(game.spectate ? specView() : player);
   vmPass.enabled = vmScene.visible;
   hud.update(); specHud();
   input.pressed.clear(); input.mdx = input.mdy = 0;

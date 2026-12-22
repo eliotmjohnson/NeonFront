@@ -22,7 +22,7 @@ addEventListener('gamepadconnected', e => {
 addEventListener('gamepaddisconnected', e => { if (e.gamepad.index === PAD.idx) { PAD.active = false; PAD.idx = -1; padRelease(); hud.toast('Controller disconnected'); } });
 function padRelease() {
   for (const k of Object.values(PAD_KEYS)) input.down.delete(k);
-  input.down.delete('PadSprint'); PAD.sprint = false;
+  input.down.delete('PadSprint'); input.down.delete('PadSteady'); PAD.sprint = false;
   if (PAD.firing) { input.fire = false; PAD.firing = false; }
   if (PAD.aiming) { input.ads = false; PAD.aiming = false; }
 }
@@ -54,10 +54,11 @@ function pollPad(dt) {
   if (Math.hypot(PAD.lx, PAD.ly, PAD.rx, PAD.ry) > 0.3) PAD.usingPad = true;
 
   // ---- menus: move a highlight with the d-pad or left stick, A selects, B backs out
-  if (game.state === 'menu' || game.state === 'paused' || game.state === 'settings') { menuNav(gp, now, edge, dt); return; }
+  if (game.state === 'menu' || game.state === 'paused' || game.state === 'settings' || game.state === 'loadout') { menuNav(gp, now, edge, dt); return; }
   clearNavFocus();
   if (game.state !== 'play') return;
   if (game.over && edge(1)) input.pressed.add('Enter');   // play again
+  if (player.dead && !game.spectate && !game.over && edge(14)) { padRelease(); openLoadout(); return; }
   if (edge(9)) { document.exitPointerLock?.(); padRelease(); pause(); return; }
   if (game.spectate) {   // spectating: bumpers / d-pad switch bot, top face button swaps view, − holds the scoreboard
     if (edge(5) || edge(15)) specCycle(1); if (edge(4) || edge(14)) specCycle(-1); if (edge(3)) specToggleView();
@@ -79,6 +80,7 @@ function pollPad(dt) {
   if (edge(10)) PAD.sprint = true;
   if (PAD.ly > -0.35) PAD.sprint = false;
   if (PAD.sprint) input.down.add('PadSprint'); else input.down.delete('PadSprint');
+  if (now[10]) input.down.add('PadSteady'); else input.down.delete('PadSteady');   // held while scoped: hold your breath
 
   // ---- look: response curve + ramp-up at full tilt, then aim assist
   const m = Math.hypot(PAD.rx, PAD.ry);
@@ -98,7 +100,7 @@ function pollPad(dt) {
 // ---------------------------------------------------------------- menu navigation
 const NAV = { el: null, dir: null, holdT: 0, screen: '' };
 function navItems() {
-  const root = game.state === 'menu' ? $('menu') : $('pause');
+  const root = game.state === 'menu' ? $('menu') : game.state === 'loadout' ? $('loadout') : $('pause');
   return [...root.querySelectorAll('button, input, select')].filter(el => {
     if (el.disabled || el.closest('.hidden')) return false;
     const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
@@ -180,7 +182,7 @@ function menuNav(gp, now, edge, dt) {
   const items = navItems();
   if (NAV.screen !== screen || !NAV.el || !items.includes(NAV.el)) {   // new screen: start on its main button
     NAV.screen = screen;
-    const start = game.state === 'menu' ? $('play') : game.state === 'settings' ? null : $('resume');
+    const start = game.state === 'menu' ? $('play') : game.state === 'loadout' ? document.querySelector('.guncard.on') : game.state === 'settings' ? null : $('resume');
     setNavFocus(items.includes(start) ? start : items[0] || null);
   }
   // Direction from the d-pad or left stick, with key-repeat when held.
@@ -204,7 +206,8 @@ function menuNav(gp, now, edge, dt) {
   }
   if (edge(1) && NAV.el) { uiBlip('select'); navActivate(NAV.el); }   // A
   if (edge(0)) {                                                      // B: back
-    if (game.state === 'settings') { uiBlip('back'); if ($('ctrls').style.display !== 'none') $('pctrl').click(); else closeMenuSettings(); }
+    if (game.state === 'loadout') { uiBlip('back'); closeLoadout(); }
+    else if (game.state === 'settings') { uiBlip('back'); if ($('ctrls').style.display !== 'none') $('pctrl').click(); else closeMenuSettings(); }
     else if (game.state === 'paused') { uiBlip('back'); if ($('ctrls').style.display !== 'none') $('pctrl').click(); else enterPlay(); }
   }
   if (edge(9)) { uiBlip('select'); if (game.state === 'menu') $('play').click(); else if (game.state === 'paused') enterPlay(); }   // +
@@ -234,8 +237,9 @@ function aimAssistFor(p) {
 // free aimbot when you hold still), plus a short pull when you start aiming down sights near someone.
 function applyPadLook(p, dt) {
   if (!PAD.active) return;
-  p.yaw -= PAD.lookX * dt;
-  p.pitch = clamp(p.pitch - PAD.lookY * dt, -1.5, 1.5);
+  const z = zoomSlow(p);
+  p.yaw -= PAD.lookX * dt * z;
+  p.pitch = clamp(p.pitch - PAD.lookY * dt * z, -1.5, 1.5);
   p.sway.x = clamp(p.sway.x + PAD.lookX * dt * 0.45, -3, 3); p.sway.y = clamp(p.sway.y + PAD.lookY * dt * 0.45, -3, 3);
   const aa = PAD.assist; if (!aa || !PAD.usingPad) return;
   const moving = Math.hypot(PAD.lx, PAD.ly) > 0.2 || Math.hypot(PAD.rx, PAD.ry) > 0.15;
@@ -267,7 +271,7 @@ const btn = i => PAD_NAMES[padFamily()][i];
 // What to show for an action on the device you're using right now.
 function KEY(action) {
   const pad = PAD.usingPad && PAD.active;
-  const kb = { streak: 'F', skip: 'SPACE / CLICK', again: 'Enter', pause: 'P', resume: 'P or Enter', grab: 'Click', frag: 'G', reload: 'R' };
+  const kb = { streak: 'F', skip: 'SPACE / CLICK', again: 'Enter', pause: 'P', resume: 'P or Enter', grab: 'Click', frag: 'G', reload: 'R', loadout: 'L', steady: 'Shift' };
   const gp = { streak: 'D-PAD ↑', skip: btn(0), again: btn(1), pause: btn(9), resume: `${btn(9)} or ${btn(0)}`, frag: btn(5), reload: btn(2) };
   return (pad ? gp : kb)[action] ?? kb[action];
 }
@@ -296,7 +300,7 @@ function padPicture() {
   const L = (x1, y1, x2, y2) => `<path d="M${x1} ${y1} L${x2} ${y2}" stroke="${cy}" stroke-opacity=".55" stroke-width="1.2" fill="none"/><circle cx="${x2}" cy="${y2}" r="2.6" fill="${cy}"/>`;
   const left = [   // [label y, point x, point y, key, text]
     [44, 290, 58, b(6), 'Aim down sights'], [78, 292, 79, b(4), 'Unassigned'], [112, 350, 112, b(8), 'Scoreboard (hold)'],
-    [150, 282, 148, 'Left stick', 'Move · click to sprint'], [210, 326, 208, 'D-pad', '↑ killstreak · ↓ switch weapon'],
+    [150, 282, 148, 'Left stick', 'Move · click to sprint, or steady a scope'], [210, 326, 208, 'D-pad', '↑ killstreak · ↓ switch weapon'],
   ];
   const right = [
     [44, 470, 58, b(7), 'Fire'], [78, 468, 79, b(5), 'Frag grenade (hold to cook)'], [112, 410, 112, b(9), 'Pause'],
@@ -338,9 +342,9 @@ function padGlyph(i) {
 // HTML for an action's button on the device in use.
 function KEYH(action) {
   if (PAD.usingPad && PAD.active) {
-    const g = { streak: padGlyph('up'), skip: padGlyph(0), again: padGlyph(1), pause: padGlyph(9), resume: padGlyph(0), frag: padGlyph(5), reload: padGlyph(2) }[action];
+    const g = { streak: padGlyph('up'), skip: padGlyph(0), again: padGlyph(1), pause: padGlyph(9), resume: padGlyph(0), frag: padGlyph(5), reload: padGlyph(2), loadout: padGlyph('left'), steady: padGlyph(10) }[action];
     if (g) return g;
   }
-  const kb = { streak: ['F'], skip: ['Space'], again: ['Enter'], pause: ['P'], resume: ['P'], frag: ['G'], reload: ['R'] }[action] || [KEY(action)];
+  const kb = { streak: ['F'], skip: ['Space'], again: ['Enter'], pause: ['P'], resume: ['P'], frag: ['G'], reload: ['R'], loadout: ['L'], steady: ['Shift'] }[action] || [KEY(action)];
   return kb.map(k => `<span class="kc">${hud.esc(k)}</span>`).join(' ');
 }

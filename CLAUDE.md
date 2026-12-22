@@ -35,7 +35,7 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 - **Perception** (`06p_perceive.js`): a noticing meter per enemy instead of instant sight. On screen only (±52°),
   faster near the crosshair, close, fully visible, moving or shooting; slower while busy. Sounds give a place to
   remember and a reason to turn round, never a target. `findTarget` only returns noticed AND visible enemies.
-- **Aim** (`06m_aim.js`): the gun fires where the bot looks (`aimDir` = yaw/pitch) with your rifle (`BOT_RIFLE`), spread
+- **Aim** (`06m_aim.js`): the gun fires where the bot looks (`aimDir` = yaw/pitch) with your guns (`botGun`), spread
   and recoil. A hand model moves the crosshair: reaction, then a Fitts'-law flick that over/undershoots, then tracking
   of a target position seen `lag` seconds late (ADAD beats weaker players), recoil pull-down by skill, constant wobble.
   A flick that lands off the body gets up to 2 corrective sub-moves after a short pause (`dwell`), as people make.
@@ -98,6 +98,31 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
   `dangerGrid` tactical paths (weight = game sense), `findCover`, `findFightPos`, perches, Hardpoint objective logic
   (`hpObjective`; anchors come from the bot's plan via `bot.hpAnchor`).
 - Spectate shows each bot's playstyle, rank and current plan.
+
+## Weapons (2026-12-22): 6 categories, 12 guns, loadout = primary + pistol
+Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild; LMGs differ in firing style; snipers bolt-action + marksman.
+- AR VX-9 `rifle`, Kodiak · SMG Wasp-7, Hornet · shotgun ARC-12 `scatter`, Rebound (pellets bounce twice) · LMG Bastion, Cyclone (0.65 s
+  spin-up, aiming keeps it spinning) · sniper Longbow (full-screen scope, sway, hold breath with Shift / L-stick), Lancer (scope on the gun) ·
+  pistol P-20 `sidearm`, Judge (tap, or hold 0.7 s for a 120 damage shot that costs 2 rounds and hums). All numbers and modes: `WEAPONS` in `01_core.js`.
+- Hit zones (`zoneAt`: head, chest, torso, arm, leg; by where the shot passes closest to the body's middle) only matter for guns with `zones`:
+  Longbow kills on any torso or head hit, not arms or legs; Lancer only on upper chest or head. Both weaken with range (Longbow one-shots to
+  ~90 m, Lancer's chest shot to ~40 m). The VX-9 is unchanged on purpose (so was the ARC-12, until Eliot found shotguns only worked point-blank).
+- Each gun has its own move speed (0.92-1.06), aim time, swap time, reload times. Loadout screen (`openLoadout`, `LOAD`): menu, pause, or L / d-pad left
+  while down; saved in `settings.primary/pistol`; used from the next spawn (at once during the countdown).
+- **New guns must look like the old ones** (Eliot, said twice): same `GunBuilder` parts and `GUN_MAT`, rails, screws, neon strips, ~4,000-5,000
+  triangles; only the silhouette and one accent colour differ. `gunVM(id)` builds on first use; `worldGun(id)` is the soldiers' version
+  (`setModelGun`). Reloads run off each gun's record (`rest`, `grab`, `handle`, moving parts).
+- **Bots** roll a gun per match from `STYLE_GUNS` (by playstyle; at most one Longbow per team; no repeats on a team if it can be helped) plus a pistol.
+  How they use them: `ideal` / `reach` set fight distance; short guns take covered routes (`EXPOSED`), break off fights out of range and wait round the
+  corner (`lieInWait`), or run at someone who hasn't noticed (`rush:*`); snipers and LMGs like `POWER` spots; snipers stand still, unscope to work the
+  bolt and step behind cover; rushed snipers and out-ranged shotguns swap to the pistol (`swap:*`); Cyclone pre-spins and Judge pre-charges at a
+  corner; Rebound banks shots only at its own known contacts (`bank:*`). Single-shot guns fire a human moment after the crosshair is on
+  (`clickAt`), wherever it has got to by then: without it snipers hit 85-94%.
+- Balance at equal rank 0.5 (K/D over full matches): most guns 0.8-1.4, Longbow 0.85, Lancer 0.95, Cyclone ~1.05 (was 1.3-1.5; now 20 damage, slower fire
+  and spin-up), ARC-12 and Rebound ~0.7 (were ~0.5; at rank 0.85 0.65-0.7, was 0.23-0.53).
+- **Shotgun fix (2026-12-22)**: the pellets spread too wide (aiming 3.6 -> 2.1 deg, hip 5 -> 3.6; Rebound 2.3 -> 1.5) and faded too early. With perfect aim the ARC-12 now
+  kills in one to ~12 m (was 7) and in two to ~18 m (was 11); the Rebound in two to ~20 m (was 13). Up to 15 m shotgun bots now break even or win; nearly half their deaths come from
+  beyond 22 m while crossing the open. A stronger pull to covered routes (`EXPOSED` 1.6 -> 3.2) changed nothing measurable, so it was undone.
 
 ## Zenith Station (third map, 2026-12-21)
 - In orbit above the planet Skydock and Spire are on. Eliot's wishes: a very large planet below that is *just a planet*
@@ -165,9 +190,9 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 ## Graphics: guns (2026-12-21, also all in code)
 - `04g_guns.js`: `GunBuilder` makes bevelled boxes (`box`; bevels are brighter through vertex colours = worn edges, undersides darker)
   and turned parts (`tube`, with bores), in cm as (forward, right, up), merged into one mesh per material: ~5,000 triangles in 15-19
-  draw calls. Materials in `GUN_MAT`; bots share one simplified rifle (`BOT_GUN`, centred so it tumbles properly when dropped).
-- Keep fixed: `VM.muzzle`, the sight openings and dot (aim line x = y = 0), and `VM.mag`, `VM.charge`, `VM.fore`, `VM.shell` and the hands'
-  origins (the reload animations move them). Nothing may stick up above u -1.5 in front of the sights.
+  draw calls. Materials in `GUN_MAT`; soldiers carry simplified versions (`worldGun`).
+- Keep fixed: each gun's muzzle, sight openings and dot (aim line x = y = 0), and the moving parts' and hands' origins in `VM.guns[id]`
+  (the reload animations move them). Nothing may stick up above u -1.5 in front of the sights.
 - Look at aiming and both reloads after changes, not just the hip view: large plain areas only show up close while aiming.
 
 ## Graphics: soldiers (2026-12-21)
@@ -197,6 +222,13 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
     `--fair` parks one enemy (5v5, since the parked test player leaves team 0 one short). First tuning (Varied, 5v5):
     reaction 0.29/0.24/0.20 s and K/D 0.63/0.95/1.66 for low/mid/high rank, hits 41-55%, aim on target ~25%,
     slides ~2 per bot-minute, CPU ~9 ms per game second.
+  - `tests/weapons.py`: every gun against its card: hits to kill by distance, zones in every stance, reload / cancel / swap, ricochets, spin-up,
+    charge, scope, loadout saved and used, what bots roll. In the suite; run after any weapon change.
+  - `tests/duel.py scatter rebound --vs rifle`: one bot against another of the same rank at set distances (win share, first shot, damage per shot).
+    Check rifle against rifle reads 45-56% before trusting it.
+  - `tests/botstats.py --rank 0.5` puts every bot at one rank to compare guns (K/D per gun, won-lost by distance); `--gun scatter` gives two bots per
+    team that gun, which is the only way to get a sample for one gun (a normal lobby has 2-8 of each).
+  - `tests/gunshots.py [ids] [--bots] [--menu]`: pictures of every gun (hip, aiming, reloads, firing), soldiers holding them, the loadout screen.
   - `tests/aimshape.py`: frame-by-frame aim shape by rank (reaction, flick time and peak speed, overshoot, corrective
     moves, time onto the body, turning before reacting and why). Last run: reaction 0.30/0.23/0.18 s, flick ~0.25 s,
     overshoot 30-35%, 1 correction, on body 0.30-0.42 s after reacting. Not in the suite (a measurement).
@@ -245,7 +277,8 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 | `02s_space.js` | Zenith's scenery: stars, planet, warships, fighters, shuttles, space elevator, asteroids, solar wings |
 | `03_audio.js` | Audio (`play2D`, `playAt`) |
 | `04_combat.js` | Shared soldier logic: firing, hitboxes (`rayHit`), damage, melee, grenades |
-| `04g_guns.js` | Gun, glove and grenade models (first person and the bots' rifle), muzzle flash |
+| `04g_guns.js` | `GunBuilder`, materials, gloves, grenade, VX-9 and ARC-12 models, muzzle flash |
+| `04h_arsenal.js` | The other 10 guns' models, `gunVM` / `showGun` (first person), `worldGun` (what soldiers carry) |
 | `05_player.js`, `05c_camera.js`, `05r_reload.js` | Player controls, stances (tap crouch, hold for prone), camera bob, reload animations |
 | `05s_soldier.js` | Soldier model, team colours, leg and arm posing |
 | `05g_pad.js` | Controller support (Switch Pro), menu navigation, button glyph hints |
@@ -256,7 +289,7 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 | `06m_aim.js` | The hand: reaction, flick, tracking, recoil control, trigger |
 | `06p_perceive.js` | Noticing, hearing, target choice |
 | `06y_spawn.js`, `06z_intro.js` | Spawns, match intro |
-| `07_game.js` | Game loop, modes (TDM 75, Hardpoint 250), HUD, scoreboard, menus, settings, killstreaks |
+| `07_game.js` | Game loop, modes (TDM 75, Hardpoint 250), HUD, scope view, loadout screen, scoreboard, menus, settings, killstreaks |
 | `07s_spectate.js` | Spectate (bot testing) mode: watch any bot first or third person |
 | `shell.html` | Page layout, HUD, menus, CSS |
 | `tools/build.py` | Builds `index.html` from `src/` |
@@ -264,7 +297,7 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 | `tools/sfx_design.py` | Builds the sound effects (CC0 Kenney samples + synthesis) that go into `00_sfx.js` |
 
 ## Rules for bot changes
-- Difficulty (Recruit, Regular, Veteran, Master, Varied) sets the lobby's average rank; every bot runs the same brain.
+- Difficulty (Recruit, Regular, Veteran, Master, Varied) sets the lobby's average rank; every bot runs the same brain, with a gun that fits its playstyle.
 - No action on a random timer: every move needs a situation that triggers it; rank and playstyle set how likely and
   how well. Misses must come from where the crosshair is, not hidden accuracy rolls (Eliot's design rules).
 - Bots get no wall-hack information. Any new knowledge source needs a legal reason and must pass `tests/wallhack.sh`.
@@ -272,6 +305,14 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 - After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; the full suite before shipping.
 
 ## Things to remember
+- A test that repeats fights in one page carries things over: the score limit ends the match (later kills don't count), a 5-kill streak calls an orbital
+  the other bot flees for ever, and fixed quirks favour one bot. `duel.py` gave 20-80% for rifle against rifle until all three were reset.
+- "Healthy" ended cover at once, so a bot that backed off a fight at full health walked straight back out. A reason to be in cover needs its own end.
+- Anything new that gives a bot away (Cyclone whir, Judge hum) must be a sound you can hear too, and the wall-hack test has to be told about it.
+- Glows are sized for the normal view: the 5 m death glow turned 71% of the screen white through the Longbow's scope (yours too, not only in Spectate). `zoomK` in
+  `02_render.js` shrinks and dims every glow and flash as you zoom. Check scope effects by killing someone, not by shooting a wall.
+- In first-person Spectate, a bot's muzzle glow and beam sit right at the camera; through a scope they white out the screen. They're skipped / moved ahead.
+- The edge guard is off only for jumps over the void, not for jumps over boxes.
 - First-shot win rate needs a big sample: 150 s runs gave 58-67%, 700 s x 6 (722 fights) gave 69% (82% counting victims who
   never fired back). Don't tune on one short run.
 - Game variables (`game`, `settings` ...) live inside the module: a test can't reach them with `page.evaluate`;
@@ -298,6 +339,8 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 - First-shot wins (2026-12-21, ~1,900 kills each): one-on-one, both firing, 67% now vs 71% before Zenith; counting third-party damage
   and old exchanges made `sanity.py` read lower and jump 58-67% between runs. It now counts clean one-on-ones only; ~130 fights a
   run still means about +-4%, so don't tune bots on one run.
+- The "silent enemy behind" scenario used to be one try and failed about 1 run in 24, on any build: the bot had turned round by itself and seen them. It now does 60
+  tries and fails only on noticing someone who was never on screen (a copy with eyes in its back fails it).
 - The wall-hack hunt check counts hunts, not samples (one lucky hunt was sampled up to 20+ times and failed the suite), plus a check
   over all six matches. After changing it, prove it still fails a cheating bot (a copy where 25% of hunts go to a true position).
 - Wall-hack hunt-to-hidden: a few hunts onto a hidden enemy happen by luck, so it fails only if the count is too high
@@ -309,6 +352,7 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 - The project is a git repo (since 2026-12-20); commit before big rewrites. Old pre-git copy: `../NeonFront-backup-2026-12-20-preneural`.
 
 ## Planned next
+- Eliot plays the 12 guns and the bots that carry them, above all the reworked shotguns (is one-shot to ~12 m too much against a person?).
 - Eliot plays the new brain at several difficulties; tune from what feels off (nothing committed until he says so).
 - Bot-vs-bot hit rate ~44% (above online ~20-35%), but bots move more predictably than people; judge from Eliot's
   playtests how lethal they feel against him before adding error (only human sources: reaction, hand noise, flinch).

@@ -31,14 +31,19 @@ hook='''window.__pad = () => {
   for (let i = 0; i < 16; i++) { tap(12); visit.push(name()); }
   log.push('up x14: ' + visit.join(','));
   // find sens slider
-  for (let i = 0; i < 20 && name() !== 'sens'; i++) tap(12);
-  for (let i = 0; i < 20 && name() !== 'sens'; i++) tap(13);
-  const s0 = settings.sens; tap(15); tap(15); log.push(`sens ${s0} → ${settings.sens}`);
+  for (let i = 0; i < 20 && name() !== 'padSens'; i++) tap(12);
+  for (let i = 0; i < 20 && name() !== 'padSens'; i++) tap(13);
+  const s0 = settings.padSens; tap(15); tap(15); log.push(`padSens ${s0} → ${settings.padSens}`);
   for (let i = 0; i < 20 && name() !== 'aimAssist'; i++) tap(13);
   tap(1); log.push('aimAssist after A: ' + settings.aimAssist + ' (on ' + name() + ')'); tap(1);
   for (let i = 0; i < 20 && name() !== 'difficulty'; i++) tap(12);
   const d0 = settings.difficulty; tap(15); log.push(`difficulty ${d0} → ${settings.difficulty}`); tap(14);
   for (let i = 0; i < 30 && name() !== 'resume'; i++) tap(13); tap(15); log.push('right of resume: ' + name());
+  /* the loadout screen: open it, walk the cards, pick a gun, back out with B */
+  const gun = () => NAV.el ? NAV.el.dataset.gun || NAV.el.id : null, walk = [];
+  tap(1); log.push('A → ' + game.state + ' focus:' + gun()); for (const k of [15, 13, 14, 12, 15, 15]) { tap(k); walk.push(gun()); } const pick = gun(); tap(1);
+  log.push('loadout walk: ' + walk.join(',') + ' | picked ' + pick + ' → ' + settings.primary + '+' + settings.pistol); tap(0); log.push('B → ' + game.state); for (let i = 0; i < 20 && name() !== 'pctrl'; i++) { if (i === 0) for (let k = 0; k < 30 && name() !== 'resume'; k++) tap(13); tap(15); }
+
   tap(1); log.push('controls shown: ' + ($('ctrls').style.display) + ' focus:' + name());
   tap(0); log.push('B→ controls: ' + $('ctrls').style.display + ' state ' + game.state);
   tap(0); log.push('B→ state ' + game.state);

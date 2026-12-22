@@ -40,7 +40,7 @@ const TEAM_COLOR = [new THREE.Color(0.05, 0.78, 1.0), new THREE.Color(1.0, 0.14,
 const TEAM_CSS = ['#22d3ff', '#ff3b4e'];
 
 // =====================================================================  settings
-const settings = { map: 'skydock', mode: 'tdm', infAmmo: true, padSens: 1, padAdsSens: 1, aimAssist: true, rumble: true, sens: 1, adsSens: 1, fov: 100, volume: 0.8, camMotion: 1, invert: false, quality: 'high', difficulty: 'regular' };
+const settings = { map: 'skydock', mode: 'tdm', infAmmo: true, padSens: 1, padAdsSens: 1, aimAssist: true, rumble: true, sens: 1, adsSens: 1, fov: 100, volume: 0.8, camMotion: 1, invert: false, quality: 'high', difficulty: 'regular', primary: 'rifle', pistol: 'sidearm' };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('neonfront.settings') || '{}')); } catch (e) { /* storage blocked */ }
 if (!['recruit', 'regular', 'veteran', 'master', 'varied'].includes(settings.difficulty)) settings.difficulty = 'regular';   // the old Trained tier is gone
 delete settings.learn;
@@ -57,14 +57,60 @@ const QUALITY = {
 };
 
 // =====================================================================  weapons
+// Two guns per category; you carry one primary and one pistol. Everything a gun does is in its row here:
+//   mode   auto · semi (a shot per pull) · bolt (work the bolt after each shot) · spin (barrels spin up first) ·
+//          charge (tap, or hold for `charge` s and let go for one huge shot)
+//   zones  damage by body part, for the snipers only (others: body, or `head` on the head)
+//   move / adsTime / swap: how fast you walk with it, raise the sights, and pull it out
+//   bounces: pellets come off walls this many times, keeping `keep` of their damage each time
+//   ideal / reach: the distance a sensible player fights at, and how far they still take the fight (bots use these)
+const rgb = (r, g, b) => new THREE.Color(r, g, b);
 const WEAPONS = {
-  rifle: { name: 'VX-9 PULSE RIFLE', dmg: 24, head: 1.5, interval: 0.085, auto: true, mag: 32, reserve: 192, reload: 1.9, pellets: 1,
-    hip: 2.2, ads: 0.25, range: 150, fall0: 35, fall1: 90, minScale: 0.75, kickP: 0.38, kickY: 0.18, adsFov: 62, tracer: new THREE.Color(0.1, 0.9, 1), width: 0.014, sound: 'rifle' },
-  scatter: { name: 'ARC-12 SCATTER', dmg: 15, head: 1.25, interval: 0.7, auto: false, mag: 6, reserve: 36, reload: 2.4, pellets: 9,
-    hip: 5, ads: 3.6, range: 40, fall0: 7, fall1: 22, minScale: 0.25, kickP: 2.4, kickY: 0.6, adsFov: 74, tracer: new THREE.Color(1, 0.42, 0.08), width: 0.011, sound: 'shotgun' },
-  carbine: { name: 'M-3 CARBINE', dmg: 13, head: 1.5, interval: 0.11, auto: true, mag: 30, reserve: 1e9, reload: 2.2, pellets: 1,
-    hip: 0, ads: 0, range: 120, fall0: 30, fall1: 80, minScale: 0.7, kickP: 0, kickY: 0, adsFov: 70, tracer: null, width: 0.012, sound: 'botshot' },
+  rifle: { cat: 'ar', name: 'VX-9 PULSE RIFLE', short: 'VX-9', dmg: 24, head: 1.5, interval: 0.085, mode: 'auto', mag: 32, reserve: 192, reload: 1.9, empty: 2.35, pellets: 1,
+    hip: 2.2, ads: 0.25, range: 150, fall0: 35, fall1: 90, minScale: 0.75, kickP: 0.38, kickY: 0.18, punch: 0.7, adsFov: 62, move: 1, adsTime: 0.17, swap: 0.35, ideal: 18, reach: 30, burst: 45,
+    tracer: rgb(0.1, 0.9, 1), width: 0.014, sound: 'rifle', blurb: 'Fast, steady, good at everything.' },
+  kodiak: { cat: 'ar', name: 'KODIAK BATTLE RIFLE', short: 'KODIAK', dmg: 34, head: 1.4, interval: 0.155, mode: 'auto', mag: 25, reserve: 150, reload: 2.2, empty: 2.75, pellets: 1,
+    hip: 2.8, ads: 0.2, range: 170, fall0: 38, fall1: 85, minScale: 0.76, kickP: 0.95, kickY: 0.36, punch: 1.05, adsFov: 58, move: 0.97, adsTime: 0.22, swap: 0.4, ideal: 21, reach: 36, burst: 40,
+    tracer: rgb(1, 0.62, 0.12), width: 0.018, sound: 'kodiak', blurb: 'Slow and heavy. Three hits kill, but it kicks and every miss costs you.' },
+  wasp: { cat: 'smg', name: 'WASP-7 SMG', short: 'WASP-7', dmg: 18, head: 1.35, interval: 0.055, mode: 'auto', mag: 34, reserve: 238, reload: 1.6, empty: 2, pellets: 1,
+    hip: 1.9, ads: 0.6, range: 90, fall0: 11, fall1: 26, minScale: 0.5, kickP: 0.3, kickY: 0.26, punch: 0.5, adsFov: 72, move: 1.06, adsTime: 0.12, swap: 0.28, ideal: 9, reach: 20, burst: 22,
+    tracer: rgb(1, 0.85, 0.1), width: 0.011, sound: 'wasp', blurb: 'Shreds up close, tickles past 15 metres.' },
+  hornet: { cat: 'smg', name: 'HORNET SMG', short: 'HORNET', dmg: 26, head: 1.35, interval: 0.095, mode: 'auto', mag: 30, reserve: 210, reload: 1.75, empty: 2.2, pellets: 1,
+    hip: 2, ads: 0.4, range: 110, fall0: 18, fall1: 42, minScale: 0.58, kickP: 0.42, kickY: 0.2, punch: 0.65, adsFov: 68, move: 1.04, adsTime: 0.14, swap: 0.3, ideal: 13, reach: 26, burst: 30,
+    tracer: rgb(0.55, 1, 0.15), width: 0.013, sound: 'hornet', blurb: 'The steady SMG: hits harder and reaches further.' },
+  scatter: { cat: 'shotgun', name: 'ARC-12 SCATTER', short: 'ARC-12', dmg: 16, head: 1.25, interval: 0.7, mode: 'semi', mag: 6, reserve: 36, reload: 2.4, pellets: 9, shells: true,
+    hip: 3.6, ads: 2.1, range: 50, fall0: 11, fall1: 30, minScale: 0.42, kickP: 2.4, kickY: 0.6, punch: 1.6, adsFov: 74, move: 1.04, adsTime: 0.17, swap: 0.35, ideal: 7, reach: 14, open: 16, aimAt: 0.75, pump: true,
+    tracer: rgb(1, 0.42, 0.08), width: 0.011, sound: 'shotgun', blurb: 'Pump-action. One shot up close.' },
+  rebound: { cat: 'shotgun', name: 'REBOUND RICOCHET GUN', short: 'REBOUND', dmg: 12, head: 1.2, interval: 0.38, mode: 'semi', mag: 8, reserve: 48, reload: 2.4, pellets: 8, shells: true, bounces: 2, keep: 0.7,
+    hip: 3.2, ads: 1.5, range: 60, fall0: 18, fall1: 40, minScale: 0.35, kickP: 1.5, kickY: 0.5, punch: 1.3, adsFov: 74, move: 1.05, adsTime: 0.17, swap: 0.35, ideal: 8, reach: 17, open: 18, aimAt: 0.75, pump: true,
+    tracer: rgb(0.85, 0.2, 1), width: 0.014, sound: 'rebound', blurb: 'Glowing pellets bounce off walls twice. Hit people round corners.' },
+  bastion: { cat: 'lmg', name: 'BASTION LMG', short: 'BASTION', dmg: 28, head: 1.35, interval: 0.11, mode: 'auto', mag: 80, reserve: 240, reload: 4.2, empty: 4.8, pellets: 1,
+    hip: 3.4, ads: 0.24, range: 170, fall0: 45, fall1: 100, minScale: 0.8, kickP: 0.42, kickY: 0.2, punch: 0.75, adsFov: 62, move: 0.93, adsTime: 0.34, swap: 0.6, ideal: 24, reach: 48, burst: 60,
+    tracer: rgb(0.2, 0.55, 1), width: 0.018, sound: 'bastion', blurb: '80 rounds of steady fire. Slow to aim, very slow to reload.' },
+  cyclone: { cat: 'lmg', name: 'CYCLONE ROTARY GUN', short: 'CYCLONE', dmg: 20, head: 1.25, interval: 0.055, mode: 'spin', spinUp: 0.65, mag: 150, reserve: 300, reload: 5, empty: 5, pellets: 1,
+    hip: 3, ads: 0.85, range: 130, fall0: 28, fall1: 70, minScale: 0.6, kickP: 0.2, kickY: 0.2, punch: 0.42, adsFov: 74, move: 0.92, adsTime: 0.36, swap: 0.7, ideal: 18, reach: 36, burst: 60,
+    tracer: rgb(1, 0.2, 0.32), width: 0.015, sound: 'cyclone', blurb: 'The barrels must spin up first. Then nothing kills faster. Aim to keep them spinning.' },
+  longbow: { cat: 'sniper', name: 'LONGBOW SNIPER', short: 'LONGBOW', dmg: 140, head: 1.5, zones: { chest: 1, torso: 1, arm: 0.55, leg: 0.55 }, interval: 1.3, mode: 'bolt', mag: 5, reserve: 30, reload: 2.7, empty: 3.3, pellets: 1,
+    hip: 6, ads: 0, range: 300, fall0: 45, fall1: 110, minScale: 0.6, kickP: 3.2, kickY: 0.5, punch: 2, adsFov: 20, scope: 'full', move: 0.94, adsTime: 0.36, swap: 0.55, ideal: 38, reach: 95, aimAt: 0.74,
+    tracer: rgb(0.75, 0.95, 1), width: 0.03, sound: 'longbow', blurb: 'Bolt-action. Any body or head hit kills; arms and legs do not.' },
+  lancer: { cat: 'sniper', name: 'LANCER MARKSMAN RIFLE', short: 'LANCER', dmg: 70, head: 2, zones: { chest: 1.6, torso: 1, arm: 0.75, leg: 0.75 }, interval: 0.3, mode: 'semi', mag: 12, reserve: 72, reload: 2.1, empty: 2.6, pellets: 1,
+    hip: 4.2, ads: 0.04, range: 260, fall0: 25, fall1: 80, minScale: 0.65, kickP: 1.9, kickY: 0.4, punch: 1.3, adsFov: 34, scope: 'gun', move: 0.97, adsTime: 0.27, swap: 0.45, ideal: 30, reach: 75, aimAt: 0.84,
+    tracer: rgb(0.2, 1, 0.75), width: 0.022, sound: 'lancer', blurb: 'Semi-auto. Upper chest or head kills in one, anywhere else takes two.' },
+  sidearm: { cat: 'pistol', name: 'P-20 SIDEARM', short: 'P-20', dmg: 28, head: 1.4, interval: 0.12, mode: 'semi', mag: 15, reserve: 90, reload: 1.4, empty: 1.75, pellets: 1,
+    hip: 1.8, ads: 0.4, range: 90, fall0: 14, fall1: 36, minScale: 0.55, kickP: 0.75, kickY: 0.3, punch: 0.8, adsFov: 74, move: 1.06, adsTime: 0.11, swap: 0.2, ideal: 10, reach: 22,
+    tracer: rgb(0.4, 0.75, 1), width: 0.012, sound: 'sidearm', blurb: 'As fast as you can click. Out in a blink.' },
+  judge: { cat: 'pistol', name: 'JUDGE HAND CANNON', short: 'JUDGE', dmg: 40, head: 1.4, interval: 0.3, mode: 'charge', charge: 0.7, chargeDmg: 120, chargeCost: 2, mag: 6, reserve: 36, reload: 1.8, empty: 2.2, pellets: 1,
+    hip: 2, ads: 0.2, range: 120, fall0: 18, fall1: 50, minScale: 0.6, kickP: 2, kickY: 0.4, punch: 1.3, adsFov: 72, move: 1.04, adsTime: 0.15, swap: 0.28, ideal: 12, reach: 28, aimAt: 0.78,
+    tracer: rgb(1, 0.1, 0.55), width: 0.02, sound: 'judge', blurb: 'Tap to shoot, or hold to charge one huge shot that kills. They can hear it hum.' },
 };
+for (const id in WEAPONS) { const w = WEAPONS[id]; w.id = id; w.slot = w.cat === 'pistol' ? 'pistol' : 'primary'; w.auto = w.mode === 'auto' || w.mode === 'spin';
+  w.trim = w.tracer.clone().lerp(rgb(1, 1, 1), 0.18); }   // trim: its colour in menus
+const CATEGORIES = [['ar', 'Assault rifles'], ['smg', 'SMGs'], ['shotgun', 'Shotguns'], ['lmg', 'Machine guns'], ['sniper', 'Snipers'], ['pistol', 'Pistols']];
+// What you spawn with: your saved picks (a gun that no longer exists, or in the wrong slot, falls back).
+function loadoutGuns() {
+  const pick = (id, slot, or) => (WEAPONS[id] && WEAPONS[id].slot === slot ? WEAPONS[id] : WEAPONS[or]);
+  return [pick(settings.primary, 'primary', 'rifle'), pick(settings.pistol, 'pistol', 'sidearm')];
+}
 
 // =====================================================================  maps
 // Legend: . floor  # wall 5m  H tower 9m  P platform 2.5m  m mid cover 1.9m  c low cover 1.05m  W window (floor to ceiling)
@@ -290,6 +336,17 @@ function rayWorld(o, d, maxDist = 300) {
     if (t < best && MAP.floorUnder(o.x + d.x * t, o.z + d.z * t)) best = t;
   }
   return best < maxDist ? best : Infinity;
+}
+// The way the surface faces where a ray (o, d) stopped after t metres: for pellets that bounce.
+function hitNormal(o, d, t) {
+  const p = [o.x + d.x * t, o.y + d.y * t, o.z + d.z * t], D = [d.x, d.y, d.z]; let best = null, bd = 0.02;
+  for (const b of BLOCKS) {
+    const mn = [b.minx, b.miny, b.minz], mx = [b.maxx, b.maxy, b.maxz];
+    if ([0, 1, 2].some(i => p[i] < mn[i] - 0.01 || p[i] > mx[i] + 0.01)) continue;
+    for (let i = 0; i < 3; i++) if (Math.abs(D[i]) > 1e-6) { const off = Math.abs(p[i] - (D[i] > 0 ? mn[i] : mx[i])); if (off < bd) { bd = off; best = [i, -Math.sign(D[i])]; } }
+  }
+  const n = V3(); if (best) n.setComponent(best[0], best[1]); else n.y = 1;   // no block: the deck
+  return n;
 }
 const _lcD = V3();
 function lineClear(a, b) {

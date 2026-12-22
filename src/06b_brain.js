@@ -47,6 +47,9 @@ function computeMapSense() {
       VIEW[base + viewDir(-(xx - x), -(yy - y))] += 1;   // each cell counts once: far ground fills more cells of a direction
     }
   }
+  EXPOSED = new Float32Array(W * H); let most = 1;
+  for (let i = 0; i < W * H; i++) { let n = 0; for (let k = 0; k < VIEW_DIRS; k++) n += VIEW[i * VIEW_DIRS + k]; EXPOSED[i] = n; if (n > most) most = n; }
+  for (let i = 0; i < W * H; i++) EXPOSED[i] /= most;
   OFFMAP = new Uint8Array(W * H * VIEW_DIRS);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (open(x, y)) for (let k = 0; k < VIEW_DIRS; k++) {
     const a = k / VIEW_DIRS * Math.PI * 2, dx = -Math.sin(a), dy = -Math.cos(a); let floor = 0, wall = false;
@@ -73,10 +76,10 @@ Object.assign(Bot.prototype, {
         this.target = nt; this.newEngagement(nt, T); this.fightStart(T, nt);
         // Caught mid-reload with enough rounds left to win the fight: good players cancel and shoot. Weaker ones
         // finish the reload (or don't think of it).
-        if (this.reloading && this.mag.mag >= Math.ceil(lerp(14, 6, this.ab.sense)) && chance(lerp(0.05, 0.95, this.ab.sense))) { this.reloading = false; botAct('reload', 'cancel'); }
+        if (this.reloading && this.mag.mag >= Math.ceil(this.weapon.mag * lerp(0.45, 0.2, this.ab.sense)) && chance(lerp(0.05, 0.95, this.ab.sense))) { this.reloading = false; botAct('reload', 'cancel'); }
       }
     }
-    this.wantReload = !nt && this.mag.mag < this.weapon.mag * (this.ab.sense > 0.5 ? 0.6 : 0.75) && (this.ab.sense < 0.4 || !this.myKnown(2).some(k => k.p.distanceTo(this.pos) < 22) || this.state === 'cover');
+    this.wantReload = !nt && this.mag.mag < this.weapon.mag * (this.ab.sense > 0.5 ? 0.6 : 0.75) * (this.weapon.mag > 60 ? 0.6 : 1) && (this.ab.sense < 0.4 || !this.myKnown(2).some(k => k.p.distanceTo(this.pos) < 22) || this.state === 'cover');
     if (nt) {
       this.lastKnown.copy(nt.pos); this.lastKnownT = T; this.shareIntel(nt.pos); noteEnemy(this.team, nt); this.know(nt, nt.pos);
       const shooting = T - (nt.lastFire ?? -9) < 1 && this.lastAttacker === nt && T - this.lastDamage < 2;
@@ -85,6 +88,8 @@ Object.assign(Bot.prototype, {
       this.fightThink(T, nt);
       return;
     }
+    if (this.cur === 1 && T - this.lostSight > 0.7 && T - this.lastFire > 0.7) this.swapTo(0, 'back-to-primary') || (!this.ammo[0].mag && this.switchTo(0));
+    this.bankThink(T);
     if (this.coverThink(T)) return;
     if (this.perch) {
       const hurt = this.health < 60 && T - this.lastDamage < 3;
@@ -101,10 +106,12 @@ Object.assign(Bot.prototype, {
     const T = gameTime, S = this.style, A = this.ab, hp = isHP() && HP.hills.length > 0;
     const opts = [], add = (kind, w) => { if (w > 0) opts.push({ kind, w: w * (0.7 + Math.random() * 0.6) }); };
     if (hp) { add('hill', 0.45 + S.obj * 1.2); if (A.sense > 0.25) add('anchor', S.camp * 0.8 + S.hold * 0.2); }
-    add('push', aggroNow(this) * (hp ? 0.55 : 1));
-    add('flank', S.flank * (hp ? 0.75 : 1));
-    if (POWER.length) add('power', S.camp * (hp ? 0.35 : 0.85));
-    if (PERCHES.length) add('perch', (0.3 + S.camp * 0.5 + S.jump * 0.35) * A.tech * (hp ? 0.6 : 1));   // high ground: good movers, not only campers
+    // The gun shapes the plan: short guns go looking for close fights, long ones for sightlines.
+    const G = { smg: { push: 1.2, flank: 1.3, power: 0.3, perch: 0.6 }, shotgun: { push: 1.1, flank: 1.4, power: 0.15, perch: 0.3 }, lmg: { push: 0.6, flank: 0.4, power: 1.5, perch: 0.9 }, sniper: { push: 0.35, flank: 0.5, power: 2.1, perch: 1.5 } }[this.weapons[0].cat] || { push: 1, flank: 1, power: 1, perch: 1 };
+    add('push', aggroNow(this) * (hp ? 0.55 : 1) * G.push);
+    add('flank', S.flank * (hp ? 0.75 : 1) * G.flank);
+    if (POWER.length) add('power', S.camp * (hp ? 0.35 : 0.85) * G.power);
+    if (PERCHES.length) add('perch', (0.3 + S.camp * 0.5 + S.jump * 0.35) * A.tech * (hp ? 0.6 : 1) * G.perch);   // high ground: good movers, not only campers
     const rv = this.P.revenge;
     if (why === 'spawn' && rv && T - rv.t < 10 && !rv.e.dead) add('revenge', aggroNow(this) * 0.7 + Math.max(0, -this.P.mood) * Math.max(0, S.tilt) * 0.6);
     if (this.style === PLAYSTYLES.support) add('support', 0.9);
@@ -305,7 +312,7 @@ Object.assign(Bot.prototype, {
       if (c) { this.cover = c; this.pathTo(c); this.state = 'cover'; this.coverStart = T; this.coverUntil = T + 5; botAct('cover', 'hurt'); return true; }
     }
     if (this.state === 'cover') {
-      if (!(this.health > 85 && !this.reloading) && T < this.coverUntil) return true;
+      if ((!(this.health > 85 && !this.reloading) || T < this.lieInWait) && T < this.coverUntil) return true;
       this.cover = null; this.state = 'plan'; this.nextRepath = 0;
     }
     return false;
@@ -372,13 +379,18 @@ Object.assign(Bot.prototype, {
       const cover = this.lowCoverToward(e.pos), above = e.pos.y - this.pos.y > 1.2, level = Math.abs(e.pos.y - this.pos.y) < 0.6;
       E.trick = cover || above ? 'jump' : d < 14 && level ? (chance(0.35 + S.prone - S.jump * 0.5) ? 'prone' : 'jump') : chance(0.3 + S.jump * 0.5) ? 'jump' : 'prone';
     }
-    E.style = S.strafe === 'still' && d > 14 ? 'still' : S.strafe;
+    E.style = (S.strafe === 'still' || this.weapon.zones) && d > 14 ? 'still' : S.strafe;   // snipers plant their feet
     this.state = 'engage';
   },
   fightThink(T, nt) {
     const A = this.ab, d = Math.hypot(nt.pos.x - this.pos.x, nt.pos.z - this.pos.z);
     if (this.state === 'cover' && T < this.coverUntil) return;
     this.state = 'engage';
+    // Wrong gun for this distance? A rushed sniper pulls the pistol, so does a shotgun looking at someone far away; back to the
+    // shotgun once they're close.
+    const main = this.weapons[0], E0 = this.eng;
+    if (E0 && this.cur === 0 && !E0.gunCheck && ((main.cat === 'sniper' && d < (main.mode === 'bolt' ? 9 : 5)) || (main.cat === 'shotgun' && d > main.reach * 1.25 && E0.outChecked))) { E0.gunCheck = true; if (chance(lerp(0.2, 0.9, A.sense))) this.swapTo(1, main.cat === 'sniper' ? 'rushed' : 'too-far'); }
+    else if (this.cur === 1 && main.cat === 'shotgun' && d < 8 && this.ammo[0].mag) this.swapTo(0, 'close-enough');
     // Getting out: badly hurt and still taking hits, or reloading with them far enough away. Smarter players do it
     // earlier; reckless ones stay in and trade.
     const taking = T - this.lastDamage < 1.2, low = this.health < lerp(25, 55, A.sense) * (1.25 - aggroNow(this) * 0.9);
@@ -391,10 +403,13 @@ Object.assign(Bot.prototype, {
       E.bailChecked = true; bail = chance(A.sense * (1.2 - aggroNow(this)) * 0.8);
       if (bail) botAct('back-off', 'losing');
     }
+    const w = this.weapon, short = w.ideal < 10, out = d > w.reach * 1.25, eyed = nt.target === this || taking; let waitFor = false;   // eyed: they're on to me
+    if (E && !bail && out && short && !E.outChecked && eyed) { E.outChecked = true; bail = chance(A.sense * (w.pellets > 1 ? 1.3 : 0.7)); waitFor = bail; if (bail) botAct('back-off', 'out-ranged'); }   // an SMG or shotgun in someone else's long fight: break it off and come back closer
     if ((bail || (low && taking) || (this.reloading && d > 10 && A.sense > 0.45)) && T >= this.nextCoverTry) {
       this.nextCoverTry = T + 2.5;
       const c = this.findCover(nt.pos);
-      if (c) { this.cover = c; this.pathTo(c); this.state = 'cover'; this.coverStart = T; this.coverUntil = T + 4; botAct('cover', bail ? 'losing' : this.reloading ? 'reload-in-fight' : 'low-in-fight'); return; }
+      if (c) { this.cover = c; this.pathTo(c); this.state = 'cover'; this.coverStart = T; this.coverUntil = T + 4; this.lieInWait = waitFor ? T + rand(1.8, 3.4) : 0;   // out of range: let them come to me, round the corner
+        botAct('cover', waitFor ? 'out-ranged' : bail ? 'losing' : this.reloading ? 'reload-in-fight' : 'low-in-fight'); return; }
     }
     // Hardpoint hill players fight from the hill rather than chasing.
     if (this.plan && this.plan.kind === 'hill' && !this.hpAnchor) {
@@ -407,8 +422,8 @@ Object.assign(Bot.prototype, {
     // aiming at them across open ground.
     const theirs = this.myKnown(3).filter(k => k.p.distanceTo(nt.pos) < 9).length, ours = this.mates().filter(m => !m.dead && m.pos.distanceTo(this.pos) < 14).length + 1;
     const badPush = A.sense > 0.45 && (theirs > ours || nt.target === this);
-    if (d > 30 && aggroNow(this) > 0.5 && !badPush && T >= this.nextRepath) { this.pathTo(nt.pos); this.nextRepath = T + 1; this.fightPos = null; }
-    else if (d > 9 && T >= this.nextPos) {
+    if (d > w.reach && (aggroNow(this) > 0.5 || short) && (!badPush || (w.pellets > 1 && d < 17)) && T >= this.nextRepath) { this.pathTo(nt.pos); this.nextRepath = T + 1; this.fightPos = null; }
+    else if (d > Math.min(9, w.ideal * 0.7) && T >= this.nextPos) {
       this.nextPos = T + rand(2.5, 4);
       this.fightPos = chance(A.sense * 0.9) ? this.findFightPos(nt) : null;
       if (this.fightPos && this.fightPos.distanceTo(this.pos) > 1.2) this.pathTo(this.fightPos); else this.path = [];
@@ -446,6 +461,7 @@ Object.assign(Bot.prototype, {
     let p = S.hold - (aggroNow(this) - S.aggro);
     if (this.health < 60) p += 0.3;
     if (L.shooting) p += 0.15;
+    p += { sniper: 0.3, lmg: 0.2, shotgun: -0.12, smg: -0.08 }[this.weapons[0].cat] || 0;
     if (L.hp < 50) p -= 0.35 + A.mistakes * 0.2;
     const away = L.vel.lengthSq() > 4 && (L.vel.x * (L.p.x - this.pos.x) + L.vel.z * (L.p.z - this.pos.z)) > 0;
     if (away) p -= 0.25;
@@ -483,7 +499,26 @@ Object.assign(Bot.prototype, {
     // long angle if that's your thing.
     if (!e && !moving && (this.state === 'plan' || this.state === 'obj')) this.holdPose(T);
     if (!e) this.pickLook(T, moving);
+    if (!e && this.bank) { this.focus = this.bank.p; this.lookWhy = 'bank'; this.wantSprint = false; }
     return moving;
+  },
+  // A Rebound player who knows someone is round the corner (saw or heard them just now: own contacts only) looks for a wall
+  // to bounce a couple of shots off.
+  bankThink(T) {
+    if (!this.weapon.bounces || this.bank || this.reloading || T < this.nextBank || this.mag.mag < 3 || this.gap || T < this.fleeUntil) return;
+    this.nextBank = T + 0.5; const A = this.ab; if (A.sense < 0.3) return;
+    const eye = this.eyePos(V3()), k = this.myKnown(1.6).map(q => ({ p: V3(q.p.x, q.p.y + 1.1, q.p.z), d: q.p.distanceTo(this.pos) })).filter(q => q.d > 2.5 && q.d < 13).sort((a, b) => a.d - b.d)[0];
+    if (!k || lineClear(eye, k.p)) return;
+    let best = null, bs = 0.8; const d = V3(), at = V3(), to = V3();
+    for (let i = 0; i < 40; i++) {
+      dirFrom(this.yaw + (i / 40) * Math.PI * 2, -0.03, d); const t = rayWorld(eye, d, 12); if (t === Infinity || t < 1) continue;
+      const n = hitNormal(eye, d, t); if (n.y) continue;
+      at.copy(eye).addScaledVector(d, t).addScaledVector(n, 0.03); const r = d.clone().addScaledVector(n, -2 * d.dot(n)); to.subVectors(k.p, at);
+      const along = to.dot(r); if (along < 0.5 || t + along > 20) continue;
+      const miss = to.addScaledVector(r, -along).setY(0).length(); if (miss < bs && lineClear(at, k.p)) { bs = miss; best = at.clone(); }
+    }
+    if (!best) return; this.nextBank = T + 4;
+    if (chance(A.sense * 0.9)) { this.bank = { p: best, until: T + 1.3, shots: 2 }; botAct('bank', 'round-the-corner'); }
   },
   // Which way to run from a grenade: away from it, along open deck with room to get clear, not at a wall or the edge.
   escapeDir(T) {
@@ -525,13 +560,18 @@ Object.assign(Bot.prototype, {
     const cf = this.cornerFight;
     if (cf && (T > cf.until || Math.hypot(cf.out.x - this.pos.x, cf.out.z - this.pos.z) > 3 || d < 7)) this.cornerFight = null;
     else if (cf && this.onGround) {
-      const back = this.reloading || (T - this.lastDamage < 0.8 && this.health < lerp(35, 65, A.sense) && this.health < 100 - (E ? E.dealt : 0));
+      const back = this.reloading || this.bolting() || (T - this.lastDamage < 0.8 && this.health < lerp(35, 65, A.sense) && this.health < 100 - (E ? E.dealt : 0));
       const p = back ? cf.in : cf.out, w = V3(p.x - this.pos.x, 0, p.z - this.pos.z);
-      if (back && !cf.back) { cf.back = true; botAct('corner', 'step-back'); }
+      if (back && !cf.back) { cf.back = true; botAct('corner', this.bolting() ? 'bolt-behind-cover' : 'step-back'); }
       if (w.length() > (back ? 0.2 : 0.9)) { this.wish.copy(w.normalize()); this.moveSpeed = 5.2; return true; }
       if (back) return false;
     }
-    if ((d > 30 || this.fightPos) && this.pathIdx < this.path.length && !this.path[this.pathIdx].gap) return this.followPath(5.2, false);
+    const w0 = this.weapon, short = w0.ideal < 10;
+    if ((d > w0.reach || this.fightPos) && this.pathIdx < this.path.length && !this.path[this.pathIdx].gap) {
+      // Nobody has noticed the short gun yet: run at them while that lasts. A shotgun that's nearly there runs either way.
+      const seen = e.target === this || T - this.lastDamage < 1.2, rush = short && d > w0.reach && (seen ? w0.pellets > 1 && d < 17 : d < 26); if (rush && E && !E.rush) { E.rush = true; botAct('rush', seen ? 'only-way-is-closer' : 'unseen'); }
+      return this.followPath(rush ? 'sprint' : 5.2, false);
+    }
     if (this.plan && this.plan.kind === 'hill' && !this.hpAnchor && this.pathIdx < this.path.length && !this.path[this.pathIdx].gap) return this.followPath(5.2, false);
     const to = V3(e.pos.x - this.pos.x, 0, e.pos.z - this.pos.z).normalize(), right = V3(-to.z, 0, to.x);
     const style = E ? E.style : S.strafe, takingFire = T - this.lastDamage < 0.8;
@@ -555,9 +595,9 @@ Object.assign(Bot.prototype, {
     if (this.dropShot) { this.stanceWant = 'prone'; this.stanceWhy = 'drop-shot'; return false; }
     const w = this.still ? V3() : right.clone().multiplyScalar(this.strafe);
     const aggro = aggroNow(this);
-    if (d < 5 && !(E && E.knife)) w.addScaledVector(to, -0.7);
+    if (d < Math.min(5, w0.ideal * 0.5) && !(E && E.knife)) w.addScaledVector(to, -0.7);
     else if (this.health < 45 && takingFire) w.addScaledVector(to, -0.6);                         // losing: back off
-    else if (d > lerp(22, 10, aggro) && !(e.target === this && A.sense > 0.5)) w.addScaledVector(to, 0.4 + aggro * 0.5);   // pushing in (smart players don't walk at someone aiming at them)
+    else if (d > lerp(22, 10, aggro) * clamp(w0.ideal / 18, 0.35, 2.2) && (short || !(e.target === this && A.sense > 0.5))) w.addScaledVector(to, 0.4 + aggro * 0.5);   // pushing in (smart players don't walk at someone aiming at them)
     else if (E && E.knife && d < 6) w.addScaledVector(to, 1.2);                                   // going for the knife
     if (w.lengthSq() < 0.001) return false;
     const ahead = V3().copy(this.pos).addScaledVector(w.clone().normalize(), 1.8);
@@ -719,10 +759,10 @@ Object.assign(Bot.prototype, {
   // toward a known enemy (good players). Never while sprinting, sliding, in the air or reloading.
   updateAds(T, dt) {
     const e = this.target, A = this.ab, S = this.style, E = this.eng;
-    const blocked = this.reloading || this.gap || T < this.slideUntil || T < this.fleeUntil || (this.state === 'cover' && !e) || (this.perch && this.perch.phase !== 'hold') || this.sprinting;
+    const blocked = this.reloading || this.gap || T < this.slideUntil || T < this.fleeUntil || (this.state === 'cover' && !e) || (this.perch && this.perch.phase !== 'hold') || this.sprinting || this.bolting();
     let want = false;
     if (!blocked) {
-      if (e && E && T >= E.react - 0.05) want = Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z) > A.hipRange;
+      if (e && E && T >= E.react - 0.05) want = Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z) > this.hipRange();
       else if (!e && this.focus && (this.state === 'hold' || ((this.state === 'plan' || this.state === 'obj') && !this.wish.lengthSq()))) want = Math.hypot(this.focus.x - this.pos.x, this.focus.z - this.pos.z) > 18 && S.camp + S.hold > 0.6;
       else if (!e && this.corner && this.corner.phase !== 'walk') want = this.pos.distanceTo(this.corner.spot) > 12;
       else if (!e && this.state === 'hunt') want = A.sense > 0.5 && this.pos.distanceTo(this.lastKnown) < 16;
@@ -735,7 +775,7 @@ Object.assign(Bot.prototype, {
     }
     if (want) this.wantSprint = false;
     this.adsWant = want;
-    this.adsA = approach(this.adsA, want ? 1 : 0, dt / (want ? A.adsTime : 0.15));
+    this.adsA = approach(this.adsA, want ? 1 : 0, dt / (want ? A.adsTime * this.weapon.adsTime / 0.17 : 0.15));
   },
   // Stance: what the situation asked for (stanceWant), with your limits: prone takes a moment to get up from, and
   // sliding or flying means standing.

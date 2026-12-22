@@ -22,6 +22,17 @@ const PLAYSTYLES = {
   lurker:    { label: 'Lurker',    aggro: 0.3,  hold: 0.7,  obj: 0.2,  flank: 0.75, camp: 0.7,  nade: 0.3,  peek: 'shoulder', strafe: 'still', slide: 0.4, jump: 0.3, crouch: 0.7,  prone: 0.6,  tilt: -1 },
   support:   { label: 'Support',   aggro: 0.45, hold: 0.5,  obj: 0.7,  flank: 0.1,  camp: 0.2,  nade: 1,    peek: 'jiggle',   strafe: 'wide',  slide: 0.5, jump: 0.5, crouch: 0.6,  prone: 0.3,  tilt: 0 },
 };
+// The guns each playstyle likes. Every match each bot rolls one of them plus a pistol and keeps both (at most one Longbow per
+// team, and no two of the same gun on a team while the playstyle leaves another choice).
+const STYLE_GUNS = {
+  slayer: ['wasp', 'hornet', 'rifle', 'kodiak'], flanker: ['wasp', 'hornet', 'scatter', 'rebound'], objective: ['rifle', 'kodiak', 'hornet', 'scatter', 'rebound'],
+  support: ['rifle', 'kodiak', 'bastion', 'lancer'], anchor: ['bastion', 'cyclone', 'lancer'], lurker: ['longbow', 'lancer', 'kodiak'],
+};
+const GUN_CAP = { longbow: 1 };
+function rollGuns(P, taken = []) {
+  const ok = STYLE_GUNS[P.style].filter(id => taken.filter(t => t === id).length < (GUN_CAP[id] || 9)), fresh = ok.filter(id => !taken.includes(id)), from = fresh.length ? fresh : ok;
+  P.gun = from[randInt(0, from.length - 1)]; P.pistol = Math.random() < 0.5 ? 'sidearm' : 'judge'; taken.push(P.gun);
+}
 const STYLE_CAP = 2;   // at most this many of one playstyle per team
 const gauss = () => { let u = 0; while (!u) u = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random()); };
 
@@ -79,11 +90,11 @@ function setupLobby(roster) {
   for (const T of [0, 1]) give[T].sort(() => Math.random() - 0.5);
   const styles = Object.keys(PLAYSTYLES);
   for (const T of [0, 1]) {
-    const count = {};
+    const count = {}, guns = [];
     teams[T].forEach((r, i) => {
       let s; do s = styles[randInt(0, styles.length - 1)]; while ((count[s] || 0) >= STYLE_CAP);
       count[s] = (count[s] || 0) + 1;
-      r.ent.P = makePersona(give[T][i] ?? lobbyRanks(1, diff)[0], s);
+      r.ent.P = makePersona(give[T][i] ?? lobbyRanks(1, diff)[0], s); rollGuns(r.ent.P, guns);
     });
   }
 }
@@ -91,6 +102,7 @@ function setupLobby(roster) {
 function assignPersona(bot) {
   const L = LOBBY[settings.difficulty] || LOBBY.regular, styles = Object.keys(PLAYSTYLES);
   bot.P = makePersona(L.mean, styles[(Math.max(0, bot.rosterIndex) + bot.team) % styles.length]);
+  rollGuns(bot.P);
 }
 // Mood: confidence after kills, tilt after deaths. Fades back toward calm over a couple of minutes.
 function moodShift(bot, d) { const P = bot.P; if (P) P.mood = clamp(P.mood + d, -1, 1); }

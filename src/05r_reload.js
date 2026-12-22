@@ -2,7 +2,8 @@
 // Keyframed like a montage: gun pose, left hand, and props (mag, charging handle, fore-end, shell), with sound and ammo
 // events on exact frames. Based on how shooters split reloads: a tactical reload (mag swap, rounds still chambered),
 // an empty reload (mag drops free, then rack the charging handle), and a shell-by-shell loop (start / insert ×N / end)
-// for the scatter gun. Firing cancels any of them.
+// for the shotguns. Firing cancels any of them. The magazine animations are shared: each gun plays them at its own speed,
+// with the hand's path moved to where that gun's magazine, handle and handguard are (handPath).
 const D2R = THREE.MathUtils.degToRad;
 const sstep = x => x * x * (3 - 2 * x);
 // keys: [[time, [values...]], ...] sorted by time; eased between keys, clamped at the ends.
@@ -18,8 +19,8 @@ const Z6 = [0, 0, 0, 0, 0, 0];
 // Rifle reloads lift the gun up and in toward the centre of the screen so the mag well and handle are in view.
 const LIFT = [-0.07, 0.055, -0.03, 4, 10, -18];
 const liftEnv = (t, dur) => sstep(clamp(t / 0.25, 0, 1)) * sstep(clamp((dur - t) / 0.45, 0, 1));
-const HAND_REST = [[-0.012, -0.083, -0.2, 20, 0, -15], [-0.012, -0.112, -0.215, 15, 0, -10]];   // rifle handguard, scatter fore-end
-const MAG_GRAB = [-0.01, -0.17, -0.05];       // where the hand holds the mag when it is seated
+const HAND_REST = [REST_L, [-0.012, -0.112, -0.215, 15, 0, -10]];   // rifle handguard, scatter fore-end
+const MAG_GRAB = GRAB_L;       // where the hand holds the mag when it is seated
 const PORT = [-0.05, -0.075, -0.06];           // scatter shell port, left side
 const SHELL_LOW = [-0.1, -0.31, 0.0];          // hand below the screen, picking a shell off the rig
 
@@ -47,14 +48,19 @@ const RELOADS = {
     ev: [[0.12, 'magout'], [0.5, 'magdrop'], [1.0, 'magin'], [1.38, 'bolt']],
   },
 };
+// The hand's keyframes for a gun: starts and ends on its handguard, everything else shifted to its magazine (or handle).
+function handPath(kind, g) {
+  const R = RELOADS[kind], keys = R.h(), rack = R.chargeKeys ? [1.2, 1.6] : null, last = keys.length - 1, sh = (v, to, from) => v.map((x, i) => (i < 3 ? x + to[i] - from[i] : x));
+  return keys.map(([t, v], i) => [t, i === 0 || i === last ? g.rest : rack && t > rack[0] && t < rack[1] ? sh(v, g.handle, HANDLE_L) : t > R.magTo + 0.15 ? sh(v, g.rest, REST_L) : sh(v, g.grab, GRAB_L)]);
+}
 // Scatter: start, one insert per shell, end (pump).
 const SC = { start: 0.45, each: 0.42, push: 0.24, end: 0.5, pump: 0.22 };
 const SC_G_LOAD = [0.02, 0.012, 0.02, 12, 10, -30];
-function scatterPose(t, n, startEmpty) {
+function scatterPose(t, n, startEmpty, F) {
   const endAt = SC.start + n * SC.each;
   if (t < SC.start) {
     const a = t / SC.start;
-    return { g: kf(a, [[0, Z6], [1, SC_G_LOAD]]), h: kf(a, [[0, HAND_REST[1]], [0.55, [-0.05, -0.2, -0.08, -10, 0, -20]], [1, [...SHELL_LOW, -20, 0, -30]]]), shell: a > 0.6, fore: 0 };
+    return { g: kf(a, [[0, Z6], [1, SC_G_LOAD]]), h: kf(a, [[0, F], [0.55, [-0.05, -0.2, -0.08, -10, 0, -20]], [1, [...SHELL_LOW, -20, 0, -30]]]), shell: a > 0.6, fore: 0 };
   }
   if (t < endAt) {
     const u = (t - SC.start) % SC.each, bump = u > SC.push && u < SC.push + 0.1 ? Math.sin((u - SC.push) / 0.1 * Math.PI) : 0;
@@ -64,7 +70,6 @@ function scatterPose(t, n, startEmpty) {
     return { g, h, shell: u < SC.push + 0.01 || u > 0.36, fore: 0 };
   }
   const e = t - endAt;
-  const F = HAND_REST[1];
   return {
     g: kf(e, [[0, SC_G_LOAD], [0.14, [0.004, 0, 0.004, 4, 2, -6]], [SC.pump, [0.004, 0, 0.02, 3, 1, -5]], [0.3, [0.004, 0.004, 0.006, 9, 1, -4]], [SC.end, Z6]]),
     h: kf(e, [[0, [...SHELL_LOW, -20, 0, -30]], [0.14, F], [SC.pump, [F[0], F[1], F[2] + 0.06, F[3], F[4], F[5]]], [0.3, F], [SC.end, F]]),
@@ -72,16 +77,30 @@ function scatterPose(t, n, startEmpty) {
   };
 }
 
-const REST_POSE = i => ({ g: Z6, h: HAND_REST[i], magOff: null, magVis: true, charge: 0, fore: 0, shell: false });
+const REST_POSE = () => ({ g: Z6, h: VM.gun.rest, magOff: null, magVis: true, charge: 0, fore: 0, shell: false, lid: 0 });
+// Between shots: the Longbow's bolt is worked by the right hand, the pump shotguns are pumped by the left.
+const BOLT = { from: 0.24, back: 0.5, fwd: 0.76, end: 1.08 };
+function shotPose(p, T) {
+  const w = p.weapon, t = T - (p.lastFire ?? -9), P = REST_POSE();
+  if (w.mode === 'bolt' && t < BOLT.end && p.mag.mag > 0) {
+    P.bolt = kf(t, [[0, [0, 0]], [BOLT.from + 0.1, [0, 0]], [0.42, [0, 1]], [BOLT.back + 0.08, [0.065, 1]], [BOLT.fwd, [0, 1]], [0.86, [0, 0]]]);
+    P.g = kf(t, [[0, Z6], [BOLT.from, Z6], [0.42, [-0.012, 0.012, 0.01, 2, 5, 9]], [BOLT.back + 0.08, [-0.012, 0.01, 0.024, 4, 6, 11]], [BOLT.fwd, [-0.01, 0.01, 0.006, 1.5, 4, 8]], [BOLT.end, Z6]]);
+    P.rh = kf(t, [[0, [0, 0, 0]], [BOLT.from, [0, 0, 0]], [0.4, [0.05, 0.034, -0.004]], [0.46, [0.046, 0.058, -0.004]], [BOLT.back + 0.08, [0.046, 0.058, 0.061]], [BOLT.fwd, [0.046, 0.058, -0.004]], [0.86, [0.05, 0.034, -0.004]], [BOLT.end, [0, 0, 0]]]);
+  } else if (w.pump && t < 0.5 && p.mag.mag > 0) {
+    const f = kf(t, [[0, [0]], [0.14, [0]], [0.26, [0.055]], [0.38, [0]]])[0], h = P.h.slice(); h[2] += f; P.h = h; P.fore = f;
+  }
+  return P;
+}
 
 function startPlayerReload(p) {
   if (p.dead || p.reloading || (p.ra && !p.ra.cancelT)) return;
   const a = p.mag; if (a.mag >= p.weapon.mag || a.reserve <= 0) return;
   const T = gameTime;
-  if (p.cur === 0) {
-    const kind = a.mag === 0 ? 'rifleEmpty' : 'rifleTac', R = RELOADS[kind];
-    p.ra = { kind, t0: T, dur: R.dur, h: R.h(), evIdx: 0 };
-    p.reloading = true; p.reloadStart = T; p.reloadEnd = T + R.ready;   // Combatant.update refills the mag at reloadEnd
+  p.chargeT = -1;
+  if (!p.weapon.shells) {
+    const kind = a.mag === 0 ? 'rifleEmpty' : 'rifleTac', R = RELOADS[kind], rate = R.dur / (a.mag === 0 ? p.weapon.empty : p.weapon.reload);
+    p.ra = { kind, t0: T, rate, dur: R.dur, h: handPath(kind, VM.gun), evIdx: 0 };
+    p.reloading = true; p.reloadStart = T; p.reloadEnd = T + R.ready / rate;   // Combatant.update refills the mag at reloadEnd
   } else {
     const n = Math.min(p.weapon.mag - a.mag, a.reserve);
     p.ra = { kind: 'scatter', t0: T, n, loaded: 0, startEmpty: a.mag === 0, dur: SC.start + n * SC.each + SC.end, pumped: false };
@@ -101,14 +120,16 @@ function cancelPlayerReload(p) {
     return;
   }
   // Rifle: if the new mag isn't seated yet, the old one goes back in and nothing is refilled.
-  if (p.reloading) { p.reloading = false; VM.dropMag.visible = false; }
+  if (p.reloading) { p.reloading = false; if (VM.gun.drop) VM.gun.drop.visible = false; }
   ra.cancelT = T; ra.snap = ra.last;
   p.nextFire = Math.max(p.nextFire, T + 0.14);
 }
 // Runs every frame from Player.update: fires sound and ammo events.
 function tickPlayerReload(p, T) {
+  const w = p.weapon, since = T - (p.lastFire ?? -9), at = w.mode === 'bolt' ? [0.46, BOLT.fwd] : w.pump ? [0.2] : null;
+  if (at && !p.ra && since < 1.2 && p.mag.mag > 0) { if (p.cycT !== p.lastFire) { p.cycT = p.lastFire; p.cycN = 0; } if (p.cycN < at.length && since >= at[p.cycN]) { play2D(w.pump ? 'pump' : 'bolt', w.pump ? 0.4 : 0.75, p.cycN ? 1.15 : 0.95); p.cycN++; } }
   const ra = p.ra; if (!ra) return;
-  const t = (T - ra.t0) * (ra.fast ? 1.6 : 1);
+  const t = (T - ra.t0) * (ra.rate || 1) * (ra.fast ? 1.6 : 1);
   if (ra.kind === 'scatter') {
     while (p.reloading && ra.loaded < ra.n && t >= SC.start + ra.loaded * SC.each + SC.push) {
       const a = p.mag; if (a.reserve <= 0) break;
@@ -124,30 +145,30 @@ function tickPlayerReload(p, T) {
     while (ra.evIdx < R.ev.length && t >= R.ev[ra.evIdx][0]) { const [, s] = R.ev[ra.evIdx++]; play2D(s, s === 'magdrop' ? 0.35 : 0.85, rand(0.96, 1.04)); }
     if (R.dropAt !== undefined && !ra.dropped && t >= R.dropAt) {
       ra.dropped = true;
-      VM.mag.updateMatrix(); VM.dropMag.position.copy(VM.mag.position); VM.dropMag.rotation.copy(VM.mag.rotation); VM.dropMag.visible = true;
+      const { mag, drop } = VM.gun; drop.position.copy(mag.position); drop.rotation.copy(mag.rotation); drop.visible = true;
       ra.dv = V3(rand(-0.15, 0.05), -0.6, rand(0, 0.15)); ra.dw = rand(-6, -3);
     }
   }
-  if (t >= ra.dur || (ra.cancelT && T - ra.cancelT > 0.22)) { p.ra = null; VM.dropMag.visible = false; }
+  if (t >= ra.dur || (ra.cancelT && T - ra.cancelT > 0.22)) { p.ra = null; if (VM.gun.drop) VM.gun.drop.visible = false; }
 }
 // Pose for this frame (gun offset, hand, props).
 function reloadPose(p, T) {
-  const ra = p.ra, i = p.cur === 0 ? 0 : 1;
-  if (!ra) return REST_POSE(i);
-  const t = (T - ra.t0) * (ra.fast ? 1.6 : 1);
-  if (ra.kind === 'scatter') { const s = scatterPose(Math.min(t, ra.dur), ra.n, ra.startEmpty); return { g: s.g, h: s.h, magOff: null, magVis: true, charge: 0, fore: s.fore, shell: s.shell }; }
+  const ra = p.ra;
+  if (!ra) return shotPose(p, T);
+  const t = (T - ra.t0) * (ra.rate || 1) * (ra.fast ? 1.6 : 1);
+  if (ra.kind === 'scatter') { const s = scatterPose(Math.min(t, ra.dur), ra.n, ra.startEmpty, VM.gun.rest); return { g: s.g, h: s.h, magOff: null, magVis: true, charge: 0, fore: s.fore, shell: s.shell }; }
   const R = RELOADS[ra.kind];
   let pose;
   if (ra.cancelT && ra.snap) {
-    const e = sstep(clamp((T - ra.cancelT) / 0.22, 0, 1)), s = ra.snap, rest = REST_POSE(0);
+    const e = sstep(clamp((T - ra.cancelT) / 0.22, 0, 1)), s = ra.snap, rest = REST_POSE();
     pose = { g: s.g.map((v, k) => v + (rest.g[k] - v) * e), h: s.h.map((v, k) => v + (rest.h[k] - v) * e),
-      magOff: s.magOff ? s.magOff.map(v => v * (1 - e)) : null, magVis: true, charge: s.charge * (1 - e), fore: 0, shell: false };
+      magOff: s.magOff ? s.magOff.map(v => v * (1 - e)) : null, magVis: true, charge: s.charge * (1 - e), fore: 0, shell: false, lid: (s.lid || 0) * (1 - e) };
   } else {
     const h = kf(t, ra.h), held = t >= R.magFrom && t <= R.magTo;
-    const magOff = held ? [h[0] - MAG_GRAB[0], h[1] - MAG_GRAB[1], h[2] - MAG_GRAB[2]] : null;
+    const G = VM.gun.grab, magOff = held ? [h[0] - G[0], h[1] - G[1], h[2] - G[2]] : null;
     const magVis = R.dropAt === undefined ? true : !(t >= R.dropAt && t < R.magFrom);
     const L = liftEnv(t, R.dur), g = kf(t, R.g).map((v, k) => v + LIFT[k] * L);
-    pose = { g, h, magOff, magVis, charge: R.chargeKeys ? kf(t, R.chargeKeys)[0] : 0, fore: 0, shell: false };
+    pose = { g, h, magOff, magVis, charge: R.chargeKeys ? kf(t, R.chargeKeys)[0] : 0, fore: 0, shell: false, lid: VM.gun.lid ? kf(t / R.dur, [[0, [0]], [0.05, [0]], [0.17, [1]], [0.62, [1]], [0.72, [0]]])[0] : 0 };
   }
   ra.last = pose;
   return pose;
@@ -156,20 +177,31 @@ const _ea = new THREE.Euler(), _v = V3(), _w = V3();
 function applyReloadPose(p, P, dt) {
   const h = P.h;
   VM.lh.position.set(h[0], h[1], h[2]); VM.lh.rotation.set(D2R(h[3]), D2R(h[4]), D2R(h[5]));
+  const G = VM.gun, w = p.weapon, T = gameTime;
   // Mag follows the hand while held, tilting a little as it travels.
-  if (P.magOff) {
-    VM.mag.position.set(VM.magRest.p.x + P.magOff[0], VM.magRest.p.y + P.magOff[1], VM.magRest.p.z + P.magOff[2]);
-    VM.mag.rotation.set(VM.magRest.r + clamp(-P.magOff[1] * 3, 0, 0.6), 0, clamp(P.magOff[0] * 4, -0.5, 0.5));
-  } else { VM.mag.position.copy(VM.magRest.p); VM.mag.rotation.set(VM.magRest.r, 0, 0); }
-  VM.mag.visible = P.magVis;
-  VM.charge.position.z = 0.07 + P.charge;
-  VM.fore.position.z = VM.foreRest + P.fore;
-  VM.shell.visible = P.shell && p.cur === 1;
+  if (G.mag) {
+    if (P.magOff) {
+      G.mag.position.set(G.magRest.p.x + P.magOff[0], G.magRest.p.y + P.magOff[1], G.magRest.p.z + P.magOff[2]);
+      G.mag.rotation.set(G.magRest.r + clamp(-P.magOff[1] * 3, 0, 0.6), 0, clamp(P.magOff[0] * 4, -0.5, 0.5));
+    } else { G.mag.position.copy(G.magRest.p); G.mag.rotation.set(G.magRest.r, 0, 0); }
+    G.mag.visible = P.magVis;
+  }
+  if (G.charge) G.charge.position.z = G.chargeZ + P.charge;
+  if (G.fore) G.fore.position.z = G.foreZ + P.fore;
+  // A pistol's slide runs back with each shot, and stays back on an empty magazine until the reload racks it.
+  if (G.slide) { const e = T - (p.flashT ?? -9), empty = p.mag.mag === 0 && P.charge === 0; G.slide.position.z = G.slideZ + (empty ? 0.026 : Math.max(P.charge * 0.55, e < 0.09 ? 0.032 * (1 - e / 0.09) : 0)); }
+  if (G.lid) G.lid.rotation.x = 1.05 * (P.lid || 0);
+  if (G.bolt) { const B = P.bolt || [0, 0]; G.bolt.position.z = G.boltZ + B[0]; G.bolt.rotation.z = B[1] * 0.9; }
+  if (G.spin) G.spin.rotation.z += dt * 34 * (p.spin || 0);
+  // Charge coils brighten as the shot builds; the Rebound's flare up with each shot and fade.
+  if (G.glow) { const c = p.chargeA ? p.chargeA() : 0, k = w.mode === 'charge' ? 0.35 + 3.2 * c * c + (c >= 1 ? 0.8 * Math.sin(T * 40) : 0) : w.mode === 'spin' ? 0.5 + 1.6 * (p.spin || 0) : 0.75 + 0.15 * Math.sin(T * 3) + 2.2 * Math.max(0, 1 - (T - (p.flashT ?? -9)) * 3); G.glow.color.copy(G.glowBase).multiplyScalar(k); }
+  VM.shell.visible = P.shell && !!w.shells;
+  const R = G.rh, o = P.rh || [0, 0, 0]; VM.rh.position.set(R[0] + o[0], R[1] + o[1], R[2] + o[2]);
   // The ejected mag falls out of the gun.
   const ra = p.ra;
-  if (VM.dropMag.visible && ra && ra.dv) {
-    ra.dv.y -= 3.2 * dt; VM.dropMag.position.addScaledVector(ra.dv, dt); VM.dropMag.rotation.x += ra.dw * dt;
-    if (VM.dropMag.position.y < -0.6) VM.dropMag.visible = false;
+  if (G.drop && G.drop.visible && ra && ra.dv) {
+    ra.dv.y -= 3.2 * dt; G.drop.position.addScaledVector(ra.dv, dt); G.drop.rotation.x += ra.dw * dt;
+    if (G.drop.position.y < -0.6) G.drop.visible = false;
   }
   // Forearms: stretch from the wrist back to a fixed elbow point off screen.
   VM.root.updateMatrixWorld(true);

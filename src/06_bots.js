@@ -2,9 +2,10 @@
 // =====================================================================  android bots
 const DEBRIS = [];
 
-// Every bot carries the VX-9 rifle you do (enemy sound and colours) with your spread and recoil: it misses because
-// of where its crosshair is (06m_aim.js), never because of a hidden accuracy roll.
-const BOT_RIFLE = { ...WEAPONS.rifle, reserve: 1e9, tracer: null, sound: 'botshot' };
+// Bots carry the same guns you do, with your spread and recoil (which ones: rollGuns in 06a_persona.js): they miss because
+// of where the crosshair is (06m_aim.js), never because of a hidden accuracy roll.
+const BOT_GUNS = {};
+function botGun(id) { return BOT_GUNS[id] || (BOT_GUNS[id] = { ...WEAPONS[id], reserve: 1e9, tracer: null, sound: id === 'rifle' ? 'botshot' : WEAPONS[id].sound }); }
 const SOLID = '#HPmLW';
 // Counts of every move a bot made and the situation that triggered it (tests/botstats.py reads these).
 const BOT_STATS = { hop: 0, slide: 0, dbl: 0, perch: 0, perchFail: 0, acts: {} };
@@ -87,7 +88,7 @@ function nearVoid(wx, wz) { const x = Math.floor(MAP.gx(wx)), y = Math.floor(MAP
 const ANGLES = [], POWER = [];
 // VIEW: from each floor cell, how much floor (weighted by distance) can be seen in each of 24 directions. Empty space or a
 // wall counts for nothing, so bots can tell a direction someone could come from.
-const VIEW_DIRS = 24; let VIEW = new Float32Array(1);
+const VIEW_DIRS = 24; let VIEW = new Float32Array(1), EXPOSED = new Float32Array(1);   // EXPOSED: 0..1, how much floor can see each cell
 // OFFMAP: the same directions, 1 where the view runs out over the edge into empty space with little floor on the way.
 let OFFMAP = new Uint8Array(1);
 rebuildBotMapData();
@@ -104,7 +105,8 @@ class Bot extends Combatant {
   spawn(pos, yaw) {
     if (!this.P) assignPersona(this);
     Object.assign(this, { dead: false, health: 100, lastDamage: -100, reloading: false, grenades: 2, nextFire: 0, nextMelee: 0, nextThrow: 0, switchReady: 0 });
-    this.give([BOT_RIFLE]);
+    if (!this.P.gun) rollGuns(this.P);
+    this.give([botGun(this.P.gun), botGun(this.P.pistol)]); this.bank = null; this.nextBank = 0; this.lieInWait = 0;
     this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = yaw; this.pitch = 0; this.onGround = true;
     Object.assign(this, { corner: null, cornerFight: null, lookCommit: null, lookPend: null, look: null, lookKT: -9, lookTry: 0, fixLook: null, viewCache: null, knownE: null, escape: null, guard: null, clearSpot: null, rotating: null, huntRaw: null, wasMoving: false, cornerDone: new Map(), nextCorner: 0, windup: null, watchThreat: null, sprayUntil: 0, trauma: 0, state: 'roam', target: null, eng: null, lastAttacker: null, acquired: 0, lastKnown: V3(), lastKnownT: -100, aim: V3(),
       path: [], pathIdx: 0, pathGoal: V3(1e9, 0, 0), nextThink: gameTime + rand(0, 0.2), lastThinkT: gameTime, nextRepath: 0, strafe: 1, nextStrafe: 0, still: false,
@@ -116,7 +118,7 @@ class Bot extends Combatant {
       look: null, nextLook: 0, hopping: false, trick: null, hpAnchor: false });
     this.makePlan('spawn');
     if (!this.model) this.model = buildBotModel(this.team);
-    this.model.group.visible = true;
+    this.model.group.visible = true; setModelGun(this.model, this.weapon.id);
     this.syncModel(0);
   }
   // Where the gun points: where it looks, plus your flinch (the same jolt your camera gets when you're shot, see
@@ -135,10 +137,15 @@ class Bot extends Combatant {
     if (!this.onGround) s *= 1.8; if (this.stance === 'crouch') s *= 0.8; if (this.stance === 'prone') s *= 0.55;
     return s + (this.bloom || 0) * (1 - a * 0.75);
   }
-  // Your rifle's kick.
-  onFired() {
+  onSwitch() { if (this.model) setModelGun(this.model, this.weapon.id); this.bloom = 0; this.firing = false; this.burstLeft = 0; }
+  // Closer than this it shoots from the hip: earlier with an SMG or shotgun, never by choice with a sniper.
+  hipRange() { return this.ab.hipRange * ({ smg: 1.25, shotgun: 0.7, lmg: 0.9, sniper: 0, pistol: 1.1 }[this.weapon.cat] ?? 1); }
+  // Swapping guns takes a reason. Out comes the pistol when the main gun is empty or wrong for this fight.
+  swapTo(i, why) { if (this.cur === i || gameTime < this.switchReady || !this.ammo[i].mag) return false; this.switchTo(i); botAct('swap', why); return true; }
+  // Your gun's kick.
+  onFired(R) {
     this.flashT = gameTime;
-    const w = this.weapon, k = lerp(1, 0.6, this.adsA);
+    const w = this.weapon, k = lerp(1, 0.6, this.adsA) * (R && R.charged ? 2.2 : 1);
     this.pitch = clamp(this.pitch + THREE.MathUtils.degToRad(w.kickP * k * rand(0.8, 1.2)), -1.5, 1.5);
     this.yaw += THREE.MathUtils.degToRad(rand(-1, 1) * w.kickY * k); this.bloom = Math.min((this.bloom || 0) + 0.35, 3);
   }
@@ -237,13 +244,13 @@ class Bot extends Combatant {
   // Killzone-style position picking for a fight: a nearby spot you can shoot the target from, near your preferred
   // range, next to something solid (ideally low cover facing them), not exposed to other known enemies, not crowded.
   findFightPos(nt) {
-    const [cx, cy] = MAP.cellOf(this.pos), te = V3(nt.pos.x, nt.pos.y + 1.4, nt.pos.z), want = lerp(14, 22, this.style.hold) * lerp(0.8, 1.1, this.P.rank), W = MAP.w;
+    const [cx, cy] = MAP.cellOf(this.pos), te = V3(nt.pos.x, nt.pos.y + 1.4, nt.pos.z), ideal = this.weapon.ideal, want = lerp(14, 22, this.style.hold) * lerp(0.8, 1.1, this.P.rank) * ideal / 18, W = MAP.w;
     const danger = dangerGrid(this.team), [tx, ty] = MAP.cellOf(nt.pos);
     let best = null, bs = -1e9;
     for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
       const x = cx + dx, y = cy + dy; if (!MAP.walkable(x, y)) continue;
       const p = MAP.toWorld(x, y); if (nearVoid(p.x, p.z)) continue;
-      const dE = Math.hypot(p.x - nt.pos.x, p.z - nt.pos.z); if (dE < 6) continue;
+      const dE = Math.hypot(p.x - nt.pos.x, p.z - nt.pos.z); if (dE < Math.min(6, ideal * 0.6)) continue;
       let s = -Math.abs(dE - want) * 0.5 - Math.hypot(p.x - this.pos.x, p.z - this.pos.z) * 0.7 - this.crowdAt(p, 3) * 10 - danger[y * W + x] * 5;
       const sx = Math.sign(tx - x), sy = Math.sign(ty - y);
       if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => SOLID.includes(MAP.at(x + a, y + b)))) s += 7;
@@ -276,7 +283,9 @@ class Bot extends Combatant {
     // On the objective, time matters more than safety: only a light detour.
     // Jumping the void: good movers treat it as a shortcut, weak ones take the walkway when there is one.
     const jk = lerp(4, 0.8, this.ab.tech);
-    const cells = findPath(sx, sy, gx, gy, tac ? dangerGrid(this.team) : null, tac ? tact * (this.state === 'obj' ? 0.3 : 1) : 0, jk) || (tac ? findPath(sx, sy, gx, gy, null, 0, jk) : null);
+    // Short guns also keep off wide open ground, where every other gun beats them.
+    const shy = tac && this.weapons[0].ideal < 10 ? { shotgun: 1.6, smg: 0.3 }[this.weapons[0].cat] : 0, grid = tac ? shy ? dangerGrid(this.team).map((v, i) => v + EXPOSED[i] * shy) : dangerGrid(this.team) : null;
+    const cells = findPath(sx, sy, gx, gy, grid, tac ? tact * (this.state === 'obj' ? (shy > 1 ? 0.6 : 0.3) : 1) : 0, jk) || (tac ? findPath(sx, sy, gx, gy, null, 0, jk) : null);
     if (!cells) return;
     const pts = cells.slice(1).map(([x, y], i) => {
       const p = MAP.toWorld(x, y, this.pos.y), [px, py] = cells[i], n = Math.max(Math.abs(x - px), Math.abs(y - py)) - 1;
@@ -435,7 +444,7 @@ class Bot extends Combatant {
     const vel = this.throwArc(start, target); if (!vel) return false;
     this.throwGrenade(start, vel); return true;
   }
-  botShot() { const R = this.tryFire(); if (R.fired) { this.statShots = (this.statShots || 0) + 1; if (R.hit) { if (this.eng) this.eng.dealt += this.weapon.dmg * (R.head ? this.weapon.head : 1); this.statHits = (this.statHits || 0) + 1; if (R.head) this.statHeads = (this.statHeads || 0) + 1; this.noteHit(R); } } return R.fired; }
+  botShot(charged) { const R = this.tryFire(charged); if (R.fired) { this.statShots = (this.statShots || 0) + 1; if (R.hit) { if (this.eng) this.eng.dealt += R.dmg; this.statHits = (this.statHits || 0) + 1; if (R.head) this.statHeads = (this.statHeads || 0) + 1; this.noteHit(R); } } return R.fired; }
   // Last hit, for the hitmarker when you spectate this bot (white hit, gold headshot, red kill).
   noteHit(R, head = R.head) { this.hitT = gameTime; this.hitKill = !!R.kill; this.hitHead = !!head; }
 
@@ -476,6 +485,7 @@ class Bot extends Combatant {
     this.moveTricks(T, dt);
     this.locomotion(T, dt, moving);
     this.aimUpdate(T, dt);
+    this.gunHands(T, dt);
     this.trigger(T, dt);
     // Reload during lulls (when: 06b_brain.js decides; an empty mag always).
     if (!this.reloading && this.mag.mag < this.weapon.mag && (this.mag.mag === 0 || (!this.target && this.wantReload))) this.startReload();
@@ -487,16 +497,16 @@ class Bot extends Combatant {
     const sliding = T < this.slideUntil, hv = V3(this.vel.x, 0, this.vel.z), look = dirFrom(this.yaw, 0);
     const fwd = this.wish.x * look.x + this.wish.z * look.z;
     this.sprinting = this.wantSprint && this.stance === 'stand' && !this.adsWant && this.adsA < 0.2 && this.onGround && !sliding && fwd > 0.35 && T - this.lastFire > 0.3 && !this.reloading;
-    const speed = this.sprinting ? 8.2 : this.stance === 'prone' ? 1.25 : this.stance === 'crouch' ? 2.6 : lerp(5.2, 3.2, this.adsA);
-    const ws = Math.min(speed, this.moveSpeed || speed);
+    const speed = this.sprinting ? 8.2 : this.stance === 'prone' ? 1.25 : this.stance === 'crouch' ? 2.6 : lerp(5.2, 3.2, this.adsA), mv = this.weapon.move;   // heavier guns slow you down
+    const ws = Math.min(speed, this.moveSpeed || speed) * mv;
     if (sliding && this.onGround) { const s = Math.max(0, hv.length() - 4.2 * dt); hv.setLength(s); if (s < 3) this.slideUntil = -1; }
     else if (this.onGround) { const dv = this.wish.clone().multiplyScalar(ws).sub(hv), len = dv.length(); if (len > 0) hv.addScaledVector(dv, Math.min(1, 55 * dt / len)); }
-    else if (this.wish.lengthSq() > 0.01 && (this.gap || this.floorStep(hv.x + this.wish.x * 2, hv.z + this.wish.z * 2))) { const before = hv.length(); hv.addScaledVector(this.wish, 14 * dt); const cap = Math.max(before, ws); if (hv.length() > cap) hv.setLength(cap); }
+    else if (this.wish.lengthSq() > 0.01 && ((this.gap && !this.gap.box) || this.floorStep(hv.x + this.wish.x * 2, hv.z + this.wish.z * 2))) { const before = hv.length(); hv.addScaledVector(this.wish, 14 * dt); const cap = Math.max(before, ws); if (hv.length() > cap) hv.setLength(cap); }
     const st = sliding ? 'crouch' : this.stance;
     this.height = sliding ? 1.2 : st === 'prone' ? 0.62 : st === 'crouch' ? 1.4 : 1.85; this.eye = sliding ? 1.05 : st === 'prone' ? 0.42 : st === 'crouch' ? 1.25 : 1.65;   // crouch matches the squat pose
     // Nobody strafes off a ledge they can see: without a planned jump, drop the part of the step that has no floor.
     let edge = false;
-    if (this.onGround && !this.gap && this.pos.y < 1 && MAP.floorUnder(this.pos.x, this.pos.z) && !this.floorStep(hv.x, hv.z)) {
+    if (this.onGround && !(this.gap && !this.gap.box) && this.pos.y < 1 && MAP.floorUnder(this.pos.x, this.pos.z) && !this.floorStep(hv.x, hv.z)) {
       edge = true;
       if (this.floorStep(hv.x, 0)) hv.z = 0; else if (this.floorStep(0, hv.z)) hv.x = 0; else hv.set(0, 0, 0);
       this.slideUntil = Math.min(this.slideUntil, T);
@@ -522,7 +532,7 @@ class Bot extends Combatant {
     // Raise the carbine to the eye as ADS comes in; the muzzle point moves with it.
     const a = this.adsA || 0, ae = a * a * (3 - 2 * a);
     // Prone: the body lies forward (root pitched -1.4) and the gun and arms are turned back level: low in front of the shoulder, under the eyes.
-    m.gun.position.set(lerp(-0.05 * ae, -0.06, pP), lerp(0.33 * ae, 0.58, pP), lerp(0.07 * ae, -0.283, pP)); m.gun.rotation.x = 1.4 * pP + 0.3 * pC * (1 - pP);   // level the gun against the crouch lean / prone pitch
+    m.gun.position.set(lerp(-0.05 * ae, -0.06, pP), lerp(0.33 * ae, 0.58, pP), lerp(0.07 * ae, -0.283, pP) - m.reach * (1 - 0.5 * pP)); m.gun.rotation.x = 1.4 * pP + 0.3 * pC * (1 - pP);   // level the gun against the crouch lean / prone pitch
     m.muzzle.copy(m.muzzleBase).applyEuler(m.gun.rotation).add(m.gun.position);
     const sl = gameTime < this.slideUntil;
     m.root.position.y = lerp(lerp((sl ? 0.55 : 0.96) + (sl ? 0 : Math.abs(Math.sin(this.walk)) * 0.025 * stride), 0.6, pC), 0.2, pP);
@@ -548,7 +558,7 @@ class Bot extends Combatant {
       else playAt('step', this.pos, 1.5 + clamp(sp / 8, 0, 1) * 0.9, rand(0.7, 0.82), 36);
     }
     this.stepPos = pos;
-    if (gameTime - this.flashT < 0.04) glowAt(this.muzzlePos(), TEAM_COLOR[this.team], 0.45, 0.05, 5);
+    if (gameTime - this.flashT < 0.04 && !(game.spectate && specVMOn() && specTarget() === this)) glowAt(this.muzzlePos(), TEAM_COLOR[this.team], 0.45, 0.05, 5);
   }
   remove() { if (this.model) { scene.remove(this.model.group); this.model = null; } }
 }

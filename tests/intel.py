@@ -18,7 +18,16 @@ hook='''window.__pad = () => {
   const live = (secs) => { for (let i = 0; i < secs * 60; i++) { gameTime += 1 / 60; foe.pos.set(open.x, 0, open.z + 6); if (foe.vel.z) foe.vel.set(0, 0, 3); bot.update(1 / 60); if (bot.target === foe) return true; } return false; };
   const fresh = () => { bot.spawn(V3(open.x, 0, open.z), 0); bot.heard = null; TEAM_INTEL.forEach(m => m.clear()); bot.notice.clear(); };
   foe.vel.set(0, 0, 0); foe.lastFire = -100; fresh();
-  log.push('still enemy 6 m behind, silent -> noticed: ' + live(2));
+  // 60 tries: a bot may turn round by itself and see them (about 1 in 12 does), but never notice someone who hasn't been on its screen.
+  let blind = 0, saw = 0;
+  for (let r = 0; r < 60; r++) {
+    bot.aware = null; bot.lastKnown.set(0, 0, 0); bot.lastKnownT = -100; TEAM_INTEL.forEach(m => m.clear()); gameTime += 20; fresh(); foe.lastFire = -100; let inView = false;
+    for (let i = 0; i < 120; i++) { gameTime += 1 / 60; foe.pos.set(open.x, 0, open.z + 6); bot.update(1 / 60);
+      if (Math.abs(wrapAngle(Math.atan2(-(foe.pos.x - bot.pos.x), -(foe.pos.z - bot.pos.z)) - bot.yaw)) < 0.95) inView = true;
+      if (bot.target === foe) { inView ? saw++ : blind++; break; } }
+  }
+  log.push('still enemy 6 m behind, silent -> noticed: ' + (blind > 0 || saw > 30) + ' (60 tries: ' + saw + ' turned round and saw them, ' + blind + ' without looking)');
+  bot.aware = null; TEAM_INTEL.forEach(m => m.clear());
   fresh(); foe.vel.set(0, 0, 3); log.push('same enemy walking -> noticed: ' + live(2) + ' (heard: ' + TEAM_INTEL[bot.team].has(foe) + ')');
   fresh(); foe.vel.set(0, 0, 0); const fire = () => { foe.lastFire = gameTime; }; const lv = (secs) => { for (let i = 0; i < secs * 60; i++) { gameTime += 1 / 60; fire(); foe.pos.set(open.x, 0, open.z + 6); bot.update(1 / 60); if (bot.target === foe) return true; } return false; };
   log.push('same enemy firing -> noticed: ' + lv(2));

@@ -24,6 +24,12 @@ addEventListener('wheel', e => { if (game.state === 'play') input.pressed.add('S
 addEventListener('contextmenu', e => e.preventDefault());
 
 const HIP = V3(0.12, -0.092, -0.3), ADS = V3(0, 0, -0.27);
+// Looking through a full-screen scope? (v: the player, or a watched bot.) Working the bolt takes your eye off it.
+function scopeOn(v) { return !!v && v.weapon && v.weapon.scope === 'full' && v.ads > 0.93 && !v.dead; }
+// Zoomed sights slow the view down to match, so the crosshair crosses the screen at the same speed.
+const zoomSlow = p => lerp(1, Math.min(1, p.weapon.adsFov / 62), p.ads);
+
+const steadyHeld = D => D.has('PadSteady') || D.has('ShiftLeft') || D.has('ShiftRight') || D.has('AltLeft') || D.has('AltRight');
 
 // =====================================================================  the player
 class Player extends Combatant {
@@ -34,11 +40,11 @@ class Player extends Combatant {
   }
   spawn(pos, yaw) {
     Object.assign(this, { dead: false, health: 100, lastDamage: -100, reloading: false, grenades: 2, nextFire: 0, nextMelee: 0, nextThrow: 0, switchReady: 0 });
-    this.give([WEAPONS.rifle, WEAPONS.scatter]);
+    this.give(loadoutGuns());
     this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = yaw; this.pitch = 0; this.onGround = true;
     Object.assign(this, { crouch: false, slide: false, slideEnd: 0, sprint: false, boostUsed: false, padCd: 0, sprintBlock: 0,
       ads: 0, sprintA: 0, kick: 0, bloom: 0, swap: 1, bob: 0, bobPos: true, melee: 0, throwA: 0, gn: null, holdA: 0, sway: { x: 0, y: 0 },
-      eyeCur: 1.65, prone: false, proneA: 0, lastCTap: -9, cHoldFrom: undefined, roll: 0, flashT: -1, hitT: -100, hitKill: false, hitHead: false, dmgInd: [], hurtT: -100, consumed: false, shake: 0 });
+      eyeCur: 1.65, prone: false, proneA: 0, lastCTap: -9, cHoldFrom: undefined, roll: 0, breath: 1, steady: false, swayA: 0, flashT: -1, hitT: -100, hitKill: false, hitHead: false, dmgInd: [], hurtT: -100, consumed: false, shake: 0 });
     this.height = 1.85; this.eye = 1.65;
     this.onSwitch(); VM.root.visible = true;
   }
@@ -58,18 +64,18 @@ class Player extends Combatant {
   aimDir(out = V3()) { return camera.getWorldDirection(out); }
   muzzlePos(out = V3()) {
     VM.root.updateMatrixWorld(true);
-    const local = (this.cur === 0 ? VM.rifle : VM.scatter).localToWorld(VM.muzzle[this.cur].clone());
+    const local = VM.gun.group.localToWorld(VM.gun.muzzle.clone());
     return out.copy(local).applyQuaternion(camera.quaternion).add(camera.position);
   }
-  onSwitch() { VM.rifle.visible = this.cur === 0; VM.scatter.visible = this.cur === 1; this.swap = 1; this.bloom = 0; this.ra = null; VM.dropMag.visible = false; }
+  onSwitch() { const g = showGun(this.weapon.id); if (g.drop) g.drop.visible = false; this.swap = 1; this.bloom = 0; this.ra = null; }
   startReload() { startPlayerReload(this); }
   onLanded() { play2D('land', 0.15); this.boostUsed = false; camLand(this, -this.airVy); }
   onFired(R) {
-    const w = this.weapon, k = lerp(1, 0.6, this.ads);
+    const w = this.weapon, k = lerp(1, 0.6, this.ads) * (R.charged ? 2.2 : 1);
     const ky = THREE.MathUtils.degToRad(rand(-1, 1) * w.kickY * k);
     this.pitch = clamp(this.pitch + THREE.MathUtils.degToRad(w.kickP * k * rand(0.8, 1.2)), -1.5, 1.5);
     this.yaw += ky;
-    this.kick = Math.min(this.kick + (w.pellets > 1 ? 1.6 : 0.7), 2); this.bloom = Math.min(this.bloom + 0.35, 3);
+    this.kick = Math.min(this.kick + w.punch * (R.charged ? 1.6 : 1), 2.4); this.bloom = Math.min(this.bloom + 0.35, 3);
     this.flashT = gameTime; this.sprintBlock = gameTime + 0.25;
     if (R.hit) { this.hitT = gameTime; this.hitKill = R.kill; this.hitHead = R.head; if (!R.kill) play2D(R.head ? 'headhit' : 'hit', 0.8); }   // kills have their own sound (notifyKilled)
     if (this.mag.mag <= 0) this.startReload();
@@ -91,7 +97,7 @@ class Player extends Combatant {
     if (this.dead) { this.updateCamera(dt); return; }
 
     // Look
-    const sens = 0.0022 * settings.sens * lerp(1, settings.adsSens, this.ads);
+    const sens = 0.0022 * settings.sens * lerp(1, settings.adsSens, this.ads) * zoomSlow(this);
     this.yaw -= input.mdx * sens;
     this.pitch = clamp(this.pitch - input.mdy * sens * (settings.invert ? -1 : 1), -1.5, 1.5);
     this.sway.x = clamp(this.sway.x + input.mdx * 0.002, -3, 3); this.sway.y = clamp(this.sway.y + input.mdy * 0.002, -3, 3);
@@ -138,13 +144,13 @@ class Player extends Combatant {
     if (!D.has('KeyW')) this.sprintLatch = false;
     const [fwd, str] = held ? [0, 0] : padMove(D);
     const sprintHeld = this.sprintLatch || D.has('PadSprint') || D.has('ShiftLeft') || D.has('ShiftRight') || D.has('AltLeft') || D.has('AltRight');
-    if (sprintHeld && (this.crouch || this.prone) && !this.slide && fwd > 0.3) this.setStance('stand');
+    if (sprintHeld && !aimHeld && (this.crouch || this.prone) && !this.slide && fwd > 0.3) this.setStance('stand');
 
     // Move
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     const wish = V3(-sy * fwd + cy * str, 0, -cy * fwd - sy * str); if (wish.lengthSq() > 1) wish.normalize();
     this.sprint = sprintHeld && fwd > 0 && !aimHeld && !this.crouch && !this.prone && this.onGround && T >= this.sprintBlock && !this.slide;
-    const speed = this.sprint ? 8.2 : this.prone ? 1.25 : this.crouch ? 2.6 : lerp(5.2, 3.2, this.ads);
+    const speed = (this.sprint ? 8.2 : this.prone ? 1.25 : this.crouch ? 2.6 : lerp(5.2, 3.2, this.ads)) * this.weapon.move;
     const hv = V3(this.vel.x, 0, this.vel.z);
     if (this.slide) {
       const s = Math.max(0, hv.length() - 4.2 * dt);
@@ -172,8 +178,13 @@ class Player extends Combatant {
     }
 
     // Shoot
-    const wantAds = aimHeld && !this.sprint && !this.slide && !this.gn;
-    this.ads = approach(this.ads, wantAds ? 1 : 0, dt / 0.17);
+    const wantAds = aimHeld && !this.sprint && !this.slide && !this.gn && !this.bolting();
+    this.ads = approach(this.ads, wantAds ? 1 : 0, dt / (wantAds ? this.weapon.adsTime : 0.17));
+    // Scoped in: Sprint holds your breath for up to 3 s, which steadies the scope; out of breath, it sways more for a while.
+    const holdBreath = scopeOn(this) && steadyHeld(D) && !this.winded;
+    this.breath = clamp(this.breath + dt * (holdBreath ? -1 / 3 : 1 / 4), 0, 1); if (this.breath <= 0) this.winded = true; if (this.breath > 0.6) this.winded = false;
+    if (holdBreath !== this.steady) { this.steady = holdBreath; play2D('breath', 0.35, holdBreath ? 1.15 : 0.85); }
+    this.tickSpin((input.fire || aimHeld) && !held && !this.sprint && !this.gn, dt); this.tickCharge();
     if (P.has('Fire') && !held) this.consumed = false;
     // Firing during a reload cancels it: you keep what you had, the gun snaps back up quickly.
     // Firing cancels a reload only with a NEW trigger pull made during it. If you were still holding the trigger when
@@ -181,14 +192,27 @@ class Player extends Combatant {
     if (this.ra && !input.fire) this.ra.trigUp = true;
     if (input.fire && !held && this.ra && this.ra.trigUp && !this.ra.cancelT && this.mag.mag > 0 && !this.sprint) cancelPlayerReload(this);
     tickPlayerReload(this, T);
-    if (input.fire && !held && !(this.ra && !this.ra.cancelT) && (this.weapon.auto || !this.consumed)) {
+    if (this.weapon.mode === 'charge') this.chargeFire(T, held, P);
+    else if (input.fire && !held && !(this.ra && !this.ra.cancelT) && (this.weapon.auto || !this.consumed)) {
       if (this.sprint) { this.sprintBlock = T + 0.35; this.sprint = false; this.nextFire = Math.max(this.nextFire, T + 0.12); }
-      else if (this.tryFire().fired) { this.consumed = true; padRumble(this.cur === 0 ? 0.05 : 0.12, this.cur === 0 ? 0.15 : 0.75, this.cur === 0 ? 0.45 : 0.6); }
+      else if (this.tryFire().fired) { this.consumed = true; const h = this.weapon.punch > 1.2; padRumble(h ? 0.12 : 0.05, h ? 0.75 : 0.15, h ? 0.6 : 0.45); }
     }
     this.updateViewModel(dt);
     this.updateCamera(dt);
   }
 
+  // The Judge: pull the trigger and let go for a normal shot, or keep it held until the hum tops out and let go for the
+  // big one. Letting go in between is just a normal shot.
+  chargeFire(T, held, P) {
+    if (held || (this.ra && !this.ra.cancelT) || this.gn) { this.chargeT = -1; return; }
+    if (input.fire && this.sprint) { this.sprintBlock = T + 0.35; this.sprint = false; }
+    if (input.fire && this.chargeT < 0 && !this.consumed && T >= this.nextFire && T >= this.switchReady && this.mag.mag > 0) { this.startCharge(); this.consumed = true; }
+    if (input.fire && !this.consumed && this.mag.mag <= 0) { this.consumed = true; this.tryFire(); }
+    if (!input.fire && this.chargeT >= 0) {
+      const full = this.chargeA() >= 1; this.chargeT = -1;
+      if (this.tryFire(full).fired) padRumble(full ? 0.25 : 0.1, full ? 1 : 0.6, 0.7);
+    }
+  }
   setStance(s) {
     if (s === 'prone') { if (this.prone) return; this.prone = true; this.crouch = false; this.height = 0.62; this.eye = 0.42; this.sprint = false; this.sprintLatch = false; play2D('land', 0.45, 0.75); camKick(this, -0.6, -0.25, 0.15); return; }
     const wasProne = this.prone; this.prone = false;
@@ -281,7 +305,8 @@ class Player extends Combatant {
     const bobAmt = (grounded ? clamp(sp / 5.2, 0, 1.6) : 0) * (1 - this.ads * 0.85);
     const RA = reloadPose(this, T), nonAds = 1 - this.ads * 0.75;
     const mel = Math.sin(this.melee * Math.PI), thr = Math.sin(this.throwA * Math.PI);
-    const p = V3().lerpVectors(HIP, ADS, this.ads);
+    const G = VM.gun, p = V3().lerpVectors(HIP, ADS, this.ads);
+    if (G.adsZ) p.z += (G.adsZ - ADS.z) * this.ads; if (G.hip) { const k = 1 - this.ads; p.x += G.hip[0] * k; p.y += G.hip[1] * k; p.z += G.hip[2] * k; }
     p.x += Math.sin(this.bob) * 0.009 * bobAmt - this.sway.x * 0.006 * nonAds - 0.04 * this.sprintA - 0.08 * mel;
     p.y += -Math.abs(Math.cos(this.bob)) * 0.007 * bobAmt + this.kick * 0.004 * (1 - this.ads) + this.sway.y * 0.006 * nonAds
       - 0.03 * this.sprintA - 0.14 * this.swap - 0.18 * thr - 0.2 * this.holdA - (this.slide ? 0.02 : 0);
@@ -307,10 +332,10 @@ class Player extends Combatant {
       VM.grenBand.material.color.copy(g && g.pinned ? NEON.red : NEON.cyan).multiplyScalar(g && g.pinned ? 1.2 + 1.6 * (0.5 + 0.5 * Math.sin(T * rate * Math.PI)) : 2);
     }
     const on = T - this.flashT < 0.035;
-    const mz = VM.muzzle[this.cur], grp = this.cur === 0 ? VM.rifle : VM.scatter;
+    const mz = G.muzzle, grp = G.group;
     VM.flash.visible = on; VM.flash.position.copy(mz).add(grp.position);
     VM.flash.material.color.copy(this.weapon.tracer).multiplyScalar(2.2);
-    if (on && VM.flashAt !== this.flashT) { VM.flashAt = this.flashT; VM.flash.material.rotation = rand(0, 6); VM.flash.scale.setScalar(rand(0.075, 0.115) * (this.cur === 1 ? 1.3 : 1)); }
+    if (on && VM.flashAt !== this.flashT) { VM.flashAt = this.flashT; VM.flash.material.rotation = rand(0, 6); VM.flash.scale.setScalar(rand(0.075, 0.115) * (this.weapon.punch > 1.2 ? 1.3 : 1) * (this.weapon.slot === 'pistol' ? 0.85 : 1)); }
     VM.light.position.copy(VM.flash.position); VM.light.color.copy(this.weapon.tracer); VM.light.intensity = on ? 0.8 : 0;
     if (on) flash(this.muzzlePos(), this.weapon.tracer, 6, 0.05, 6);
   }
@@ -328,7 +353,10 @@ class Player extends Combatant {
     const ry = this.yaw, rx = Math.cos(ry), rz = -Math.sin(ry);            // camera right vector on the ground
     camera.position.set(this.pos.x + rx * C.x, this.pos.y + this.eyeCur + C.y, this.pos.z + rz * C.x);
     this.roll = damp(this.roll, this.slide ? -0.06 : 0, 8, dt);
-    camera.rotation.set(this.pitch + C.pitch, this.yaw + C.yaw, this.roll + C.roll);
+    // Through the scope the whole view drifts, and shots go where it points. Lying down or crouching helps; holding your breath nearly stops it.
+    this.swayA = damp(this.swayA || 0, scopeOn(this) ? (this.steady ? 0.05 : this.winded ? 1.7 : 1) * (this.prone ? 0.4 : this.crouch ? 0.7 : 1) : 0, 5, dt);
+    const sw = D2R(0.32) * this.swayA, swP = sw * (Math.sin(T * 1.5) + 0.4 * Math.sin(T * 3.7 + 1)), swY = sw * (Math.sin(T * 0.93 + 2) + 0.35 * Math.sin(T * 2.6));
+    camera.rotation.set(this.pitch + C.pitch + swP, this.yaw + C.yaw + swY, this.roll + C.roll);
     const fov = settings.fov || baseHFov, hf = lerp(fov + 8 * this.sprintA, fov * this.weapon.adsFov / 90, this.ads);
     const f = vfov(hf);
     if (Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }

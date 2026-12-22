@@ -71,12 +71,19 @@ function buildBotModel(team) {
   const arms = S.arms.map((A, i) => ({ sh: V3(i ? 0.27 : -0.27, 0.42, -0.02), upper: group(root, i ? 0.27 : -0.27, 0.42, -0.02, A.upper), fore: group(root, 0, 0, 0, A.fore) }));
   // The carbine lives in its own group so it can be raised to the eye when aiming down sights.
   const gun = new THREE.Group(); root.add(gun);
-  const body = new THREE.Mesh(...BOT_GUN); body.position.set(0.08, 0.26, -0.34); body.castShadow = true; gun.add(body); parts.push(body);
-  for (const [p, s] of [[[0.118, 0.27, -0.34], [0.006, 0.014, 0.3]], [[0.08, 0.348, -0.24], [0.026, 0.018, 0.084]]]) { const m = new THREE.Mesh(unitBox, N); m.position.set(...p); m.scale.set(...s); gun.add(m); parts.push(m); }   // side strip, optic glass
+  const body = new THREE.Mesh(...worldGun('rifle').geo); body.position.set(0.08, 0.26, -0.34); body.castShadow = true; gun.add(body); parts.push(body);
+  const trim = []; for (const [p, s] of [[[0.118, 0.27, -0.34], [0.006, 0.014, 0.3]], [[0.08, 0.348, -0.24], [0.026, 0.018, 0.084]]]) { const m = new THREE.Mesh(unitBox, N); m.position.set(...p); m.scale.set(...s); gun.add(m); parts.push(m); trim.push(m); }   // side strip, optic glass
   scene.add(g);
-  const model = { group: g, root, head, legs, arms, gun, parts, muzzle: V3(0.08, 0.28, -0.70), muzzleBase: V3(0.08, 0.28, -0.70) };
+  const model = { body, strip: trim[0], optic: trim[1], grips: GRIPS, reach: 0, group: g, root, head, legs, arms, gun, parts, muzzle: V3(0.08, 0.28, -0.70), muzzleBase: V3(0.08, 0.28, -0.70) };
   poseArms(model); for (const i of [0, 1]) poseLeg(model, i, 0, 0);
   return model;
+}
+// Puts another gun in a soldier's hands (shapes: worldGun in 04h_arsenal.js). Pistols are held further out.
+function setModelGun(m, id) {
+  const W = worldGun(id); if (m.gunId === id) return; m.gunId = id;
+  m.body.geometry = W.geo[0]; m.strip.position.set(0.08 + (id === 'cyclone' ? 0.043 : W.pistol ? 0.025 : 0.038), W.pistol ? 0.282 : 0.27, -W.strip[0] / 100); m.strip.scale.z = W.strip[1];
+  m.optic.position.set(0.08, W.sight[1] / 100, -W.sight[0] / 100); m.optic.scale.set(W.pistol ? 0.012 : 0.026, W.pistol ? 0.01 : 0.018, W.pistol ? 0.02 : 0.084);
+  m.muzzleBase.copy(W.muzzle); m.grips = W.pistol ? PISTOL_GRIPS : GRIPS; m.reach = W.pistol ? 0.13 : 0;
 }
 // Bends a leg so the foot is `fwd` metres ahead of the hip and `lift` off the ground, whatever the body's height and lean.
 // `limp` (0..1) lets the leg trail behind instead (lying down), swung by `swing`.
@@ -89,12 +96,13 @@ function poseLeg(m, i, fwd, lift, toe = 0, limp = 0, swing = 0) {
 // Bends the arms so both hands hold the carbine wherever it is.
 const GRIPS = [[V3(0.045, 0.225, -0.47), V3(-0.75, -0.75, 0.1)], [V3(0.095, 0.18, -0.17), V3(0.7, -0.8, 0.35)]];   // palm on the gun, way the elbow points
 const _hand = V3(), _dir = V3(), _pole = V3(), _elbow = V3(), DOWN = V3(0, -1, 0);
+const PISTOL_GRIPS = [[V3(0.05, 0.165, -0.2), V3(-0.8, -0.7, 0.2)], GRIPS[1]];   // both hands round the grip
 const PRONE = [[V3(0.045, 0.19, -0.31), V3(-0.75, -0.1, -0.9)], [V3(0.095, 0.18, -0.17), V3(0.8, -0.3, -0.8)]];   // lying down: front hand further back, elbows on the floor
 const _grip = V3(), _side = V3();
 function poseArms(m, prone = 0) {
   const [A, B] = ARM;
   m.arms.forEach((a, i) => {
-    _grip.lerpVectors(GRIPS[i][0], PRONE[i][0], prone); _side.lerpVectors(GRIPS[i][1], PRONE[i][1], prone);
+    _grip.lerpVectors(m.grips[i][0], m.reach ? m.grips[i][0] : PRONE[i][0], prone); _side.lerpVectors(m.grips[i][1], PRONE[i][1], prone);
     _hand.copy(_grip).applyEuler(m.gun.rotation).add(m.gun.position); _dir.subVectors(_hand, a.sh);
     const d = clamp(_dir.length(), 0.12, A + B - 0.002), x = (A * A + d * d - B * B) / (2 * d); _dir.normalize();
     _pole.copy(_side).addScaledVector(_dir, -_side.dot(_dir)).normalize();

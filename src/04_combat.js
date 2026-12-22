@@ -15,10 +15,11 @@ class Combatant {
     this.nextFire = 0; this.reloading = false; this.reloadStart = 0; this.reloadEnd = 0; this.switchReady = 0;
     this.grenades = 2; this.nextThrow = 0; this.nextMelee = 0;
     this.rosterIndex = -1;
+    this.spin = 0; this.chargeT = -1;
   }
   get weapon() { return this.weapons[this.cur]; }
   get mag() { return this.ammo[this.cur]; }
-  give(list) { this.weapons = list; this.ammo = list.map(w => ({ mag: w.mag, reserve: w.reserve })); this.cur = 0; }
+  give(list) { this.weapons = list; this.ammo = list.map(w => ({ mag: w.mag, reserve: w.reserve })); this.cur = 0; this.spin = 0; this.chargeT = -1; }
   eyePos(out = V3()) { return out.set(this.pos.x, this.pos.y + this.eye, this.pos.z); }
   aimDir(out = V3()) { return dirFrom(this.yaw, this.pitch, out); }
   muzzlePos(out = V3()) { return this.eyePos(out).addScaledVector(this.aimDir(tmpV2), 0.6); }
@@ -26,6 +27,15 @@ class Combatant {
   tracerColor() { return TEAM_COLOR[this.team]; }
   reloadProgress() { return this.reloading ? clamp((gameTime - this.reloadStart) / Math.max(this.reloadEnd - this.reloadStart, 0.01), 0, 1) : 0; }
 
+  // Which part of the body a shot (from o along d) goes through, for the snipers. Taken where it passes closest to the
+  // middle of the body, not where it enters, so from the side an arm doesn't shield the whole torso. Arms are the outer
+  // edges seen from the front; legs are below the hips.
+  zoneAt(o, d) {
+    const l = d.x * d.x + d.z * d.z || 1e-9, t = ((this.pos.x - o.x) * d.x + (this.pos.z - o.z) * d.z) / l, x = o.x + d.x * t - this.pos.x, z = o.z + d.z * t - this.pos.z;
+    if (this.stance === 'prone' || this.prone) return -x * Math.sin(this.yaw) - z * Math.cos(this.yaw) > 0.05 ? 'chest' : 'torso';
+    const h = (o.y + d.y * t - this.pos.y) / this.height;
+    return h < 0.44 ? 'leg' : Math.abs(x * Math.cos(this.yaw) - z * Math.sin(this.yaw)) > 0.255 ? 'arm' : h > 0.64 ? 'chest' : 'torso';
+  }
   // Hitboxes: a head sphere and a body box.
   rayHit(o, d, maxT) {
     // A prone bot lies along its facing, so its head is in front of its feet, not above them.
@@ -64,13 +74,30 @@ class Combatant {
   }
   switchTo(i) {
     if (this.dead || i === this.cur || !this.weapons[i]) return;
-    this.reloading = false; this.cur = i; this.switchReady = gameTime + 0.35;
+    this.reloading = false; this.cur = i; this.switchReady = gameTime + (this.weapon.swap || 0.35); this.spin = 0; this.chargeT = -1;
     this.isPlayer ? play2D('swap', 0.6) : null;
     this.onSwitch?.();
   }
 
-  tryFire() {
-    const R = { fired: false, hit: false, kill: false, head: false };
+  // Working the bolt between shots: no scope, no shooting.
+  bolting() { return this.weapon.mode === 'bolt' && this.mag.mag > 0 && gameTime > this.lastFire + 0.22 && gameTime < this.nextFire - 0.12; }
+  // Spinning barrels: up to speed while wanted, winding down after. Heard by everyone near.
+  tickSpin(want, dt) {
+    const w = this.weapon; if (w.mode !== 'spin') { this.spin = 0; return; }
+    if (want && !this.dead && !this.reloading && gameTime >= this.switchReady) this.spin = Math.min(1, this.spin + dt / w.spinUp); else this.spin = Math.max(0, this.spin - dt / 0.9);
+    if (this.spin > 0.08 && gameTime >= (this.nextWhir || 0)) { this.nextWhir = gameTime + 0.16; const r = lerp(0.55, 1.35, this.spin), v = 0.28 * this.spin; this.isPlayer ? play2D('whir', v, r) : playAt('whir', this.pos, v * 1.5, r, 40); }
+  }
+  // Holding a charge: the hum starts once it's clearly more than a tap. charged(): ready to let go.
+  startCharge() { if (this.chargeT < 0) { this.chargeT = gameTime; this.humAt = gameTime + 0.18; } }
+  charging() { return this.chargeT >= 0 && gameTime - this.chargeT > 0.18; }
+  chargeA() { return this.chargeT < 0 ? 0 : clamp((gameTime - this.chargeT) / (this.weapon.charge || 1), 0, 1); }
+  tickCharge() {
+    if (this.chargeT < 0) return; if (this.reloading || this.weapon.mode !== 'charge') { this.chargeT = -1; return; }
+    if (gameTime >= this.humAt) { this.humAt = gameTime + 0.12; const r = lerp(0.7, 1.7, this.chargeA()), v = 0.35 + 0.3 * this.chargeA(); this.isPlayer ? play2D('hum', v, r) : playAt('hum', this.pos, v * 1.4, r, 35); }
+  }
+
+  tryFire(charged = false) {
+    const R = { fired: false, hit: false, kill: false, head: false, dmg: 0, charged: false };
     if (this.dead || gameTime < this.nextFire || gameTime < this.switchReady || this.reloading) return R;
     const w = this.weapon, a = this.mag;
     if (a.mag <= 0) {
@@ -78,42 +105,53 @@ class Combatant {
       if (a.reserve > 0) this.startReload(); else if (this.isPlayer) play2D('empty', 0.7);
       return R;
     }
+    if (w.mode === 'spin' && this.spin < 1) return R;
+    charged = charged && a.mag >= w.chargeCost; R.charged = charged;
     // Steady fire rate whatever the frame rate: during a burst the next shot is timed from when this one was DUE,
     // not from the frame it happened to land on (otherwise 60 fps turns 85 ms into 100 ms, and it drifts with fps).
     const due = this.nextFire, inBurst = due > 0 && gameTime - due < Math.min(w.interval, 0.05);
-    a.mag--; this.nextFire = (inBurst ? due : gameTime) + w.interval;
+    a.mag -= charged ? w.chargeCost : 1; this.nextFire = (inBurst ? due : gameTime) + w.interval * (charged ? 1.8 : 1);
     this.lastFire = gameTime; R.fired = true; this.shieldUntil = 0;
     this.shotLate = inBurst ? gameTime - due : 0;   // how far past its exact time this shot landed (frame granularity)
     const o = this.eyePos(), aim = this.aimDir(), muzzle = this.muzzlePos(), spread = THREE.MathUtils.degToRad(Math.max(0, this.spreadDeg()));
+    // Watching this bot through its own eyes: its beam starts a little ahead, or a thick one right at the camera whites out the screen.
+    const ownView = game.spectate && specVMOn() && specTarget() === this, zoomed = ownView && w.scope === 'full' && this.adsA > 0.5;
     const col = this.tracerColor(), dmg = new Map(), heads = new Set();
     for (let p = 0; p < w.pellets; p++) {
-      const d = randomCone(aim, spread);
-      const tw = rayWorld(o, d, w.range);
-      let tBest = tw === Infinity ? w.range : tw, victim = null, head = false;
-      for (const e of ENTITIES) {
-        if (e === this || e.dead) continue;
-        const h = e.rayHit(o, d, tBest);
-        if (h) { tBest = h.t; victim = e; head = h.head; }
-      }
-      const end = V3().copy(o).addScaledVector(d, tBest);
-      tracer(muzzle, end, w.tracer || col, w.width * (this.isPlayer ? 1 : 1.4));
-      if (victim && victim.team !== this.team) {
-        const fall = tBest > w.fall0 ? lerp(1, w.minScale, clamp((tBest - w.fall0) / (w.fall1 - w.fall0), 0, 1)) : 1;
-        dmg.set(victim, (dmg.get(victim) || 0) + w.dmg * fall * (head ? w.head : 1));
-        if (head) heads.add(victim);
-        glowAt(end, TEAM_COLOR[victim.team], 0.5, 0.12, 5); burst(end, TEAM_COLOR[victim.team], 6, 4, 0.35);
-      } else if (tw !== Infinity || victim) {
-        glowAt(end, col, 0.35, 0.1, 4); burst(end, col, 4, 3, 0.3);
+      const d = randomCone(aim, spread), from = muzzle.clone(); if (ownView) from.addScaledVector(d, zoomed ? 9 : 1.6); const so = o.clone(); let gone = 0, keep = 1;   // gone: metres travelled before this leg
+      for (let leg = 0; ; leg++) {
+        const left = w.range - gone, tw = rayWorld(so, d, left);
+        let tBest = tw === Infinity ? left : tw, victim = null, head = false;
+        for (const e of ENTITIES) {
+          if (e === this || e.dead) continue;
+          const h = e.rayHit(so, d, tBest);
+          if (h) { tBest = h.t; victim = e; head = h.head; }
+        }
+        const end = V3().copy(so).addScaledVector(d, tBest);
+        tracer(from, end, w.tracer || col, w.width * (this.isPlayer ? 1 : 1.4) * (charged ? 4 : 1), charged ? 0.18 : undefined);
+        if (victim && victim.team !== this.team) {
+          const far = gone + tBest, fall = far > w.fall0 ? lerp(1, w.minScale, clamp((far - w.fall0) / (w.fall1 - w.fall0), 0, 1)) : 1;
+          const part = head ? w.head : w.zones ? w.zones[victim.zoneAt(so, d)] : 1;
+          dmg.set(victim, (dmg.get(victim) || 0) + (charged ? w.chargeDmg : w.dmg) * keep * fall * part);
+          if (head) heads.add(victim); if (leg) R.bank = true;
+          glowAt(end, TEAM_COLOR[victim.team], 0.5, 0.12, 5); burst(end, TEAM_COLOR[victim.team], 6, 4, 0.35);
+        } else if (tw !== Infinity || victim) {
+          glowAt(end, w.bounces ? w.tracer || col : col, charged ? 0.9 : 0.35, 0.1, 4); burst(end, col, charged ? 14 : 4, 3, 0.3);
+        }
+        if (victim || tw === Infinity || leg >= (w.bounces || 0)) break;
+        const n = hitNormal(so, d, tBest); d.addScaledVector(n, -2 * d.dot(n)).normalize();
+        so.copy(end).addScaledVector(n, 0.02); from.copy(so); gone += tBest; keep *= w.keep;
       }
     }
     for (const [v, amount] of dmg) {
-      v.damage(amount, this, heads.has(v), aim);
+      v.damage(amount, this, heads.has(v), aim); R.dmg += amount;
       R.hit = true; R.head ||= heads.has(v); R.kill ||= v.dead;
     }
     // Shots can only land on frames, so at 60 fps an 85 ms gun alternates 83/100 ms gaps, which you hear as an
     // uneven rhythm. The sound is scheduled at the shot's exact time plus a fixed 25 ms, so the cadence is even.
-    if (this.isPlayer) play2D(w.sound, 0.5, rand(0.96, 1.04), 0.025 - (this.shotLate || 0));
-    else { playAt(w.sound, muzzle, 0.75, rand(0.94, 1.06)); flash(muzzle, TEAM_COLOR[this.team], 18, 0.05, 6); }
+    const snd = charged ? 'judgebig' : w.sound;
+    if (this.isPlayer) play2D(snd, 0.5, rand(0.96, 1.04), 0.025 - (this.shotLate || 0));
+    else { playAt(snd, muzzle, 0.75, rand(0.94, 1.06)); if (!zoomed) flash(muzzle, TEAM_COLOR[this.team], ownView ? 7 : 18, 0.05, 6); }
     this.onFired?.(R);
     return R;
   }

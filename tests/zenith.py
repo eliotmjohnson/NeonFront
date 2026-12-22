@@ -32,13 +32,13 @@ window.__layout = () => {
   function all2() { return [...all].map(i => [i % W, (i / W) | 0]); }
 };
 /* The player, with real input: run up, jump at the edge, thruster near the top when the gap is 3 cells. */
-window.__playerJumps = () => {
+window.__playerJumps = (gun) => {
   const box = false;
   if (!game.roster.length) game.setup(); game.state = 'play'; game.phase = 'live'; intro.hide(); const fails = []; let n = 0; const dt = 1 / 60;
   for (const [i, ls] of JUMP_LINKS) for (const L of ls) {
     if (!!L.box !== box) continue;
     n++; const a = MAP.toWorld(i % MAP.w, (i / MAP.w) | 0), b = MAP.toWorld(L.to % MAP.w, (L.to / MAP.w) | 0), d = b.clone().sub(a).normalize();
-    player.spawn(a.clone().addScaledVector(d, -2.4), yawTo(a, b)); player.pitch = 0; input.down.clear(); input.down.add('KeyW'); input.down.add('ShiftLeft');
+    player.spawn(a.clone().addScaledVector(d, -2.4), yawTo(a, b)); if (gun) { player.give([WEAPONS[gun], WEAPONS.sidearm]); player.onSwitch(); } player.pitch = 0; input.down.clear(); input.down.add('KeyW'); input.down.add('ShiftLeft');
     let ok = false, jumped = false, boosted = false;
     for (let k = 0; k < 200; k++) {
       gameTime += dt; const s = player.pos.clone().sub(a).dot(d);
@@ -57,13 +57,13 @@ window.__playerJumps = () => {
   input.down.clear();
   return { jumps: n, failed: fails, missedJumpKills: player.dead, secondsToDie: +t.toFixed(1), framesInsideHull: inHull };
 };
-window.__botJumps = (rank, reps, box = false) => {
+window.__botJumps = (rank, reps, box = false, gun = 'rifle') => {
   if (!game.roster.length) game.setup(); game.state = 'play'; game.phase = 'live'; intro.hide(); const dt = 1 / 60, b = game.roster[6].ent; let n = 0, ok = 0, fell = 0, stuck = 0; const where = {}, ex = [];
   for (const r of game.roster) if (r.ent !== b) { r.ent.dead = true; }
   for (let rep = 0; rep < reps; rep++) for (const [i, ls] of JUMP_LINKS) for (const L of ls) {
     if (!!L.box !== box) continue;
     n++; const a = MAP.toWorld(i % MAP.w, (i / MAP.w) | 0), g = MAP.toWorld(L.to % MAP.w, (L.to / MAP.w) | 0);
-    b.P.rank = rank; b.P.ab = botAbilities(rank, b.P.q); b.spawn(a, Math.random() * 6); b.nextThink = 1e9;
+    b.P.rank = rank; b.P.gun = gun; b.P.ab = botAbilities(rank, b.P.q); b.spawn(a, Math.random() * 6); b.nextThink = 1e9;
     b.state = 'plan'; const p = g.clone(); p.gap = { from: a, n: L.n, box: L.box }; b.path = [p]; b.pathIdx = 0; let res = 'stuck';
     for (let k = 0; k < 360; k++) { gameTime += dt; b.update(dt); if (b.pos.y < -3) { res = 'fell'; break; } if (b.onGround && !b.gap && b.pos.y > -0.1 && Math.hypot(b.pos.x - g.x, b.pos.z - g.z) < 6 && b.pos.distanceTo(a) > L.n * CELL + 1.5) { res = 'ok'; break; } }
     if (res === 'ok') ok++; else { if (res === 'fell') fell++; else stuck++; where[L.n] = (where[L.n] || 0) + 1; if (res === 'stuck' && ex.length < 6) ex.push([i % MAP.w, (i / MAP.w) | 0, L.n, +(b.pos.x - g.x).toFixed(1), +b.pos.y.toFixed(1), +(b.pos.z - g.z).toFixed(1), +(b.pos.distanceTo(a)).toFixed(1), JSON.stringify(b.gap), b.pathIdx, b.path.length, b.state]); }
@@ -107,14 +107,18 @@ async def main():
         if '--shots' in sys.argv:
             for n, v in VIEWS.items():
                 await pg.evaluate(f"window.__shot({','.join(map(str, v))})"); await pg.screenshot(path=f'zen_{n}.png')
-        J = await pg.evaluate('window.__playerJumps()'); print(J)
-        check(not J['failed'], f"the player clears all {J['jumps']} jumps"); check(J['missedJumpKills'] and J['framesInsideHull'] == 0, 'a missed jump is fatal, and you fall past the hull, not into it')
-        for r, floor in ((0.1, 0.85), (0.5, 0.94), (0.9, 0.98)):
-            R = await pg.evaluate(f'window.__botJumps({r}, 6)'); print(R)
-            check(R['ok'] / R['tries'] >= floor and R['stuck'] <= R['tries'] * 0.02, f"rank {r} bots make {R['ok'] / R['tries']:.0%} of jumps")
-        for r, floor in ((0.1, 0.9), (0.9, 0.97)):
-            R = await pg.evaluate(f'window.__botJumps({r}, 2, true)'); print(R)
-            check(R['ok'] / R['tries'] >= floor and not R['fell'], f"rank {r} bots get over {R['ok'] / R['tries']:.0%} of boxes")
+        # Each on its own page, at the same time: the player and bots with a normal gun, the slowest one and the fastest one.
+        async def on_page(js):
+            q = await b.new_page(); q.on('pageerror', lambda e: errs.append(str(e)))
+            await q.goto(f'http://localhost:{PORT}/{PAGE}#map=zenith'); await ready(q); r = await q.evaluate(js); await q.close(); return r
+        guns = ('rifle', 'cyclone', 'wasp'); gaps = [(0.1, 6, 0.85, 'rifle'), (0.5, 6, 0.94, 'rifle'), (0.9, 6, 0.98, 'rifle'), (0.1, 4, 0.85, 'cyclone'), (0.9, 4, 0.98, 'cyclone'), (0.9, 4, 0.98, 'wasp')]; boxes = [(0.1, 0.9), (0.9, 0.97)]
+        R = await asyncio.gather(*(on_page(f"window.__playerJumps('{g}')") for g in guns), *(on_page(f"window.__botJumps({r}, {n}, false, '{g}')") for r, n, _, g in gaps), *(on_page(f'window.__botJumps({r}, 2, true)') for r, _ in boxes))
+        for g, J in zip(guns, R):
+            print(J); check(not J['failed'], f"the player clears all {J['jumps']} jumps with the {g}"); check(J['missedJumpKills'] and J['framesInsideHull'] == 0, 'a missed jump is fatal, and you fall past the hull, not into it')
+        for (r, _, floor, g), X in zip(gaps, R[3:]):
+            print(X); check(X['ok'] / X['tries'] >= floor and X['stuck'] <= X['tries'] * 0.02, f"rank {r} bots make {X['ok'] / X['tries']:.0%} of jumps with the {g}")
+        for (r, floor), X in zip(boxes, R[9:]):
+            print(X); check(X['ok'] / X['tries'] >= floor and not X['fell'], f"rank {r} bots get over {X['ok'] / X['tries']:.0%} of boxes")
         await b.close()
     check(not errs, 'no page errors'); print('\n'.join(errs[:8])); print('ZENITH TEST:', 'ALL PASS' if ok else 'FAILURES'); srv.terminate()
 

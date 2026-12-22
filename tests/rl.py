@@ -10,7 +10,7 @@ hook='''window.__pad = () => {
   game.phase = 'live'; game.state = 'play'; intro.hide();
   for (const e of ENTITIES) if (!e.isPlayer) e.dead = true;
   const run = (frames, fn) => { for (let i = 0; i < frames; i++) { gameTime += dt; fn && fn(i); player.update(dt); input.pressed.clear(); } };
-  const reset = (w) => { player.spawn(V3(-37.5, 0, 28.5), -Math.PI / 2); run(5); if (player.cur !== w) { player.switchTo(w); run(40); } };
+  const reset = (w) => { player.spawn(V3(-37.5, 0, 28.5), -Math.PI / 2); player.give([WEAPONS.rifle, WEAPONS.scatter]); player.onSwitch(); run(5); if (player.cur !== w) { player.switchTo(w); run(40); } };
   // 1. Rifle: hold trigger until empty and keep holding
   reset(0); let t0 = null, endT = null, cancelled = false;
   input.fire = true; input.pressed.add('Fire');

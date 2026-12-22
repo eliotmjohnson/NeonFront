@@ -63,7 +63,9 @@ class GunBuilder {
 }
 
 // =====================================================================  first-person weapon models
-const VM = { root: new THREE.Group(), rifle: new THREE.Group(), scatter: new THREE.Group(), muzzle: [V3(0, -0.05, -0.41), V3(0, -0.046, -0.39)] };
+// One entry per gun in VM.guns: its group, muzzle, the parts the reloads move (mag, charge, fore) and where the hands go.
+// The other ten guns are in 04h_arsenal.js, built with the same kit (VM.kit). VM.gun is the one in your hands.
+const VM = { root: new THREE.Group(), rifle: new THREE.Group(), scatter: new THREE.Group(), guns: {}, gun: null, kit: null };
 {
   const { metal, plate, poly, glove, sleeve, brass, dark } = GUN_MAT;
   const neon = (c, k = 1.15) => new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(k) });
@@ -107,11 +109,10 @@ const VM = { root: new THREE.Group(), rifle: new THREE.Group(), scatter: new THR
   // Detachable energy magazine, its in-hand double and the charging handle (animated by the reloads).
   const magGun = G().box(poly, [0, 0, 0], [4.4, 2.8, 10], { bevel: 0.45, wear: 1.35 }).box(metal, [0, 0, 4.6], [4.8, 3.2, 1]).box(metal, [0, 0, -4.7], [5, 3.3, 1.1], { bevel: 0.35 });
   for (const s of both) magGun.box(dark, [0.2, s * 1.38, -0.4], [1.9, 0.1, 6.6], flat).box(cy, [0.2, s * 1.43, -0.4], [1, 0.1, 5.8], flat).box(metal, [0.2, s * 1.47, -0.4], [2.1, 0.12, 0.4], flat).box(metal, [0.2, s * 1.47, -2.4], [2.1, 0.12, 0.4], flat).box(metal, [0.2, s * 1.47, 1.6], [2.1, 0.12, 0.4], flat);
-  VM.mag = magGun.into(new THREE.Group()); VM.mag.position.set(0, -0.135, -0.05); VM.mag.rotation.x = THREE.MathUtils.degToRad(12); VM.rifle.add(VM.mag);
-  VM.magRest = { p: VM.mag.position.clone(), r: VM.mag.rotation.x };
-  VM.dropMag = VM.mag.clone(); VM.dropMag.visible = false;
-  VM.charge = G().box(metal, [0, -0.3, 0], [2.4, 1, 1], { bevel: 0.2 }).box(metal, [-0.6, -1.3, 0], [1.3, 1.6, 1.1], { bevel: 0.3 }).box(cy, [-0.6, -2.12, 0], [0.7, 0.1, 0.4], flat).into(new THREE.Group());
-  VM.charge.position.set(-0.026, -0.05, 0.07); VM.rifle.add(VM.charge);
+  const mag = magGun.into(new THREE.Group()); mag.position.set(0, -0.135, -0.05); mag.rotation.x = THREE.MathUtils.degToRad(12); VM.rifle.add(mag);
+  const charge = G().box(metal, [0, -0.3, 0], [2.4, 1, 1], { bevel: 0.2 }).box(metal, [-0.6, -1.3, 0], [1.3, 1.6, 1.1], { bevel: 0.3 }).box(cy, [-0.6, -2.12, 0], [0.7, 0.1, 0.4], flat).into(new THREE.Group());
+  charge.position.set(-0.026, -0.05, 0.07); VM.rifle.add(charge);
+  VM.guns.rifle = { group: VM.rifle, muzzle: V3(0, -0.05, -0.41), mag, charge };
 
   // --- scatter gun
   const C = G();
@@ -136,9 +137,9 @@ const VM = { root: new THREE.Group(), rifle: new THREE.Group(), scatter: new THR
   grip(C, 3); C.into(VM.scatter);
   const F = G().box(poly, [0, 0, 0], [11, 6.6, 4.5], { bevel: 1.2, wear: 1.35 }).box(metal, [5.2, 0, 0.2], [0.8, 6.9, 4.6], { bevel: 0.9 }).box(metal, [-5.2, 0, 0.2], [0.8, 6.9, 4.6], { bevel: 0.9 });
   for (let i = -3; i <= 3; i++) F.box(poly, [i * 1.3, 0, -0.1], [0.6, 7.2, 3.6], { bevel: 0.25, wear: 1.3 });
-  VM.fore = F.into(new THREE.Group()); VM.fore.position.set(0, -0.095, -0.22); VM.scatter.add(VM.fore); VM.foreRest = VM.fore.position.z;
-
-  VM.root.add(VM.rifle, VM.scatter, VM.dropMag);
+  const fore = F.into(new THREE.Group()); fore.position.set(0, -0.095, -0.22); VM.scatter.add(fore);
+  VM.guns.scatter = { group: VM.scatter, muzzle: V3(0, -0.046, -0.39), fore, rest: [-0.012, -0.112, -0.215, 15, 0, -10] };
+  VM.kit = { G, neon, rail, screw, grip, soft, flat, both, dot: new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.15, 0.15) }) };
   // --- armoured gloves and forearms. Forearms run from each hand to a fixed elbow point just off screen.
   const gl = { bevel: 0.55, wear: 1.3 };
   const mkArm = side => {
@@ -158,7 +159,8 @@ const VM = { root: new THREE.Group(), rifle: new THREE.Group(), scatter: new THR
   VM.lElbow = V3(-0.2, -0.36, 0.1); VM.rElbow = V3(0.14, -0.42, 0.14);
   VM.rh.position.set(0.004, -0.122, 0.045); VM.rh.rotation.set(0.25, 0, 0.1);
   // An energy shell for the scatter gun, carried by the left hand.
-  VM.shell = G().tube(brass, [0.6, 0, 0], [[0, 0], [0, 1.05], [1.4, 1.05], [1.6, 0.9]]).tube(or, [2.2, 0, 0], [[0, 0.88], [3.8, 0.88], [4.3, 0.5], [4.3, 0]]).into(new THREE.Group()); VM.lh.add(VM.shell);
+  const shellTip = neon(orange); VM.shellTip = shellTip;   // recoloured to the gun it goes into
+  VM.shell = G().tube(brass, [0.6, 0, 0], [[0, 0], [0, 1.05], [1.4, 1.05], [1.6, 0.9]]).tube(shellTip, [2.2, 0, 0], [[0, 0.88], [3.8, 0.88], [4.3, 0.5], [4.3, 0]]).into(new THREE.Group()); VM.lh.add(VM.shell);
   VM.shell.visible = false;
   // Frag held in the left hand while the pin is pulled / cooking (camera space, not attached to the gun).
   const gr = G().tube(metal, [0, 0, -3], [[0, 0], [0, 1.3], [0.8, 2.4], [2, 2.95], [4, 2.95], [5.2, 2.4], [6, 1.3], [7, 1.2], [7, 0]], 'u', 22).box(glove, [-1.2, 0, -3.2], [6.4, 5.2, 2.6], gl);
@@ -183,11 +185,3 @@ const VM = { root: new THREE.Group(), rifle: new THREE.Group(), scatter: new THR
   const fill = new THREE.DirectionalLight(0x5fd4ff, 0.5); fill.position.set(1, 0.2, -0.4); vmScene.add(fill);
 }
 
-// The carbine in a bot's hands: the same rifle, simplified. One shape shared by every bot.
-const BOT_GUN = (() => {
-  const b = new GunBuilder(), M = GUN_MAT, r = 8, big = { bevel: 0.9 };
-  b.box(M.metal, [27, r, 24.4], [28, 6, 6], big).box(M.metal, [27, r, 29], [30, 6.4, 5], big).box(M.metal, [48, r, 27], [17, 7, 7.5], { bevel: 1.6 }).box(M.metal, [30, r, 17.5], [6, 4, 11], { pitch: 12, ...big });
-  b.box(M.metal, [10, r, 25], [9, 5, 8], big).box(M.metal, [19, r, 18], [4.5, 4, 9], { pitch: -14, ...big }).box(M.metal, [24, r, 34.5], [8, 5, 4.5], big);
-  b.tube(M.metal, [56, r, 28], [[0, 1.5], [7, 1.5], [7, 2.1], [13, 2.1], [13, 1], [11, 0]], 'f', 10);
-  const [g, m] = b.geometries()[0]; g.translate(-0.08, -0.26, 0.34); return [g, m];   // centred, so it tumbles properly when dropped
-})();

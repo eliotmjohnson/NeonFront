@@ -25,7 +25,7 @@ Object.assign(Bot.prototype, {
     else if (off > 0.9) react *= 1.25;          // from the side of the screen
     if (this.corner && this.corner.phase !== 'walk' && this.corner.spot.distanceTo(e.pos) < 5) react *= 0.7;   // peeked for exactly this: ready for it
     if (e === this.lastSeen?.e && T - this.lostSight < 1.5) react *= 0.5;   // they re-peeked the angle I was watching
-    this.eng = { e, t0: T, react: T + react, mode: 'react', h: clamp(this.ab.head + gauss() * 0.05, 0.45, 0.98), pv: V3(e.vel.x, 0, e.vel.z), lastTY: null, lastTP: null,
+    this.eng = { e, t0: T, react: T + react, mode: 'react', h: clamp((this.weapon.aimAt ? lerp(this.weapon.aimAt, this.ab.head, 0.15) : this.ab.head) + gauss() * 0.05, 0.45, 0.98), pv: V3(e.vel.x, 0, e.vel.z), lastTY: null, lastTP: null,
       knife: Math.random() < lerp(0.45, 0.95, this.P.rank), pre: this.focus ? this.focus.clone() : null, subs: 0, dealt: 0, hp0: this.health, theyFirst: this.lastAttacker === e && T - this.lastDamage < 1.2, surprised: off > 0.9 || T - this.lastDamage < 0.5 };
     this.acquired = T;
   },
@@ -123,7 +123,9 @@ Object.assign(Bot.prototype, {
       } else {   // tracking: follow the target's (anticipated) movement and keep correcting the error
         // The hand's own noise: an aim point that wanders a fraction of a degree (more when turning fast), slow
         // enough that the hand can't tell. Angular, so it costs more at range where the body is smaller.
-        const om = E.lastTY == null ? 0 : Math.abs(wrapAngle(tY - E.lastTY)) / dt, sd = A.handNoise * (1 + 0.6 * Math.min(om, 3)), tau = 0.3, kk = Math.sqrt(2 * dt / tau);
+        // Through a scope the same hand movement turns the view less (sensitivity goes down with zoom, as yours does).
+        const zoom = this.weapon.scope ? lerp(1, Math.sqrt(this.weapon.adsFov / 62), this.adsA) : 1;
+        const om = E.lastTY == null ? 0 : Math.abs(wrapAngle(tY - E.lastTY)) / dt, sd = A.handNoise * zoom * (1 + 0.6 * Math.min(om, 3)), tau = 0.3, kk = Math.sqrt(2 * dt / tau);
         E.nY = (E.nY || 0) * (1 - dt / tau) + sd * kk * gauss(); E.nP = (E.nP || 0) * (1 - dt / tau) + sd * 0.7 * kk * gauss();
         const ff = lerp(0.55, 0.9, this.P.rank);
         const jump = E.lastTY != null && Math.abs(wrapAngle(tY - E.lastTY)) > w * 0.5;   // aim point jumped: don't copy that as a speed
@@ -133,9 +135,9 @@ Object.assign(Bot.prototype, {
       }
       E.lastTY = tY; E.lastTP = tP;
       // Pulling down against the kick while the trigger is held (how well: rank).
-      if (T - this.lastFire < this.weapon.interval * 2) this.pitch -= A.recoil * THREE.MathUtils.degToRad(this.weapon.kickP * lerp(1, 0.6, this.adsA)) / this.weapon.interval * dt;
+      this.recoilDown(T, dt, false);
     } else if (this.sprayUntil > T) {   // still firing at where they were: hold the aim (recoil pull-down as usual)
-      this.pitch -= A.recoil * THREE.MathUtils.degToRad(this.weapon.kickP * lerp(1, 0.6, this.adsA)) / this.weapon.interval * dt;
+      this.recoilDown(T, dt, true);
     } else if (this.focus) {   // looking around: smooth turns toward where it wants to look
       // Still reacting to a new enemy: the hand carries on with what it was doing until the brain catches up.
       const f = e && E && E.e === e && T < E.react && E.pre ? E.pre : this.focus;
@@ -151,14 +153,40 @@ Object.assign(Bot.prototype, {
     const wobP = t => Math.sin(t * 6.1 + q.phase * 1.7) + 0.6 * Math.sin(t * 11.3 + q.phase * 0.6);
     this.yaw += a * (wob(t1) - wob(t0)); this.pitch += a * 0.7 * (wobP(t1) - wobP(t0));
   },
+  // Pulling the muzzle back down after a kick: all the time while spraying, over about a third of a second after a single big shot.
+  recoilDown(T, dt, spray) {
+    const w = this.weapon, slow = w.interval > 0.2, over = slow ? 0.33 : w.interval; if (!(spray && !slow) && T - this.lastFire > (slow ? over : over * 2)) return;
+    this.pitch -= this.ab.recoil * THREE.MathUtils.degToRad(w.kickP * lerp(1, 0.6, this.adsA)) / over * dt;
+  },
+  // What the hands do with the gun besides shooting: keep the Cyclone spinning when a fight is likely, charge the Judge out
+  // of sight, send Rebound pellets round a corner, and put the pistol away again.
+  gunHands(T, dt) {
+    const w = this.weapon, e = this.target, atCorner = this.corner && this.corner.phase !== 'walk';
+    if (w.mode === 'spin') {
+      const want = !!e || T < this.sprayUntil || atCorner || (this.adsWant && this.adsA > 0.3);
+      if (want && !e && this.spin === 0 && !this.reloading) botAct('spin', atCorner ? 'before-corner' : 'holding-angle');
+      this.tickSpin(want, dt);
+    }
+    if (w.mode === 'charge') {
+      if (!e && this.chargeT < 0 && atCorner && !this.reloading && this.mag.mag >= 2 && this.chargeCorner !== this.corner) { this.chargeCorner = this.corner; if (chance(this.ab.sense)) { this.startCharge(); botAct('charge', 'behind-corner'); } }
+      if (this.chargeT >= 0 && !e && !atCorner && T - this.chargeT > 2.5) this.chargeT = -1;
+      this.tickCharge();
+    }
+    if (this.bank) {
+      const B = this.bank; if (e || T > B.until || this.reloading || !B.shots || this.cur) { this.bank = null; return; }
+      const [y, p] = this.anglesTo(B.p); if (Math.hypot(wrapAngle(y - this.yaw), p - this.pitch) < 0.05 && this.botShot()) B.shots--;
+    }
+  },
   // The trigger finger: knife when they're on top of you, open fire once the crosshair is close enough (lower ranks
   // start spraying earlier), bursts at range for disciplined players, keep firing through small misses.
   trigger(T, dt) {
-    const e = this.target, E = this.eng, A = this.ab;
-    if (!e && this.sprayUntil > T && !this.reloading && this.mag.mag > 0) { this.botShot(); return; }   // still firing: hasn't noticed they're gone
+    const e = this.target, E = this.eng, A = this.ab, w = this.weapon;
+    if (!e && w.auto && this.sprayUntil > T && !this.reloading && this.mag.mag > 0) { this.botShot(); return; }   // still firing: hasn't noticed they're gone
     if (!e || !E || E.e !== e || e.dead || T < E.react || E.mode === 'react') { this.burstLeft = 0; this.firing = false; return; }
     const d = e.pos.distanceTo(this.pos);
     if (d < 1.7 && E.knife) { const R = this.tryMelee(); if (R && R.hit) this.noteHit(R, false); return; }
+    // Dry in the middle of a fight: the pistol is faster than any reload. Weaker players just reload.
+    if (this.mag.mag === 0 && this.cur === 0 && d < 20 && !E.dryCheck) { E.dryCheck = true; if (chance(lerp(0.15, 0.95, A.sense)) && this.swapTo(1, 'empty-in-fight')) return; }
     if (this.mag.mag === 0) { if (!this.reloading) this.startReload(); this.firing = false; return; }
     if (this.reloading || T < this.slideUntil - 0.6) { this.firing = false; return; }
     // Crosshair error to the target's chest, in body-widths.
@@ -166,8 +194,15 @@ Object.assign(Bot.prototype, {
     const err = Math.acos(clamp(dir.dot(to.divideScalar(L)), -1, 1)) / Math.atan2(0.4, L);
     // Opening fire: crosshair close enough, and at range the sights up first (weaker players start a bit early).
     // Once spraying, people hold the trigger until the kill and only let go when they've clearly lost the target.
-    if (!this.firing && L > A.hipRange && this.adsWant && this.adsA < lerp(0.55, 0.9, this.P.rank)) { this.burstLeft = 0; return; }
-    const tol = (this.firing ? Math.max(5, A.fireTol * (2 + A.mistakes)) : A.fireTol) + (L < 6 ? 2 : 0);
+    if (!this.firing && L > this.hipRange() && this.adsWant && this.adsA < lerp(0.55, 0.9, this.P.rank)) { this.burstLeft = 0; return; }
+    // One shot at a time (snipers, shotguns, pistols): each one is aimed. Snipers wait for the crosshair to be on the body, and
+    // take a rougher shot if it won't settle; shotguns wait until they're close enough to count (weaker players don't).
+    const single = !w.auto, sniper = !!w.zones;
+    if (sniper) { if (L > 5 && this.adsA < 0.95) { this.firing = false; return; } E.waitT = E.waitT || T; }
+    if (w.open && L > w.open * lerp(1.7, 1, A.sense)) { this.firing = false; return; }
+    const tol = sniper ? lerp(1.2, 0.7, this.P.rank) * (T - E.waitT > 1.2 ? 1.6 : 1) + (L < 5 ? 1.5 : 0) : w.pellets > 1 ? lerp(1.5, 0.8, this.P.rank) + (L < 3 ? 0.6 : 0)   // a shotgun only works centred
+      : single ? Math.min(A.fireTol, 1.8) * (this.firing ? 1.8 : 1) + (L < 6 ? 1 : 0)
+      : (this.firing ? Math.max(5, A.fireTol * (2 + A.mistakes)) : A.fireTol) + (L < 6 ? 2 : 0);
     // Don't shoot through a teammate: hold fire and sidestep to clear the line.
     for (const m of this.mates()) {
       const ax = dir.x, az = dir.z, al = Math.hypot(ax, az) || 1, mx = m.pos.x - eye.x, mz = m.pos.z - eye.z, along = (mx * ax + mz * az) / al;
@@ -175,8 +210,24 @@ Object.assign(Bot.prototype, {
         this.firing = false; this.blockedT += dt; if (this.blockedT > 0.35) { this.strafe = -this.strafe; this.nextStrafe = T + 0.6; this.blockedT = 0; } return;
       }
     }
-    if (err > tol) { this.firing = false; this.burstLeft = 0; return; }
-    if (L > 45) {   // very far: bursts for disciplined players, hold the trigger for the rest
+    // The finger is late: the eye says "on him", the shot goes a moment later, wherever the crosshair has got to by then.
+    const spam = single && !sniper && w.pellets === 1;   // a pistol: once on target, just click as fast as you can
+    if (single && w.mode !== 'charge' && !(spam && this.firing)) {
+      if (E.clickAt) { if (T < E.clickAt) return; if (T - E.clickAt > 0.15) E.clickAt = 0; }
+      if (!E.clickAt) { if (err > tol || T < this.nextFire) { this.firing = false; return; } E.clickAt = T + lerp(0.17, 0.085, this.P.rank) * rand(0.75, 1.35) * (w.pellets > 1 ? 0.4 : sniper ? lerp(1, 1.6, this.P.rank) : 1); return; }   // a shotgun blast is timed with the flick, not after it
+    }
+    if (err > tol && !E.clickAt) { this.firing = false; this.burstLeft = 0; return; }
+    if (w.mode === 'charge') {
+      // The Judge: an unhurried opening shot at someone who isn't hitting back yet is worth charging; under fire, tap.
+      const hurt = T - this.lastDamage < 0.5;
+      if (E.chargeUp === undefined) { E.chargeUp = this.chargeT >= 0 || (L > 6 && !hurt && this.mag.mag >= 2 && chance(A.sense * 0.7)); if (E.chargeUp && this.chargeT < 0) { this.startCharge(); botAct('charge', 'opening-shot'); } }
+      if (this.chargeT >= 0) { const a = this.chargeA(); if (a < 1 && !(hurt && a < 0.5)) return; this.chargeT = -1; this.botShot(a >= 1); this.nextFire = Math.max(this.nextFire, T + 0.2); return; }
+    }
+    if (single) {   // one pull per shot, at the speed this player can click and settle
+      if (this.botShot()) { E.waitT = E.clickAt = 0; this.nextFire = Math.max(this.nextFire, T + lerp(0.25, 0.13, this.P.rank) * rand(0.85, 1.3) * (sniper ? 1.3 : 1)); }
+      this.firing = true; return;
+    }
+    if (L > (w.burst || 45)) {   // very far: bursts for disciplined players, hold the trigger for the rest
       if (this.burstLeft <= 0) {
         if (T < (this.nextBurst || 0)) { this.firing = false; return; }
         this.burstLeft = Math.max(3, Math.round(lerp(16, 4, A.discipline) + gauss()));

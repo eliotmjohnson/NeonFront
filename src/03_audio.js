@@ -34,7 +34,33 @@ function fragSound(head) {
     bell(0.035, 784, 0.1, 0.3), bell(0.1, 1175, 0.17, 0.36), ...(head ? [bell(0.165, 1760, 0.2, 0.3)] : []));
   const e = x.map((v, i) => Math.tanh(v * 1.5) * Math.min(1, i / 40, (x.length - i) / 2000)), pk = e.reduce((m, v) => Math.max(m, Math.abs(v)), 0); return A.gain(e, 0.9 / pk);
 }
+// A gunshot in layers: a zap that falls in pitch, a punch in the chest, the crack, a body of noise and an echoing tail.
+//   zap [from Hz, to Hz, length s, level] · punch [from, to, length, level] · crack [cutoff, length, level] · body [cutoff, length, level] · tail [length, level]
+function gunSound({ len = 0.5, zap, shape = 'saw', punch, crack, body, tail, drive = 1.7, ring }) {
+  const n = A.n(len), L = [];
+  if (zap) L.push(A.gain(A.lowpass(A.mul(A.sweep(n, zap[0], zap[1], shape, 4), A.env(n, zap[2])), 6000), zap[3]));
+  if (punch) L.push(A.gain(A.mul(A.sweep(n, punch[0], punch[1], 'sine', 5), A.env(n, punch[2])), punch[3]));
+  if (crack) L.push(A.gain(A.mul(A.highpass(A.noise(n), crack[0]), A.env(n, crack[1])), crack[2]));
+  if (body) L.push(A.gain(A.mul(A.lowpass(A.noise(n), body[0]), A.env(n, body[1])), body[2]));
+  if (tail) for (const [d, k] of [[0.055, 1], [0.12, 0.6], [0.2, 0.35]]) if (len > d + 0.1) L.push(A.gain(A.pad(A.mul(A.lowpass(A.noise(A.n(len - d)), 1500), A.env(A.n(len - d), tail[0])), d), tail[1] * k));
+  if (ring) L.push(A.gain(A.mul(A.mix(A.sweep(n, ring[0], ring[0]), A.gain(A.sweep(n, ring[0] * 1.51, ring[0] * 1.49), 0.5)), A.env(n, ring[1])), ring[2]));
+  const x = A.mix(...L); return x.map((v, i) => Math.tanh(v * drive) * Math.min(1, i / 30, (x.length - i) / 1500));
+}
 const SOUNDS = {
+  kodiak: () => gunSound({ len: 0.6, zap: [900, 90, 0.05, 0.4], punch: [190, 42, 0.09, 1.2], crack: [2200, 0.018, 0.9], body: [1400, 0.05, 0.9], tail: [0.11, 0.3], drive: 2.2 }),
+  wasp: () => gunSound({ len: 0.26, zap: [2800, 420, 0.028, 0.45], shape: 'square', punch: [260, 90, 0.03, 0.8], crack: [3600, 0.01, 0.9], body: [2600, 0.022, 0.6], tail: [0.05, 0.14] }),
+  hornet: () => gunSound({ len: 0.34, zap: [1500, 200, 0.04, 0.5], punch: [220, 70, 0.045, 1], crack: [2800, 0.013, 0.8], body: [2000, 0.032, 0.7], tail: [0.06, 0.2] }),
+  rebound: () => gunSound({ len: 0.75, zap: [1100, 160, 0.09, 0.4], punch: [150, 38, 0.13, 1.2], crack: [2400, 0.025, 0.7], body: [1500, 0.09, 0.8], tail: [0.12, 0.25], ring: [620, 0.16, 0.3] }),
+  bastion: () => gunSound({ len: 0.5, zap: [760, 120, 0.05, 0.45], punch: [170, 45, 0.075, 1.2], crack: [1900, 0.016, 0.8], body: [1100, 0.055, 1], tail: [0.09, 0.28], drive: 2 }),
+  cyclone: () => gunSound({ len: 0.24, zap: [1300, 260, 0.026, 0.45], shape: 'square', punch: [200, 70, 0.035, 1], crack: [2500, 0.01, 0.8], body: [1700, 0.026, 0.8], tail: [0.04, 0.16], drive: 1.9 }),
+  longbow: () => gunSound({ len: 1.5, zap: [2400, 60, 0.1, 0.5], punch: [130, 28, 0.2, 1.5], crack: [1800, 0.035, 1.2], body: [900, 0.12, 1], tail: [0.32, 0.5], drive: 2.4 }),
+  lancer: () => gunSound({ len: 0.8, zap: [2000, 110, 0.06, 0.6], punch: [170, 40, 0.1, 1.2], crack: [2600, 0.022, 1], body: [1500, 0.05, 0.7], tail: [0.17, 0.34], drive: 2 }),
+  sidearm: () => gunSound({ len: 0.32, zap: [2100, 300, 0.035, 0.5], punch: [240, 80, 0.04, 1], crack: [3200, 0.012, 0.9], body: [2200, 0.026, 0.6], tail: [0.06, 0.2] }),
+  judge: () => gunSound({ len: 0.7, zap: [1000, 80, 0.08, 0.55], shape: 'square', punch: [160, 36, 0.12, 1.4], crack: [2000, 0.024, 0.9], body: [1300, 0.06, 0.8], tail: [0.14, 0.32], drive: 2.3 }),
+  judgebig: () => gunSound({ len: 1.4, zap: [3200, 40, 0.2, 0.7], punch: [140, 24, 0.3, 1.6], crack: [1700, 0.04, 1], body: [800, 0.16, 1], tail: [0.3, 0.5], drive: 2.6, ring: [440, 0.22, 0.25] }),
+  whir: () => { const n = A.n(0.3), w = Float32Array.from({ length: n }, (_, i) => Math.sin(Math.PI * i / n)); return A.mul(A.mix(A.gain(A.lowpass(A.sweep(n, 210, 210, 'saw'), 900), 0.7), A.gain(A.lowpass(A.noise(n), 1400), 0.35)), w); },
+  hum: () => { const n = A.n(0.24), w = Float32Array.from({ length: n }, (_, i) => Math.sin(Math.PI * i / n)); return A.mul(A.mix(A.gain(A.lowpass(A.sweep(n, 330, 335, 'saw'), 1600), 0.5), A.gain(A.sweep(n, 660, 668), 0.4)), w); },
+  breath: () => { const n = A.n(0.5); return A.mul(A.lowpass(A.highpass(A.noise(n), 500), 2200), Float32Array.from({ length: n }, (_, i) => Math.sin(Math.PI * i / n) ** 2)); },
   rifle: () => { const n = A.n(0.32); return A.mix(A.gain(A.lowpass(A.mul(A.sweep(n, 1900, 140, 'saw', 3), A.env(n, 0.05)), 5000), 0.5), A.gain(A.mul(A.highpass(A.noise(n), 1500), A.env(n, 0.018)), 0.9), A.gain(A.mul(A.lowpass(A.noise(n), 900), A.env(n, 0.06)), 0.8), A.gain(A.mul(A.sweep(n, 160, 45), A.env(n, 0.07)), 0.9)); },
   shotgun: () => { const n = A.n(0.75); return A.mix(A.mul(A.lowpass(A.noise(n), 1800), A.env(n, 0.12)), A.gain(A.mul(A.highpass(A.noise(n), 2500), A.env(n, 0.03)), 0.7), A.gain(A.mul(A.sweep(n, 120, 35), A.env(n, 0.16)), 1.2), A.gain(A.lowpass(A.mul(A.sweep(n, 700, 90, 'square', 2.5), A.env(n, 0.09)), 3000), 0.25)); },
   botshot: () => { const n = A.n(0.26); return A.mix(A.gain(A.lowpass(A.mul(A.sweep(n, 1100, 260, 'square', 2), A.env(n, 0.04)), 4000), 0.55), A.gain(A.mul(A.lowpass(A.noise(n), 1200), A.env(n, 0.04)), 0.8)); },

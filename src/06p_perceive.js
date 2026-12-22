@@ -69,7 +69,7 @@ Object.assign(Bot.prototype, {
     for (const o of ENTITIES) {
       if (o.team === this.team || o.dead || o.inactive) continue;
       const d = o.pos.distanceTo(this.pos);
-      const loud = T - o.lastFire < 0.6 && d < 50 * H, steps = d < 15 * H && Math.hypot(o.vel.x, o.vel.z) > 2.5 && o.onGround;
+      const loud = (T - o.lastFire < 0.6 && d < 50 * H) || (d < 16 * H && (o.charging() || o.spin > 0.3)), steps = d < 15 * H && Math.hypot(o.vel.x, o.vel.z) > 2.5 && o.onGround;
       if (!loud && !steps) continue;
       if ((this.notice.get(o) || 0) >= 1 && this.canSee(o)) continue;   // already watching them
       if (T - this.lastKnownT > 0.8 || this.lastKnown.distanceTo(o.pos) > 4) { this.lastKnown.copy(o.pos); this.lastKnownT = T - 0.5; noteEnemy(this.team, o); } this.know(o, o.pos);

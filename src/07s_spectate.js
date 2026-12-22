@@ -19,30 +19,31 @@ function specToggleView() { SPEC.third = !SPEC.third; SPEC.init = false; uiBlip?
 // reload animation (with sounds) when it reloads.
 const SV = { sway: { x: 0, y: 0 }, vel: V3(), sprintA: 0, kick: 0, bloom: 0, swap: 0, melee: 0, throwA: 0, holdA: 0, proneA: 0, bob: 0, bobPos: false,
   ads: 0, prone: false, crouch: false, sprint: false, slide: false, onGround: true, gn: null, flashT: -1, cur: -1, weapon: null, ra: null,
-  reloading: false, reloadStart: 0, reloadEnd: 0, mag: { mag: 0, reserve: 999 }, dead: false, nextFire: 0, bot: null };
+  reloading: false, reloadStart: 0, reloadEnd: 0, mag: { mag: 0, reserve: 999 }, dead: false, nextFire: 0, bot: null, spin: 0, lastFire: -9,
+  chargeA() { return this.bot ? this.bot.chargeA() : 0; } };
 SV.muzzlePos = out => Player.prototype.muzzlePos.call(SV, out);
 function specVMOn() { const b = specTarget(); return !!b && !b.dead && !SPEC.third; }
 function driveSpecVM(b, dt) {
-  if (SV.bot !== b) { SV.bot = b; SV.lastFire = b.lastFire; SV.cur = -1; SV.wsrc = null; SV.ra = null; SV.reloading = false; SV.lastGren = b.grenades; SV.lastYaw = b.yaw; VM.dropMag.visible = false; }
-  // Bots carry the M-3 carbine: shown with the rifle model and animations, flashing in the bot's team colour.
-  const vmIdx = b.weapon.pellets > 1 ? 1 : 0;
-  if (SV.cur !== vmIdx || SV.wsrc !== b.weapon) { SV.cur = vmIdx; SV.wsrc = b.weapon; SV.weapon = Object.assign({}, b.weapon, { tracer: b.weapon.tracer || TEAM_COLOR[b.team] }); Player.prototype.onSwitch.call(SV); }
+  if (SV.bot !== b) { SV.bot = b; SV.lastFire = b.lastFire; SV.cur = -1; SV.wsrc = null; SV.ra = null; SV.reloading = false; SV.lastGren = b.grenades; SV.lastYaw = b.yaw; }
+  // The gun it's really carrying, flashing in the bot's team colour.
+  if (SV.wsrc !== b.weapon) { SV.cur = 0; SV.wsrc = b.weapon; SV.weapon = Object.assign({}, b.weapon, { tracer: b.weapon.tracer || TEAM_COLOR[b.team] }); Player.prototype.onSwitch.call(SV); }
   SV.ads = b.adsA || 0; SV.vel.copy(b.vel); SV.onGround = b.onGround; SV.slide = gameTime < (b.slideUntil ?? -1); SV.crouch = b.stance === 'crouch'; SV.prone = b.stance === 'prone';
   // Bots' normal run is about player sprint speed, so only show the sprint pose when they're really flying and not fighting.
   SV.sprint = Math.hypot(b.vel.x, b.vel.z) > 6.8 && !b.target && SV.ads < 0.1 && !b.reloading;
   const dy = wrapAngle(b.yaw - SV.lastYaw); SV.lastYaw = b.yaw; SV.sway.x = clamp(SV.sway.x + dy * 5, -3, 3);
-  if (b.lastFire !== SV.lastFire && b.lastFire > 0) { SV.lastFire = b.lastFire; SV.kick = Math.min(SV.kick + (b.weapon.pellets > 1 ? 1.6 : 0.7), 2); SV.flashT = gameTime; }
+  if (b.lastFire !== SV.lastFire && b.lastFire > 0) { SV.lastFire = b.lastFire; SV.kick = Math.min(SV.kick + b.weapon.punch, 2.4); SV.flashT = gameTime; }
   if (b.grenades < SV.lastGren) SV.throwA = 1; SV.lastGren = b.grenades;
+  SV.spin = b.spin; SV.nextFire = b.nextFire; if (!SV.ra) SV.mag = { mag: b.mag.mag, reserve: 999 };
   if (b.reloading && !SV.ra) { SV.mag = { mag: b.mag.mag, reserve: 999 }; SV.reloading = false; startPlayerReload(SV); }
   if (SV.ra) tickPlayerReload(SV, gameTime);
-  if (SV.reloading && SV.cur === 0 && gameTime >= SV.reloadEnd) SV.reloading = false;
+  if (SV.reloading && !SV.weapon.shells && gameTime >= SV.reloadEnd) SV.reloading = false;
   if (!b.reloading && SV.ra && SV.ra.kind === 'scatter' && SV.reloading) { SV.ra.n = SV.ra.loaded; }   // bot stopped loading early
   Player.prototype.updateViewModel.call(SV, dt);
 }
 // The watched bot as the HUD sees it (health, ammo, reload bar, crosshair).
 const SPV = { b: null, boostUsed: false, gn: null, dmgInd: [],
   get health() { return this.b.health; }, get maxHealth() { return this.b.maxHealth; }, get weapon() { return this.b.weapon; }, get mag() { return this.b.mag; },
-  get grenades() { return this.b.grenades; }, get reloading() { return this.b.reloading; }, reloadProgress() { return this.b.reloadProgress(); },
+  get grenades() { return this.b.grenades; }, get spin() { return this.b.spin; }, charging() { return this.b.charging(); }, chargeA() { return this.b.chargeA(); }, get reloading() { return this.b.reloading; }, reloadProgress() { return this.b.reloadProgress(); },
   get dead() { return this.b.dead; }, get pos() { return this.b.pos; }, get yaw() { return this.b.yaw; }, get ads() { return this.b.adsA || 0; },
   get sprint() { return SV.sprint; }, get cur() { return this.b.cur; }, spreadDeg() { return this.b.spreadDeg(); }, get hitT() { return this.b.hitT ?? -100; }, get hitKill() { return !!this.b.hitKill; }, get hitHead() { return !!this.b.hitHead; }, get team() { return this.b.team; } };
 function specView() { const b = specTarget(); if (!b) return null; SPV.b = b; return SPV; }
@@ -108,7 +109,7 @@ function specHud() {
   if (!on || game.state !== 'play') { hud.show('spec', false); return; }
   hud.show('spec', game.phase !== 'intro');
   const b = specTarget(); if (!b) return;
-  const r = game.roster.find(q => q.ent === b), lvl = b.P ? `${b.P.S.label.toUpperCase()} · RANK ${Math.round(b.P.rank * 100)}` : '';
+  const r = game.roster.find(q => q.ent === b), lvl = b.P ? `${b.P.S.label.toUpperCase()} · ${b.weapon.short} · RANK ${Math.round(b.P.rank * 100)}` : '';
   const team = r.team === 0 ? 'VANGUARD' : 'SYNDICATE', col = r.team === 0 ? 'var(--cyan)' : 'var(--red)';
   let doing = b.dead ? 'Eliminated · respawning' : SPEC_STATE[b.state] || b.state;
   if (!b.dead && b.state === 'obj' && b.obj) doing = b.obj.wait ? 'Waiting for a teammate to push the hill' : b.obj.anchor ? 'Guarding the hill approach' : inHill(b, b.obj.hill) ? 'Holding the hill' : b.obj.hill === activeHill() ? 'Heading to the hill' : 'Rotating to the next hill';
