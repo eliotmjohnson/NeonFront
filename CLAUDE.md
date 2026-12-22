@@ -18,9 +18,8 @@ important changes or a lesson is learned, add it here (especially to "Things to 
   `index.html` to every commit; pre-push to `main` rebuilds and refuses if the committed `index.html` is stale.
 - Syntax check: `cat src/0*.js > /tmp/all.mjs && node --check /tmp/all.mjs`.
 - `#map=spire&mode=hp` in the URL picks the map and mode. three.js comes from the CDN, so the game needs internet.
-- No machine learning any more (removed 2026-12-21 at Eliot's request: he didn't want to train bots). The old neural
-  Trained tier is in git history (`d269a88`) and `../NeonFront-backup-2026-12-21-ml.patch` (that day's uncommitted
-  part); its recordings went to the Trash.
+- No machine learning any more (removed 2026-12-21 at Eliot's request: he didn't want to train bots, and had the
+  backup patch and recordings deleted). The old neural Trained tier survives only in git history (`d269a88`).
 
 ## Bot brain (rebuilt 2026-12-21): a lobby of human-like players
 Goal (Eliot): bots that play like real people in an online lobby. Human error, not bot perfection, but consistent;
@@ -137,10 +136,12 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
   - `tests/sanity.py` (also ADS-at-a-wall and steep-look checks): lobby sanity: first shooter wins (~68-71%; online ~65-75%), fight length, staring at walls
     (~4.6% of non-fight time, mostly walking past corners), standing on teammates, spawn deaths, idle turn speeds,
     reloads with an enemy in view.
-  - `tests/clips.py`: records captioned GIFs (+ contact sheets) of bots in Spectate doing specific things into `clips/`
-    (git-ignored): aim at high/low rank, movement tricks, patient players, the hill. For eyeballing "does it look
+  - `tests/clips.py`: records captioned GIFs (+ contact sheets) of bots in Spectate doing specific things into
+    `tests/out/clips/` (git-ignored): aim at high/low rank, movement tricks, patient players, the hill. For eyeballing "does it look
     human"; read the `_sheet.jpg` files to review quickly. About a minute.
   - `tests/spec.py`: Spectate mode. `tests/hpsim.py`: Hardpoint bot matches.
+- Test output (screenshots saved with a bare file name, clips) goes to `tests/out/` (git-ignored; `_harness.py`
+  redirects `page.screenshot`), so the project folder stays clean.
 - Each test builds its own page from `src/` with a test hook injected at `/*TEST_HOOK*/`, and drives the game with
   `window.__xxx()` functions. `tests/_harness.py` gives every test process its own page file (`PAGE`) and port
   (`serve()`, bound at import), so tests can run in parallel, and `ready(pg)` waits for `window.__ready` (set at the
@@ -168,6 +169,7 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 | `07s_spectate.js` | Spectate (bot testing) mode: watch any bot first or third person |
 | `shell.html` | Page layout, HUD, menus, CSS |
 | `tools/dev.py` | Dev server |
+| `tools/sfx_design.py` | Builds the sound effects (CC0 Kenney samples + synthesis) that go into `00_sfx.js` |
 
 ## Rules for bot changes
 - Difficulty (Recruit, Regular, Veteran, Master, Varied) sets the lobby's average rank; every bot runs the same brain.

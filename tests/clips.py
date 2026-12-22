@@ -108,7 +108,7 @@ async def record(br, job, out, log):
 
 
 async def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--out', default=os.path.join(ROOT, 'clips')); ap.add_argument('--only'); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument('--out', default=os.path.join(ROOT, 'tests', 'out', 'clips')); ap.add_argument('--only'); a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     open(f'{ROOT}/tests/{PAGE}', 'w').write(page_html()); srv = serve()
     jobs = [j for j in JOBS if not a.only or j['name'] == a.only]

@@ -2,12 +2,9 @@
 dist/
 tests/node_modules/
 tests/*.html
-tests/*.png
 tests/*.log
 __pycache__/
 .venv/
-clips/
 
-# screenshots written by tests
-/padmenu.png
-/spec*.png
+# test output: screenshots, clips (tests/clips.py)
+tests/out/

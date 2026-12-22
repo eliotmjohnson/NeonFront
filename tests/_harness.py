@@ -9,6 +9,19 @@ import atexit, functools, http.server, os, sys, threading
 CHROME_ARGS = (['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] if os.environ.get('NF_SOFTGL')
                else ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'])
 
+# Screenshots a test saves with a bare file name go to tests/out/ (git-ignored), never the folder the test ran from.
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out')
+try:
+    from playwright.async_api import Page as _Page
+    _shot = _Page.screenshot
+    async def _screenshot(self, *a, path=None, **k):
+        if path and not os.path.isabs(str(path)):
+            os.makedirs(OUT, exist_ok=True); path = os.path.join(OUT, str(path))
+        return await _shot(self, *a, path=path, **k)
+    _Page.screenshot = _screenshot
+except ImportError:
+    pass
+
 NAME = os.path.splitext(os.path.basename(sys.argv[0]))[0]
 PAGE = f'{NAME}_{os.getpid()}.html'
 _DIR = os.path.dirname(os.path.abspath(__file__))
