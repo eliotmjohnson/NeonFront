@@ -17,9 +17,10 @@ throttle() { while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 0.2; done; }
 run hpsim_skydock $PY hpsim.py fair
 run hpsim_spire $PY hpsim.py spire fair
 run hpsim_zenith $PY hpsim.py zenith fair
+run touch node touch.mjs
 for t in $TESTS; do throttle; run "$t" $PY "$t.py"; done
 wait
-for t in $TESTS; do
+for t in touch $TESTS; do
   echo "=== $t"; grep -v "Failed to load resource" "$OUT/$t.log" | tail -14
 done
 echo "=== wallhack"; cat "$OUT/wallhack.log"

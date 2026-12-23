@@ -598,6 +598,7 @@ const LOOKS = {
 // HDR surroundings: the map photographed from its middle (sky, city, neon, lamps), so what shiny things mirror is really there.
 let envShot = null;
 function captureEnv() {
+  cullProps(true);
   if (!world.skies) return;
   const L = LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'], hide = [], sh = renderer.shadowMap;
   for (const e of ENTITIES) if (e.model?.group?.visible) { e.model.group.visible = false; hide.push(e.model.group); }
@@ -636,8 +637,8 @@ function applyMapLook() {
 }
 // Tear down the current map's scenery and build the active one.
 function rebuildWorld() {
-  clearModels();
+  clearModels(); world.props = null;
   for (const o of [...world.mapRoot.children]) { world.mapRoot.remove(o); if (o.isInstancedMesh) o.dispose?.(); }
   world.pylons = []; world.pads = []; world.cars = []; world.padMesh = null; world.city = world.caps = world.traffic = null;
-  GI.emit.length = 0; bakeCorners(); buildArena(); if (MAP_DEF.space) buildSpace(); else buildCity(); applyMapLook(); captureEnv();
+  GI.emit.length = 0; bakeCorners(); buildArena(); if (MAP_DEF.space) buildSpace(); else buildCity(); applyMapLook(); if (PHONE) tunePhone(); captureEnv();
 }

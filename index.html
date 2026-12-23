@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NEON FRONT">
+<meta name="theme-color" content="#07040f">
+<link rel="apple-touch-icon" href="pwa/icon-180.png">
+<script>/* Add to Home Screen, phones and tablets only: desktop browsers get no install button */
+if(matchMedia('(hover: none) and (pointer: coarse)').matches){const l=document.createElement('link');l.rel='manifest';l.href='pwa/manifest.webmanifest';document.head.append(l)}</script>
 <title>NEON FRONT</title>
 <link rel="icon" type="image/png" sizes="64x64" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAGSElEQVR4nOSba2wUVRTH/1NBwBa2BMwWkAgUBQKVhocglLAYIZoIRk0IIKAfhCBJI34wMU3I7hpD/KQiAQnFB2J4SEQEEoVIWKSQAlZaCoEQCzQhQLUG6e7SB8mO99zZ2Z2dzuxsd2furPTXTO7OY5s9/3vuydx7zu0Dl6jafCRQ3B6eOyga8Xnaw8GlH1cG4AISBLN8X6PP0xH2eyJhn+d+BJ5oGMVR1rLPrA0+99VHAQikDwRRcfxvZnjEH4u2+eSYDJkuysqhfKZrsv/SknUoZmKMOLg9AAE4LsDYRtk3oLPDj2jYJzETJfqTJMX1JOWQeCsp95gIJEb4hSUY+OueABymAA4yplEOxIDjzCAfncvU29TT/ABOHDuKoydDyetQrhNSLOaXZy+S5YpFATiIIzGADGeNXz0v7OxQxjof8xG015/DpQN7cfPPq4nvLJ46DavHjWexIMyfoZhQ2NGu/aVBqeZgADZjqwDk7qwD/ezwaa8XdrZzo+Szp3Bz15dovXzR8Psry55BvwddeH/kCC4YCWfwi20VwhYBzAxXeaT2N7RVf47IhTpkQmXpGKwveRyPaT1ACxOBNzYIkZMAVoYT0eqNiGz7DNlQNdyLqmFe8wds8IasBdCPcz25GK7HSSF6LICV4V11tdx4au3GCSEyFsDK3Z00XAuJwFubhLAUIF8M15OJN/DGQghTAZwOcHaR67AwFCDbAFe0eh36TpnBPz/444wt4swZWJQwcM7AQmy43YINt1q6PZetECkCUK/zV1cT0rn74K278ejUmd2u312zNKfh8fPTpdxwLSfDUbx0tcnweWshCuZJNQdC6mnKZMjMeKtxTj1vZDxRuOrdrAUgY/TGE3SN7hl5gvaaoRCyTJ4dUk/TzgYzDXBkpBkkzPBNO3Cr8k30lDlFRRb3WgzvpRdBmZippJ0N5uq+Kv3Lp2PYilXoKUa9n8k9FRKiqO5C2mccnQ4nYHP9kuWrUDypHPmGGAHik/zyDz/B0AmTkE8I8wC1Gf/aMuQTYgRQVv24IwyZMBHlC19HviBIgKQH0KofCTDzxYXIB4TGAO2a4LMLXsao0aVwG+ExQFLcgH9e+fZauI14D4gnAtS8wNo33oKbiPcAXV6g9MlReGXmLLiFazFAjmeF6Fg4YxYWT5kGN3ApBkjxbJByUEN5gcleL0QjRIDb8YlQMgYY5wZXlJVBNEIEaD9/Fne+qzaMAUlvYO8H3hJsrZgNkQh6EWJesLMady826GJA3Bs0sWHKkKE8MSIKYQIQ9evfwz9XLqX0uhoDJDU7zE4qx4zGLM8giECoAMSV/btMY4A2O/zjxPEQgXABKDHacHi/eX2AukopiSleES4AUX/oB9T+cjjpAQb1AckPzuKKAMSZI4fQfKPJMAYoPMQeoLJj+xbTGKCuITiNqwIQW3Z9k4wBUtIDpIc5Bmhpar6Bn2pPp74fQIkJInBdAOIgE2Df+breFwO0fF/3O+r/utP7YoCWnY2NveM9wIyGlhasqTmlnPSmGKClrrUVm65dzw8P8J67zjO/VqTLH2aTW9zUdA2n77UhV6i2gNLr6UjJDjPNQ92KHDWZX7OCByqGMEuP071sePXiZcPaABUqlDBDLarIJIHaowKJdCUxRgUS1PuUYc4WpQe7rw2YFUhkZLiuQML2EhltQYRdxVO8UCJeK3AyEnGuREaPyGLIbLE0HFKIBdSgttdT7sKCuAhEXglh7e7pDU88hQzJxBsIp4Wwy/DE0+ghbg2LzAKcg6WyenptsbQeJ4XINcBlgi3vm1aBkjY+dGz7lOcGMmHG4MH4YEQJ5vfra/JE7oYn/hNsxMwb1D1D/369Gf26utjS+G7D71Nu8J2nxuL5Af35FhvaaqP7ubYZnviPcIBum6aYB3jiG6ZoU1Tz3m/5yrDKuCdGYtnkcp4MoWeK4xsqU/YM/R82TelRhdDvGlMNrGf5gf5dnTwzzK/HBUrZNeaQ4SqOToevlUkBdkiSHAvSub4+YO68+VhQ4TPOC1A9L39vd854QsjW2QvTCwMVJ1rY8JVptdefLjdYICEUk6Vg0bG9IQhA2N7hmrneALXL9jXwiu3uuUHW4wUITtizMQSBiFl2MaDqiyMBNs79nvvRkCd674Rb2+f/AwAA//9bMUeJAAAABklEQVQDAG3Kb16NoFy9AAAAAElFTkSuQmCC">
 <link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x1=%2214%22 x2=%2250%22 y1=%220%22 y2=%220%22 gradientUnits=%22userSpaceOnUse%22%3E%3Cstop offset=%22.3%22 stop-color=%22%2322d3ff%22/%3E%3Cstop offset=%22.7%22 stop-color=%22%23ff3b4e%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d=%22M32 2 59 17v30L32 62 5 47V17z%22 fill=%22%230b0820%22 stroke=%22url(%23g)%22 stroke-width=%224%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M21 46V18L43 46V18%22 fill=%22none%22 stroke=%22url(%23g)%22 stroke-width=%228%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22/%3E%3C/svg%3E">
@@ -142,6 +150,7 @@ body.intro #hud,body.intro #overlay{display:none}
   <div id="zonewarn" class="hidden"><div class="zt">⚠ ORBITAL STRIKE ⚠</div><div class="zs" id="zsub">GET OUT OF THE ZONE</div><div id="zarrow">▲</div><div class="zd" id="zdist"></div></div>
   <div id="toast" class="hp"></div>
 </div>
+<div id="touch" class="hidden"><i id="tcstick"><i id="tcknob"></i></i></div>
 <div id="death" class="hidden"><h2>You're down</h2><p id="dby"></p><small id="dtime"></small><small id="dload"></small></div>
 
 <style>
@@ -302,11 +311,18 @@ body.intro #hud,body.intro #overlay{display:none}
     <label><span>Aiming sensitivity<small>Mouse speed while looking down the sights</small></span><b class="val" data-for="adsSens"></b><input data-setting="adsSens" type="range" min="0.3" max="1.5" step="0.05"></label>
     <label><span>Look speed<small>How fast the right stick turns you</small></span><b class="val" data-for="padSens"></b><input data-setting="padSens" type="range" min="0.3" max="2.5" step="0.05"></label>
     <label><span>Aiming look speed<small>Stick speed while looking down the sights</small></span><b class="val" data-for="padAdsSens"></b><input data-setting="padAdsSens" type="range" min="0.3" max="1.5" step="0.05"></label>
+    <label><span>Look speed<small>How far a drag turns you</small></span><b class="val" data-for="touchSens"></b><input data-setting="touchSens" type="range" min="0.3" max="2.5" step="0.05"></label>
+    <label><span>Aiming look speed<small>Drag speed while looking down the sights</small></span><b class="val" data-for="touchAdsSens"></b><input data-setting="touchAdsSens" type="range" min="0.3" max="1.5" step="0.05"></label>
+    <label class="chk"><span>Aim also fires<small>Holding Aim keeps shooting. Off: tap to stay in the sights</small></span><input data-setting="touchAimFire" type="checkbox"></label>
+    <label class="chk"><span>Fire also aims<small>Holding Fire brings the sights up by itself</small></span><input data-setting="touchAutoAds" type="checkbox"></label>
+    <label><span>Button size<small>On-screen controls</small></span><b class="val" data-for="touchSize"></b><input data-setting="touchSize" type="range" min="0.8" max="1.3" step="0.05"></label>
+    <label><span>Button visibility<small>Lower keeps more of the view clear</small></span><b class="val" data-for="touchSeen"></b><input data-setting="touchSeen" type="range" min="0.15" max="1" step="0.05"></label>
     <label class="chk"><span>Aim assist<small>Slows and nudges your aim near a visible enemy</small></span><input data-setting="aimAssist" type="checkbox"></label>
     <label class="chk"><span>Rumble<small>Shakes the controller when you fire or get hit</small></span><input data-setting="rumble" type="checkbox"></label>
     <label class="chk"><span>Invert look<small>Push up to look down</small></span><input data-setting="invert" type="checkbox"></label>
     <h3>Picture</h3>
     <label><span>Graphics<small>Go lower if the game stutters</small></span><select data-setting="quality"><option value="ultra">Ultra</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+    <label class="chk"><span>Battery saver<small>30 pictures a second instead of 60. Cooler and longer lasting, less smooth</small></span><input data-setting="saver" type="checkbox"></label>
     <label><span>Field of view<small>Higher shows more at the sides, but everything looks smaller</small></span><b class="val" data-for="fov"></b><input data-setting="fov" type="range" min="80" max="120" step="1"></label>
     <label><span>Camera motion<small>Head bob, tilt and shake. Set to 0% if it makes you queasy</small></span><b class="val" data-for="camMotion"></b><input data-setting="camMotion" type="range" min="0" max="1.5" step="0.05"></label>
     <h3>Sound</h3>
@@ -315,6 +331,63 @@ body.intro #hud,body.intro #overlay{display:none}
   <p class="pnote">Changes are saved straight away.</p><p class="pnote" id="fsnote"></p></div>
   <div class="bar"><button id="resume" class="btn go">Resume</button><button id="pload" class="btn">Loadout</button><button id="pctrl" class="btn">Controls</button><button id="pfs" class="btn">Fullscreen</button><button id="quit" class="btn">End match</button><span class="hintline"></span></div>
 </div>
+<style>
+/* Touch controls: thin outlines that sit in thumb reach, fade further while you fire or aim, and light up only when pressed. */
+html{-webkit-text-size-adjust:100%;overscroll-behavior:none}body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+button,label,.dd{touch-action:manipulation}.scr,.scr .right,.scr .side{overscroll-behavior:contain}
+#touch{position:fixed;inset:0;z-index:3;touch-action:none;--seen:.55;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);color:#fff}
+#touch i{font-style:normal}
+.tcb,#tcstick{position:absolute;pointer-events:none;border-radius:50%;border:1.5px solid #ffffff90;background:#0a0e1838;opacity:var(--seen);display:grid;place-items:center;transition:opacity .15s,background .08s}
+.tcb svg{width:52%;height:52%;filter:drop-shadow(0 1px 1px #000a)}
+#touch.busy .tcb:not(.on):not(#tc-fire):not(#tc-aim){opacity:calc(var(--seen)*.5)}
+.tcb.on{background:#ffffff40;opacity:min(1,calc(var(--seen) + .3))}#tc-aim.on{border-color:var(--cyan);color:var(--cyan);background:#22d3ff22}
+#tc-pause,#tc-swap{border-color:transparent}.tcb.none{opacity:.12!important}#touch .tcb.low{border-color:var(--amber);color:var(--amber);background:#ffc83d30;opacity:1}#tc-streak{border-color:var(--amber);color:var(--amber);opacity:.95}
+#tcstick{left:-54px;top:-54px;width:108px;height:108px;opacity:calc(var(--seen)*.45)}#tcstick.on{opacity:var(--seen)}
+#tcknob{width:44px;height:44px;border-radius:50%;background:#ffffff55}#tcstick.run{border-color:var(--cyan)}#tcstick.run #tcknob{background:#22d3ff88}
+#tcpill{display:none;position:absolute;left:50%;bottom:calc(12px + min(env(safe-area-inset-bottom),12px));transform:translateX(-50%);min-width:150px;text-align:center;padding:10px 22px;border:1px solid #ffffff55;border-radius:22px;background:#0d1114cc;font-weight:600}
+#touch:not(.m-live) .tcb:not(#tc-pause),#touch:not(.m-live) #tcstick,#touch.m-intro *{display:none}#touch.m-dead #tcpill,#touch.m-spec #tcpill{display:block}
+body.nofs #fs,body.nofs #pfs{display:none}
+/* The match display on a touch screen: health and ammo in the middle between the thumbs, everything else smaller. */
+body.touch .hintline,body.touch #vitals .lbl,body.touch #boost,body.touch #prog,body.touch #reward,body.touch #equip,body.touch #slots,body.touch #pips,body.touch #dload{display:none!important}
+body.touch #vitals{left:calc(50% - 196px);bottom:calc(20px + min(env(safe-area-inset-bottom),12px));width:104px}body.touch #hpbar{height:6px}body.touch #hpnum{right:auto;left:0;top:-24px;font-size:17px}
+body.touch #ammo{right:auto;left:calc(50% - 58px);width:116px;bottom:calc(6px + min(env(safe-area-inset-bottom),12px));text-align:center}body.touch #wname{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.touch #mag{font-size:30px}body.touch #res{font-size:14px;margin-left:4px}
+body.touch #score{top:max(6px,env(safe-area-inset-top));min-width:190px;padding:3px 12px 6px;gap:12px}body.touch #score b{font-size:21px}body.touch #timer{font-size:14px}
+body.touch #hpbox{top:calc(48px + env(safe-area-inset-top));min-width:200px;padding:3px 10px 6px;gap:8px}body.touch #hpbox b{font-size:13px}body.touch #hpbox small{font-size:9px}body.touch #hptime{font-size:14px}body.touch #hpicon{width:18px;height:20px}
+body.touch #feed{right:calc(52px + max(env(safe-area-inset-right),8px));top:max(8px,env(safe-area-inset-top));font-size:11px;gap:3px}body.touch #feed div{padding:1px 7px}body.touch #feed div:nth-child(n+4){display:none}
+body.touch #recon{font-size:11px;top:52px!important}body.touch #announce{font-size:19px}body.touch #medal{font-size:19px}body.touch #toast{font-size:14px}body.touch #prompt{font-size:12px}
+body.touch #killpop{top:calc(50% + 74px)}body.touch #killpop .a{font-size:14px}body.touch #killpop .b,body.touch #killpop .c{font-size:12px}
+body.touch #zonewarn{top:18%}body.touch #zonewarn .zt{font-size:24px}body.touch #zonewarn .zs{font-size:14px}body.touch #zarrow{font-size:40px;margin-top:2px}
+body.touch #spec{left:max(12px,env(safe-area-inset-left));bottom:14px;min-width:0;max-width:230px;padding:6px 10px}body.touch #specname{font-size:15px}body.touch #specinfo{font-size:12px}body.touch #spechint{font-size:11px}
+/* Opened from the Home Screen: the page is the whole screen, under the status bar and round the notch. */
+@media (hover:none) and (pointer:coarse) and (display-mode:standalone),(hover:none) and (pointer:coarse) and (display-mode:fullscreen){html,body{height:100vh}}
+/* Spectate and Settings sit a little left of the corner, clear of the camera cutout (Eliot, 2026-12-23; his phone is 951x669 sideways, so the rules below don't reach it). */
+@media (hover:none) and (pointer:coarse){#menu .top{padding-right:max(80px,calc(env(safe-area-inset-right) + 12px))}}
+/* Every screen on a phone held sideways. */
+@media(max-height:520px) and (hover:none) and (pointer:coarse){
+  .btn{min-height:42px;padding:6px 13px;font-size:14px}.scr>.bar,.scr.bar{min-height:0;gap:8px;padding:7px max(16px,env(safe-area-inset-right)) calc(7px + min(env(safe-area-inset-bottom),14px)) max(16px,env(safe-area-inset-left))}
+  #menu{overflow-x:hidden}#menu .top{padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 6px max(16px,env(safe-area-inset-left))}#menu h1{font-size:21px}
+  #menu .place{padding:0 16px 8px max(16px,env(safe-area-inset-left))}#menu .place h2{font-size:26px}#mblurb{display:none}
+  .strip{grid-template-columns:1fr 1.15fr 1.2fr 1fr}.strip>section,.strip>section:first-child,.strip>section:last-child{padding:8px 10px calc(8px + min(env(safe-area-inset-bottom),14px))!important;gap:6px;border-right:1px solid var(--line)}
+  .strip>section:first-child{padding-left:max(16px,env(safe-area-inset-left))!important}.strip>section:last-child{padding-right:max(16px,env(safe-area-inset-right))!important;border:0}.strip h3{font-size:12px}
+  .maps{grid-template-columns:1fr}.mapbtn{display:block;min-height:38px}.mapbtn canvas{display:none}.mapbtn b,.modebtn b{font-size:14px}.modebtn{padding:4px 10px}.modebtn span{font-size:11px}.lvl{font-size:12px!important;padding:2px;min-height:38px}#lvlnote{font-size:11px}
+  #mload{white-space:normal;font-size:13px}#mload small{font-size:10px;text-align:right}#play{font-size:21px;min-height:52px}
+  #loadout{grid-template-columns:42% 1fr}#loadout .side{padding:10px 10px 10px max(16px,env(safe-area-inset-left))}#loadout h2{font-size:20px}#lnote{margin:0 0 6px;font-size:12px}#guns section{grid-template-columns:52px 1fr;gap:6px;padding:4px 0}#guns h3{font-size:11px;line-height:1.2}.guncard{min-height:44px;padding:4px 7px}#guns .pair{gap:6px}.guncard b{font-size:14px}.guncard small{font-size:11px}
+  #gunhead{padding:8px 16px 0}#gunhead h3{font-size:17px}#gunhead p{display:none}#gunstat{margin:0 max(12px,env(safe-area-inset-right)) 10px 12px;padding:6px 12px;display:block;font-size:11px}#gunstat table,#gunstat .cmp{display:none}#gunstat .bars{grid-template-columns:auto 1fr auto 1fr;gap:3px 10px}#gunstat .bars u{height:6px}
+  #pause{grid-template-columns:27% 1fr}#pause .left{padding:14px 10px 10px max(16px,env(safe-area-inset-left))}#pause h2{font-size:24px;margin-bottom:8px}#pstat{gap:7px;font-size:13px}#pstat .sc{font-size:20px}#pstat small{font-size:11px}#jumps{margin-top:10px}#jumps button{font-size:14px;padding:5px 10px}
+  #pause .right{padding:6px max(16px,env(safe-area-inset-right)) 14px 14px}.pset h3{font-size:16px;top:-6px;padding:9px 6px 5px}.pset label{grid-template-columns:1fr 46px 150px;gap:10px;font-size:14px;padding:6px}.pset label small{font-size:11.5px}.keys{font-size:14px;gap:7px 16px;padding:10px 6px}
+  #board{padding:8px 14px}#board .cols{gap:18px}#board h3{font-size:15px;margin-bottom:2px}#board table{font-size:12px}#board th{font-size:10.500px;padding:1px 0}#board td{padding:2.500px 0}#board th:not(:first-child),#board td:not(:first-child){width:34px}
+  #result{top:6px}#result h1{font-size:24px}#result p{font-size:12px;margin:0}#death{padding-bottom:78px}#death h2{font-size:24px}#death p{font-size:14px}#death small{font-size:12px;margin-top:3px}
+  #ctitle b{font-size:34px}#ctitle span,#cteam span,#cyou span{font-size:11px}#cteam b{font-size:28px}#cyou b{font-size:24px}#count{font-size:84px}#countsub{font-size:11px;top:calc(42% + 54px)}
+}
+/* Held upright: it still works, stacked and scrolling. */
+@media(max-width:560px) and (hover:none) and (pointer:coarse){
+  .strip{grid-template-columns:1fr}.strip>section,.strip>section:first-child,.strip>section:last-child{padding:10px 16px!important}.mapbtn canvas{height:44px}#menu .place{padding:0 16px 14px}#menu .place h2{font-size:30px}#menu .top{padding:max(14px,env(safe-area-inset-top)) 16px 10px;flex-wrap:wrap}
+  #pause{grid-template:auto 1fr auto/1fr}#pause .left{padding:14px 16px 8px}#pause h2{font-size:26px;margin-bottom:8px}#jumps{display:none}#pause .right{padding:6px 14px 14px}.pset label{grid-template-columns:1fr 46px 120px}.scr>.bar,.scr.bar{flex-wrap:wrap;padding:10px 14px}
+  #loadout{grid-template:1fr 150px auto auto/1fr}#loadout .side{grid-row:auto;padding:14px 16px}#guns section{grid-template-columns:1fr}#gunstat{display:block;margin:0 14px 10px}#gunstat table{display:none}#gunhead{padding:8px 16px 0}#gunhead p{display:none}
+  #board .cols{grid-template-columns:1fr}#board{padding:10px 14px}#board table{font-size:12px}#board td{padding:2px 0}#board th:not(:first-child),#board td:not(:first-child){width:36px}
+  body.touch #feed{top:62px;right:10px}body.touch #announce,body.touch #medal{white-space:normal;width:90vw;text-align:center}
+}
+</style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -395,7 +468,10 @@ const TEAM_COLOR = [new THREE.Color(0.05, 0.78, 1.0), new THREE.Color(1.0, 0.14,
 const TEAM_CSS = ['#22d3ff', '#ff3b4e'];
 
 // =====================================================================  settings
-const settings = { map: 'skydock', mode: 'tdm', infAmmo: true, padSens: 1, padAdsSens: 1, aimAssist: true, rumble: true, sens: 1, adsSens: 1, fov: 100, volume: 0.8, camMotion: 1, invert: false, quality: 'high', difficulty: 'regular', primary: 'rifle', pistol: 'sidearm' };
+// A phone or tablet whose main input is a finger (a laptop with a touch screen isn't one, but its touches still work).
+const PHONE = matchMedia('(hover: none) and (pointer: coarse)').matches;
+const INSTALLED = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;   // opened from the Home Screen
+const settings = { map: 'skydock', mode: 'tdm', infAmmo: true, padSens: 1, padAdsSens: 1, aimAssist: true, rumble: true, sens: 1, adsSens: 1, fov: PHONE ? 90 : 100, touchSens: 1, touchAdsSens: 0.7, touchAutoAds: false, touchAimFire: true, touchSize: 1, touchSeen: 0.55, saver: false, volume: 0.8, camMotion: 1, invert: false, quality: PHONE ? 'medium' : 'high', difficulty: 'regular', primary: 'rifle', pistol: 'sidearm' };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('neonfront.settings') || '{}')); } catch (e) { /* storage blocked */ }
 if (!['recruit', 'regular', 'veteran', 'master', 'varied'].includes(settings.difficulty)) settings.difficulty = 'regular';   // the old Trained tier is gone
 delete settings.learn;
@@ -413,6 +489,8 @@ const QUALITY = {
   medium: { pr: 1.25, shadows: 1024, bloom: true, ao: 4, city: 160, mp: 2.4 },
   low: { pr: 1, shadows: 0, bloom: false, ao: 0, city: 90, mp: 1.6 },
 };
+// Phones stop at Medium (Eliot, 2026-12-23: High and Ultra made his very hot). Their screens are small but dense: more pixels per point, fewer in all.
+if (PHONE) { delete QUALITY.ultra; delete QUALITY.high; Object.assign(QUALITY.medium, { pr: 1.75, mp: 1.4 }); Object.assign(QUALITY.low, { pr: 1.3, mp: 0.9 }); if (!QUALITY[settings.quality]) settings.quality = 'medium'; }
 
 // =====================================================================  weapons
 // Two guns per category; you carry one primary and one pistol. Everything a gun does is in its row here:
@@ -721,18 +799,19 @@ for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) {
 setMapData(MAP_ID);
 
 // Ray vs world. Returns distance to the first solid hit (blocks or deck), or Infinity.
+// (Written out axis by axis on purpose: it runs hundreds of times a frame, and lists made per block cost phones a third of the bots' time.)
 function rayWorld(o, d, maxDist = 300) {
+  const ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z, px = Math.abs(dx) < 1e-9, py = Math.abs(dy) < 1e-9, pz = Math.abs(dz) < 1e-9;
   let best = maxDist;
-  for (const b of BLOCKS) {
-    let t0 = 0, t1 = best;
-    for (const [oa, da, mn, mx] of [[o.x, d.x, b.minx, b.maxx], [o.y, d.y, b.miny, b.maxy], [o.z, d.z, b.minz, b.maxz]]) {
-      if (Math.abs(da) < 1e-9) { if (oa < mn || oa > mx) { t0 = Infinity; break; } continue; }
-      let ta = (mn - oa) / da, tb = (mx - oa) / da;
-      if (ta > tb) [ta, tb] = [tb, ta];
-      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
-      if (t0 > t1) break;
-    }
-    if (b.cut && t0 <= t1) for (const q of b.cut) { const c = q[0] * d.x + q[1] * d.y + q[2] * d.z, e = q[3] - q[0] * o.x - q[1] * o.y - q[2] * o.z; if (Math.abs(c) < 1e-9) { if (e < 0) { t0 = Infinity; break; } } else if (c < 0) t0 = Math.max(t0, e / c); else t1 = Math.min(t1, e / c); }
+  for (let i = 0, n = BLOCKS.length; i < n; i++) {
+    const b = BLOCKS[i]; let t0 = 0, t1 = best, u, v;
+    if (px) { if (ox < b.minx || ox > b.maxx) continue; }
+    else { u = (b.minx - ox) / dx; v = (b.maxx - ox) / dx; if (u > v) { const w = u; u = v; v = w; } if (u > t0) t0 = u; if (v < t1) t1 = v; if (t0 > t1) continue; }
+    if (pz) { if (oz < b.minz || oz > b.maxz) continue; }
+    else { u = (b.minz - oz) / dz; v = (b.maxz - oz) / dz; if (u > v) { const w = u; u = v; v = w; } if (u > t0) t0 = u; if (v < t1) t1 = v; if (t0 > t1) continue; }
+    if (py) { if (oy < b.miny || oy > b.maxy) continue; }
+    else { u = (b.miny - oy) / dy; v = (b.maxy - oy) / dy; if (u > v) { const w = u; u = v; v = w; } if (u > t0) t0 = u; if (v < t1) t1 = v; if (t0 > t1) continue; }
+    if (b.cut) for (const q of b.cut) { const c = q[0] * dx + q[1] * dy + q[2] * dz, e = q[3] - q[0] * ox - q[1] * oy - q[2] * oz; if (Math.abs(c) < 1e-9) { if (e < 0) { t0 = Infinity; break; } } else if (c < 0) t0 = Math.max(t0, e / c); else t1 = Math.min(t1, e / c); }
     if (t0 <= t1 && t0 < best) best = t0;
   }
   // The deck: a plane at y = 0 (and its 4 m thick hull below) except over the void.
@@ -2216,6 +2295,7 @@ const LOOKS = {
 // HDR surroundings: the map photographed from its middle (sky, city, neon, lamps), so what shiny things mirror is really there.
 let envShot = null;
 function captureEnv() {
+  cullProps(true);
   if (!world.skies) return;
   const L = LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'], hide = [], sh = renderer.shadowMap;
   for (const e of ENTITIES) if (e.model?.group?.visible) { e.model.group.visible = false; hide.push(e.model.group); }
@@ -2254,10 +2334,10 @@ function applyMapLook() {
 }
 // Tear down the current map's scenery and build the active one.
 function rebuildWorld() {
-  clearModels();
+  clearModels(); world.props = null;
   for (const o of [...world.mapRoot.children]) { world.mapRoot.remove(o); if (o.isInstancedMesh) o.dispose?.(); }
   world.pylons = []; world.pads = []; world.cars = []; world.padMesh = null; world.city = world.caps = world.traffic = null;
-  GI.emit.length = 0; bakeCorners(); buildArena(); if (MAP_DEF.space) buildSpace(); else buildCity(); applyMapLook(); captureEnv();
+  GI.emit.length = 0; bakeCorners(); buildArena(); if (MAP_DEF.space) buildSpace(); else buildCity(); applyMapLook(); if (PHONE) tunePhone(); captureEnv();
 }
 
 // =====================================================================  rounder shapes: tanks, roofs, team signs, city towers
@@ -2781,6 +2861,46 @@ function buildModels(M = MAP) {
   solid.onBeforeRender = () => { if (settings.quality !== last && solid.parent === root) { last = settings.quality; queueMicrotask(() => { if (solid.parent === root) sync(); }); } };
 }
 function clearModels() { for (const o of world.mapRoot.children) if (o.userData.model && o.geometry !== unitBox) o.geometry.dispose(); }
+
+// =====================================================================  phones: the same picture for less work
+// A phone that works too hard gets hot and halves its speed within a minute (measured on Eliot's, 2026-12-23), so on phones and tablets
+// nothing is drawn or prepared that can't be seen. None of this runs on a desktop.
+function tunePhone() {   // after a map is built
+  // A material used by both single and instanced meshes makes three.js set it up again at every switch, all frame long.
+  // The instanced ones get a twin: the same material (every value is read from the original, live), filed separately.
+  const single = new Set(), twins = new Map();
+  scene.traverse(o => { if (o.isMesh && !o.isInstancedMesh) for (const m of [].concat(o.material)) single.add(m); });
+  world.mapRoot.traverse(o => {
+    if (!o.isInstancedMesh || Array.isArray(o.material) || !single.has(o.material)) return;
+    const m = o.material; let t = twins.get(m);
+    if (!t) { t = Object.create(m, { id: { value: m.id + 0.5 }, version: { get: () => m.version, set: v => { m.version = v; } } }); twins.set(m, t); }
+    o.material = t;
+  });
+  // Detailed props that come in many copies: only the ones in view are drawn (see cullProps).
+  world.props = []; world.mapRoot.updateMatrixWorld(true);
+  world.mapRoot.traverse(o => {
+    if (!o.isInstancedMesh || o.castShadow || o.instanceColor || !o.frustumCulled || o.count < 4 || !o.material.isMeshStandardMaterial) return;
+    const g = o.geometry, tris = (g.index ? g.index.count : g.attributes.position.count) / 3; if (tris < 100 || tris * o.count < 3000) return;
+    if (!g.boundingSphere) g.computeBoundingSphere(); o.computeBoundingSphere();   // the whole group's, while every copy is still in it
+    const all = o.instanceMatrix.array.slice(), n = o.count, balls = [], m = new THREE.Matrix4();
+    for (let i = 0; i < n; i++) balls.push(g.boundingSphere.clone().applyMatrix4(m.fromArray(all, i * 16).premultiply(o.matrixWorld)));
+    world.props.push({ o, all, n, balls, seen: new Uint8Array(n).fill(1) });
+  });
+}
+// Before the picture is drawn. all: put every copy back (for pictures taken from somewhere else).
+function cullProps(all = false) {
+  if (!world.props) return;
+  const F = world.propView ||= { f: new THREE.Frustum(), m: new THREE.Matrix4() };
+  if (!all) { camera.updateMatrixWorld(); F.f.setFromProjectionMatrix(F.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
+  for (const p of world.props) {
+    let changed = false; for (let i = 0; i < p.n; i++) { const v = all || F.f.intersectsSphere(p.balls[i]) ? 1 : 0; if (v !== p.seen[i]) { p.seen[i] = v; changed = true; } }
+    if (!changed) continue;
+    const a = p.o.instanceMatrix.array; let k = 0; for (let i = 0; i < p.n; i++) if (p.seen[i]) { for (let j = 0; j < 16; j++) a[k * 16 + j] = p.all[i * 16 + j]; k++; }
+    p.o.count = k; p.o.instanceMatrix.needsUpdate = true;
+  }
+}
+// Shadows are redrawn every other picture: only moving soldiers change them, and 30 times a second is plenty for that.
+function phoneShadows() { world.shadowTurn = !world.shadowTurn; renderer.shadowMap.autoUpdate = false; if (world.shadowTurn) renderer.shadowMap.needsUpdate = true; }
 
 // =====================================================================  space scenery (Zenith Station)
 // Everything outside the station on maps with `space: true`: stars, the planet below, the warship, fighters, shuttles,
@@ -4628,6 +4748,7 @@ class Player extends Combatant {
     this.pitch = clamp(this.pitch - input.mdy * sens * (settings.invert ? -1 : 1), -1.5, 1.5);
     this.sway.x = clamp(this.sway.x + input.mdx * 0.002, -3, 3); this.sway.y = clamp(this.sway.y + input.mdy * 0.002, -3, 3);
     applyPadLook(this, dt);   // controller right stick + aim assist
+    applyTouchLook(this, dt);
 
     // Infinite reserve ammo (setting, on by default): the reserve is kept topped up; you still reload mags.
     if (settings.infAmmo) for (let i = 0; i < this.ammo.length; i++) this.ammo[i].reserve = this.weapons[i].reserve;
@@ -5048,8 +5169,8 @@ function pollPad(dt) {
   // Sprint: click the left stick; it stays on until you stop pushing forward (like CoD).
   if (edge(10)) PAD.sprint = true;
   if (PAD.ly > -0.35) PAD.sprint = false;
-  if (PAD.sprint) input.down.add('PadSprint'); else input.down.delete('PadSprint');
-  if (now[10]) input.down.add('PadSteady'); else input.down.delete('PadSteady');   // held while scoped: hold your breath
+  if (PAD.sprint) input.down.add('PadSprint'); else if (!TOUCH.on) input.down.delete('PadSprint');   // (touch keeps its own: a controller lying idle must not stop it)
+  if (now[10]) input.down.add('PadSteady'); else if (!TOUCH.on) input.down.delete('PadSteady');   // held while scoped: hold your breath
 
   // ---- look: response curve + ramp-up at full tilt, then aim assist
   const m = Math.hypot(PAD.rx, PAD.ry);
@@ -5247,8 +5368,10 @@ function applyPadLook(p, dt) {
   p.pitch = clamp(p.pitch - PAD.lookY * dt * z, -1.5, 1.5);
   p.sway.x = clamp(p.sway.x + PAD.lookX * dt * 0.45, -3, 3); p.sway.y = clamp(p.sway.y + PAD.lookY * dt * 0.45, -3, 3);
   const aa = PAD.assist; if (!aa || !PAD.usingPad) return;
-  const moving = Math.hypot(PAD.lx, PAD.ly) > 0.2 || Math.hypot(PAD.rx, PAD.ry) > 0.15;
-  const snap = gameTime - PAD.adsT < 0.22 && p.ads > 0.05 ? 9 : 0;
+  assistPull(p, aa, Math.hypot(PAD.lx, PAD.ly) > 0.2 || Math.hypot(PAD.rx, PAD.ry) > 0.15, PAD.adsT, dt);
+}
+function assistPull(p, aa, moving, adsT, dt) {   // shared with touch
+  const snap = gameTime - adsT < 0.22 && p.ads > 0.05 ? 9 : 0;
   const k = (moving ? (p.ads > 0.5 ? 3.2 : 1.8) : 0) * aa.strength + snap * aa.strength;
   if (k <= 0) return;
   const f = Math.min(1, k * dt);
@@ -5257,6 +5380,7 @@ function applyPadLook(p, dt) {
 
 // Movement from the left stick when it is in use, otherwise WASD. Returns [forward, strafe].
 function padMove(D) {
+  if (TOUCH.on && (TOUCH.lx || TOUCH.ly)) return [-TOUCH.ly, TOUCH.lx];
   if (PAD.active && Math.hypot(PAD.lx, PAD.ly) > 0) return [-PAD.ly, PAD.lx];
   return [(D.has('KeyW') ? 1 : 0) - (D.has('KeyS') ? 1 : 0), (D.has('KeyD') ? 1 : 0) - (D.has('KeyA') ? 1 : 0)];
 }
@@ -5282,20 +5406,24 @@ function KEY(action) {
 }
 let hintMode = null;
 function refreshHints(force) {
-  const pad = PAD.usingPad && PAD.active, mode = pad ? 'pad:' + padFamily() : 'kb';
+  const pad = PAD.usingPad && PAD.active, touch = TOUCH.on && !pad, mode = pad ? 'pad:' + padFamily() : touch ? 'touch' : 'kb';
   if (mode === hintMode && !force) return;
   hintMode = mode;
   document.body.classList.toggle('padmode', pad);
-  $('kbrows').style.display = pad ? 'none' : 'contents';
-  $('padrows').style.display = pad ? 'contents' : 'none';
-  $('padrows').innerHTML = pad ? padPicture() : '';
+  $('kbrows').style.display = pad || touch ? 'none' : 'contents';
+  $('padrows').style.display = pad || touch ? 'contents' : 'none';
+  $('padrows').innerHTML = pad ? padPicture() : touch ? touchHelp() : '';
   // Settings: only the ones for the device in use (mouse sensitivity vs controller look speed, aim assist, rumble).
-  for (const k of ['sens', 'adsSens']) document.querySelector(`[data-setting="${k}"]`)?.closest('label')?.classList.toggle('hidden', pad);
-  for (const k of ['padSens', 'padAdsSens', 'aimAssist', 'rumble']) document.querySelector(`[data-setting="${k}"]`)?.closest('label')?.classList.toggle('hidden', !pad);
+  for (const k of ['sens', 'adsSens']) document.querySelector(`[data-setting="${k}"]`)?.closest('label')?.classList.toggle('hidden', pad || touch);
+  for (const k of ['touchSens', 'touchAdsSens', 'touchAutoAds', 'touchAimFire', 'touchSize', 'touchSeen', 'saver']) document.querySelector(`[data-setting="${k}"]`)?.closest('label')?.classList.toggle('hidden', !touch);
+  document.querySelector('[data-setting="aimAssist"]').closest('label').classList.toggle('hidden', !pad && !touch);
+  for (const k of ['padSens', 'padAdsSens', 'rumble']) document.querySelector(`[data-setting="${k}"]`)?.closest('label')?.classList.toggle('hidden', !pad);
   const g = i => (pad ? padGlyph(i) : ''), move = pad ? padGlyph('up') : '<span class="kc">↑</span> <span class="kc">↓</span>';
   for (const el of document.querySelectorAll('.scr:not(#endbar) .hintline')) el.innerHTML = pad ? `${move} move &nbsp; ${g(1)} select &nbsp; ${g(0)} back` : `${move} move &nbsp; <span class="kc">Enter</span> select &nbsp; <span class="kc">Esc</span> back`;
+  $('soundhint').textContent = touch || PHONE ? 'Tap to turn on sound' : 'Click or press a key to turn on sound';
   $('cskip').innerHTML = `${KEYH('skip')} TO SKIP`;
-  $('fsnote').innerHTML = pad ? `${KEYH('pause')} pauses · ${KEYH('resume')} resumes` : `${KEYH('pause')} pauses · in a match, Esc only frees the mouse or leaves fullscreen`;
+  $('fsnote').innerHTML = pad ? `${KEYH('pause')} pauses · ${KEYH('resume')} resumes` : PHONE ? (INSTALLED ? '' : `To play without the browser bars, ${/Android/.test(navigator.userAgent) ? 'open the browser menu and choose Add to Home screen' : 'tap Share, then Add to Home Screen'}.`)
+    : touch ? '' : `${KEYH('pause')} pauses · in a match, Esc only frees the mouse or leaves fullscreen`;
 }
 
 // The controller layout as a labelled drawing (Switch Pro shape; button names follow the connected controller).
@@ -5346,6 +5474,7 @@ function padGlyph(i) {
 }
 // HTML for an action's button on the device in use.
 function KEYH(action) {
+  if (TOUCH.on && !(PAD.usingPad && PAD.active)) return { streak: 'THE STAR', skip: 'TAP', steady: 'KEEP LEFT THUMB STILL TO', pause: 'The pause button' }[action] || '';
   if (PAD.usingPad && PAD.active) {
     const g = { streak: padGlyph('up'), skip: padGlyph(0), again: padGlyph(1), pause: padGlyph(9), resume: padGlyph(0), frag: padGlyph(5), reload: padGlyph(2), loadout: padGlyph('left'), menu: padGlyph(3), steady: padGlyph(10) }[action];
     if (g) return g;
@@ -5757,6 +5886,191 @@ function updateDebris(dt) {
   }
 }
 function clearDebris() { for (const f of FALLEN) { scene.remove(f.m.group, f.m.gun); f.m.skel.dispose(); } FALLEN.length = 0; }
+
+// =====================================================================  touch (phones and tablets)
+// Two thumbs, like a phone CoD. Left half: a stick appears wherever the thumb lands (push well past its edge to sprint).
+// Right side: drag anywhere to look. Every button there, FIRE included, also turns you while you drag on it, so one thumb
+// can fire and track while the other strafes. AIM raises the sights and
+// fires once they're up, for as long as it's held (snipers: hold to aim, let go to shoot). With that setting off, a tap stays in the sights and a hold only aims.
+// Each finger is followed by its own id, and every event is checked against the fingers really on the glass, so none can
+// stick or take over another's job. The game's own keys do the rest (cook, prone, slide, boost work unchanged).
+const TOUCH = { on: PHONE, fingers: new Map(), lx: 0, ly: 0, dx: 0, dy: 0, sprint: false, aimLatch: false, adsT: -9, looked: -9, insets: { l: 0, r: 0, t: 0, b: 0 }, btns: [], mode: '', w: 1, h: 1, turnTip: false, shot: 0 };
+const STICK_R = 54, STICK_DEAD = 0.13, STICK_SPRINT = 1.3, TOUCH_LOOK = 0.0052, AIM_TAP = 0.24;
+// Where the buttons sit: distance from the right (or left) and bottom edges, inside the notch and home-bar margins. r: size.
+const TC_ICON = {
+  fire: '<circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
+  aim: '<circle cx="12" cy="12" r="7.5"/><path d="M12 2v7M12 15v7M2 12h7M15 12h7"/>',
+  jump: '<path d="M5 13l7-7 7 7M5 19l7-7 7 7"/>', crouch: '<path d="M5 6l7 7 7-7M5 18h14"/>',
+  frag: '<circle cx="11" cy="14" r="6.5"/><path d="M11 7V4h5l3 3"/>', melee: '<path d="M4 20l5-5M8 13l3 3M10.500 14.500L20 5l-1-1-10 8z"/>',
+  reload: '<path d="M20 12a8 8 0 1 1-2.500-5.800"/><path d="M20.500 2.500v5h-5"/>', streak: '<path d="M12 3l2.600 6 6.400.500-4.900 4.200 1.500 6.300-5.600-3.400L6.400 20l1.500-6.300L3 9.500 9.400 9z"/>', swap: '<path d="M4 8h14l-4-4M20 16H6l4 4"/>', pause: '<path d="M8 5v14M16 5v14"/>',
+};
+const TC_DEF = [
+  { id: 'fire', right: 96, bottom: 96, r: 40 }, { id: 'aim', right: 190, bottom: 96, r: 31 },
+  { id: 'jump', right: 42, bottom: 178, r: 26 }, { id: 'crouch', right: 150, bottom: 28, r: 24 },
+  { id: 'frag', right: 112, bottom: 188, r: 22 }, { id: 'reload', right: 186, bottom: 172, r: 26 },
+  { id: 'melee', right: 42, bottom: 34, r: 21 },
+  { id: 'streak', right: 44, bottom: 246, r: 24 },
+];
+const tcLayer = $('touch'), tcStick = $('tcstick'), tcKnob = $('tcknob');
+for (const id of ['fire', 'aim', 'jump', 'crouch', 'frag', 'reload', 'melee', 'streak', 'swap', 'pause']) {
+  const e = document.createElement('i'); e.className = 'tcb'; e.id = 'tc-' + id; e.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TC_ICON[id]}</svg>`; tcLayer.append(e);
+}
+const tcPill = document.createElement('i'); tcPill.id = 'tcpill'; tcLayer.append(tcPill);
+
+function touchLayout() {
+  const cs = getComputedStyle(tcLayer), px = v => parseFloat(v) || 0, I = TOUCH.insets, w = TOUCH.w = innerWidth, h = TOUCH.h = innerHeight;
+  I.l = px(cs.paddingLeft); I.r = px(cs.paddingRight); I.t = px(cs.paddingTop); I.b = px(cs.paddingBottom);
+  const low = Math.min(I.b, 12), edge = Math.min(I.r, 34);   // the home bar only needs a sliver
+  // As big as you asked for, unless that would reach the ammo in the middle or the pause button at the top.
+  const k = Math.min(settings.touchSize, (w / 2 - 114 - edge) / 174, (h - low - 66) / 270);
+  TOUCH.btns = TC_DEF.map(b => ({ id: b.id, x: w - edge - b.right * k, y: h - low - b.bottom * k, r: b.r * k }));
+  TOUCH.btns.push({ id: 'swap', x: w / 2 + 86, y: h - low - 28, r: 23 }, { id: 'pause', x: w - Math.max(I.r, 8) - 20, y: Math.max(I.t, 6) + 20, r: 19 });
+  for (const b of TOUCH.btns) { const s = $('tc-' + b.id).style; s.left = `${b.x - b.r}px`; s.top = `${b.y - b.r}px`; s.width = s.height = `${b.r * 2}px`; }
+  tcLayer.style.setProperty('--seen', settings.touchSeen);
+  TOUCH.home = { x: I.l + 104 * k, y: h - low - 100 * k };
+  if (![...TOUCH.fingers.values()].some(f => f.job === 'move')) placeStick(TOUCH.home.x, TOUCH.home.y, 0, 0);
+}
+function placeStick(x, y, kx, ky) { tcStick.style.transform = `translate(${x}px,${y}px)`; tcKnob.style.transform = `translate(${kx}px,${ky}px)`; }
+const tcShown = id => id !== 'streak' || game.rewards.length > 0;
+// The button under a finger: the nearest one it's inside of, with a little forgiveness round small ones.
+function tcButton(x, y) {
+  let best = null, bd = 1;
+  for (const b of TOUCH.btns) { if (!tcShown(b.id)) continue; const d = Math.hypot(x - b.x, y - b.y) / (b.r + 7); if (d < bd) { bd = d; best = b.id; } }
+  return best;
+}
+const tcVK = { jump: 'Space', crouch: 'KeyC', frag: 'KeyG', melee: 'KeyV' };
+function tcPress(code) { input.pressed.add(code); input.down.add(code); }
+function tcAim(on) { if (on && !input.ads) TOUCH.adsT = gameTime; input.ads = on; }
+const tcHolding = job => [...TOUCH.fingers.values()].some(f => f.job === job);
+
+const sniping = () => player.weapon.cat === 'sniper';
+const aimFiring = () => [...TOUCH.fingers.values()].some(f => f.aimFire && f.fired);
+// Aim + fire on one button: the trigger waits for the sights (or a moment at most, e.g. in a slide), so the first shot goes where you look.
+function aimFireTick() {
+  if (TOUCH.shot && !--TOUCH.shot) { input.fire = tcHolding('fire'); tcAim(tcHolding('aim')); }
+  for (const f of TOUCH.fingers.values()) if (f.aimFire && !sniping()) {
+    if (!f.fired && !player.ra && !player.reloading && (player.ads > 0.85 || gameTime - f.t > 0.45)) { f.fired = true; input.fire = true; input.pressed.add('Fire'); }   // never cuts a reload short
+    else if (f.fired && player.weapon.mode === 'semi') input.pressed.add('Fire');   // a new trigger pull each frame: the gun's own fire rate sets the pace
+  }
+}
+function touchDown(t) {
+  const x = t.clientX, y = t.clientY, f = { x, y, x0: x, y0: y, t: gameTime, job: 'none', moved: 0 };
+  TOUCH.fingers.set(t.identifier, f);
+  if (game.phase === 'intro') { input.pressed.add('Space'); return; }
+  if (input.down.has('Tab')) { input.down.delete('Tab'); return; }   // the scoreboard is open: any touch closes it
+  const b = tcButton(x, y);
+  if (b === 'pause') { touchRelease(); pause(); return; }
+  if (y < TOUCH.insets.t + 62 && Math.abs(x - TOUCH.w / 2) < 95) { input.down.add('Tab'); return; }
+  const pill = Math.abs(x - TOUCH.w / 2) < 110 && y > TOUCH.h - 78;
+  if (game.spectate) { if (pill) specToggleView(); else specCycle(x > TOUCH.w / 2 ? 1 : -1); return; }
+  if (player.dead) { if (pill) { touchRelease(); openLoadout(); } return; }
+  if (b === 'swap') { input.pressed.add('Swap'); return; }
+  if (y > TOUCH.h - 62 && Math.abs(x - TOUCH.w / 2) < 58) { input.pressed.add('KeyR'); return; }   // tapping the ammo reloads too
+  if (!b && x < TOUCH.w * 0.45) {
+    if (tcHolding('move')) return;   // a second finger on the left does nothing
+    f.job = 'move'; f.bx = x; f.by = y; placeStick(x, y, 0, 0); return;
+  }
+  f.job = b || 'look';
+  if (b === 'fire') { input.fire = true; input.pressed.add('Fire'); if (settings.touchAutoAds) tcAim(true); }
+  else if (b === 'aim' && settings.touchAimFire) { f.aimFire = true; TOUCH.aimLatch = false; TOUCH.shot = 0; tcAim(true); }
+  else if (b === 'aim') { f.was = TOUCH.aimLatch; TOUCH.aimLatch = false; tcAim(!f.was); }
+  else if (b === 'reload') input.pressed.add('KeyR');
+  else if (tcVK[b]) tcPress(tcVK[b]);
+}
+function touchMove(t) {
+  const f = TOUCH.fingers.get(t.identifier); if (!f || f.job === 'none') return;
+  const x = t.clientX, y = t.clientY, dx = x - f.x, dy = y - f.y; f.x = x; f.y = y; f.moved = Math.max(f.moved, Math.hypot(x - f.x0, y - f.y0));
+  if (f.job !== 'move') { TOUCH.dx += dx; TOUCH.dy += dy; if (dx || dy) TOUCH.looked = gameTime; return; }
+  let ox = x - f.bx, oy = y - f.by, d = Math.hypot(ox, oy); const far = STICK_R * 1.75;
+  if (d > far) { const k = 1 - far / d; f.bx += ox * k; f.by += oy * k; ox = x - f.bx; oy = y - f.by; d = far; }   // the stick follows, so turning round is never a long way back
+  const m = Math.min(1, d / STICK_R), k = d > 0 && m > STICK_DEAD ? (m - STICK_DEAD) / (1 - STICK_DEAD) / d : 0;
+  TOUCH.lx = ox * k; TOUCH.ly = oy * k;
+  if (d > STICK_R * STICK_SPRINT && -oy > Math.abs(ox) * 1.15) TOUCH.sprint = true; else if (TOUCH.ly > -0.35) TOUCH.sprint = false;
+  const kk = d > STICK_R ? STICK_R / d : 1; placeStick(f.bx, f.by, ox * kk, oy * kk);
+}
+function touchUp(id, cancelled) {
+  const f = TOUCH.fingers.get(id); if (!f) return; TOUCH.fingers.delete(id);
+  if (f.job === 'move') { TOUCH.lx = TOUCH.ly = 0; TOUCH.sprint = false; placeStick(TOUCH.home.x, TOUCH.home.y, 0, 0); }
+  else if (f.job === 'fire') { if (!tcHolding('fire')) { input.fire = aimFiring(); if (settings.touchAutoAds && !TOUCH.aimLatch && !tcHolding('aim')) tcAim(false); } }
+  else if (f.job === 'aim' && f.aimFire) {
+    if (!cancelled && sniping() && player.ads > 0.85 && !player.dead && !player.ra) { input.fire = true; input.pressed.add('Fire'); TOUCH.shot = 2; return; }   // the shot leaves first, then the scope comes down
+    if (!tcHolding('fire')) input.fire = false;
+    tcAim(!!settings.touchAutoAds && tcHolding('fire'));
+  }
+  else if (f.job === 'aim') {
+    TOUCH.aimLatch = !cancelled && !f.was && gameTime - f.t < AIM_TAP;   // a quick tap stays in; a hold, or a tap while in, comes out
+    if (!TOUCH.aimLatch && !(settings.touchAutoAds && tcHolding('fire'))) tcAim(false);
+  }
+  // A killstreak is precious: only a clean tap calls it, never a finger that was turning the camera.
+  else if (f.job === 'streak') { if (!cancelled && f.moved < 14 && gameTime - f.t < 0.6) input.pressed.add('KeyF'); }
+  else if (tcVK[f.job] && !tcHolding(f.job)) input.down.delete(tcVK[f.job]);
+}
+function touchRelease() {
+  for (const id of [...TOUCH.fingers.keys()]) touchUp(id, true);
+  if (TOUCH.on) input.fire = input.ads = false;
+  TOUCH.shot = 0; TOUCH.aimLatch = TOUCH.sprint = false; TOUCH.lx = TOUCH.ly = TOUCH.dx = TOUCH.dy = 0; for (const c of ['PadSprint', 'PadSteady', 'Tab']) input.down.delete(c);
+}
+{
+  const live = () => game.state === 'play' && !game.over;
+  const sync = e => { const on = new Set([...e.touches].map(t => t.identifier)); for (const id of [...TOUCH.fingers.keys()]) if (!on.has(id)) touchUp(id, true); };
+  const on = (type, fn) => tcLayer.addEventListener(type, e => { e.preventDefault(); if (!live()) { touchRelease(); return; } fn(e); }, { passive: false });
+  on('touchstart', e => { useTouch(true); sync(e); if (audio.ctx?.state === 'suspended' || audio.ctx?.state === 'interrupted') audio.ctx.resume?.().catch(() => {}); for (const t of e.changedTouches) touchDown(t); });
+  on('touchmove', e => { for (const t of e.changedTouches) touchMove(t); });
+  on('touchend', e => { for (const t of e.changedTouches) touchUp(t.identifier); sync(e); });
+  on('touchcancel', e => { for (const t of e.changedTouches) touchUp(t.identifier, true); sync(e); });
+}
+// Whichever you used last decides which controls and hints show: fingers, a mouse, or a controller.
+function useTouch(on) { if (on) PAD.usingPad = false; else if (TOUCH.on) touchRelease(); TOUCH.on = on; }
+addEventListener('pointerdown', e => { if (e.pointerType === 'touch') useTouch(true); else if (e.pointerType === 'mouse') useTouch(false); }, true);
+addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && TOUCH.on && Math.abs(e.movementX) + Math.abs(e.movementY) > 2) useTouch(false); });
+addEventListener('blur', () => touchRelease());
+for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, e => e.preventDefault(), { passive: false });   // no pinch or double-tap zoom
+
+// Once per frame, before the controller is read.
+function touchTick() {
+  if (TOUCH.on && PAD.usingPad && PAD.active) useTouch(false);
+  const play = TOUCH.on && game.state === 'play' && !game.over, mode = !play ? '' : game.phase === 'intro' ? 'intro' : game.spectate ? 'spec' : player.dead ? 'dead' : 'live';
+  if (document.body.classList.contains('touch') !== TOUCH.on) { document.body.classList.toggle('touch', TOUCH.on); touchLayout(); }
+  if (mode !== TOUCH.mode) {
+    if (mode !== 'live') touchRelease();
+    TOUCH.mode = mode; tcLayer.className = mode ? 'm-' + mode : 'hidden'; tcPill.textContent = mode === 'dead' ? 'Loadout' : 'Change view';
+    if (mode) touchLayout(); keepAwake(!!mode);
+    if (mode && mode !== 'intro' && TOUCH.h > TOUCH.w && !TOUCH.turnTip) { TOUCH.turnTip = true; hud.toast('Turn your phone sideways'); }
+  }
+  if (!mode) return;
+  if (mode === 'live') aimFireTick();
+  if (TOUCH.sprint && !input.ads) input.down.add('PadSprint'); else input.down.delete('PadSprint');
+  // In a scope, keep the left thumb down but still to hold your breath.
+  if (mode === 'live' && scopeOn(player) && tcHolding('move') && !TOUCH.lx && !TOUCH.ly) input.down.add('PadSteady'); else input.down.delete('PadSteady');
+  tcLayer.classList.toggle('busy', input.fire || input.ads);
+  for (const b of TOUCH.btns) $('tc-' + b.id).classList.toggle('on', b.id === 'aim' ? input.ads : tcHolding(b.id));
+  tcStick.classList.toggle('on', tcHolding('move')); tcStick.classList.toggle('run', TOUCH.sprint);
+  $('tc-streak').classList.toggle('hidden', !tcShown('streak')); $('tc-frag').classList.toggle('none', !player.grenades);
+  if (mode === 'live') $('tc-reload').classList.toggle('low', !player.reloading && player.mag.mag <= Math.max(1, player.weapon.mag / 4));
+}
+// Looking: a drag turns you by the same angle for the same distance, always (no speed-up), slower in the sights, plus the controller's aim assist.
+function applyTouchLook(p, dt) {
+  if (!TOUCH.on) return;
+  const aa = settings.aimAssist && !p.dead ? aimAssistFor(p) : null, slow = aa ? lerp(1, p.ads > 0.5 ? 0.5 : 0.68, aa.strength) : 1;
+  const k = TOUCH_LOOK * settings.touchSens * lerp(1, settings.touchAdsSens, p.ads) * zoomSlow(p) * slow, dx = TOUCH.dx, dy = TOUCH.dy; TOUCH.dx = TOUCH.dy = 0;
+  p.yaw -= dx * k; p.pitch = clamp(p.pitch - dy * k * (settings.invert ? -1 : 1), -1.5, 1.5);
+  p.sway.x = clamp(p.sway.x + dx * 0.004, -3, 3); p.sway.y = clamp(p.sway.y + dy * 0.004, -3, 3);
+  if (aa) assistPull(p, aa, Math.hypot(TOUCH.lx, TOUCH.ly) > 0.2 || gameTime - TOUCH.looked < 0.12, TOUCH.adsT, dt);
+}
+// Keep the screen on during a match: thumbs resting on the glass don't always count as using the phone.
+let wake = null, wakeWant = false;
+async function keepAwake(on) {
+  wakeWant = on;
+  try { if (on && !wake) { const w = await navigator.wakeLock?.request('screen'); if (w) { if (!wakeWant) w.release(); else { wake = w; w.addEventListener('release', () => { if (wake === w) wake = null; }); } } } else if (!on && wake) { const w = wake; wake = null; await w.release(); } } catch (e) { /* not supported or not allowed */ }
+}
+addEventListener('resize', () => touchLayout());
+// Turning the phone: iOS can report the old size for a moment, above all when opened from the Home Screen, which would leave a strip uncovered. Look again until it settles.
+addEventListener('orientationchange', () => { for (const ms of [100, 350, 800]) setTimeout(() => { resize(); touchLayout(); }, ms); });
+const TOUCH_HELP = [['Left thumb', 'Move. The stick appears where you touch. Push far forward to sprint'], ['Right thumb', 'Drag anywhere to look, even on the buttons'],
+  ['Fire', 'Hold to shoot, and drag the same thumb to track your target'], ['Aim', 'Hold to aim and keep shooting, and drag to track. With a sniper, hold to aim and let go to shoot. Settings can turn the shooting off'],
+  ['Jump', 'Tap. Tap again in the air to boost'], ['Crouch', 'Tap to crouch, tap in a sprint to slide, hold to go prone'], ['Reload', 'The round arrow above Aim. It turns yellow when you are running low'], ['Arrows', 'Beside your ammo: switch guns'],
+  ['Frag', 'Hold to cook, let go to throw'], ['Star', 'Shows up when a killstreak is ready'], ['Score', 'Tap it for the scoreboard'], ['Sniper scope', 'Keep your left thumb down and still to hold your breath']];
+const touchHelp = () => TOUCH_HELP.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('');
 
 
 // =====================================================================  android bots
@@ -8785,7 +9099,7 @@ const hud = {
   // Enemy gunfire leaves a red ping where it was fired from that fades out; the Recon Drone sweeps
   // around every 1.5 s and pings each enemy as the sweep passes them (no constant tracking).
   minimap(g, T, p) {
-    const R = clamp(this.w * 0.075, 70, 96), cx = 22 + R, cy = 22 + R, range = 32, k = R / range;
+    const ti = TOUCH.on && TOUCH.insets, R = ti ? clamp(Math.min(this.w, this.h) * 0.125, 42, 80) : clamp(this.w * 0.075, 70, 96), cx = (ti ? Math.max(ti.l, 10) : 22) + R, cy = (ti ? Math.max(ti.t, 8) : 22) + R, range = 32, k = R / range;
     const pos = p.pos, f = dirFrom(p.yaw, 0), rot = -Math.PI / 2 - Math.atan2(f.z, f.x);
     // The radar of whoever you are (or are spectating): their team's pings, teammates and recon. Bots get the same
     // information in code (teamPings in 06_bots.js), for both teams.
@@ -8881,7 +9195,7 @@ function enterPlay() {
   grabMouse();
 }
 function grabMouse(quiet) {
-  if (game.spectate || document.pointerLockElement || (quiet && PAD.usingPad)) return;
+  if (TOUCH.on || game.spectate || document.pointerLockElement || (quiet && PAD.usingPad)) return;
   const no = () => { if (!PAD.usingPad) hud.toast(quiet ? 'Click to grab the mouse again' : 'Mouse capture blocked: hold a mouse button and drag to look'); };
   try { renderer.domElement.requestPointerLock?.()?.catch?.(no); } catch (e) { no(); }
 }
@@ -8895,7 +9209,7 @@ function pause() {
 // P opens and closes the pause menu. Losing the mouse just asks you to click back in.
 document.addEventListener('pointerlockchange', () => {
   input.locked = !!document.pointerLockElement;
-  if (!input.locked && game.state === 'play' && !game.over && !PAD.usingPad && !game.spectate) { input.fire = input.ads = false; hud.toast('Click to grab the mouse again · P to pause'); }
+  if (!input.locked && !TOUCH.on && game.state === 'play' && !game.over && !PAD.usingPad && !game.spectate) { input.fire = input.ads = false; hud.toast('Click to grab the mouse again · P to pause'); }
 });
 addEventListener('keydown', e => {
   if (e.code === 'KeyP' && game.state === 'play') { e.preventDefault(); document.exitPointerLock?.(); pause(); return; }
@@ -8912,7 +9226,7 @@ function toggleFullscreen() { if (document.fullscreenElement) document.exitFulls
 function updateFsUI() { const t = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen'; $('pfs').textContent = t; $('fs').textContent = t; refreshHints(true); }
 document.addEventListener('fullscreenchange', updateFsUI);
 $('pfs').addEventListener('click', toggleFullscreen);
-updateFsUI();
+updateFsUI(); document.body.classList.toggle('nofs', PHONE || !document.fullscreenEnabled);   // no Fullscreen buttons on phones and tablets: Add to Home Screen does that job
 $('play').addEventListener('click', () => { game.spectate = false; if (!game.roster.length) game.setup(); else game.reset(); enterPlay(); });
 $('resume').addEventListener('click', enterPlay);
 // Leaving a running match takes a second press, so a slip doesn't cost you the game.
@@ -8972,7 +9286,7 @@ SHOW.root.visible = false; SHOW.root.add(SHOW.pivot); vmScene.add(SHOW.root);
 { const back = new THREE.Mesh(new THREE.PlaneGeometry(30, 20), new THREE.MeshBasicMaterial({ color: 0x0b0f11, transparent: true, opacity: 0.86, depthWrite: false })); back.position.z = -4; back.renderOrder = -1; SHOW.root.add(back); }
 function showBack() { if (!SHOW.g) return; VM.root.add(SHOW.g.group); SHOW.g.group.visible = SHOW.g === VM.gun; SHOW.g = null; }
 function showStart() { SHOW.rootVis = VM.root.visible; VM.root.visible = false; SHOW.root.visible = true; }
-function showStop() { showBack(); SHOW.id = null; SHOW.root.visible = false; VM.root.visible = SHOW.rootVis; }
+function showStop() { vmScene.environmentIntensity = 1; showBack(); SHOW.id = null; SHOW.root.visible = false; VM.root.visible = SHOW.rootVis; }
 function lookGun(id) {
   if (game.state !== 'loadout') return;
   if (SHOW.id !== id) {
@@ -8986,13 +9300,33 @@ function lookGun(id) {
   const shot = q => q.dmg * q.pellets, F = [['Damage a shot', shot, 1, v => Math.round(v)], ['Shots a minute', q => 60 / q.interval, 1, v => Math.round(v)], ['Rounds', q => q.mag, 1, v => v], ['Reload', q => q.reload, -1, v => `${(+v).toFixed(1)} s`], ['Time to aim', q => q.adsTime, -1, v => `${(+v).toFixed(2)} s`], ['Full damage to', q => q.fall0, 1, v => `${v} m`]];
   $('gunstat').innerHTML = `<p class="cmp">${same ? 'You carry this one.' : `Compared with your ${hud.esc(mine.short)}. The blue mark is the ${hud.esc(mine.short)}.`}</p><div class="bars">${A.map(([n, v], i) => `<span>${n}</span><u><s style="width:${(v * 100).toFixed(0)}%"></s>${same ? '' : `<i style="left:${(B[i][1] * 100).toFixed(0)}%"></i>`}</u>`).join('')}</div><table>${F.map(([n, f, up, fmt]) => { const a = f(w), b = f(mine), d = Math.abs(a - b) < 1e-6 ? 0 : (a - b) * up; return `<tr><td>${n}</td><td class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d ? (a > b ? '▲ ' : '▼ ') : ''}${fmt(a)}</td><td>${same ? '' : fmt(b)}</td></tr>`; }).join('')}</table>`;
 }
+// On a phone the space for the gun is small and wide: the largest size at which the whole gun stays inside it however far it has turned.
+const _fitV = V3(), _fitE = new THREE.Euler(), SHOW_SWING = 0.2;
+// Points on the gun's real outline, about its middle (the box round it is a good deal bigger than what you see).
+function showPoints(g) {
+  if (g.pts) return g.pts; const pts = []; SHOW.root.updateMatrixWorld(true); const inv = SHOW.pivot.matrixWorld.clone().invert(), at = SHOW.pivot.worldToLocal(SHOW.pivot.getWorldPosition(V3()));
+  g.group.traverseVisible(o => { const q = o.isMesh && o.geometry?.attributes.position; if (!q) return; const m = inv.clone().multiply(o.matrixWorld); for (let i = 0, n = Math.max(1, q.count >> 7); i < q.count; i += n) pts.push(V3().fromBufferAttribute(q, i).applyMatrix4(m).sub(at).sub(g.box.c)); });
+  return g.pts = pts;
+}
+// A photo-studio light for a phone's small picture: a big lamp from the viewer's side, a rim behind, and a lighter backdrop.
+function showLight() { const L = VM.lights; L.key.position.set(-0.5, 0.9, 1); L.key.color.set(0xfff4e6); L.key.intensity = 3; L.sky.color.set(0xe6ecf4); L.sky.intensity = 1.3; L.edge.intensity = 1.4; vmScene.environmentIntensity = 1.6; SHOW.root.children[1].material.color.set(0x1f292f); }
+function showFit(g, side, stat, H) {
+  const box = g.box, pts = showPoints(g), key = [box.l, side.left, side.right, side.bottom, stat.top, innerHeight].join(); if (SHOW.fitKey === key) return SHOW.fit; SHOW.fitKey = key;
+  const A = vmCamera.aspect, L = side.left + 10, R = side.right - Math.max(10, TOUCH.insets.r), T = side.bottom + 4, B = stat.top - 6, mx = ((L + R) / innerWidth - 1) * H * A, my = (1 - (T + B) / innerHeight) * H;
+  const fits = k => { for (const yaw of [-SHOW_SWING, 0, SHOW_SWING]) for (const q of pts) {
+    const p = _fitV.copy(q).multiplyScalar(k).applyEuler(_fitE.set(0.1, Math.PI / 2 + 0.22 + yaw, 0)), z = 1 - p.z; if (z < 0.1) return false;
+    const x = ((mx + p.x) / z / H / A + 1) / 2 * innerWidth, y = (1 - (my + p.y) / z / H) / 2 * innerHeight; if (x < L || x > R || y < T || y > B) return false;
+  } return true; };
+  let k = 2.6; while (k > 0.1 && !fits(k)) k *= 0.97;
+  return SHOW.fit = { k, x: mx, y: my };
+}
 function showTick(dt) {
   const g = SHOW.g; if (!g) return; SHOW.t += dt;
   const H = Math.tan(vmCamera.fov * Math.PI / 360), d = 1, w = 2 * H * vmCamera.aspect * d, side = $('gunhead').getBoundingClientRect(), stat = $('gunstat').getBoundingClientRect();
-  const cx = (side.left + side.right) / 2 / innerWidth, cy = (side.bottom + stat.top) / 2 / innerHeight, room = side.width / innerWidth * w * 0.8, k = Math.min(1.5, room / g.box.l);
-  const slow = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : Math.sin(SHOW.t * 0.45) * 0.42;
+  const cx = (side.left + side.right) / 2 / innerWidth, cy = (side.bottom + stat.top) / 2 / innerHeight, room = side.width / innerWidth * w * 0.8, fit = PHONE && stat.top > side.bottom + 40 ? showFit(g, side, stat, H) : null, k = fit ? fit.k : Math.min(1.5, room / g.box.l);
+  const slow = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : Math.sin(SHOW.t * 0.45) * (fit ? SHOW_SWING : 0.42); if (PHONE) showLight();
   SHOW.pivot.scale.setScalar(k); SHOW.pivot.rotation.set(0.1, Math.PI / 2 + 0.22 + slow, 0, 'XYZ');
-  SHOW.pivot.position.set((cx - 0.5) * w, (0.5 - cy) * 2 * H * d, -d).sub(g.box.c.clone().multiplyScalar(k).applyEuler(SHOW.pivot.rotation));
+  SHOW.pivot.position.set(fit ? fit.x : (cx - 0.5) * w, fit ? fit.y : (0.5 - cy) * 2 * H * d, -d).sub(g.box.c.clone().multiplyScalar(k).applyEuler(SHOW.pivot.rotation));
 }
 function pickGun(id) {
   const w = WEAPONS[id]; settings[w.slot] = id; saveSettings(); syncLoadout();
@@ -9038,7 +9372,7 @@ for (const h of GROUPS) { const b = document.createElement('button'); b.type = '
 const kickMusic = () => { if (game.state === 'menu') { initAudio(); setMusic(true); } setTimeout(() => $('soundhint').classList.toggle('hidden', audio.ctx?.state === 'running'), 300); };
 addEventListener('pointerdown', kickMusic); addEventListener('keydown', kickMusic);
 // Settings controls (main menu and pause menu share them; every [data-setting] control stays in sync).
-const FMT = { padSens: v => v.toFixed(2), padAdsSens: v => `${Math.round(v * 100)}%`, sens: v => v.toFixed(2), adsSens: v => `${Math.round(v * 100)}%`, fov: v => `${v}°`, volume: v => `${Math.round(v * 100)}%`, camMotion: v => `${Math.round(v * 100)}%` };
+const FMT = { touchSens: v => v.toFixed(2), touchAdsSens: v => `${Math.round(v * 100)}%`, touchSize: v => `${Math.round(v * 100)}%`, touchSeen: v => `${Math.round(v * 100)}%`, padSens: v => v.toFixed(2), padAdsSens: v => `${Math.round(v * 100)}%`, sens: v => v.toFixed(2), adsSens: v => `${Math.round(v * 100)}%`, fov: v => `${v}°`, volume: v => `${Math.round(v * 100)}%`, camMotion: v => `${Math.round(v * 100)}%` };
 const LEVELS = { recruit: ['Recruit', 'Slow to react and easy to surprise.'], regular: ['Regular', 'An even lobby. A good place to start.'], veteran: ['Veteran', 'Quick, careful and hard to catch out.'], master: ['Master', 'The best of them. Expect to lose fights.'], varied: ['Varied', 'A mix, from beginners to experts.'] };
 $('lvls').innerHTML = Object.entries(LEVELS).map(([k, [n]]) => `<button class="lvl" type="button" data-level="${k}">${n}</button>`).join('') + '<p class="note" id="lvlnote"></p>';
 for (const b of document.querySelectorAll('.lvl')) b.addEventListener('click', () => { settings.difficulty = b.dataset.level; saveSettings(); syncSettingsUI(); });
@@ -9054,7 +9388,7 @@ function syncSettingsUI() {
 }
 // Dropdowns: each settings <select> is shown as a button that opens a list of all its options (mouse or controller).
 // The hidden <select> still holds the value, so saving and syncing work as before.
-if (!QUALITY.ultra) document.querySelector('[data-setting=quality] option[value=ultra]')?.remove();   // only offer what this build has
+for (const o of document.querySelectorAll('[data-setting=quality] option')) if (!QUALITY[o.value]) o.remove();   // only offer what this build has
 if (!QUALITY[settings.quality]) settings.quality = 'high';
 const DROPDOWNS = [];
 for (const sel of document.querySelectorAll('#pause select[data-setting]')) {
@@ -9094,7 +9428,7 @@ for (const el of document.querySelectorAll('[data-setting]')) {
     const k = el.dataset.setting;
     settings[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
     saveSettings(); syncSettingsUI();
-    if (k === 'quality') applyQuality();
+    if (k === 'quality') applyQuality(); if (k.startsWith('touch')) touchLayout();
     if (k === 'map') switchMap(settings.map);
     if (k === 'volume' && audio.vol) audio.vol.gain.value = settings.volume;
   });
@@ -9126,7 +9460,7 @@ function switchMap(id) {
   saveLink();
   updateMapTexts();
 }
-renderer.domElement.addEventListener('click', () => { if (game.state === 'play' && !game.over && !document.pointerLockElement) { try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } } });
+renderer.domElement.addEventListener('click', () => { if (!TOUCH.on && game.state === 'play' && !game.over && !document.pointerLockElement) { try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } } });
 addEventListener('resize', resize);
 
 // Damage screen + heartbeat + muffled hearing, driven by your health. Rises fast when hit, eases off as you heal.
@@ -9147,16 +9481,32 @@ function updateHurtFx(dt) {
   const u = hurtPass.uniforms;
   u.uHurt.value = hurtFx.h; u.uHit.value = live ? p.hitFlash : 0; u.uPulse.value = hurtFx.pulse; u.uTime.value = T;
   hurtPass.enabled = hurtFx.h > 0.003 || u.uHit.value > 0.003;
+  if (PHONE && game.state === 'loadout') u.uHurt.value = u.uHit.value = 0;   // on a phone you pick guns while down: show them clearly
 }
 // Frame timing from the display's own vsync timestamps (not the time the callback happened to run), lightly
 // smoothed, so motion like the aim-down-sights zoom steps evenly instead of jittering when frames arrive unevenly.
-let lastTs = -1, smoothDt = 1 / 60;
+let lastTs = -1, smoothDt = 1 / 60, dueTs = 0;
+// Phones: never more pictures than needed (some screens ask for 120 a second), and far fewer where nothing much moves.
+const phoneFps = () => (game.state === 'play' ? (settings.saver ? 30 : 60) : game.state === 'paused' || game.state === 'settings' ? 15 : 30);
+// The menu's live map belongs in the space above the strip: frame it for that box, not for the whole screen it is drawn on.
+let menuBox = 0;
+function menuView() {
+  const w = innerWidth, h = innerHeight, top = game.state === 'menu' ? document.querySelector('.strip').getBoundingClientRect().top : 0;
+  const box = PHONE && top > 90 && top < h * 0.7 ? Math.round(top) : 0;
+  if (box) { camera.fov = MAP_DEF.tour ? 56 : 46; camera.setViewOffset(w, box, 0, 0, w, h); } else if (menuBox) { camera.clearViewOffset(); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  menuBox = box;
+}
 function frame(ts) {
+  if (PHONE && ts !== undefined) {   // keeps a timetable, so the average is right on any screen (measuring from the last picture gave 45 on a 90 Hz screen, 40 on an 80 Hz one)
+    const step = 1000 / phoneFps(), late = ts - dueTs;
+    if (late < -2.5 && late > -200) { requestAnimationFrame(frame); return; }
+    dueTs = Math.abs(late) < 2.5 || Math.abs(late) > step ? ts + step : dueTs + step;   // on time: follow the screen's own beat
+  }
   const raw = lastTs < 0 || ts === undefined ? clock.getDelta() : Math.max(0, (ts - lastTs) / 1000); lastTs = ts ?? -1;
   smoothDt = raw > 0.1 ? 1 / 60 : lerp(smoothDt, raw, raw > smoothDt * 1.8 ? 0.6 : 0.25);   // react quickly to real hitches
   const dt = Math.min(smoothDt, 1 / 20);
-  pollPad(dt);
-  if (game.state === 'play') trackPerf(raw, player.ads > 0.01 && player.ads < 0.99 || input.fire);
+  touchTick(); pollPad(dt);
+  if (game.state === 'play') trackPerf(PHONE && settings.saver ? raw / 2 : raw, player.ads > 0.01 && player.ads < 0.99 || input.fire);
   if (game.state === 'play') {
     gameTime += dt;
     game.updatePhase(dt);
@@ -9186,6 +9536,7 @@ function frame(ts) {
     }
     camera.fov = vfov(95); camera.updateProjectionMatrix();
   }
+  menuView();
   hpVisuals(gameTime);
   const frozen = game.state === 'paused' || (game.state === 'loadout' && LOAD.from !== 'menu');
   updateDebris(frozen ? 0 : dt);
@@ -9197,6 +9548,7 @@ function frame(ts) {
   vmPass.enabled = vmScene.visible;
   hud.update(); specHud();
   input.pressed.clear(); input.mdx = input.mdy = 0;
+  if (PHONE) { cullProps(); if (settings.quality !== 'low' && !(game.state === 'play' && settings.saver)) phoneShadows(); else renderer.shadowMap.autoUpdate = true; }
   composer.render();
   requestAnimationFrame(frame);
 }
@@ -9207,6 +9559,7 @@ buildSky();
 applyQuality();
 window.claude?.hot?.snapshot?.(() => ({ settings }));
 $('loading').classList.add('hidden');
+if (PHONE) $('spectate').textContent = 'Spectate';
 $('play').classList.remove('hidden'); $('fs').classList.remove('hidden'); $('msettings').classList.remove('hidden'); $('spectate').classList.remove('hidden');
 requestAnimationFrame(frame);
 
@@ -9333,8 +9686,9 @@ function specHud() {
   const html = `<span style="color:${col}">${hud.esc(r.name)}</span> <small>${lvl} · ${team} · ${SPEC.idx + 1}/${specBots().length}</small>`;
   if (hud._specName !== html) { $('specname').innerHTML = html; hud._specName = html; }
   hud.set('specinfo', `K ${r.k}  ·  D ${r.d}${isHP() ? `  ·  hill ${r.ht || 0}s` : ''}  ·  ${doing}`);
-  const pad = PAD.usingPad && PAD.active;
+  const pad = PAD.usingPad && PAD.active, touch = TOUCH.on && !pad;
   const hint = pad ? `${padGlyph(4)} ${padGlyph(5)} switch bot · ${padGlyph(3)} ${SPEC.third ? 'first' : 'third'} person · ${padGlyph(9)} pause`
+    : touch ? 'Tap the right or left half to switch bot'
     : `<span class="kc">←</span> <span class="kc">→</span> or click to switch bot · <span class="kc">T</span> ${SPEC.third ? 'first' : 'third'} person · <span class="kc">P</span> pause`;
   if (hud._specHint !== hint) { $('spechint').innerHTML = hint; hud._specHint = hint; }
 }

@@ -114,6 +114,7 @@ class Player extends Combatant {
     this.pitch = clamp(this.pitch - input.mdy * sens * (settings.invert ? -1 : 1), -1.5, 1.5);
     this.sway.x = clamp(this.sway.x + input.mdx * 0.002, -3, 3); this.sway.y = clamp(this.sway.y + input.mdy * 0.002, -3, 3);
     applyPadLook(this, dt);   // controller right stick + aim assist
+    applyTouchLook(this, dt);
 
     // Infinite reserve ammo (setting, on by default): the reserve is kept topped up; you still reload mags.
     if (settings.infAmmo) for (let i = 0; i < this.ammo.length; i++) this.ammo[i].reserve = this.weapons[i].reserve;

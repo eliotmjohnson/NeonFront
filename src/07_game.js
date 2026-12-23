@@ -430,7 +430,7 @@ const hud = {
   // Enemy gunfire leaves a red ping where it was fired from that fades out; the Recon Drone sweeps
   // around every 1.5 s and pings each enemy as the sweep passes them (no constant tracking).
   minimap(g, T, p) {
-    const R = clamp(this.w * 0.075, 70, 96), cx = 22 + R, cy = 22 + R, range = 32, k = R / range;
+    const ti = TOUCH.on && TOUCH.insets, R = ti ? clamp(Math.min(this.w, this.h) * 0.125, 42, 80) : clamp(this.w * 0.075, 70, 96), cx = (ti ? Math.max(ti.l, 10) : 22) + R, cy = (ti ? Math.max(ti.t, 8) : 22) + R, range = 32, k = R / range;
     const pos = p.pos, f = dirFrom(p.yaw, 0), rot = -Math.PI / 2 - Math.atan2(f.z, f.x);
     // The radar of whoever you are (or are spectating): their team's pings, teammates and recon. Bots get the same
     // information in code (teamPings in 06_bots.js), for both teams.
@@ -526,7 +526,7 @@ function enterPlay() {
   grabMouse();
 }
 function grabMouse(quiet) {
-  if (game.spectate || document.pointerLockElement || (quiet && PAD.usingPad)) return;
+  if (TOUCH.on || game.spectate || document.pointerLockElement || (quiet && PAD.usingPad)) return;
   const no = () => { if (!PAD.usingPad) hud.toast(quiet ? 'Click to grab the mouse again' : 'Mouse capture blocked: hold a mouse button and drag to look'); };
   try { renderer.domElement.requestPointerLock?.()?.catch?.(no); } catch (e) { no(); }
 }
@@ -540,7 +540,7 @@ function pause() {
 // P opens and closes the pause menu. Losing the mouse just asks you to click back in.
 document.addEventListener('pointerlockchange', () => {
   input.locked = !!document.pointerLockElement;
-  if (!input.locked && game.state === 'play' && !game.over && !PAD.usingPad && !game.spectate) { input.fire = input.ads = false; hud.toast('Click to grab the mouse again · P to pause'); }
+  if (!input.locked && !TOUCH.on && game.state === 'play' && !game.over && !PAD.usingPad && !game.spectate) { input.fire = input.ads = false; hud.toast('Click to grab the mouse again · P to pause'); }
 });
 addEventListener('keydown', e => {
   if (e.code === 'KeyP' && game.state === 'play') { e.preventDefault(); document.exitPointerLock?.(); pause(); return; }
@@ -557,7 +557,7 @@ function toggleFullscreen() { if (document.fullscreenElement) document.exitFulls
 function updateFsUI() { const t = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen'; $('pfs').textContent = t; $('fs').textContent = t; refreshHints(true); }
 document.addEventListener('fullscreenchange', updateFsUI);
 $('pfs').addEventListener('click', toggleFullscreen);
-updateFsUI();
+updateFsUI(); document.body.classList.toggle('nofs', PHONE || !document.fullscreenEnabled);   // no Fullscreen buttons on phones and tablets: Add to Home Screen does that job
 $('play').addEventListener('click', () => { game.spectate = false; if (!game.roster.length) game.setup(); else game.reset(); enterPlay(); });
 $('resume').addEventListener('click', enterPlay);
 // Leaving a running match takes a second press, so a slip doesn't cost you the game.
@@ -617,7 +617,7 @@ SHOW.root.visible = false; SHOW.root.add(SHOW.pivot); vmScene.add(SHOW.root);
 { const back = new THREE.Mesh(new THREE.PlaneGeometry(30, 20), new THREE.MeshBasicMaterial({ color: 0x0b0f11, transparent: true, opacity: 0.86, depthWrite: false })); back.position.z = -4; back.renderOrder = -1; SHOW.root.add(back); }
 function showBack() { if (!SHOW.g) return; VM.root.add(SHOW.g.group); SHOW.g.group.visible = SHOW.g === VM.gun; SHOW.g = null; }
 function showStart() { SHOW.rootVis = VM.root.visible; VM.root.visible = false; SHOW.root.visible = true; }
-function showStop() { showBack(); SHOW.id = null; SHOW.root.visible = false; VM.root.visible = SHOW.rootVis; }
+function showStop() { vmScene.environmentIntensity = 1; showBack(); SHOW.id = null; SHOW.root.visible = false; VM.root.visible = SHOW.rootVis; }
 function lookGun(id) {
   if (game.state !== 'loadout') return;
   if (SHOW.id !== id) {
@@ -631,13 +631,33 @@ function lookGun(id) {
   const shot = q => q.dmg * q.pellets, F = [['Damage a shot', shot, 1, v => Math.round(v)], ['Shots a minute', q => 60 / q.interval, 1, v => Math.round(v)], ['Rounds', q => q.mag, 1, v => v], ['Reload', q => q.reload, -1, v => `${(+v).toFixed(1)} s`], ['Time to aim', q => q.adsTime, -1, v => `${(+v).toFixed(2)} s`], ['Full damage to', q => q.fall0, 1, v => `${v} m`]];
   $('gunstat').innerHTML = `<p class="cmp">${same ? 'You carry this one.' : `Compared with your ${hud.esc(mine.short)}. The blue mark is the ${hud.esc(mine.short)}.`}</p><div class="bars">${A.map(([n, v], i) => `<span>${n}</span><u><s style="width:${(v * 100).toFixed(0)}%"></s>${same ? '' : `<i style="left:${(B[i][1] * 100).toFixed(0)}%"></i>`}</u>`).join('')}</div><table>${F.map(([n, f, up, fmt]) => { const a = f(w), b = f(mine), d = Math.abs(a - b) < 1e-6 ? 0 : (a - b) * up; return `<tr><td>${n}</td><td class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d ? (a > b ? '▲ ' : '▼ ') : ''}${fmt(a)}</td><td>${same ? '' : fmt(b)}</td></tr>`; }).join('')}</table>`;
 }
+// On a phone the space for the gun is small and wide: the largest size at which the whole gun stays inside it however far it has turned.
+const _fitV = V3(), _fitE = new THREE.Euler(), SHOW_SWING = 0.2;
+// Points on the gun's real outline, about its middle (the box round it is a good deal bigger than what you see).
+function showPoints(g) {
+  if (g.pts) return g.pts; const pts = []; SHOW.root.updateMatrixWorld(true); const inv = SHOW.pivot.matrixWorld.clone().invert(), at = SHOW.pivot.worldToLocal(SHOW.pivot.getWorldPosition(V3()));
+  g.group.traverseVisible(o => { const q = o.isMesh && o.geometry?.attributes.position; if (!q) return; const m = inv.clone().multiply(o.matrixWorld); for (let i = 0, n = Math.max(1, q.count >> 7); i < q.count; i += n) pts.push(V3().fromBufferAttribute(q, i).applyMatrix4(m).sub(at).sub(g.box.c)); });
+  return g.pts = pts;
+}
+// A photo-studio light for a phone's small picture: a big lamp from the viewer's side, a rim behind, and a lighter backdrop.
+function showLight() { const L = VM.lights; L.key.position.set(-0.5, 0.9, 1); L.key.color.set(0xfff4e6); L.key.intensity = 3; L.sky.color.set(0xe6ecf4); L.sky.intensity = 1.3; L.edge.intensity = 1.4; vmScene.environmentIntensity = 1.6; SHOW.root.children[1].material.color.set(0x1f292f); }
+function showFit(g, side, stat, H) {
+  const box = g.box, pts = showPoints(g), key = [box.l, side.left, side.right, side.bottom, stat.top, innerHeight].join(); if (SHOW.fitKey === key) return SHOW.fit; SHOW.fitKey = key;
+  const A = vmCamera.aspect, L = side.left + 10, R = side.right - Math.max(10, TOUCH.insets.r), T = side.bottom + 4, B = stat.top - 6, mx = ((L + R) / innerWidth - 1) * H * A, my = (1 - (T + B) / innerHeight) * H;
+  const fits = k => { for (const yaw of [-SHOW_SWING, 0, SHOW_SWING]) for (const q of pts) {
+    const p = _fitV.copy(q).multiplyScalar(k).applyEuler(_fitE.set(0.1, Math.PI / 2 + 0.22 + yaw, 0)), z = 1 - p.z; if (z < 0.1) return false;
+    const x = ((mx + p.x) / z / H / A + 1) / 2 * innerWidth, y = (1 - (my + p.y) / z / H) / 2 * innerHeight; if (x < L || x > R || y < T || y > B) return false;
+  } return true; };
+  let k = 2.6; while (k > 0.1 && !fits(k)) k *= 0.97;
+  return SHOW.fit = { k, x: mx, y: my };
+}
 function showTick(dt) {
   const g = SHOW.g; if (!g) return; SHOW.t += dt;
   const H = Math.tan(vmCamera.fov * Math.PI / 360), d = 1, w = 2 * H * vmCamera.aspect * d, side = $('gunhead').getBoundingClientRect(), stat = $('gunstat').getBoundingClientRect();
-  const cx = (side.left + side.right) / 2 / innerWidth, cy = (side.bottom + stat.top) / 2 / innerHeight, room = side.width / innerWidth * w * 0.8, k = Math.min(1.5, room / g.box.l);
-  const slow = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : Math.sin(SHOW.t * 0.45) * 0.42;
+  const cx = (side.left + side.right) / 2 / innerWidth, cy = (side.bottom + stat.top) / 2 / innerHeight, room = side.width / innerWidth * w * 0.8, fit = PHONE && stat.top > side.bottom + 40 ? showFit(g, side, stat, H) : null, k = fit ? fit.k : Math.min(1.5, room / g.box.l);
+  const slow = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : Math.sin(SHOW.t * 0.45) * (fit ? SHOW_SWING : 0.42); if (PHONE) showLight();
   SHOW.pivot.scale.setScalar(k); SHOW.pivot.rotation.set(0.1, Math.PI / 2 + 0.22 + slow, 0, 'XYZ');
-  SHOW.pivot.position.set((cx - 0.5) * w, (0.5 - cy) * 2 * H * d, -d).sub(g.box.c.clone().multiplyScalar(k).applyEuler(SHOW.pivot.rotation));
+  SHOW.pivot.position.set(fit ? fit.x : (cx - 0.5) * w, fit ? fit.y : (0.5 - cy) * 2 * H * d, -d).sub(g.box.c.clone().multiplyScalar(k).applyEuler(SHOW.pivot.rotation));
 }
 function pickGun(id) {
   const w = WEAPONS[id]; settings[w.slot] = id; saveSettings(); syncLoadout();
@@ -683,7 +703,7 @@ for (const h of GROUPS) { const b = document.createElement('button'); b.type = '
 const kickMusic = () => { if (game.state === 'menu') { initAudio(); setMusic(true); } setTimeout(() => $('soundhint').classList.toggle('hidden', audio.ctx?.state === 'running'), 300); };
 addEventListener('pointerdown', kickMusic); addEventListener('keydown', kickMusic);
 // Settings controls (main menu and pause menu share them; every [data-setting] control stays in sync).
-const FMT = { padSens: v => v.toFixed(2), padAdsSens: v => `${Math.round(v * 100)}%`, sens: v => v.toFixed(2), adsSens: v => `${Math.round(v * 100)}%`, fov: v => `${v}°`, volume: v => `${Math.round(v * 100)}%`, camMotion: v => `${Math.round(v * 100)}%` };
+const FMT = { touchSens: v => v.toFixed(2), touchAdsSens: v => `${Math.round(v * 100)}%`, touchSize: v => `${Math.round(v * 100)}%`, touchSeen: v => `${Math.round(v * 100)}%`, padSens: v => v.toFixed(2), padAdsSens: v => `${Math.round(v * 100)}%`, sens: v => v.toFixed(2), adsSens: v => `${Math.round(v * 100)}%`, fov: v => `${v}°`, volume: v => `${Math.round(v * 100)}%`, camMotion: v => `${Math.round(v * 100)}%` };
 const LEVELS = { recruit: ['Recruit', 'Slow to react and easy to surprise.'], regular: ['Regular', 'An even lobby. A good place to start.'], veteran: ['Veteran', 'Quick, careful and hard to catch out.'], master: ['Master', 'The best of them. Expect to lose fights.'], varied: ['Varied', 'A mix, from beginners to experts.'] };
 $('lvls').innerHTML = Object.entries(LEVELS).map(([k, [n]]) => `<button class="lvl" type="button" data-level="${k}">${n}</button>`).join('') + '<p class="note" id="lvlnote"></p>';
 for (const b of document.querySelectorAll('.lvl')) b.addEventListener('click', () => { settings.difficulty = b.dataset.level; saveSettings(); syncSettingsUI(); });
@@ -699,7 +719,7 @@ function syncSettingsUI() {
 }
 // Dropdowns: each settings <select> is shown as a button that opens a list of all its options (mouse or controller).
 // The hidden <select> still holds the value, so saving and syncing work as before.
-if (!QUALITY.ultra) document.querySelector('[data-setting=quality] option[value=ultra]')?.remove();   // only offer what this build has
+for (const o of document.querySelectorAll('[data-setting=quality] option')) if (!QUALITY[o.value]) o.remove();   // only offer what this build has
 if (!QUALITY[settings.quality]) settings.quality = 'high';
 const DROPDOWNS = [];
 for (const sel of document.querySelectorAll('#pause select[data-setting]')) {
@@ -739,7 +759,7 @@ for (const el of document.querySelectorAll('[data-setting]')) {
     const k = el.dataset.setting;
     settings[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
     saveSettings(); syncSettingsUI();
-    if (k === 'quality') applyQuality();
+    if (k === 'quality') applyQuality(); if (k.startsWith('touch')) touchLayout();
     if (k === 'map') switchMap(settings.map);
     if (k === 'volume' && audio.vol) audio.vol.gain.value = settings.volume;
   });
@@ -771,7 +791,7 @@ function switchMap(id) {
   saveLink();
   updateMapTexts();
 }
-renderer.domElement.addEventListener('click', () => { if (game.state === 'play' && !game.over && !document.pointerLockElement) { try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } } });
+renderer.domElement.addEventListener('click', () => { if (!TOUCH.on && game.state === 'play' && !game.over && !document.pointerLockElement) { try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } } });
 addEventListener('resize', resize);
 
 // Damage screen + heartbeat + muffled hearing, driven by your health. Rises fast when hit, eases off as you heal.
@@ -792,16 +812,32 @@ function updateHurtFx(dt) {
   const u = hurtPass.uniforms;
   u.uHurt.value = hurtFx.h; u.uHit.value = live ? p.hitFlash : 0; u.uPulse.value = hurtFx.pulse; u.uTime.value = T;
   hurtPass.enabled = hurtFx.h > 0.003 || u.uHit.value > 0.003;
+  if (PHONE && game.state === 'loadout') u.uHurt.value = u.uHit.value = 0;   // on a phone you pick guns while down: show them clearly
 }
 // Frame timing from the display's own vsync timestamps (not the time the callback happened to run), lightly
 // smoothed, so motion like the aim-down-sights zoom steps evenly instead of jittering when frames arrive unevenly.
-let lastTs = -1, smoothDt = 1 / 60;
+let lastTs = -1, smoothDt = 1 / 60, dueTs = 0;
+// Phones: never more pictures than needed (some screens ask for 120 a second), and far fewer where nothing much moves.
+const phoneFps = () => (game.state === 'play' ? (settings.saver ? 30 : 60) : game.state === 'paused' || game.state === 'settings' ? 15 : 30);
+// The menu's live map belongs in the space above the strip: frame it for that box, not for the whole screen it is drawn on.
+let menuBox = 0;
+function menuView() {
+  const w = innerWidth, h = innerHeight, top = game.state === 'menu' ? document.querySelector('.strip').getBoundingClientRect().top : 0;
+  const box = PHONE && top > 90 && top < h * 0.7 ? Math.round(top) : 0;
+  if (box) { camera.fov = MAP_DEF.tour ? 56 : 46; camera.setViewOffset(w, box, 0, 0, w, h); } else if (menuBox) { camera.clearViewOffset(); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  menuBox = box;
+}
 function frame(ts) {
+  if (PHONE && ts !== undefined) {   // keeps a timetable, so the average is right on any screen (measuring from the last picture gave 45 on a 90 Hz screen, 40 on an 80 Hz one)
+    const step = 1000 / phoneFps(), late = ts - dueTs;
+    if (late < -2.5 && late > -200) { requestAnimationFrame(frame); return; }
+    dueTs = Math.abs(late) < 2.5 || Math.abs(late) > step ? ts + step : dueTs + step;   // on time: follow the screen's own beat
+  }
   const raw = lastTs < 0 || ts === undefined ? clock.getDelta() : Math.max(0, (ts - lastTs) / 1000); lastTs = ts ?? -1;
   smoothDt = raw > 0.1 ? 1 / 60 : lerp(smoothDt, raw, raw > smoothDt * 1.8 ? 0.6 : 0.25);   // react quickly to real hitches
   const dt = Math.min(smoothDt, 1 / 20);
-  pollPad(dt);
-  if (game.state === 'play') trackPerf(raw, player.ads > 0.01 && player.ads < 0.99 || input.fire);
+  touchTick(); pollPad(dt);
+  if (game.state === 'play') trackPerf(PHONE && settings.saver ? raw / 2 : raw, player.ads > 0.01 && player.ads < 0.99 || input.fire);
   if (game.state === 'play') {
     gameTime += dt;
     game.updatePhase(dt);
@@ -831,6 +867,7 @@ function frame(ts) {
     }
     camera.fov = vfov(95); camera.updateProjectionMatrix();
   }
+  menuView();
   hpVisuals(gameTime);
   const frozen = game.state === 'paused' || (game.state === 'loadout' && LOAD.from !== 'menu');
   updateDebris(frozen ? 0 : dt);
@@ -842,6 +879,7 @@ function frame(ts) {
   vmPass.enabled = vmScene.visible;
   hud.update(); specHud();
   input.pressed.clear(); input.mdx = input.mdy = 0;
+  if (PHONE) { cullProps(); if (settings.quality !== 'low' && !(game.state === 'play' && settings.saver)) phoneShadows(); else renderer.shadowMap.autoUpdate = true; }
   composer.render();
   requestAnimationFrame(frame);
 }
@@ -852,6 +890,7 @@ buildSky();
 applyQuality();
 window.claude?.hot?.snapshot?.(() => ({ settings }));
 $('loading').classList.add('hidden');
+if (PHONE) $('spectate').textContent = 'Spectate';
 $('play').classList.remove('hidden'); $('fs').classList.remove('hidden'); $('msettings').classList.remove('hidden'); $('spectate').classList.remove('hidden');
 requestAnimationFrame(frame);
 /*TEST_HOOK*/

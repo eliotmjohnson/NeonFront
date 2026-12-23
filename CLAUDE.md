@@ -11,7 +11,7 @@ important changes or a lesson is learned, add it here (especially to "Things to 
 - Source lives in `src/`; `tools/build.py` concatenates `src/0*.js` (sorted by name) into `src/shell.html`, all inside one
   module block (so `game`, `Bot` etc. are not globals; page scripts can't reach them, only test hooks can).
 - `python3 tools/build.py` writes `index.html` (project root).
-- Dev: `python3 tools/dev.py`, then play at http://localhost:8800 (the page is rebuilt from `src/` on every load).
+- Dev: `python3 tools/dev.py`, then play at http://localhost:8800 (the page is rebuilt from `src/` on every load). `--lan` also lets a phone on the same Wi-Fi in.
 - **Deploy**: GitHub repo `eliotmjohnson/NeonFront` (public, branch `main`). `.github/workflows/pages.yml` publishes the
   committed root `index.html` to https://eliotmjohnson.github.io/NeonFront/ on every push to `main`. Git hooks in
   `.githooks/` (`git config core.hooksPath .githooks`, set on this Mac): pre-commit runs `tools/build.py` and adds
@@ -347,6 +347,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `02m_models.js` | How walls, towers, crates and ceilings are built; scanned props |
 | `02k_shapes.js` | Per map style: roofs, office walls, pods, desks, tanks; team signs, city tower shapes |
 | `02_render.js` | Renderer, bloom chain (RenderPass, viewmodel, UnrealBloom, hurt, output), materials, skyline |
+| `02p_phone.js` | Phones only: draws and prepares only what can be seen |
 | `02s_space.js` | Zenith's scenery: stars, planet, warships, fighters, shuttles, space elevator, asteroids, solar wings |
 | `03_audio.js` | Mixer, 3D sound, reverb, `MIX` levels, menu music |
 | `04_combat.js` | Shared soldier logic: firing, hitboxes (`rayHit`), damage, melee, grenades |
@@ -355,6 +356,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `04r_realguns.js` | Real gun models, gloves, grenade in hand |
 | `05_player.js`, `05c_camera.js`, `05r_reload.js` | Player controls, stances (tap crouch, hold for prone), camera bob, reload animations |
 | `05s_soldier.js` | Soldier model, team colours, leg and arm posing |
+| `05t_touch.js` | Touch controls for phones and tablets |
 | `05g_pad.js` | Controller support (Switch Pro), menu navigation, button glyph hints |
 | `06_bots.js` | Bot body and core: team knowledge (TEAM_INTEL, pings, dangerGrid), map data, `Bot` (spawn, gun, damage, cover, paths, perches, update loop, your movement speeds) |
 | `06a_persona.js` | Lobby: ranks, playstyles, abilities, mood |
@@ -372,6 +374,27 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `tools/sfx_design.py` | Builds the sound effects that go into `00_sfx.js` |
 | `tools/sounds.py`, `.js`, `.html` | The sound board (served by `dev.py` at `/sounds`) |
 
+## Phones and touch (2026-12-23): Eliot wants it quiet on screen, and strafe + aim + fire + turn at once with two thumbs
+- `05t_touch.js`: one full-screen layer (`#touch`) takes every finger by its id; buttons are drawn but hit-tested by distance (`TC_DEF`, `tcButton`), so nothing steals a touch.
+  Left 45% is a floating stick (past its edge, forward = sprint); every right-side button also turns the camera while dragged. AIM also fires once the sights are up (Eliot, 2026-12-23; `touchAimFire`; snipers shoot on release, single-shot guns keep firing at their own rate, the Judge charges, and it never cuts a reload short); with it off, tap stays, hold is momentary. Reload has its own button (the ammo in the middle was hard to hit; Eliot, 2026-12-23), glowing when low; score = scoreboard,
+  the star only shows with a killstreak and needs a clean tap. Scoped: left thumb down but still holds your breath.
+- It feeds the same virtual keys as keyboard and controller. `TOUCH.on` follows the last device used (`useTouch`); aim assist is shared with the controller (`assistPull`).
+- `PHONE` (`01_core.js`) picks the defaults: Medium, view 90, its own pixel limits in `QUALITY`. Settings: `touchSens`, `touchAdsSens`, `touchAutoAds`, `touchSize`, `touchSeen`.
+- **Heat** (Eliot, 2026-12-23: his phone got very hot on High and Ultra): phones only offer Medium and Low, and Medium keeps its full look (he asked for a trimmed one to be undone). At most 60 fps in a match,
+  30 in the menu, 15 paused (`phoneFps`); `saver` = 30 fps in a match too. `menuView` frames the menu's live map in the box above the strip, which used to hide it.
+- Loadout on a phone: `showFit` finds the largest size at which the whole turning gun (its real outline, `showPoints`) stays in the space it has; `showLight` gives it studio light and a lighter backdrop (Eliot, 2026-12-23: too dark and small).
+- Phone layout is at the end of `shell.html`: `body.touch` = match display, `max-height:520px` = sideways, `max-width:560px` = upright; both only with `(hover:none) and (pointer:coarse)`, the same test as `PHONE`, so a small desktop window keeps the desktop layout.
+- **Home Screen app** (Eliot, 2026-12-23: lightweight, covers the whole screen): `pwa/` holds the manifest and icons (deployed next to `index.html` by `pages.yml`, served by `dev.py`). No service worker on purpose: the
+  game needs the internet for three.js anyway, and a cached page could go stale. The manifest is only linked on phones and tablets. No fullscreen buttons or wording there (`nofs`, `fsnote`); it tells you how to add it to the Home Screen instead.
+- **Desktop must stay exactly as it was** (Eliot, 2026-12-23): anything for phones goes behind `PHONE`, `TOUCH.on` or the media test above.
+- **Frame rate on a real phone**: `tools/dev.py --lan` adds a readout (`tools/phoneperf.js`, never in `index.html`); its Measure button turns each expensive part off in turn and the server prints the result. The Mac can't answer this.
+  `frame` keeps a timetable (`dueTs`): measuring from the last picture gave 45 fps on a 90 Hz screen and 40 at 80 Hz.
+  Measured on his iPhone (2026-12-23, Medium, 951x669 points): 60 fps cold, about 30 within a minute, because the hot phone halves its speed (code 7 -> 17 ms a frame); half the resolution barely helped. So do less work, not fewer pixels.
+- **Less work for the same picture** (`02p_phone.js`, phones only, pixel-identical to drawing everything): twins for materials shared by single and instanced meshes, copies of detailed props only when in view (~27% fewer triangles on
+  Skydock and Zenith), soldiers' shadows redrawn every other frame. `rayWorld` (all devices) is written out without per-block lists: same answers, 3.6x faster.
+- iPhones ignore the manifest's `fullscreen` and `orientation`: the Home Screen version is the most a web page can cover there. Android does hide its bars.
+- `node tests/touch.mjs` (in the suite, no browser needed) checks the fingers and that buttons never overlap or cover the crosshair. Not tried on a real iPhone when written: feel, frame rate and looks need one.
+
 ## Rules for bot changes
 - Difficulty (Recruit, Regular, Veteran, Master, Varied) sets the lobby's average rank; every bot runs the same brain, with a gun that fits its playstyle.
 - No action on a random timer: every move needs a situation that triggers it; rank and playstyle set how likely and
@@ -381,6 +404,8 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; the full suite before shipping.
 
 ## Things to remember
+- `hurtPass.enabled` does nothing (the damage screen is part of the final shader): to hide it, set `uHurt` and `uHit` to 0.
+- Playwright `click` on an emulated phone is a mouse and switches the game to mouse mode: use `tap`. Lifting one finger of several needs real `TouchEvent`s, Chrome's emulator can't.
 - `spec.py` said the gun was fine in Spectate while its position was NaN and nothing showed: check that a thing is on screen, not that it's switched on.
 - `tests/audio.py` hung for 300 s and the suite's grep showed no FAIL: Chrome's offline audio sometimes freezes on a page's first render. The test now warms each page up and replaces a frozen one. Always
   look for "audio: all checks passed", not just for the absence of FAIL.

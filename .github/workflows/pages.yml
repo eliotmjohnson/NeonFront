@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Collect the site (just the game)
-        run: mkdir _site && cp index.html _site/ && touch _site/.nojekyll
+        run: mkdir _site && cp -r index.html pwa _site/ && touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

@@ -120,8 +120,9 @@ function specHud() {
   const html = `<span style="color:${col}">${hud.esc(r.name)}</span> <small>${lvl} · ${team} · ${SPEC.idx + 1}/${specBots().length}</small>`;
   if (hud._specName !== html) { $('specname').innerHTML = html; hud._specName = html; }
   hud.set('specinfo', `K ${r.k}  ·  D ${r.d}${isHP() ? `  ·  hill ${r.ht || 0}s` : ''}  ·  ${doing}`);
-  const pad = PAD.usingPad && PAD.active;
+  const pad = PAD.usingPad && PAD.active, touch = TOUCH.on && !pad;
   const hint = pad ? `${padGlyph(4)} ${padGlyph(5)} switch bot · ${padGlyph(3)} ${SPEC.third ? 'first' : 'third'} person · ${padGlyph(9)} pause`
+    : touch ? 'Tap the right or left half to switch bot'
     : `<span class="kc">←</span> <span class="kc">→</span> or click to switch bot · <span class="kc">T</span> ${SPEC.third ? 'first' : 'third'} person · <span class="kc">P</span> pause`;
   if (hud._specHint !== hint) { $('spechint').innerHTML = hint; hud._specHint = hint; }
 }

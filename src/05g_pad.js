@@ -80,8 +80,8 @@ function pollPad(dt) {
   // Sprint: click the left stick; it stays on until you stop pushing forward (like CoD).
   if (edge(10)) PAD.sprint = true;
   if (PAD.ly > -0.35) PAD.sprint = false;
-  if (PAD.sprint) input.down.add('PadSprint'); else input.down.delete('PadSprint');
-  if (now[10]) input.down.add('PadSteady'); else input.down.delete('PadSteady');   // held while scoped: hold your breath
+  if (PAD.sprint) input.down.add('PadSprint'); else if (!TOUCH.on) input.down.delete('PadSprint');   // (touch keeps its own: a controller lying idle must not stop it)
+  if (now[10]) input.down.add('PadSteady'); else if (!TOUCH.on) input.down.delete('PadSteady');   // held while scoped: hold your breath
 
   // ---- look: response curve + ramp-up at full tilt, then aim assist
   const m = Math.hypot(PAD.rx, PAD.ry);
@@ -279,8 +279,10 @@ function applyPadLook(p, dt) {
   p.pitch = clamp(p.pitch - PAD.lookY * dt * z, -1.5, 1.5);
   p.sway.x = clamp(p.sway.x + PAD.lookX * dt * 0.45, -3, 3); p.sway.y = clamp(p.sway.y + PAD.lookY * dt * 0.45, -3, 3);
   const aa = PAD.assist; if (!aa || !PAD.usingPad) return;
-  const moving = Math.hypot(PAD.lx, PAD.ly) > 0.2 || Math.hypot(PAD.rx, PAD.ry) > 0.15;
-  const snap = gameTime - PAD.adsT < 0.22 && p.ads > 0.05 ? 9 : 0;
+  assistPull(p, aa, Math.hypot(PAD.lx, PAD.ly) > 0.2 || Math.hypot(PAD.rx, PAD.ry) > 0.15, PAD.adsT, dt);
+}
+function assistPull(p, aa, moving, adsT, dt) {   // shared with touch
+  const snap = gameTime - adsT < 0.22 && p.ads > 0.05 ? 9 : 0;
   const k = (moving ? (p.ads > 0.5 ? 3.2 : 1.8) : 0) * aa.strength + snap * aa.strength;
   if (k <= 0) return;
   const f = Math.min(1, k * dt);
@@ -289,6 +291,7 @@ function applyPadLook(p, dt) {
 
 // Movement from the left stick when it is in use, otherwise WASD. Returns [forward, strafe].
 function padMove(D) {
+  if (TOUCH.on && (TOUCH.lx || TOUCH.ly)) return [-TOUCH.ly, TOUCH.lx];
   if (PAD.active && Math.hypot(PAD.lx, PAD.ly) > 0) return [-PAD.ly, PAD.lx];
   return [(D.has('KeyW') ? 1 : 0) - (D.has('KeyS') ? 1 : 0), (D.has('KeyD') ? 1 : 0) - (D.has('KeyA') ? 1 : 0)];
 }
@@ -314,20 +317,24 @@ function KEY(action) {
 }
 let hintMode = null;
 function refreshHints(force) {
-  const pad = PAD.usingPad && PAD.active, mode = pad ? 'pad:' + padFamily() : 'kb';
+  const pad = PAD.usingPad && PAD.active, touch = TOUCH.on && !pad, mode = pad ? 'pad:' + padFamily() : touch ? 'touch' : 'kb';
   if (mode === hintMode && !force) return;
   hintMode = mode;
   document.body.classList.toggle('padmode', pad);
-  $('kbrows').style.display = pad ? 'none' : 'contents';
-  $('padrows').style.display = pad ? 'contents' : 'none';
-  $('padrows').innerHTML = pad ? padPicture() : '';
+  $('kbrows').style.display = pad || touch ? 'none' : 'contents';
+  $('padrows').style.display = pad || touch ? 'contents' : 'none';
+  $('padrows').innerHTML = pad ? padPicture() : touch ? touchHelp() : '';
   // Settings: only the ones for the device in use (mouse sensitivity vs controller look speed, aim assist, rumble).
-  for (const k of ['sens', 'adsSens']) document.querySelector(`[data-setting="${k}"]`)?.closest('label')?.classList.toggle('hidden', pad);
-  for (const k of ['padSens', 'padAdsSens', 'aimAssist', 'rumble']) document.querySelector(`[data-setting="${k}"]`)?.closest('label')?.classList.toggle('hidden', !pad);
+  for (const k of ['sens', 'adsSens']) document.querySelector(`[data-setting="${k}"]`)?.closest('label')?.classList.toggle('hidden', pad || touch);
+  for (const k of ['touchSens', 'touchAdsSens', 'touchAutoAds', 'touchAimFire', 'touchSize', 'touchSeen', 'saver']) document.querySelector(`[data-setting="${k}"]`)?.closest('label')?.classList.toggle('hidden', !touch);
+  document.querySelector('[data-setting="aimAssist"]').closest('label').classList.toggle('hidden', !pad && !touch);
+  for (const k of ['padSens', 'padAdsSens', 'rumble']) document.querySelector(`[data-setting="${k}"]`)?.closest('label')?.classList.toggle('hidden', !pad);
   const g = i => (pad ? padGlyph(i) : ''), move = pad ? padGlyph('up') : '<span class="kc">↑</span> <span class="kc">↓</span>';
   for (const el of document.querySelectorAll('.scr:not(#endbar) .hintline')) el.innerHTML = pad ? `${move} move &nbsp; ${g(1)} select &nbsp; ${g(0)} back` : `${move} move &nbsp; <span class="kc">Enter</span> select &nbsp; <span class="kc">Esc</span> back`;
+  $('soundhint').textContent = touch || PHONE ? 'Tap to turn on sound' : 'Click or press a key to turn on sound';
   $('cskip').innerHTML = `${KEYH('skip')} TO SKIP`;
-  $('fsnote').innerHTML = pad ? `${KEYH('pause')} pauses · ${KEYH('resume')} resumes` : `${KEYH('pause')} pauses · in a match, Esc only frees the mouse or leaves fullscreen`;
+  $('fsnote').innerHTML = pad ? `${KEYH('pause')} pauses · ${KEYH('resume')} resumes` : PHONE ? (INSTALLED ? '' : `To play without the browser bars, ${/Android/.test(navigator.userAgent) ? 'open the browser menu and choose Add to Home screen' : 'tap Share, then Add to Home Screen'}.`)
+    : touch ? '' : `${KEYH('pause')} pauses · in a match, Esc only frees the mouse or leaves fullscreen`;
 }
 
 // The controller layout as a labelled drawing (Switch Pro shape; button names follow the connected controller).
@@ -378,6 +385,7 @@ function padGlyph(i) {
 }
 // HTML for an action's button on the device in use.
 function KEYH(action) {
+  if (TOUCH.on && !(PAD.usingPad && PAD.active)) return { streak: 'THE STAR', skip: 'TAP', steady: 'KEEP LEFT THUMB STILL TO', pause: 'The pause button' }[action] || '';
   if (PAD.usingPad && PAD.active) {
     const g = { streak: padGlyph('up'), skip: padGlyph(0), again: padGlyph(1), pause: padGlyph(9), resume: padGlyph(0), frag: padGlyph(5), reload: padGlyph(2), loadout: padGlyph('left'), menu: padGlyph(3), steady: padGlyph(10) }[action];
     if (g) return g;

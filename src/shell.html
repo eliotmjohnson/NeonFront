@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NEON FRONT">
+<meta name="theme-color" content="#07040f">
+<link rel="apple-touch-icon" href="pwa/icon-180.png">
+<script>/* Add to Home Screen, phones and tablets only: desktop browsers get no install button */
+if(matchMedia('(hover: none) and (pointer: coarse)').matches){const l=document.createElement('link');l.rel='manifest';l.href='pwa/manifest.webmanifest';document.head.append(l)}</script>
 <title>NEON FRONT</title>
 <link rel="icon" type="image/png" sizes="64x64" href="data:image/png;base64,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">
 <link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x1=%2214%22 x2=%2250%22 y1=%220%22 y2=%220%22 gradientUnits=%22userSpaceOnUse%22%3E%3Cstop offset=%22.3%22 stop-color=%22%2322d3ff%22/%3E%3Cstop offset=%22.7%22 stop-color=%22%23ff3b4e%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d=%22M32 2 59 17v30L32 62 5 47V17z%22 fill=%22%230b0820%22 stroke=%22url(%23g)%22 stroke-width=%224%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M21 46V18L43 46V18%22 fill=%22none%22 stroke=%22url(%23g)%22 stroke-width=%228%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22/%3E%3C/svg%3E">
@@ -142,6 +150,7 @@ body.intro #hud,body.intro #overlay{display:none}
   <div id="zonewarn" class="hidden"><div class="zt">⚠ ORBITAL STRIKE ⚠</div><div class="zs" id="zsub">GET OUT OF THE ZONE</div><div id="zarrow">▲</div><div class="zd" id="zdist"></div></div>
   <div id="toast" class="hp"></div>
 </div>
+<div id="touch" class="hidden"><i id="tcstick"><i id="tcknob"></i></i></div>
 <div id="death" class="hidden"><h2>You're down</h2><p id="dby"></p><small id="dtime"></small><small id="dload"></small></div>
 
 <style>
@@ -302,11 +311,18 @@ body.intro #hud,body.intro #overlay{display:none}
     <label><span>Aiming sensitivity<small>Mouse speed while looking down the sights</small></span><b class="val" data-for="adsSens"></b><input data-setting="adsSens" type="range" min="0.3" max="1.5" step="0.05"></label>
     <label><span>Look speed<small>How fast the right stick turns you</small></span><b class="val" data-for="padSens"></b><input data-setting="padSens" type="range" min="0.3" max="2.5" step="0.05"></label>
     <label><span>Aiming look speed<small>Stick speed while looking down the sights</small></span><b class="val" data-for="padAdsSens"></b><input data-setting="padAdsSens" type="range" min="0.3" max="1.5" step="0.05"></label>
+    <label><span>Look speed<small>How far a drag turns you</small></span><b class="val" data-for="touchSens"></b><input data-setting="touchSens" type="range" min="0.3" max="2.5" step="0.05"></label>
+    <label><span>Aiming look speed<small>Drag speed while looking down the sights</small></span><b class="val" data-for="touchAdsSens"></b><input data-setting="touchAdsSens" type="range" min="0.3" max="1.5" step="0.05"></label>
+    <label class="chk"><span>Aim also fires<small>Holding Aim keeps shooting. Off: tap to stay in the sights</small></span><input data-setting="touchAimFire" type="checkbox"></label>
+    <label class="chk"><span>Fire also aims<small>Holding Fire brings the sights up by itself</small></span><input data-setting="touchAutoAds" type="checkbox"></label>
+    <label><span>Button size<small>On-screen controls</small></span><b class="val" data-for="touchSize"></b><input data-setting="touchSize" type="range" min="0.8" max="1.3" step="0.05"></label>
+    <label><span>Button visibility<small>Lower keeps more of the view clear</small></span><b class="val" data-for="touchSeen"></b><input data-setting="touchSeen" type="range" min="0.15" max="1" step="0.05"></label>
     <label class="chk"><span>Aim assist<small>Slows and nudges your aim near a visible enemy</small></span><input data-setting="aimAssist" type="checkbox"></label>
     <label class="chk"><span>Rumble<small>Shakes the controller when you fire or get hit</small></span><input data-setting="rumble" type="checkbox"></label>
     <label class="chk"><span>Invert look<small>Push up to look down</small></span><input data-setting="invert" type="checkbox"></label>
     <h3>Picture</h3>
     <label><span>Graphics<small>Go lower if the game stutters</small></span><select data-setting="quality"><option value="ultra">Ultra</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+    <label class="chk"><span>Battery saver<small>30 pictures a second instead of 60. Cooler and longer lasting, less smooth</small></span><input data-setting="saver" type="checkbox"></label>
     <label><span>Field of view<small>Higher shows more at the sides, but everything looks smaller</small></span><b class="val" data-for="fov"></b><input data-setting="fov" type="range" min="80" max="120" step="1"></label>
     <label><span>Camera motion<small>Head bob, tilt and shake. Set to 0% if it makes you queasy</small></span><b class="val" data-for="camMotion"></b><input data-setting="camMotion" type="range" min="0" max="1.5" step="0.05"></label>
     <h3>Sound</h3>
@@ -315,6 +331,63 @@ body.intro #hud,body.intro #overlay{display:none}
   <p class="pnote">Changes are saved straight away.</p><p class="pnote" id="fsnote"></p></div>
   <div class="bar"><button id="resume" class="btn go">Resume</button><button id="pload" class="btn">Loadout</button><button id="pctrl" class="btn">Controls</button><button id="pfs" class="btn">Fullscreen</button><button id="quit" class="btn">End match</button><span class="hintline"></span></div>
 </div>
+<style>
+/* Touch controls: thin outlines that sit in thumb reach, fade further while you fire or aim, and light up only when pressed. */
+html{-webkit-text-size-adjust:100%;overscroll-behavior:none}body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+button,label,.dd{touch-action:manipulation}.scr,.scr .right,.scr .side{overscroll-behavior:contain}
+#touch{position:fixed;inset:0;z-index:3;touch-action:none;--seen:.55;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);color:#fff}
+#touch i{font-style:normal}
+.tcb,#tcstick{position:absolute;pointer-events:none;border-radius:50%;border:1.5px solid #ffffff90;background:#0a0e1838;opacity:var(--seen);display:grid;place-items:center;transition:opacity .15s,background .08s}
+.tcb svg{width:52%;height:52%;filter:drop-shadow(0 1px 1px #000a)}
+#touch.busy .tcb:not(.on):not(#tc-fire):not(#tc-aim){opacity:calc(var(--seen)*.5)}
+.tcb.on{background:#ffffff40;opacity:min(1,calc(var(--seen) + .3))}#tc-aim.on{border-color:var(--cyan);color:var(--cyan);background:#22d3ff22}
+#tc-pause,#tc-swap{border-color:transparent}.tcb.none{opacity:.12!important}#touch .tcb.low{border-color:var(--amber);color:var(--amber);background:#ffc83d30;opacity:1}#tc-streak{border-color:var(--amber);color:var(--amber);opacity:.95}
+#tcstick{left:-54px;top:-54px;width:108px;height:108px;opacity:calc(var(--seen)*.45)}#tcstick.on{opacity:var(--seen)}
+#tcknob{width:44px;height:44px;border-radius:50%;background:#ffffff55}#tcstick.run{border-color:var(--cyan)}#tcstick.run #tcknob{background:#22d3ff88}
+#tcpill{display:none;position:absolute;left:50%;bottom:calc(12px + min(env(safe-area-inset-bottom),12px));transform:translateX(-50%);min-width:150px;text-align:center;padding:10px 22px;border:1px solid #ffffff55;border-radius:22px;background:#0d1114cc;font-weight:600}
+#touch:not(.m-live) .tcb:not(#tc-pause),#touch:not(.m-live) #tcstick,#touch.m-intro *{display:none}#touch.m-dead #tcpill,#touch.m-spec #tcpill{display:block}
+body.nofs #fs,body.nofs #pfs{display:none}
+/* The match display on a touch screen: health and ammo in the middle between the thumbs, everything else smaller. */
+body.touch .hintline,body.touch #vitals .lbl,body.touch #boost,body.touch #prog,body.touch #reward,body.touch #equip,body.touch #slots,body.touch #pips,body.touch #dload{display:none!important}
+body.touch #vitals{left:calc(50% - 196px);bottom:calc(20px + min(env(safe-area-inset-bottom),12px));width:104px}body.touch #hpbar{height:6px}body.touch #hpnum{right:auto;left:0;top:-24px;font-size:17px}
+body.touch #ammo{right:auto;left:calc(50% - 58px);width:116px;bottom:calc(6px + min(env(safe-area-inset-bottom),12px));text-align:center}body.touch #wname{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.touch #mag{font-size:30px}body.touch #res{font-size:14px;margin-left:4px}
+body.touch #score{top:max(6px,env(safe-area-inset-top));min-width:190px;padding:3px 12px 6px;gap:12px}body.touch #score b{font-size:21px}body.touch #timer{font-size:14px}
+body.touch #hpbox{top:calc(48px + env(safe-area-inset-top));min-width:200px;padding:3px 10px 6px;gap:8px}body.touch #hpbox b{font-size:13px}body.touch #hpbox small{font-size:9px}body.touch #hptime{font-size:14px}body.touch #hpicon{width:18px;height:20px}
+body.touch #feed{right:calc(52px + max(env(safe-area-inset-right),8px));top:max(8px,env(safe-area-inset-top));font-size:11px;gap:3px}body.touch #feed div{padding:1px 7px}body.touch #feed div:nth-child(n+4){display:none}
+body.touch #recon{font-size:11px;top:52px!important}body.touch #announce{font-size:19px}body.touch #medal{font-size:19px}body.touch #toast{font-size:14px}body.touch #prompt{font-size:12px}
+body.touch #killpop{top:calc(50% + 74px)}body.touch #killpop .a{font-size:14px}body.touch #killpop .b,body.touch #killpop .c{font-size:12px}
+body.touch #zonewarn{top:18%}body.touch #zonewarn .zt{font-size:24px}body.touch #zonewarn .zs{font-size:14px}body.touch #zarrow{font-size:40px;margin-top:2px}
+body.touch #spec{left:max(12px,env(safe-area-inset-left));bottom:14px;min-width:0;max-width:230px;padding:6px 10px}body.touch #specname{font-size:15px}body.touch #specinfo{font-size:12px}body.touch #spechint{font-size:11px}
+/* Opened from the Home Screen: the page is the whole screen, under the status bar and round the notch. */
+@media (hover:none) and (pointer:coarse) and (display-mode:standalone),(hover:none) and (pointer:coarse) and (display-mode:fullscreen){html,body{height:100vh}}
+/* Spectate and Settings sit a little left of the corner, clear of the camera cutout (Eliot, 2026-12-23; his phone is 951x669 sideways, so the rules below don't reach it). */
+@media (hover:none) and (pointer:coarse){#menu .top{padding-right:max(80px,calc(env(safe-area-inset-right) + 12px))}}
+/* Every screen on a phone held sideways. */
+@media(max-height:520px) and (hover:none) and (pointer:coarse){
+  .btn{min-height:42px;padding:6px 13px;font-size:14px}.scr>.bar,.scr.bar{min-height:0;gap:8px;padding:7px max(16px,env(safe-area-inset-right)) calc(7px + min(env(safe-area-inset-bottom),14px)) max(16px,env(safe-area-inset-left))}
+  #menu{overflow-x:hidden}#menu .top{padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 6px max(16px,env(safe-area-inset-left))}#menu h1{font-size:21px}
+  #menu .place{padding:0 16px 8px max(16px,env(safe-area-inset-left))}#menu .place h2{font-size:26px}#mblurb{display:none}
+  .strip{grid-template-columns:1fr 1.15fr 1.2fr 1fr}.strip>section,.strip>section:first-child,.strip>section:last-child{padding:8px 10px calc(8px + min(env(safe-area-inset-bottom),14px))!important;gap:6px;border-right:1px solid var(--line)}
+  .strip>section:first-child{padding-left:max(16px,env(safe-area-inset-left))!important}.strip>section:last-child{padding-right:max(16px,env(safe-area-inset-right))!important;border:0}.strip h3{font-size:12px}
+  .maps{grid-template-columns:1fr}.mapbtn{display:block;min-height:38px}.mapbtn canvas{display:none}.mapbtn b,.modebtn b{font-size:14px}.modebtn{padding:4px 10px}.modebtn span{font-size:11px}.lvl{font-size:12px!important;padding:2px;min-height:38px}#lvlnote{font-size:11px}
+  #mload{white-space:normal;font-size:13px}#mload small{font-size:10px;text-align:right}#play{font-size:21px;min-height:52px}
+  #loadout{grid-template-columns:42% 1fr}#loadout .side{padding:10px 10px 10px max(16px,env(safe-area-inset-left))}#loadout h2{font-size:20px}#lnote{margin:0 0 6px;font-size:12px}#guns section{grid-template-columns:52px 1fr;gap:6px;padding:4px 0}#guns h3{font-size:11px;line-height:1.2}.guncard{min-height:44px;padding:4px 7px}#guns .pair{gap:6px}.guncard b{font-size:14px}.guncard small{font-size:11px}
+  #gunhead{padding:8px 16px 0}#gunhead h3{font-size:17px}#gunhead p{display:none}#gunstat{margin:0 max(12px,env(safe-area-inset-right)) 10px 12px;padding:6px 12px;display:block;font-size:11px}#gunstat table,#gunstat .cmp{display:none}#gunstat .bars{grid-template-columns:auto 1fr auto 1fr;gap:3px 10px}#gunstat .bars u{height:6px}
+  #pause{grid-template-columns:27% 1fr}#pause .left{padding:14px 10px 10px max(16px,env(safe-area-inset-left))}#pause h2{font-size:24px;margin-bottom:8px}#pstat{gap:7px;font-size:13px}#pstat .sc{font-size:20px}#pstat small{font-size:11px}#jumps{margin-top:10px}#jumps button{font-size:14px;padding:5px 10px}
+  #pause .right{padding:6px max(16px,env(safe-area-inset-right)) 14px 14px}.pset h3{font-size:16px;top:-6px;padding:9px 6px 5px}.pset label{grid-template-columns:1fr 46px 150px;gap:10px;font-size:14px;padding:6px}.pset label small{font-size:11.5px}.keys{font-size:14px;gap:7px 16px;padding:10px 6px}
+  #board{padding:8px 14px}#board .cols{gap:18px}#board h3{font-size:15px;margin-bottom:2px}#board table{font-size:12px}#board th{font-size:10.500px;padding:1px 0}#board td{padding:2.500px 0}#board th:not(:first-child),#board td:not(:first-child){width:34px}
+  #result{top:6px}#result h1{font-size:24px}#result p{font-size:12px;margin:0}#death{padding-bottom:78px}#death h2{font-size:24px}#death p{font-size:14px}#death small{font-size:12px;margin-top:3px}
+  #ctitle b{font-size:34px}#ctitle span,#cteam span,#cyou span{font-size:11px}#cteam b{font-size:28px}#cyou b{font-size:24px}#count{font-size:84px}#countsub{font-size:11px;top:calc(42% + 54px)}
+}
+/* Held upright: it still works, stacked and scrolling. */
+@media(max-width:560px) and (hover:none) and (pointer:coarse){
+  .strip{grid-template-columns:1fr}.strip>section,.strip>section:first-child,.strip>section:last-child{padding:10px 16px!important}.mapbtn canvas{height:44px}#menu .place{padding:0 16px 14px}#menu .place h2{font-size:30px}#menu .top{padding:max(14px,env(safe-area-inset-top)) 16px 10px;flex-wrap:wrap}
+  #pause{grid-template:auto 1fr auto/1fr}#pause .left{padding:14px 16px 8px}#pause h2{font-size:26px;margin-bottom:8px}#jumps{display:none}#pause .right{padding:6px 14px 14px}.pset label{grid-template-columns:1fr 46px 120px}.scr>.bar,.scr.bar{flex-wrap:wrap;padding:10px 14px}
+  #loadout{grid-template:1fr 150px auto auto/1fr}#loadout .side{grid-row:auto;padding:14px 16px}#guns section{grid-template-columns:1fr}#gunstat{display:block;margin:0 14px 10px}#gunstat table{display:none}#gunhead{padding:8px 16px 0}#gunhead p{display:none}
+  #board .cols{grid-template-columns:1fr}#board{padding:10px 14px}#board table{font-size:12px}#board td{padding:2px 0}#board th:not(:first-child),#board td:not(:first-child){width:36px}
+  body.touch #feed{top:62px;right:10px}body.touch #announce,body.touch #medal{white-space:normal;width:90vw;text-align:center}
+}
+</style>
 <!--SCRIPT-->
 </body>
 </html>

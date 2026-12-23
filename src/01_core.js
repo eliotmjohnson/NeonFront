@@ -38,7 +38,10 @@ const TEAM_COLOR = [new THREE.Color(0.05, 0.78, 1.0), new THREE.Color(1.0, 0.14,
 const TEAM_CSS = ['#22d3ff', '#ff3b4e'];
 
 // =====================================================================  settings
-const settings = { map: 'skydock', mode: 'tdm', infAmmo: true, padSens: 1, padAdsSens: 1, aimAssist: true, rumble: true, sens: 1, adsSens: 1, fov: 100, volume: 0.8, camMotion: 1, invert: false, quality: 'high', difficulty: 'regular', primary: 'rifle', pistol: 'sidearm' };
+// A phone or tablet whose main input is a finger (a laptop with a touch screen isn't one, but its touches still work).
+const PHONE = matchMedia('(hover: none) and (pointer: coarse)').matches;
+const INSTALLED = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;   // opened from the Home Screen
+const settings = { map: 'skydock', mode: 'tdm', infAmmo: true, padSens: 1, padAdsSens: 1, aimAssist: true, rumble: true, sens: 1, adsSens: 1, fov: PHONE ? 90 : 100, touchSens: 1, touchAdsSens: 0.7, touchAutoAds: false, touchAimFire: true, touchSize: 1, touchSeen: 0.55, saver: false, volume: 0.8, camMotion: 1, invert: false, quality: PHONE ? 'medium' : 'high', difficulty: 'regular', primary: 'rifle', pistol: 'sidearm' };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('neonfront.settings') || '{}')); } catch (e) { /* storage blocked */ }
 if (!['recruit', 'regular', 'veteran', 'master', 'varied'].includes(settings.difficulty)) settings.difficulty = 'regular';   // the old Trained tier is gone
 delete settings.learn;
@@ -56,6 +59,8 @@ const QUALITY = {
   medium: { pr: 1.25, shadows: 1024, bloom: true, ao: 4, city: 160, mp: 2.4 },
   low: { pr: 1, shadows: 0, bloom: false, ao: 0, city: 90, mp: 1.6 },
 };
+// Phones stop at Medium (Eliot, 2026-12-23: High and Ultra made his very hot). Their screens are small but dense: more pixels per point, fewer in all.
+if (PHONE) { delete QUALITY.ultra; delete QUALITY.high; Object.assign(QUALITY.medium, { pr: 1.75, mp: 1.4 }); Object.assign(QUALITY.low, { pr: 1.3, mp: 0.9 }); if (!QUALITY[settings.quality]) settings.quality = 'medium'; }
 
 // =====================================================================  weapons
 // Two guns per category; you carry one primary and one pistol. Everything a gun does is in its row here:
@@ -364,18 +369,19 @@ for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) {
 setMapData(MAP_ID);
 
 // Ray vs world. Returns distance to the first solid hit (blocks or deck), or Infinity.
+// (Written out axis by axis on purpose: it runs hundreds of times a frame, and lists made per block cost phones a third of the bots' time.)
 function rayWorld(o, d, maxDist = 300) {
+  const ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z, px = Math.abs(dx) < 1e-9, py = Math.abs(dy) < 1e-9, pz = Math.abs(dz) < 1e-9;
   let best = maxDist;
-  for (const b of BLOCKS) {
-    let t0 = 0, t1 = best;
-    for (const [oa, da, mn, mx] of [[o.x, d.x, b.minx, b.maxx], [o.y, d.y, b.miny, b.maxy], [o.z, d.z, b.minz, b.maxz]]) {
-      if (Math.abs(da) < 1e-9) { if (oa < mn || oa > mx) { t0 = Infinity; break; } continue; }
-      let ta = (mn - oa) / da, tb = (mx - oa) / da;
-      if (ta > tb) [ta, tb] = [tb, ta];
-      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
-      if (t0 > t1) break;
-    }
-    if (b.cut && t0 <= t1) for (const q of b.cut) { const c = q[0] * d.x + q[1] * d.y + q[2] * d.z, e = q[3] - q[0] * o.x - q[1] * o.y - q[2] * o.z; if (Math.abs(c) < 1e-9) { if (e < 0) { t0 = Infinity; break; } } else if (c < 0) t0 = Math.max(t0, e / c); else t1 = Math.min(t1, e / c); }
+  for (let i = 0, n = BLOCKS.length; i < n; i++) {
+    const b = BLOCKS[i]; let t0 = 0, t1 = best, u, v;
+    if (px) { if (ox < b.minx || ox > b.maxx) continue; }
+    else { u = (b.minx - ox) / dx; v = (b.maxx - ox) / dx; if (u > v) { const w = u; u = v; v = w; } if (u > t0) t0 = u; if (v < t1) t1 = v; if (t0 > t1) continue; }
+    if (pz) { if (oz < b.minz || oz > b.maxz) continue; }
+    else { u = (b.minz - oz) / dz; v = (b.maxz - oz) / dz; if (u > v) { const w = u; u = v; v = w; } if (u > t0) t0 = u; if (v < t1) t1 = v; if (t0 > t1) continue; }
+    if (py) { if (oy < b.miny || oy > b.maxy) continue; }
+    else { u = (b.miny - oy) / dy; v = (b.maxy - oy) / dy; if (u > v) { const w = u; u = v; v = w; } if (u > t0) t0 = u; if (v < t1) t1 = v; if (t0 > t1) continue; }
+    if (b.cut) for (const q of b.cut) { const c = q[0] * dx + q[1] * dy + q[2] * dz, e = q[3] - q[0] * ox - q[1] * oy - q[2] * oz; if (Math.abs(c) < 1e-9) { if (e < 0) { t0 = Infinity; break; } } else if (c < 0) t0 = Math.max(t0, e / c); else t1 = Math.min(t1, e / c); }
     if (t0 <= t1 && t0 < best) best = t0;
   }
   // The deck: a plane at y = 0 (and its 4 m thick hull below) except over the void.
