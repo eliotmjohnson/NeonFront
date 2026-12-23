@@ -106,7 +106,7 @@ function startPlayerReload(p) {
     p.ra = { kind: 'scatter', t0: T, n, loaded: 0, startEmpty: a.mag === 0, dur: SC.start + n * SC.each + SC.end, pumped: false };
     p.reloading = true; p.reloadStart = T; p.reloadEnd = T + SC.start + n * SC.each;   // shells go in one by one in tickPlayerReload
   }
-  play2D('swap', 0.25, 0.8);
+  play2D('swap', 0.7, 0.9);
 }
 function cancelPlayerReload(p) {
   const ra = p.ra, T = gameTime;
@@ -124,25 +124,26 @@ function cancelPlayerReload(p) {
   ra.cancelT = T; ra.snap = ra.last;
   p.nextFire = Math.max(p.nextFire, T + 0.14);
 }
+const gunSize = w => ({ pistol: 1.2, smg: 1.08, lmg: 0.8, sniper: 0.88 }[w.cat] || 1);   // small guns click higher, big ones clunk
 // Runs every frame from Player.update: fires sound and ammo events.
 function tickPlayerReload(p, T) {
   const w = p.weapon, since = T - (p.lastFire ?? -9), at = w.mode === 'bolt' ? [0.46, BOLT.fwd] : w.pump ? [0.2] : null;
-  if (at && !p.ra && since < 1.2 && p.mag.mag > 0) { if (p.cycT !== p.lastFire) { p.cycT = p.lastFire; p.cycN = 0; } if (p.cycN < at.length && since >= at[p.cycN]) { play2D(w.pump ? 'pump' : 'bolt', w.pump ? 0.4 : 0.75, p.cycN ? 1.15 : 0.95); p.cycN++; } }
+  if (at && !p.ra && since < 1.2 && p.mag.mag > 0) { if (p.cycT !== p.lastFire) { p.cycT = p.lastFire; p.cycN = 0; } if (p.cycN < at.length && since >= at[p.cycN]) { play2D(w.pump ? 'pump' : 'bolt', w.pump ? 0.8 : 1, gunSize(w) * (p.cycN ? 1.1 : 0.95)); p.cycN++; } }
   const ra = p.ra; if (!ra) return;
   const t = (T - ra.t0) * (ra.rate || 1) * (ra.fast ? 1.6 : 1);
   if (ra.kind === 'scatter') {
     while (p.reloading && ra.loaded < ra.n && t >= SC.start + ra.loaded * SC.each + SC.push) {
       const a = p.mag; if (a.reserve <= 0) break;
-      a.mag++; a.reserve--; ra.loaded++; play2D('shell', 0.8, rand(0.95, 1.05));
+      a.mag++; a.reserve--; ra.loaded++; play2D('shell', 1, rand(0.95, 1.05));
     }
     if (p.reloading && (ra.loaded >= ra.n || p.mag.reserve <= 0) && t >= SC.start + ra.n * SC.each) p.reloading = false;
-    if (!ra.pumped && t >= SC.start + ra.n * SC.each + SC.pump - 0.03) { ra.pumped = true; play2D('pump', 0.85); }
+    if (!ra.pumped && t >= SC.start + ra.n * SC.each + SC.pump - 0.03) { ra.pumped = true; play2D('pump'); }
     if (t >= ra.dur) p.ra = null;
     return;
   }
   const R = RELOADS[ra.kind];
   if (!ra.cancelT) {
-    while (ra.evIdx < R.ev.length && t >= R.ev[ra.evIdx][0]) { const [, s] = R.ev[ra.evIdx++]; play2D(s, s === 'magdrop' ? 0.35 : 0.85, rand(0.96, 1.04)); }
+    while (ra.evIdx < R.ev.length && t >= R.ev[ra.evIdx][0]) { const [, s] = R.ev[ra.evIdx++]; play2D(s, 1, gunSize(w) * rand(0.97, 1.03)); }
     if (R.dropAt !== undefined && !ra.dropped && t >= R.dropAt) {
       ra.dropped = true;
       const { mag, drop } = VM.gun; drop.position.copy(mag.position); drop.rotation.copy(mag.rotation); drop.visible = true;

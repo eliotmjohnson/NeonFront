@@ -70,12 +70,12 @@ class Combatant {
     if (this.dead || this.reloading) return;
     const a = this.mag; if (a.mag >= this.weapon.mag || a.reserve <= 0) return;
     this.reloading = true; this.reloadStart = gameTime; this.reloadEnd = gameTime + this.weapon.reload;
-    this.isPlayer ? play2D('reload', 0.7) : playAt('reload', this.pos, 0.5);
+    this.isPlayer ? play2D('reload') : playAt('reload', this.pos, 1, rand(0.96, 1.04), 30, { threat: this.team !== viewTeam() });
   }
   switchTo(i) {
     if (this.dead || i === this.cur || !this.weapons[i]) return;
     this.reloading = false; this.cur = i; this.switchReady = gameTime + (this.weapon.swap || 0.35); this.spin = 0; this.chargeT = -1;
-    this.isPlayer ? play2D('swap', 0.6) : null;
+    this.isPlayer ? play2D('swap') : null;
     this.onSwitch?.();
   }
 
@@ -85,7 +85,7 @@ class Combatant {
   tickSpin(want, dt) {
     const w = this.weapon; if (w.mode !== 'spin') { this.spin = 0; return; }
     if (want && !this.dead && !this.reloading && gameTime >= this.switchReady) this.spin = Math.min(1, this.spin + dt / w.spinUp); else this.spin = Math.max(0, this.spin - dt / 0.9);
-    if (this.spin > 0.08 && gameTime >= (this.nextWhir || 0)) { this.nextWhir = gameTime + 0.16; const r = lerp(0.55, 1.35, this.spin), v = 0.28 * this.spin; this.isPlayer ? play2D('whir', v, r) : playAt('whir', this.pos, v * 1.5, r, 40); }
+    if (this.spin > 0.08 && gameTime >= (this.nextWhir || 0)) { this.nextWhir = gameTime + 0.16; const r = lerp(0.55, 1.35, this.spin), v = this.spin; sustain(this, 'whir', this.isPlayer ? null : this.muzzlePos(), v, r); }
   }
   // Holding a charge: the hum starts once it's clearly more than a tap. charged(): ready to let go.
   startCharge() { if (this.chargeT < 0) { this.chargeT = gameTime; this.humAt = gameTime + 0.18; } }
@@ -93,7 +93,7 @@ class Combatant {
   chargeA() { return this.chargeT < 0 ? 0 : clamp((gameTime - this.chargeT) / (this.weapon.charge || 1), 0, 1); }
   tickCharge() {
     if (this.chargeT < 0) return; if (this.reloading || this.weapon.mode !== 'charge') { this.chargeT = -1; return; }
-    if (gameTime >= this.humAt) { this.humAt = gameTime + 0.12; const r = lerp(0.7, 1.7, this.chargeA()), v = 0.35 + 0.3 * this.chargeA(); this.isPlayer ? play2D('hum', v, r) : playAt('hum', this.pos, v * 1.4, r, 35); }
+    if (gameTime >= this.humAt) { this.humAt = gameTime + 0.12; const r = lerp(0.7, 1.7, this.chargeA()), v = 0.55 + 0.45 * this.chargeA(); sustain(this, 'hum', this.isPlayer ? null : this.muzzlePos(), v, r); }
   }
 
   tryFire(charged = false) {
@@ -102,7 +102,7 @@ class Combatant {
     const w = this.weapon, a = this.mag;
     if (a.mag <= 0) {
       this.nextFire = gameTime + 0.25;
-      if (a.reserve > 0) this.startReload(); else if (this.isPlayer) play2D('empty', 0.7);
+      if (a.reserve > 0) this.startReload(); else if (this.isPlayer) play2D('empty');
       return R;
     }
     if (w.mode === 'spin' && this.spin < 1) return R;
@@ -138,6 +138,8 @@ class Combatant {
         } else if (tw !== Infinity || victim) {
           glowAt(end, w.bounces ? w.tracer || col : col, charged ? 0.9 : 0.35, 0.1, 4); burst(end, col, charged ? 14 : 4, 3, 0.3);
         }
+        if (!this.isPlayer && !ownView && this.team !== viewTeam() && victim !== player && p < 3) whizBy(from, end, d);
+        if (!victim && tw !== Infinity) impactSound(end, leg < (w.bounces || 0));
         if (victim || tw === Infinity || leg >= (w.bounces || 0)) break;
         const n = hitNormal(so, d, tBest); d.addScaledVector(n, -2 * d.dot(n)).normalize();
         so.copy(end).addScaledVector(n, 0.02); from.copy(so); gone += tBest; keep *= w.keep;
@@ -150,8 +152,8 @@ class Combatant {
     // Shots can only land on frames, so at 60 fps an 85 ms gun alternates 83/100 ms gaps, which you hear as an
     // uneven rhythm. The sound is scheduled at the shot's exact time plus a fixed 25 ms, so the cadence is even.
     const snd = charged ? 'judgebig' : w.sound;
-    if (this.isPlayer) play2D(snd, 0.5, rand(0.96, 1.04), 0.025 - (this.shotLate || 0));
-    else { playAt(snd, muzzle, 0.75, rand(0.94, 1.06)); if (!zoomed) flash(muzzle, TEAM_COLOR[this.team], ownView ? 7 : 18, 0.05, 6); }
+    gunSound(this, snd, muzzle, this.isPlayer || ownView, this.shotLate || 0);
+    if (!this.isPlayer) { if (!zoomed) flash(muzzle, TEAM_COLOR[this.team], ownView ? 7 : 18, 0.05, 6); }
     this.onFired?.(R);
     return R;
   }
@@ -162,7 +164,7 @@ class Combatant {
     if (this.dead || gameTime < this.nextMelee) return R;
     this.nextMelee = gameTime + 0.9; this.nextFire = Math.max(this.nextFire, gameTime + 0.45); this.reloading = false; R.fired = true;
     const o = this.eyePos(), d = this.aimDir();
-    this.isPlayer ? play2D('melee', 0.8) : playAt('melee', o, 0.8);
+    this.isPlayer ? play2D('melee') : playAt('melee', o, 1, rand(0.94, 1.06), 40, { threat: this.team !== viewTeam() });
     let best = null, bt = 2.0;
     for (const e of ENTITIES) {
       if (e === this || e.dead || e.team === this.team) continue;
@@ -181,7 +183,7 @@ class Combatant {
     if (this.dead || this.grenades <= 0 || gameTime < this.nextThrow) return false;
     const g = new Grenade(this, start, vel); g.age = cooked; GRENADES.push(g);
     this.grenades--; this.nextThrow = gameTime + 0.8; this.nextFire = Math.max(this.nextFire, gameTime + 0.45); this.reloading = false;
-    playAt('throw', start, 0.6);
+    playAt('throw', start, 1, rand(0.95, 1.05), 30);
     return true;
   }
 
@@ -260,7 +262,7 @@ class Grenade {
     this.pos.copy(next); this.mesh.position.copy(next); this.mesh.rotation.x += this.vel.length() * dt * 2;
     if (this.age >= this.nextBeep) {
       this.nextBeep = this.age + lerp(0.5, 0.08, clamp(this.age / this.fuse, 0, 1)); this.lastBeep = this.age;
-      playAt('beep', this.pos, 0.35, 1, 40);
+      playAt('beep', this.pos, this.team !== viewTeam() || this.thrower === viewEnt() ? 1 : 0.4, 1, 40, { threat: this.team !== viewTeam() });
     }
     const on = this.age - this.lastBeep < 0.05;
     this.band.material.color.copy(TEAM_COLOR[this.team]).multiplyScalar(on ? 12 : 2);
@@ -271,7 +273,7 @@ class Grenade {
     if (this.pos.y < -10) return;
     radialDamage(V3().copy(this.pos).setY(this.pos.y + 0.1), GREN_RADIUS, 220, this.thrower, this.team, 'FRAG', true, this.inHand ? 3 : 0.5);
     explosionFx(this.pos.clone().setY(this.pos.y + 0.3), new THREE.Color(1, 0.45, 0.1), 1.4);
-    playAt('explode', this.pos, 1.1, rand(0.95, 1.1), 120);
+    boomSound('explode', this.pos, 1, rand(0.94, 1.06));
     { const cd = camera.position.distanceTo(this.pos); if (cd < 18) addTrauma(viewEnt() === player ? player : (viewEnt().specRig || player), 0.75 * (1 - cd / 18)); }
   }
 }
@@ -288,7 +290,7 @@ class OrbitalStrike {
     this.dangerRadius = this.radius + this.blast;
     this.ring = new THREE.Mesh(new THREE.RingGeometry(this.radius - 0.35, this.radius, 96), new THREE.MeshBasicMaterial({ color: this.hostile ? new THREE.Color(4, 0.25, 0.3) : new THREE.Color(3, 0.8, 0.15), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2; this.ring.position.set(target.x, target.y + 0.06, target.z); scene.add(this.ring);
-    playAt('orbital', target, 1.2, 1, 200);
+    playAt('orbital', target, 1, 1, 200, { threat: this.hostile });
   }
   update(dt) {
     this.age += dt;
@@ -307,7 +309,7 @@ class OrbitalStrike {
     const col = new THREE.Color(1, 0.55, 0.25);
     tracer(V3(ground.x, ground.y + 300, ground.z), ground, col, 0.7, 0.3);
     explosionFx(V3(ground.x, ground.y + 0.4, ground.z), col, 1.15);
-    playAt('explode', ground, 1.3, rand(0.75, 0.9), 160);
+    boomSound('lance', ground, 1, rand(0.88, 1.08));
     radialDamage(V3(ground.x, ground.y + 0.3, ground.z), this.blast, 320, this.caller, this.team, 'ORBITAL STRIKE', false);
     const cd = camera.position.distanceTo(ground); if (cd < 34) addTrauma(viewEnt() === player ? player : (viewEnt().specRig || player), 0.7 * (1 - cd / 34));
     this.fired++;

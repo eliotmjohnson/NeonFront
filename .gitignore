@@ -7,3 +7,6 @@ __pycache__/
 
 # test output: screenshots, clips (tests/clips.py)
 tests/out/
+
+# downloaded source recordings for tools/sfx_design.py (all CC0; `--fetch` gets them again)
+tools/sfx-src/

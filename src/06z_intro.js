@@ -1,7 +1,7 @@
 // =====================================================================  match intro: squad cutscene, countdown, corner pens
 // Each team starts in its own pen in opposite corners: Vanguard south-west, Syndicate north-east.
 // Positions are in grid units (a cell spans [x, x+1)); Syndicate is the 180° mirror of Vanguard.
-const INTRO_LEN = 6.6, COUNT_LEN = 5;
+const INTRO_LEN = 6.6, COUNT_LEN = 5;   // the opening music is written to these and to the camera cuts at 2.2 and 4.6 s (`score` in tools/sfx_design.py)
 // Squad slots (order: YOU/lead, then squadmates) come from the active map, read fresh so map switches apply.
 const startGX = () => MAP_DEF.start.gx, startGY = () => MAP_DEF.start.gy;
 const gridToWorld = (gx, gy, out = V3()) => out.set((gx - MAP.w / 2) * CELL, 0, (gy - MAP.h / 2) * CELL);
@@ -81,7 +81,6 @@ const intro = {
     $('ctags').innerHTML = squad.map(r => `<div class="ctag"><b>${hud.esc(r.name)}</b><span>${r.player ? 'OPERATOR' : 'VANGUARD'}</span></div>`).join('');
     this.tags = [...$('ctags').children];
     $('cteam').innerHTML = `<b>${TEAM_NAME[0]}</b><span>${squad.map(r => hud.esc(r.name)).join(' · ')}</span>`;
-    play2D('orbital', 0.35, 0.7);
   },
   // Camera shots. Each returns [position, lookAt].
   shot(t) {
@@ -112,9 +111,6 @@ const intro = {
     keyLight.intensity = t < 4.6 ? 0 : 2.6; keyLight.position.copy(p).lerp(look, 0.3).add(V3(0, 1.6, 0));
     const f = vfov(t < 2.2 ? 80 : t < 4.6 ? 62 : lerp(60, 48, clamp((t - 4.6) / 2, 0, 1)));
     if (Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
-    if (t >= 2.2 && this.lastT < 2.2) play2D('pad', 0.35, 0.8);
-    if (t >= 4.6 && this.lastT < 4.6) play2D('boost', 0.4, 0.6);
-    this.lastT = t;
     // Idle: breathing bob and a little look-around for everyone on screen.
     const bodies = [selfModel, ...game.roster.filter(r => !r.player).map(r => r.ent.model)];
     bodies.forEach((m, i) => { if (m) { m.root.position.y = 0.96 + Math.sin(t * 2.1 + i * 1.7) * 0.012; m.root.rotation.x = Math.sin(t * 0.9 + i) * 0.04; } });
@@ -141,5 +137,5 @@ const intro = {
     this.tags.forEach(el => (el.style.opacity = 0));
     for (const id of ['ctitle', 'cteam', 'cyou']) $(id).style.opacity = 0;
   },
-  hide() { this.end(); $('cine').classList.add('hidden'); $('fade').style.opacity = 0; $('count').textContent = ''; setBarriers(0, 0); },
+  hide() { this.end(); stopIntroMusic(); $('cine').classList.add('hidden'); $('fade').style.opacity = 0; $('count').textContent = ''; setBarriers(0, 0); },
 };

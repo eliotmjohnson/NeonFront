@@ -813,7 +813,7 @@ Object.assign(Bot.prototype, {
         if (chance(A.tech * (hit ? 1 : 0.8))) {
           this.boostUsed = true; this.vel.y = 6.4; const r = e ? V3(-(e.pos.z - this.pos.z), 0, e.pos.x - this.pos.x).normalize().multiplyScalar(this.strafe) : dirFrom(this.yaw, 0);
           this.vel.x = this.vel.x * 0.8 + r.x * 3.2; this.vel.z = this.vel.z * 0.8 + r.z * 3.2;
-          playAt('boost', this.pos, 0.55, 1.05, 30); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35); botAct('dbl', 'air-dodge');
+          playAt('boost', this.pos, this.team === viewTeam() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.team !== viewTeam() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35); botAct('dbl', 'air-dodge');
         }
       }
       return;
@@ -896,7 +896,7 @@ Object.assign(Bot.prototype, {
     // The better players cancel it with a jump, into a fight or down a long stretch (never when sliding into cover).
     const k = clamp((this.ab.tech - 0.45) * 2.2, 0, 0.9);
     this.slideCancel = why !== 'to-cover' && chance(k) ? T + lerp(0.38, 0.2, this.ab.tech) + gauss() * 0.03 : 0;
-    playAt('boost', this.pos, 0.35, 0.7, 25); botAct('slide', why); this.lastAct = { what: 'slide:' + why, t: T };
+    playAt('slide', this.pos, this.team === viewTeam() ? 0.4 : 1, rand(0.95, 1.05), 28, { threat: this.team !== viewTeam() }); botAct('slide', why); this.lastAct = { what: 'slide:' + why, t: T };
   },
   lowCoverToward(p) {
     const dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
@@ -909,7 +909,7 @@ Object.assign(Bot.prototype, {
     return false;
   },
   airBoost(why) {
-    this.boostUsed = true; this.vel.y = 6.4; playAt('boost', this.pos, 0.55, 1.05, 30); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35); botAct('dbl', why);
+    this.boostUsed = true; this.vel.y = 6.4; playAt('boost', this.pos, this.team === viewTeam() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.team !== viewTeam() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35); botAct('dbl', why);
   },
   doJump(T, why) {
     this.airSeen = false; this.boostPeek = false; this.boostRun = false;

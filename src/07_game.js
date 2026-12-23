@@ -44,6 +44,7 @@ const game = {
     this.phaseT += dt;
     const t = this.phaseT;
     if (this.phase === 'intro') {
+      introMusic(t);
       if (input.pressed.has('Space') || input.pressed.has('Enter') || input.pressed.has('Fire')) { this.skipIntro(); input.pressed.clear(); }
       if (this.skipT >= 0) {
         this.skipT += dt;
@@ -55,10 +56,11 @@ const game = {
       return;
     }
     if (this.phase === 'countdown') {
+      introMusic(INTRO_LEN + t, t <= dt ? 0.04 : 0.3);
       $('fade').style.opacity = clamp(1 - t / 0.45, 0, 1);
       setBarriers(1, t + INTRO_LEN);
       const n = Math.ceil(COUNT_LEN - t);
-      if (n !== this.lastCount && n > 0) { this.lastCount = n; play2D('beep', 0.9, n === 1 ? 1.1 : 0.85); }
+      if (n !== this.lastCount && n > 0) this.lastCount = n;   // the music has a drum on every count
       const frac = 1 - (COUNT_LEN - t - (n - 1));
       $('count').textContent = n > 0 ? String(n) : '';
       $('count').style.transform = `translate(-50%,-50%) scale(${1.35 - 0.35 * Math.min(frac * 4, 1)})`;
@@ -66,7 +68,8 @@ const game = {
       $('countsub').style.opacity = 1;
       if (t >= COUNT_LEN) {
         this.phase = 'live'; this.phaseT = 0; this.start = gameTime;
-        play2D('beep', 1, 1.6); play2D('boost', 0.9, 1.1); play2D('orbital', 0.3, 1.4);
+        if (introM.s && audio.ctx.currentTime - introM.t0 < INTRO_LEN + COUNT_LEN) introMusic(INTRO_LEN + COUNT_LEN, 0.04);   // running late: the hit still lands on GO
+        introM.free = true;
         for (const b of barriers) for (const w of b.children) if (w.material.map) burst(w.position.clone().setY(1.5), TEAM_COLOR[b.userData.team], 40, 7, 0.7);
         for (const r of this.roster) if (!r.player) { r.ent.nextThink = gameTime + rand(0, 0.3); r.ent.nextGrenade = gameTime + rand(4, 10); }
         $('count').textContent = 'GO'; $('count').style.opacity = 1; $('countsub').style.opacity = 0;
@@ -98,7 +101,7 @@ const game = {
         if (src === killer || src.team === victim.team || T - rec.t > 10 || rec.d < 1) continue;
         const A = this.roster[src.rosterIndex], pts = Math.min(95, Math.round(rec.d));
         A.a = (A.a || 0) + 1; A.s += pts;
-        if (A.player) { this.assistT = T; this.assistPts = pts; this.assistVictim = victim.name; play2D('hit', 0.7, 0.85); }
+        if (A.player) { this.assistT = T; this.assistPts = pts; this.assistVictim = victim.name; }
       } K.streak = (K.streak || 0) + 1;
       if (!K.player && K.streak === 5) killer.pendingOrbital = true;   // bots earn the orbital strike too
       if (!this.over && !isHP()) this.scores[killer.team]++;
@@ -111,7 +114,7 @@ const game = {
         this.multi = T - this.lastKill < 3.5 ? this.multi + 1 : 1;
         this.lastKill = T; this.lastVictim = victim.name; this.lastHead = head; this.streak++;
         // The only kill anyone hears is your own, however you got it; quick multi-kills step up in pitch.
-        play2D(head ? 'fraghead' : 'frag', 0.85, 2 ** ((Math.min(this.multi, 5) - 1) / 6), 0.02);
+        play2D(head ? 'fraghead' : 'frag', 1, 2 ** ((Math.min(this.multi, 5) - 1) / 6), 0.04);
         const medals = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'FURY KILL', 'FRENZY KILL'];
         if (this.multi >= 2) this.setMedal(medals[Math.min(this.multi, 5)]);
         else if (weaponName === 'MELEE') this.setMedal('CLOSE QUARTERS');
@@ -127,7 +130,7 @@ const game = {
     if (!this.over && valid && this.scores[killer.team] >= this.limit) this.finish(false, killer.team);
   },
   setMedal(m) { this.medal = m; this.medalT = gameTime; },
-  say(text, col) { this.announce = text; this.announceCol = col; this.announceT = gameTime; play2D('streak', 0.8); },
+  say(text, col) { this.announce = text; this.announceCol = col; this.announceT = gameTime; play2D('streak'); },
   reconActive(team) { return gameTime < this.recon[team]; },
   useReward(p, aim) {
     if (!this.rewards.length || p.dead || this.over) return false;
@@ -139,7 +142,7 @@ const game = {
   nextRewardAt() { return this.streak < 3 ? 3 : this.streak < 5 ? 5 : 0; },
   finish(draw, winner) {
     this.over = true; this.draw = draw; this.winner = winner; this.end = gameTime;
-    play2D('kill', 1, 0.6);
+    play2D('kill');
     $('rtitle').textContent = draw ? 'DRAW' : winner === 0 ? 'VICTORY' : 'DEFEAT';
     $('rtitle').style.color = draw ? '#fff' : winner === 0 ? '#22d3ff' : '#ff3b4e';
     $('result').classList.remove('hidden');
@@ -236,7 +239,7 @@ const hud = {
       this.set('zsub', inZone ? (tLeft > 0 ? `GET OUT · IMPACT IN ${tLeft.toFixed(1)}s` : 'GET OUT NOW') : 'DANGER ZONE NEARBY · STAY BACK');
       this.set('zdist', inZone ? `${Math.ceil(zone.inside)} m TO SAFETY` : `${Math.ceil(-zone.inside)} m FROM THE EDGE`);
       $('zonewarn').style.opacity = inZone ? 1 : 0.75;
-      if (inZone && T - (this.zoneBeep || -9) > (tLeft > 0 ? 0.22 : 0.14)) { this.zoneBeep = T; play2D('beep', 0.7, 1.9); }
+      if (inZone && T - (this.zoneBeep || -9) > (tLeft > 0 ? 0.22 : 0.14)) { this.zoneBeep = T; play2D('beep', 1, 1.5); }
     }
     const an = T - game.announceT;
     this.set('announce', an < 2.6 ? game.announce : '', 'html'); this.set('announce', game.announceCol, 'color'); $('announce').style.opacity = clamp((2.6 - an) / 0.5, 0, 1);
@@ -670,7 +673,7 @@ for (const el of document.querySelectorAll('[data-setting]')) {
     saveSettings(); syncSettingsUI();
     if (k === 'quality') applyQuality();
     if (k === 'map') switchMap(settings.map);
-    if (k === 'volume' && audio.master) audio.master.gain.value = settings.volume;
+    if (k === 'volume' && audio.vol) audio.vol.gain.value = settings.volume;
   });
 }
 syncSettingsUI();
@@ -708,13 +711,12 @@ function updateHurtFx(dt) {
   const T = gameTime;
   if (live && !p.dead && hp < 0.4 && game.state === 'play' && !game.spectate) {
     const gap = lerp(0.62, 1.05, hp / 0.4);
-    if (T - hurtFx.lastBeat > gap) { hurtFx.lastBeat = T; play2D('heart', lerp(0.95, 0.5, hp / 0.4)); }
+    if (T - hurtFx.lastBeat > gap) { hurtFx.lastBeat = T; play2D('heart', lerp(1.2, 0.6, hp / 0.4)); }
   }
   hurtFx.pulse = live && !p.dead && hp < 0.4 ? Math.exp(-(T - hurtFx.lastBeat) * 7) : 0;
   const u = hurtPass.uniforms;
   u.uHurt.value = hurtFx.h; u.uHit.value = live ? p.hitFlash : 0; u.uPulse.value = hurtFx.pulse; u.uTime.value = T;
   hurtPass.enabled = hurtFx.h > 0.003 || u.uHit.value > 0.003;
-  if (audio.lp) audio.lp.frequency.value = lerp(20000, 650, hurtFx.h * hurtFx.h);
 }
 // Frame timing from the display's own vsync timestamps (not the time the callback happened to run), lightly
 // smoothed, so motion like the aim-down-sights zoom steps evenly instead of jittering when frames arrive unevenly.
@@ -759,7 +761,7 @@ function frame(ts) {
   updateDebris(frozen ? 0 : dt);
   updateFx(frozen ? 0 : dt);
   updateTraffic(dt); updateSpace(dt);
-  updateHurtFx(frozen ? 0 : dt);
+  updateHurtFx(frozen ? 0 : dt); updateAudio(dt, hurtFx.h);
   vmScene.visible = game.state === 'play' && game.phase !== 'intro' && (game.spectate ? specVMOn() : !player.dead) && !scopeOn(game.spectate ? specView() : player);
   vmPass.enabled = vmScene.visible;
   hud.update(); specHud();

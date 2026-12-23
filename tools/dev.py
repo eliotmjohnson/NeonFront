@@ -8,15 +8,16 @@ Stop it with Ctrl+C.
 import argparse, http.server, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import build  # noqa: E402  (tools/build.py)
+import build, sounds  # noqa: E402  (tools/build.py, tools/sounds.py)
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def do_GET(self):
-        if self.path.split('?')[0].split('#')[0] in ('/', '/index.html'):
-            try: body = build.build().encode()
+        make = {'/': build.build, '/index.html': build.build, '/sounds': sounds.build}.get(self.path.split('?')[0].split('#')[0])
+        if make:
+            try: body = make().encode()
             except Exception as e: self.send_error(500, f'build failed: {e}'); return
             self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Cache-Control', 'no-store'); self.send_header('Content-Length', str(len(body))); self.end_headers()
@@ -28,6 +29,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('--port', type=int, default=8800); a = ap.parse_args()
     srv = http.server.ThreadingHTTPServer(('127.0.0.1', a.port), Handler)
-    print(f'NEON FRONT dev: http://localhost:{a.port}  (rebuilt from src/ on every load; Ctrl+C to stop)')
+    print(f'NEON FRONT dev: http://localhost:{a.port}  (rebuilt from src/ on every load; Ctrl+C to stop)\nsound board:     http://localhost:{a.port}/sounds')
     try: srv.serve_forever()
     except KeyboardInterrupt: pass

@@ -149,7 +149,7 @@ class Bot extends Combatant {
     this.pitch = clamp(this.pitch + THREE.MathUtils.degToRad(w.kickP * k * rand(0.8, 1.2)), -1.5, 1.5);
     this.yaw += THREE.MathUtils.degToRad(rand(-1, 1) * w.kickY * k); this.bloom = Math.min((this.bloom || 0) + 0.35, 3);
   }
-  onShieldHit() { glowAt(this.eyePos(V3()).setY(this.pos.y + 1.1), TEAM_COLOR[this.team], 1.3, 0.12, 3); }
+  onShieldHit() { playAt('shield', this.pos, 1, rand(0.95, 1.05), 40); glowAt(this.eyePos(V3()).setY(this.pos.y + 1.1), TEAM_COLOR[this.team], 1.3, 0.12, 3); }
   onDamaged(amount, source) {
     this.trauma = Math.min(1, (this.trauma || 0) + amount / 60);   // flinch, as yours
     if (!source || source === this || source.team === this.team) return;   // own frag / teammate: not enemy information
@@ -367,7 +367,7 @@ class Bot extends Combatant {
       const reach = disc < 0 ? -1 : along + v * (vy + Math.sqrt(disc)) / 12.25;
       if (reach < landing + 0.3 && vy < 1.2) {
         this.boostUsed = true; this.vel.y = 6.4; this.vel.x = this.vel.x * 0.8 + dir.x * 3.2; this.vel.z = this.vel.z * 0.8 + dir.z * 3.2; botAct('dbl', 'gap');
-        playAt('boost', this.pos, 0.55, 1.05, 30); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35);
+        playAt('boost', this.pos, this.team === viewTeam() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.team !== viewTeam() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35);
       }
     }
     return true;
@@ -389,7 +389,7 @@ class Bot extends Combatant {
       return true;
     }
     if (tall && !this.onGround && !this.boostUsed && this.vel.y < 1.6 - G.wake * 12.25 && along < CELL + 0.4) {
-      this.boostUsed = true; this.vel.y = 6.4; botAct('dbl', 'tall-box'); playAt('boost', this.pos, 0.55, 1.05, 30); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35);
+      this.boostUsed = true; this.vel.y = 6.4; botAct('dbl', 'tall-box'); playAt('boost', this.pos, this.team === viewTeam() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.team !== viewTeam() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35);
     }
     if (this.onGround && this.pos.y < 0.3) { if (along > CELL + 0.6) return done(true); if (T - G.t0 > 0.6) return done(false); }
     return true;
@@ -416,7 +416,7 @@ class Bot extends Combatant {
         if (this.onGround && d < 2.9) { this.vel.y = 5.4; this.onGround = false; P.jumped = true; this.boostUsed = false; }
       } else {
         this.vel.x = dir.x * 4.2; this.vel.z = dir.z * 4.2;                       // pull toward the top while airborne
-        if (!this.boostUsed && this.vel.y < 1.3) { this.boostUsed = true; this.vel.y = 6.6; playAt('boost', this.pos, 0.55, 1.05, 30); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35); }
+        if (!this.boostUsed && this.vel.y < 1.3) { this.boostUsed = true; this.vel.y = 6.6; playAt('boost', this.pos, this.team === viewTeam() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.team !== viewTeam() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35); }
         if (this.onGround && this.pos.y > 2.2) { P.phase = 'hold'; P.until = T + rand(7, 15) * (0.6 + this.style.camp); botAct('dbl', 'perch'); this.vel.x = this.vel.z = 0; BOT_STATS.perch++; return true; }
       }
       if (T - P.t0 > 2.4) { if (++P.tries >= 2) { this.perch = null; BOT_STATS.perchFail++; this.nextPerchTry = T + rand(10, 16); } else { P.phase = 'go'; this.pathTo(P.from); } }
@@ -551,11 +551,11 @@ class Bot extends Combatant {
     poseArms(m, pP);
     m.head.position.set(0, lerp(0.56, 0.638, pP), -0.064 * pP); m.head.rotation.x = lerp(0.3 * pC, 1.15, pP);   // eyes on what's ahead when crouched or lying down
     const pos = Math.sin(this.walk) >= 0;
-    // Footsteps: enemies are loud and carry (heavier, louder when sprinting) so you can hear them coming;
-    // teammates are almost silent so they don't mask enemy steps.
+    // Footsteps: you hear enemies when they're close (heavier, louder when sprinting), without them taking over;
+    // teammates and your own are almost silent.
     if (pos !== this.stepPos && sp > 1.5 && this.onGround) {
-      if (this.team === player.team) playAt('step', this.pos, 0.06, rand(0.9, 1.0), 12);
-      else playAt('step', this.pos, 1.5 + clamp(sp / 8, 0, 1) * 0.9, rand(0.7, 0.82), 36);
+      if (this.team === viewTeam()) playAt('step', this.pos, TEAM_STEP, rand(0.92, 1.04), 8);
+      else playAt('step', this.pos, 1 + clamp(sp / 8, 0, 1) * 0.5, rand(0.8, 0.9), STEP_RANGE, { threat: true });
     }
     this.stepPos = pos;
     if (gameTime - this.flashT < 0.04 && !(game.spectate && specVMOn() && specTarget() === this)) glowAt(this.muzzlePos(), TEAM_COLOR[this.team], 0.45, 0.05, 5);

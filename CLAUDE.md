@@ -202,9 +202,41 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
   on the carbine (`GRIPS`). Poses are set in `syncModel`; they're looks only and never change hits.
 - Hit areas (`rayHit`) don't follow the model: after changing size, head or stances, check the head mesh still sits in the head sphere.
 
-## Kill sound (Eliot, 2026-12-21)
-- Only your own kills make a sound (`frag` / `fraghead`, made in code in `03_audio.js`, played from `notifyKilled` so guns, melee, grenades
-  and orbitals all count). Other people's kills and deaths are silent; `explode` is only for grenades and orbitals. `kill` is the match-end sound.
+## Sound (2026-12-22, rebuilt: Eliot wants unique sci-fi, but realistic, punchy, "like you're really there")
+- **Samples** (`tools/sfx_design.py` -> `00_sfx.js`, ~1.8 MB): real recordings, all CC0 (guns: The Free Firearm Sound Library, near and mid microphones; the rest from
+  opengameart.org; `--fetch` gets them again into git-ignored `tools/sfx-src/` and refuses anything not CC0) + sub punch + moving metal + an energy layer per gun (`e_*`),
+  which gives each gun its character. 3 takes per gun, never the same twice in a row. `balance()` puts the energy where it should be per type of sound: the first try
+  had 90% below 120 Hz (mud on headphones, silence on a laptop). Needs numpy, scipy, soundfile in `.venv`. No synth fallbacks any more.
+- **Engine** (`03_audio.js`): `MIX` = how loud every sound is in dB (the build measures each sample, `SFX_LOUD`); change levels there, not at the call sites (their `vol` is
+  only for situations). `play2D` yours, `playAt` in the world, `gunSound`, `boomSound`, `whizBy`, `impactSound`, `sustain` (loops: barrels, charge).
+  Buses own / front (enemies) / back (allies, far) / room / fb (hits, kills, warnings: never muffled). `duck()` makes room for what matters.
+- Being there: 3D ear model plus some plain panning (`place`), sound travels at 343 m/s, far shots turn into a dull thump (`FAR_OF`), walls muffle (`occlusion`: half when it
+  comes over the top), reverbs blended by rays from where you stand (`senseRoom`, see below) and echoes of your shots off the real walls around you.
+- **Reverb per map** (Eliot, 2026-12-22: far too much on his own gun, and it should fit each map): `ROOMS[map]` has `tight` and `wide`: Skydock = open air (slaps, faint dark
+  roll, ~1.3 s), Spire = glass offices (short, bright, ~0.7 s), Zenith = steel hull (long, hollow, rings, ~3 s). Your own gun is dry: `OWN_ROOM`, `OWN_SLAP` keep the room well
+  under the shot (14-19 dB, then +6 by his choice, `TRIM.ownEcho`). Others: close is dry (~-15 dB), far (50 m) is about half room. Don't bake echoes into the recordings: the map adds them.
+- **Every sound is picked (Eliot, 2026-12-22)**: don't change any of them unless he asks. The ones he chose from ideas are in `CHOSEN` (`sfx_design.py`). Builds are seeded per sound, so changing one never
+  changes another. To offer new ideas for a sound, put them in `ALTS`: the board then shows a picker (`tools/sfx_alts.js`, generated). Guns he rejected were thin (peak 17-19 dB over loudness); the
+  ones he likes are 12-15.
+- **Levels**: the sound board's "Check the levels" scenes loop match moments at the game's own volumes with − / + per sound. "Copy my marks" gives the dB changes: add them to `MIX`, or to `TRIM` for
+  yours against others' (`own`, `ownEcho`, `guns`, `ownStep`, `step`).
+  His levels are in (2026-12-22): own gun +10, its echo +6, beep -12, hurt -10. So under your own fire the beep and "you are hit" are masked, by his choice. The Longbow is +10, not the +20
+  he pressed: with your gun already at +10 the limiter turned the rest into 0.6 dB. Past about +10 a gun only gets squashed, not louder.
+- **Opening music** (Eliot, 2026-12-22: hated the sound effects there; wants eerie intro music that sets up the match): one 15 s piece, `score` in `sfx_design.py`, cut to the camera shots, a drum on every
+  count, the hit on GO; no other sounds. `introMusic(t)` keeps it in step (skip, pause, late load). Changing `INTRO_LEN`, `COUNT_LEN` or the shots means changing the score's times. `tests/opening.py`.
+- **Kills** (same day): the open-hand pound he picked, but explosive and smashed into saturation on purpose (`killhit`, `frag`): peaks only ~5 dB over the average, where other sounds have 12+. The kill ducks
+  everything hard. A headshot kill is the same hit with a short glass-and-spark ping on top (`fraghead`); he turned down pure rings, struck steel and a pure tone.
+- Metal (same day): the hitmarker and headshot are real struck metal (`clank`), and metal torn open (`torn`) goes into both kills before the saturation. EQ after saturation brings thin peaks back: saturate last.
+- No sound for assists (Eliot, 2026-12-22). Slide and thruster failed four rounds while built from shaped noise; now real scrapes and steam bursts (`scrape`, `steam`). Jumping has a sound (`jump`, yours only). He wants all three low in the mix, and a little reverb on the thruster (`OWN_BOOST`).
+- **Footsteps** (Eliot, 2026-12-22: enemies' carried too far and dominated; he doesn't want to hear his own or his team's): enemies' stop at `STEP_RANGE` 18 m (was 36), fade fast, and no longer duck the
+  battle; own and team steps are ~25-30 dB under an enemy's close by.
+- **Audio stopping mid-match** (Eliot, 2026-12-22, on Bluetooth AirPods Max; cause not proven, never reproduced with the tests' fake output): the browser can stop the stream and nothing started it again. `checkAudio` watches
+  it 4x a second and restarts or rebuilds the mixer (`rebuildAudio`), also when the output device changes; the reason goes to the console (`NEON FRONT audio ...`). Anything that keeps audio nodes must survive a new `audio.ctx`. `tests/audiolive.py`.
+- No clipping: glue compressor -> limiter -> soft clip that can't pass 0.97 -> volume last (so volume doesn't change the mix).
+- Your hit tick plays 45 ms after the shot, in the gap between shots; at the same moment your own gun buries it.
+- Only your own kills make a sound (`frag` / `fraghead` from `notifyKilled`); other people's kills and deaths are silent. `kill` is the match-end sound. No ambient wind / hum bed.
+- **Sound board**: `python3 tools/dev.py`, then http://localhost:8800/sounds (`tools/sounds.*`): every sound, old against new, placed anywhere on the maps, through the game's
+  own audio code. Claude can't hear: numbers catch faults, Eliot's ears decide what's cool.
 
 ## Tests (headless Chrome via Playwright)
 - One-time setup: `python3 -m venv .venv && .venv/bin/pip install playwright` and `cd tests && npm install` (installs
@@ -258,6 +290,8 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
     the old build in back-to-back runs: a single run varied by 50% with other load on the Mac.
   - `tests/zenith.py`: Zenith's layout (symmetry, reachability, pens), the player and bots clearing every jump link, missed
     jumps fatal; `--shots` saves views to `tests/out/zen_*.png`. Run it after any change to the layout or movement.
+  - `tests/audio.py`: runs the real mixer offline: clipping and loudness in bot matches, whether hits / steps / grenades stand out in a firefight, direction, walls,
+    distance. In the suite. Saves WAVs to `tests/out/audio/`. "Stands out" compares a sound with what's left over it after ducking, not with the undisturbed mix.
   - `tests/spec.py`: Spectate mode. `tests/hpsim.py`: Hardpoint bot matches.
 - Test output (screenshots saved with a bare file name, clips) goes to `tests/out/` (git-ignored; `_harness.py`
   redirects `page.screenshot`), so the project folder stays clean.
@@ -270,12 +304,12 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
 ## Source map
 | File | What it holds |
 |---|---|
-| `00_sfx.js` | Embedded sound effects |
+| `00_sfx.js` | Embedded sound effects (built, don't edit) and their measured loudness |
 | `01_core.js` | Settings, weapons, maps (Skydock, Spire, Zenith), collision, pathfinding (`findPath` with cost, jump links) |
 | `01t_surfaces.js` | Map surfaces drawn in code: colour, normal and roughness maps, wear, baked corner shading |
 | `02_render.js` | Renderer, bloom chain (RenderPass, viewmodel, UnrealBloom, hurt, output), materials, skyline |
 | `02s_space.js` | Zenith's scenery: stars, planet, warships, fighters, shuttles, space elevator, asteroids, solar wings |
-| `03_audio.js` | Audio (`play2D`, `playAt`) |
+| `03_audio.js` | Mixer, 3D sound, reverb, `MIX` levels, menu music |
 | `04_combat.js` | Shared soldier logic: firing, hitboxes (`rayHit`), damage, melee, grenades |
 | `04g_guns.js` | `GunBuilder`, materials, gloves, grenade, VX-9 and ARC-12 models, muzzle flash |
 | `04h_arsenal.js` | The other 10 guns' models, `gunVM` / `showGun` (first person), `worldGun` (what soldiers carry) |
@@ -294,7 +328,8 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
 | `shell.html` | Page layout, HUD, menus, CSS |
 | `tools/build.py` | Builds `index.html` from `src/` |
 | `tools/dev.py` | Dev server |
-| `tools/sfx_design.py` | Builds the sound effects (CC0 Kenney samples + synthesis) that go into `00_sfx.js` |
+| `tools/sfx_design.py` | Builds the sound effects that go into `00_sfx.js` |
+| `tools/sounds.py`, `.js`, `.html` | The sound board (served by `dev.py` at `/sounds`) |
 
 ## Rules for bot changes
 - Difficulty (Recruit, Regular, Veteran, Master, Varied) sets the lobby's average rank; every bot runs the same brain, with a gun that fits its playstyle.
@@ -305,6 +340,8 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
 - After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; the full suite before shipping.
 
 ## Things to remember
+- `tests/audio.py` hung for 300 s and the suite's grep showed no FAIL: Chrome's offline audio sometimes freezes on a page's first render. The test now warms each page up and replaces a frozen one. Always
+  look for "audio: all checks passed", not just for the absence of FAIL.
 - A test that repeats fights in one page carries things over: the score limit ends the match (later kills don't count), a 5-kill streak calls an orbital
   the other bot flees for ever, and fixed quirks favour one bot. `duel.py` gave 20-80% for rifle against rifle until all three were reset.
 - "Healthy" ended cover at once, so a bot that backed off a fight at full health walked straight back out. A reason to be in cover needs its own end.
@@ -352,6 +389,7 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
 - The project is a git repo (since 2026-12-20); commit before big rewrites. Old pre-git copy: `../NeonFront-backup-2026-12-20-preneural`.
 
 ## Planned next
+- Eliot plays a match with the final sounds and levels: does the grenade beep warn him in time, is his own gun too dominant?
 - Eliot plays the 12 guns and the bots that carry them, above all the reworked shotguns (is one-shot to ~12 m too much against a person?).
 - Eliot plays the new brain at several difficulties; tune from what feels off (nothing committed until he says so).
 - Bot-vs-bot hit rate ~44% (above online ~20-35%), but bots move more predictably than people; judge from Eliot's

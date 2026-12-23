@@ -69,7 +69,7 @@ class Player extends Combatant {
   }
   onSwitch() { const g = showGun(this.weapon.id); if (g.drop) g.drop.visible = false; this.swap = 1; this.bloom = 0; this.ra = null; }
   startReload() { startPlayerReload(this); }
-  onLanded() { play2D('land', 0.15); this.boostUsed = false; camLand(this, -this.airVy); }
+  onLanded() { play2D('land', clamp(-this.airVy / 9, 0.25, 1)); this.boostUsed = false; camLand(this, -this.airVy); }
   onFired(R) {
     const w = this.weapon, k = lerp(1, 0.6, this.ads) * (R.charged ? 2.2 : 1);
     const ky = THREE.MathUtils.degToRad(rand(-1, 1) * w.kickY * k);
@@ -77,7 +77,7 @@ class Player extends Combatant {
     this.yaw += ky;
     this.kick = Math.min(this.kick + w.punch * (R.charged ? 1.6 : 1), 2.4); this.bloom = Math.min(this.bloom + 0.35, 3);
     this.flashT = gameTime; this.sprintBlock = gameTime + 0.25;
-    if (R.hit) { this.hitT = gameTime; this.hitKill = R.kill; this.hitHead = R.head; if (!R.kill) play2D(R.head ? 'headhit' : 'hit', 0.8); }   // kills have their own sound (notifyKilled)
+    if (R.hit) { this.hitT = gameTime; this.hitKill = R.kill; this.hitHead = R.head; if (!R.kill) play2D(R.head ? 'headhit' : 'hit', 1, rand(0.98, 1.03), 0.045); }   // a moment after the bang, in the gap between shots, or your own gun buries it (kills have their own sound: notifyKilled)
     if (this.mag.mag <= 0) this.startReload();
   }
   onDamaged(amount, source, dir) {
@@ -86,7 +86,7 @@ class Player extends Combatant {
     this.dmgInd.push({ from: source ? source.pos.clone() : V3().copy(this.pos).addScaledVector(dir, -5), t: gameTime });
     if (this.dmgInd.length > 6) this.dmgInd.shift();
     addTrauma(this, amount / 60);
-    if (gameTime - this.hurtT > 0.3) { this.hurtT = gameTime; play2D('hurt', 0.8, rand(0.9, 1.1)); }
+    if (gameTime - this.hurtT > 0.3) { this.hurtT = gameTime; play2D('hurt', clamp(0.6 + amount / 80, 0.6, 1.2), rand(0.92, 1.08)); }
   }
   onDeath() { input.fire = false; VM.root.visible = false; }
 
@@ -134,7 +134,7 @@ class Player extends Combatant {
     if (P.has('KeyQ') || P.has('Swap')) this.switchTo((this.cur + 1) % this.weapons.length);
     if (P.has('KeyG') && !this.gn && this.grenades > 0 && T >= this.nextThrow) this.startGrenade();
     this.updateGrenade(T, D);
-    if (P.has('KeyV')) { const R = this.tryMelee(); if (R.fired) { if (this.ra && !this.ra.cancelT) cancelPlayerReload(this); this.melee = 1; this.sprint = false; this.sprintBlock = T + 0.4; if (R.hit) { this.hitT = T; this.hitKill = R.kill; this.hitHead = false; if (!R.kill) play2D('hit', 0.8); } } }
+    if (P.has('KeyV')) { const R = this.tryMelee(); if (R.fired) { if (this.ra && !this.ra.cancelT) cancelPlayerReload(this); this.melee = 1; this.sprint = false; this.sprintBlock = T + 0.4; if (R.hit) { this.hitT = T; this.hitKill = R.kill; this.hitHead = false; if (!R.kill) play2D('hit'); } } }
     if (P.has('KeyF')) this.useStreak();
     if (P.has('BracketRight')) { settings.sens = clamp(settings.sens * 1.15, 0.1, 6); saveSettings(); hud.toast(`Mouse sensitivity ${settings.sens.toFixed(2)}`); }
     if (P.has('BracketLeft')) { settings.sens = clamp(settings.sens / 1.15, 0.1, 6); saveSettings(); hud.toast(`Mouse sensitivity ${settings.sens.toFixed(2)}`); }
@@ -173,7 +173,7 @@ class Player extends Combatant {
     if (this.onGround && T > this.padCd) for (const p of PADS) {
       if (Math.hypot(this.pos.x - p.x, this.pos.z - p.z) < 1.2 && this.pos.y < 0.3) {
         this.vel.x *= 0.6; this.vel.z *= 0.6; this.vel.y = 11.5; this.onGround = false; this.boostUsed = false; this.padCd = T + 0.5;
-        play2D('pad', 0.8); burst(V3(p.x, 0.1, p.z), NEON.green, 24, 5, 0.6); break;
+        play2D('pad'); burst(V3(p.x, 0.1, p.z), NEON.green, 24, 5, 0.6); break;
       }
     }
 
@@ -183,7 +183,7 @@ class Player extends Combatant {
     // Scoped in: Sprint holds your breath for up to 3 s, which steadies the scope; out of breath, it sways more for a while.
     const holdBreath = scopeOn(this) && steadyHeld(D) && !this.winded;
     this.breath = clamp(this.breath + dt * (holdBreath ? -1 / 3 : 1 / 4), 0, 1); if (this.breath <= 0) this.winded = true; if (this.breath > 0.6) this.winded = false;
-    if (holdBreath !== this.steady) { this.steady = holdBreath; play2D('breath', 0.35, holdBreath ? 1.15 : 0.85); }
+    if (holdBreath !== this.steady) { this.steady = holdBreath; play2D('breath', 1, holdBreath ? 1.15 : 0.85); }
     this.tickSpin((input.fire || aimHeld) && !held && !this.sprint && !this.gn, dt); this.tickCharge();
     if (P.has('Fire') && !held) this.consumed = false;
     // Firing during a reload cancels it: you keep what you had, the gun snaps back up quickly.
@@ -214,11 +214,11 @@ class Player extends Combatant {
     }
   }
   setStance(s) {
-    if (s === 'prone') { if (this.prone) return; this.prone = true; this.crouch = false; this.height = 0.62; this.eye = 0.42; this.sprint = false; this.sprintLatch = false; play2D('land', 0.45, 0.75); camKick(this, -0.6, -0.25, 0.15); return; }
+    if (s === 'prone') { if (this.prone) return; this.prone = true; this.crouch = false; this.height = 0.62; this.eye = 0.42; this.sprint = false; this.sprintLatch = false; play2D('land', 0.8, 0.9); camKick(this, -0.6, -0.25, 0.15); return; }
     const wasProne = this.prone; this.prone = false;
     if (s === 'crouch') { this.crouch = false; this.setCrouch(true); }
     else { this.crouch = true; this.setCrouch(false); }
-    if (wasProne) { play2D('swap', 0.3, 0.7); this.sprintBlock = gameTime + 0.35; }
+    if (wasProne) { play2D('swap', 0.8, 0.85); this.sprintBlock = gameTime + 0.35; }
   }
   setCrouch(on) {
     if (on === this.crouch && !this.prone) return;
@@ -231,24 +231,24 @@ class Player extends Combatant {
       this.setCrouch(true); this.slide = true; this.sprint = false; this.slideEnd = gameTime + 0.85;
       const d = V3(this.vel.x, 0, this.vel.z); if (d.lengthSq() < 0.01) dirFrom(this.yaw, 0, d);
       d.setY(0).setLength(11.5); this.vel.x = d.x; this.vel.z = d.z;
-      play2D('boost', 0.45, 0.7);
+      play2D('slide');
     } else this.setCrouch(!this.crouch);
   }
   jump() {
     if (this.prone) { this.setStance('stand'); return; }
     if (this.slide || this.crouch) {
       const wasSlide = this.slide; this.slide = false; this.setCrouch(false);
-      if (this.onGround) { this.vel.y = 5.4 * (wasSlide ? 1.05 : 1); this.onGround = false; }
+      if (this.onGround) { this.vel.y = 5.4 * (wasSlide ? 1.05 : 1); this.onGround = false; play2D('jump', 1, rand(0.96, 1.05)); }
       return;
     }
-    if (this.onGround) { this.vel.y = 5.4; this.onGround = false; camKick(this, 0.25, 0.25, 0); }
+    if (this.onGround) { this.vel.y = 5.4; this.onGround = false; camKick(this, 0.25, 0.25, 0); play2D('jump', 1, rand(0.96, 1.05)); }
     else if (!this.boostUsed) {
       this.boostUsed = true;
       const D = input.down, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
       const [f, s] = padMove(D);
       const wish = V3(-sy * f + cy * s, 0, -cy * f - sy * s); if (wish.lengthSq() > 1) wish.normalize();
       this.vel.x = this.vel.x * 0.8 + wish.x * 3.2; this.vel.z = this.vel.z * 0.8 + wish.z * 3.2; this.vel.y = 6.4;
-      play2D('boost', 0.7); burst(V3(this.pos.x, this.pos.y + 0.2, this.pos.z), NEON.cyan, 16, 3, 0.4);
+      play2D('boost', 1, rand(0.97, 1.04)); burst(V3(this.pos.x, this.pos.y + 0.2, this.pos.z), NEON.cyan, 16, 3, 0.4);
     }
   }
   // Frag: press G to pull the pin (0.38 s). Keep holding to cook: the fuse runs from the pin pull, so let go
@@ -257,7 +257,7 @@ class Player extends Combatant {
   startGrenade() {
     this.gn = { t0: gameTime, pinned: false, releaseAt: -1, throwAt: -1 };
     this.ra = null; this.reloading = false; this.sprint = false; this.sprintLatch = false;
-    play2D('swap', 0.35, 1.5);
+    play2D('swap', 0.9, 1.25);
   }
   updateGrenade(T, D) {
     const g = this.gn; if (!g) return;
@@ -265,17 +265,17 @@ class Player extends Combatant {
     const PIN = 0.38, WIND = 0.22, held = D.has('KeyG') && !this.dead;
     g.held = held && g.releaseAt < 0;   // the COOKING readout only shows while you're actually holding the button
     this.nextFire = Math.max(this.nextFire, T + 0.1); this.sprintBlock = T + 0.2;
-    if (!g.pinned && T - g.t0 >= PIN) { g.pinned = true; g.lastTick = T; play2D('empty', 0.9, 1.5); play2D('magout', 0.45, 1.6); }
+    if (!g.pinned && T - g.t0 >= PIN) { g.pinned = true; g.lastTick = T; play2D('empty', 1, 1.2); play2D('magout', 0.7, 1.35); }
     if (g.pinned) {
       g.cookT = T - g.t0 - PIN;
-      if (T - g.lastTick >= 0.5 && g.throwAt < 0) { g.lastTick = T; play2D('beep', 0.25, g.cookT > GREN_FUSE - 0.8 ? 1.5 : 1.15); }
+      if (T - g.lastTick >= 0.5 && g.throwAt < 0) { g.lastTick = T; play2D('beep', 0.8, g.cookT > GREN_FUSE - 0.8 ? 1.5 : 1.15); }
       if (g.cookT >= GREN_FUSE) {          // cooked off in your hand
         const at = this.eyePos().add(V3(0, -0.3, 0));
         this.nextThrow = 0; if (this.throwGrenade(at, V3(0, 0, 0), GREN_FUSE)) GRENADES[GRENADES.length - 1].inHand = true; this.gn = null; return;
       }
     }
     if (!held && g.releaseAt < 0) g.releaseAt = T;
-    if (g.releaseAt >= 0 && g.throwAt < 0 && g.pinned) { g.throwAt = T + WIND; play2D('throw', 0.5, 0.9); }
+    if (g.releaseAt >= 0 && g.throwAt < 0 && g.pinned) { g.throwAt = T + WIND; play2D('throw', 1, 0.9); }
     if (g.throwAt >= 0 && T >= g.throwAt) {
       const f = this.aimDir(), right = V3(1, 0, 0).applyQuaternion(camera.quaternion), up = V3(0, 1, 0).applyQuaternion(camera.quaternion);
       const start = this.eyePos().addScaledVector(f, 0.4).addScaledVector(right, -0.1).addScaledVector(up, -0.05);
@@ -287,7 +287,7 @@ class Player extends Combatant {
   useStreak() {
     const o = this.eyePos(), d = this.aimDir(), t = rayWorld(o, d, 200);
     const aim = t === Infinity ? o.clone().addScaledVector(d, 40).setY(0) : o.clone().addScaledVector(d, t);
-    if (!game.useReward(this, aim)) play2D('empty', 0.6);
+    if (!game.useReward(this, aim)) play2D('empty');
   }
 
   updateViewModel(dt) {
@@ -300,7 +300,7 @@ class Player extends Combatant {
     // Step rhythm per stance: crouch-walk is a slower, heavier step; prone is a slow crawl.
     if (grounded) this.bob += dt * (this.prone ? (sp / 1.25) * 4.2 : this.crouch ? (sp / 2.6) * 6.5 : (sp / 5.2) * 9);
     const pos = Math.sin(this.bob) >= 0;
-    if (pos !== this.bobPos && grounded && sp > 1.5) play2D('step', this.sprint ? 0.045 : 0.025, rand(0.9, 1.1));   // your own steps: barely there
+    if (pos !== this.bobPos && grounded && sp > 1.5) play2D('step', this.sprint ? 0.42 : this.crouch || this.prone ? 0.14 : 0.27, rand(0.93, 1.07));   // your own steps: felt, well under an enemy's
     this.bobPos = pos;
     const bobAmt = (grounded ? clamp(sp / 5.2, 0, 1.6) : 0) * (1 - this.ads * 0.85);
     const RA = reloadPose(this, T), nonAds = 1 - this.ads * 0.75;

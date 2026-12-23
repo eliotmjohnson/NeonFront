@@ -65,7 +65,7 @@ function hpTick(dt) {
   else { const k = Math.floor((t - HP_FIRST) / HP_LIFE); idx = k % n; left = HP_LIFE - ((t - HP_FIRST) % HP_LIFE); nextIdx = left <= HP_REVEAL ? (k + 1) % n : -1; }
   if (idx !== HP.idx) {
     HP.idx = idx; HP.owner = -1; HP.contested = false; HP.acc = [0, 0];
-    if (idx >= 0) { game.say(idx === 0 && t < HP_FIRST + 1 ? 'HARDPOINT ONLINE' : 'HARDPOINT MOVED', '#f4f6ff'); play2D('beep', 0.8, 1.3); }
+    if (idx >= 0) { game.say(idx === 0 && t < HP_FIRST + 1 ? 'HARDPOINT ONLINE' : 'HARDPOINT MOVED', '#f4f6ff'); play2D('beep', 1.3, 1.2); }
   }
   if (nextIdx >= 0 && HP.nextIdx < 0 && idx >= 0) game.say('HARDPOINT MOVING SOON', '#f4f6ff');
   HP.nextIdx = nextIdx; HP.left = left;
