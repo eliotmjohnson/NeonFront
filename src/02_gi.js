@@ -128,7 +128,8 @@ function giMats() {
   return GI.m;
 }
 // L: the map's LOOKS entry; albedo: how much light each kind of surface gives back (linear colours by kind, see GI_TRACE).
-function bakeGI(L, albedo, sunDir, skySun, probe) {
+// In small pieces: whoever runs it may let the screen draw at every `yield` (the loading screen does), or run straight through.
+function* bakeGI(L, albedo, sunDir, skySun, probe) {
   const t0 = performance.now(), M = giMats(), U = GI.b, W = MAP.w, H = MAP.h, best = settings.quality === 'ultra' || settings.quality === 'high', NX = W * 4, NZ = H * 4, NY = MAP_DEF.indoor ? 7 : 13, r = renderer;
   const KIND = { '#': [1.5, 1.5, 5, 1], H: [1.5, 1.5, 9, 2], P: [1.5, 1.5, 2.5, 3], m: [1.2, 1.2, 1.9, 4], c: [1.275, 0.825, 1.05, 5], L: [0, 0, 0, 6], W: [0, 0, 0, 7], '~': [0, 0, 0, 8] }, md = new Float32Array(W * H * 4);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) md.set(KIND[MAP.at(x, y)] || [0, 0, 0, 0], (y * W + x) * 4);
@@ -143,20 +144,21 @@ function bakeGI(L, albedo, sunDir, skySun, probe) {
   GI.u.uGIs.value.set(1 / (W * CELL), 1 / (H * CELL), 1 / (NY * GI_S));
   const quad = GI.quad ||= new FullScreenQuad(null), auto = r.autoClear, was = r.getRenderTarget(), cam = new THREE.Camera(), sh = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
   const full = (mat, to, layer = 0) => { quad.material = mat; r.setRenderTarget(to, layer); quad.render(r); };
+  const strips = function* (mat, to, rows, step) { to.scissorTest = true; for (let y = 0; y < rows; y += step) { to.scissor.set(0, y, to.width, Math.min(step, rows - y)); full(mat, to); yield; } to.scissorTest = false; to.scissor.set(0, 0, to.width, to.height); };
   const linesGeo = list => { const g = new THREE.InstancedBufferGeometry(), at = (n, f, k) => g.setAttribute(n, new THREE.InstancedBufferAttribute(Float32Array.from(list.flatMap(f)), k)); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     at('iA', e => e.a.toArray(), 3); at('iB', e => e.b.toArray(), 3); at('iN', e => e.n.toArray(), 3); at('iC', e => [e.c.r, e.c.g, e.c.b, e.reach], 4); g.instanceCount = list.length; return g; };
   const far = GI.emit.filter(e => !e.near), close = GI.emit.filter(e => e.near), sc = new THREE.Scene(), draw = (list, mat, to) => { if (!list.length) return; const m = new THREE.Mesh(linesGeo(list), mat); m.frustumCulled = false; sc.add(m); r.setRenderTarget(to); r.autoClear = false; r.render(sc, cam); sc.remove(m); m.geometry.dispose(); };
   const wipe = t => { r.setRenderTarget(t); r.setClearColor(0, 0); r.clear(true, false, false); }, cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha();
   const store = from => { for (let i = 0; i < 3; i++) { U.tA.value = from.textures[i]; for (let l = 0; l < NY; l++) { U.uLayer.value = l; full(M.store, GI.vol[i], l); } } U.tA.value = null; };
-  wipe(D); for (let l = 0; l < NY; l++) { U.uLayer.value = l; draw(far, M.lines, D); }
-  store(D); r.autoClear = false;
+  wipe(D); for (let l = 0; l < NY; l++) { U.uLayer.value = l; draw(far, M.lines, D); if (l % 3 === 2) yield; }
+  store(D); r.autoClear = false; yield;
   [U.tD0.value, U.tD1.value, U.tD2.value] = D.textures; U.uRays.value = best ? 96 : 48;
-  for (let i = 0; i < 3; i++) { U.uTurn.value = i * 1.7; full(M.rays, T); store(T); }
+  for (let i = 0; i < 3; i++) { U.uTurn.value = i * 1.7; yield* strips(M.rays, T, NZ * NY, NZ * 2); store(T); yield; }
   // The floor
   const FX = Math.min(2048, W * CELL * GI_F), FY = Math.min(2048, H * CELL * GI_F), a = new THREE.WebGLRenderTarget(W * 12, H * 12, soft), b = new THREE.WebGLRenderTarget(W * 8, H * 8, soft), c = new THREE.WebGLRenderTarget(FX, FY, soft);
-  U.uLayer.value = -1; U.uF.value.set(W * 12, H * 12, 4); U.uNear.value = 0; wipe(a); draw(far, M.floorLines, a);
+  U.uLayer.value = -1; U.uF.value.set(W * 12, H * 12, 4); U.uNear.value = 0; wipe(a); draw(far, M.floorLines, a); yield;
   U.uF.value.set(FX, FY, FX / (W * CELL)); U.uNear.value = 1; wipe(c); draw(close, M.floorLines, c);
-  U.uF.value.set(W * 8, H * 8, 8 / 3); U.uRays.value = best ? 128 : 64; full(M.floorRays, b);
+  U.uF.value.set(W * 8, H * 8, 8 / 3); U.uRays.value = best ? 128 : 64; yield* strips(M.floorRays, b, H * 8, H * 2);
   GI.floor?.dispose(); GI.floor = new THREE.WebGLRenderTarget(FX, FY, soft); U.uF.value.set(FX, FY, 1); U.tA.value = a.texture; U.tB.value = b.texture; U.tC.value = c.texture; full(M.floorSum, GI.floor);
   GI.u.tFloorL.value = GI.floor.texture; GI.u.uFloorS.value.set(1 / (W * CELL), 1 / (H * CELL));
   // The light at the spot the reflections are captured from: reflections elsewhere are scaled by how much darker or brighter it is there.
@@ -169,10 +171,11 @@ function bakeGI(L, albedo, sunDir, skySun, probe) {
 // Makes a standard material take its light from the bake instead of three.js's lamps, sky dome and blurred surroundings.
 //   gun: also drawn in your hands (its own little scene); floor: use the fine floor picture; strip: a wall that may carry a neon strip.
 const stripU = { uStripN: { value: new THREE.Color() }, uStripS: { value: new THREE.Color() } };   // light a strip throws along its own wall (north, south)
+const GUN_SHOW = { value: 0 };   // 1 on the loadout screen: guns stand in neutral studio light there, not in the map's
 function giLit(mat, { world = false, gun = false, floor = false, strip = null, off = 0.375 } = {}) {
   const was = mat.onBeforeCompile, key = Object.hasOwn(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey() : '';
   mat.onBeforeCompile = (sh, r) => {
-    was?.call(mat, sh, r); Object.assign(sh.uniforms, GI.u, stripU);
+    was?.call(mat, sh, r); Object.assign(sh.uniforms, GI.u, stripU, { uShow: GUN_SHOW });
     const P = world ? 'vSP' : 'vGP', N = world ? 'vSN' : 'vGN';
     if (!world) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGP; varying vec3 vGN; uniform mat4 uGIm;').replace('#include <project_vertex>', `#include <project_vertex>
       { vec4 gP = vec4(transformed, 1.0); vec3 gN = objectNormal;
@@ -181,15 +184,15 @@ function giLit(mat, { world = false, gun = false, floor = false, strip = null, o
       #endif
       mat4 gM = uGIm * modelMatrix; vGP = (gM * gP).xyz; vGN = mat3(gM) * gN; }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      ${world ? '' : 'varying vec3 vGP; varying vec3 vGN; uniform mat4 uGIm;'} uniform vec4 uGIp0, uGIp1, uGIp2; uniform vec3 uStripN, uStripS; uniform sampler2D tFloorL; uniform vec2 uFloorS; ${GI_GLSL}`)
+      ${world ? '' : 'varying vec3 vGP; varying vec3 vGN; uniform mat4 uGIm;'} uniform vec4 uGIp0, uGIp1, uGIp2; uniform vec3 uStripN, uStripS; uniform sampler2D tFloorL; uniform vec2 uFloorS; ${gun ? 'uniform float uShow;' : ''} ${GI_GLSL}`)
       .replace('#include <lights_fragment_maps>', `{
         vec3 gG = normalize(${N}), gW = inverseTransformDirection(geometryNormal, viewMatrix), gV = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
         ${gun ? 'gW = mat3(uGIm) * gW; gV = mat3(uGIm) * gV;' : ''}
         vec4 gA, gB, gC; giAt(${P} + gG * ${off.toFixed(3)}, gA, gB, gC); vec3 gE = giShade(gA, gB, gC, gW);
         ${floor ? `if (gG.y > 0.6 && ${P}.y < 0.3 && ${P}.y > -0.5) gE *= texture2D(tFloorL, ${P}.xz * uFloorS + 0.5).rgb / max(giShade(gA, gB, gC, vec3(0.0, 1.0, 0.0)), vec3(1e-3));` : ''}
-        ${gun ? 'gE = gE * 1.7 + 0.12;' : ''} irradiance = vec3(0.0); iblIrradiance = gE;
+        ${gun ? 'gE = mix(gE * 1.7 + 0.12, vec3(0.94, 0.96, 1.0) * (2.3 + 1.1 * gW.y), uShow);' : ''} irradiance = vec3(0.0); iblIrradiance = gE;
         // Reflections: the map's captured surroundings, as bright as it is around here.
-        vec3 gK = clamp(giShade(gA, gB, gC, gV) / max(giShade(uGIp0, uGIp1, uGIp2, gV), vec3(1e-3)), 0.4, 2.5); float gL = dot(gK, vec3(0.3, 0.5, 0.2)); gK = mix(vec3(gL), gK, 0.6);
+        vec3 gK = clamp(giShade(gA, gB, gC, gV) / max(giShade(uGIp0, uGIp1, uGIp2, gV), vec3(1e-3)), 0.4, 2.5); float gL = dot(gK, vec3(0.3, 0.5, 0.2)); gK = mix(vec3(gL), gK, 0.6);${gun ? ' gK = mix(gK, vec3(1.0), uShow);' : ''}
         #ifdef USE_ENVMAP
           radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * gK;
         #endif
@@ -197,7 +200,7 @@ function giLit(mat, { world = false, gun = false, floor = false, strip = null, o
         vec3 gD = gA.yzw * 0.3 + gB.yzw * 0.5 + gC.yzw * 0.2; float gM = length(gD) + 1e-5; gD /= gM;
         float gS = clamp(gM / max(gA.x * 0.3 + gB.x * 0.5 + gC.x * 0.2, 1e-4), 0.0, 1.0);
         vec3 gT = ${gun ? 'transpose(mat3(uGIm)) * gD' : 'gD'}; gT = normalize((viewMatrix * vec4(gT, 0.0)).xyz);
-        reflectedLight.directSpecular += clamp(dot(geometryNormal, gT), 0.0, 1.0) * vec3(gA.x, gB.x, gC.x) * 4.0 * gS * gS * BRDF_GGX(gT, geometryViewDir, geometryNormal, material);
+        reflectedLight.directSpecular += clamp(dot(geometryNormal, gT), 0.0, 1.0) * vec3(gA.x, gB.x, gC.x) * 4.0 * gS * gS ${gun ? '* (1.0 - uShow) ' : ''}* BRDF_GGX(gT, geometryViewDir, geometryNormal, material);
         ${strip ? `
         // The strip on this wall washes light up and down the wall itself.
         if (abs(gG.y) < 0.5) {

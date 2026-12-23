@@ -72,7 +72,7 @@ function touchDown(t) {
   const b = tcButton(x, y);
   if (b === 'pause') { touchRelease(); pause(); return; }
   if (y < TOUCH.insets.t + 62 && Math.abs(x - TOUCH.w / 2) < 95) { input.down.add('Tab'); return; }
-  const pill = Math.abs(x - TOUCH.w / 2) < 110 && y > TOUCH.h - 78;
+  const pill = y > TOUCH.h - 78 && (game.spectate ? x > TOUCH.w - TOUCH.insets.r - 190 : Math.abs(x - TOUCH.w / 2) < 110);   // Change view sits at the bottom right, Loadout in the middle
   if (game.spectate) { if (pill) specToggleView(); else specCycle(x > TOUCH.w / 2 ? 1 : -1); return; }
   if (player.dead) { if (pill) { touchRelease(); openLoadout(); } return; }
   if (b === 'swap') { input.pressed.add('Swap'); return; }

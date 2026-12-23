@@ -91,6 +91,7 @@ down(1, 150, 280); move(1, 200, 280); for (let i = 0; i < 10; i++) frame(); ok(p
 // ---- screens
 game.state = 'play'; down(1, 150, 280); move(1, 150, 200); down(2, ...at('fire')); player.dead = true; T.tick(); ok(!input.fire && !T.move()[0], 'dying lets go of everything'); down(3, W / 2, H - 35); ok(ctx.calls.pop() === 'loadout', 'the loadout button works while you are down'); player.dead = false; reset(); T.tick();
 game.phase = 'intro'; T.tick(); down(1, 400, 200); ok(input.pressed.has('Space'), 'a tap skips the intro'); up(1); game.phase = 'live'; reset(); T.tick();
-game.spectate = true; T.tick(); down(1, 700, 200); down(2, 100, 200); ok(ctx.calls.join() === 'spec1,spec-1', 'spectating: tap right or left to switch bot', ctx.calls); ctx.calls.length = 0; game.spectate = false; reset(); T.tick();
+game.spectate = true; T.tick(); down(1, 700, 200); down(2, 100, 200); ok(ctx.calls.join() === 'spec1,spec-1', 'spectating: tap right or left to switch bot', ctx.calls); ctx.calls.length = 0; up(1); up(2);
+down(1, W - 90, H - 30); down(2, W / 2, H - 30); ok(ctx.calls.join() === 'view,spec-1', 'Change view is at the bottom right, no longer in the middle', ctx.calls); ctx.calls.length = 0; game.spectate = false; reset(); T.tick();
 down(1, ...at('pause')); ok(ctx.calls.pop() === 'pause', 'the pause button pauses');
 console.log(bad ? `${bad} FAILED` : 'touch: all checks passed'); process.exit(bad ? 1 : 0);

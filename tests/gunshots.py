@@ -43,7 +43,7 @@ async def main():
         if '--menu' in sys.argv:
             await pg.set_viewport_size({'width': 1440, 'height': 860}); await pg.evaluate("document.getElementById('mload').click()"); await pg.wait_for_timeout(200); await pg.screenshot(path='loadout.png')
         elif '--bots' in sys.argv:
-            await pg.set_viewport_size({'width': 1500, 'height': 620}); await pg.evaluate('window.__init()')
+            await pg.set_viewport_size({'width': 1500, 'height': 620}); await pg.wait_for_timeout(250); await pg.evaluate('window.__init()')
             for n in range(4): await pg.evaluate(f'window.__bots({ALL[n * 3:n * 3 + 3]}, {n % 2}, "stand")'); await pg.screenshot(path=f'guns_bots{n}.png')
         else:
             async def some(mine):   # one page per group of guns, side by side

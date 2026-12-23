@@ -186,8 +186,7 @@ function flash(pos, color, peak = 40, life = 0.12, dist = 14) {
   f.light.position.copy(pos); f.light.color.copy(color); f.light.distance = dist; f.peak = peak; f.life = life; f.t = 0;
 }
 
-function applyQuality() {
-  const q = QUALITY[settings.quality];
+function shadowQuality(q) {
   const shadowsOn = q.shadows > 0;
   if (renderer.shadowMap.enabled !== shadowsOn || sun.shadow.mapSize.x !== q.shadows) {
     renderer.shadowMap.enabled = shadowsOn;
@@ -196,6 +195,9 @@ function applyQuality() {
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => (m.needsUpdate = true)); });
   }
+}
+function applyQuality() {
+  const q = QUALITY[settings.quality]; shadowQuality(q);
   bloom.enabled = q.bloom; aoPass.setQuality(q.ao, q.fine, q.extra);
   spaceQuality(); surfaceQuality(); lightQuality();
   if (world.city) world.city.count = world.caps.count = Math.min(q.city, world.cityMax);
@@ -378,11 +380,20 @@ function buildInterior() {
   sign.position.set(SKYDOCK_VIEW.x + 20, SKYDOCK_VIEW.y + 24, SKYDOCK_VIEW.z); sign.rotation.y = Math.PI / 2; mapAdd(sign);
 }
 
+// Distant neon rings are thinner than a pixel; at full brightness they blinked with every step you took. Far away they get
+// taller (never under ~2 pixels) and less bright by the same measure, so the light stays about the same but steady.
+const cityGlow = () => { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 4, 4), polygonOffset: true, polygonOffsetUnits: -6 });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uPxA = CITY_PX; sh.vertexShader = 'attribute float mid; uniform float uPxA; varying float vThin;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      { float tall = 0.004 * length(instanceMatrix[1].xyz), d = length((modelViewMatrix * instanceMatrix * vec4(position, 1.0)).xyz), k = max(1.0, 2.2 * d * uPxA / tall); vThin = 1.0 / k; transformed.y = mid + (position.y - mid) * k; }`);
+    sh.fragmentShader = 'varying float vThin;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= max(0.3, vThin);');
+  }; return m; };
+const _pxSize = new THREE.Vector2(), CITY_PX = { value: 0.001 };   // how wide one pixel is, one metre away
 function buildCity() {
   const N = 260;
   world.cityMax = N;
   // Eight kinds of tower, dealt out in turn; `count` still sets how many there are in all (quality settings).
-  const A = CITY_KINDS.length, glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 4, 4) }), set = (k, mat) => { const l = CITY_KINDS.map(c => new THREE.InstancedMesh(c[k], mat, Math.ceil(N / A))); return { l, set count(n) { l.forEach((m, i) => { m.count = Math.floor((n - i + A - 1) / A); }); } }; };
+  const A = CITY_KINDS.length, glowMat = cityGlow(), set = (k, mat) => { const l = CITY_KINDS.map(c => new THREE.InstancedMesh(c[k], mat, Math.ceil(N / A))); return { l, set count(n) { l.forEach((m, i) => { m.count = Math.floor((n - i + A - 1) / A); }); } }; };
   const city = set('body', cityMat), caps = set('glow', glowMat);
   const o = new THREE.Object3D(), col = new THREE.Color();
   const arenaR = MAP.w * CELL * 0.8;
@@ -397,6 +408,7 @@ function buildCity() {
     col.copy([NEON.cyan, NEON.red, NEON.violet, NEON.orange][i % 4]); caps.l[k].setColorAt(j, col);
   }
   city.count = caps.count = N; mapAdd(...city.l, ...caps.l);
+  for (const m of caps.l) m.onBeforeRender = (r, sc, cam) => { CITY_PX.value = 2 / (cam.projectionMatrix.elements[5] * r.getDrawingBufferSize(_pxSize).y); };
   world.city = city; world.caps = caps;
 
   // Flying traffic lanes.
@@ -614,31 +626,53 @@ function fitShadow() {
   cam.left = b.min.x; cam.right = b.max.x; cam.bottom = b.min.y; cam.top = b.max.y; cam.near = Math.max(0.5, -b.max.z - 2); cam.far = -b.min.z + 2; cam.updateProjectionMatrix();
 }
 // What depends on the graphics setting: Ultra bakes finer light and sky and lets shadows soften with distance. Called on
-// every map build and quality change; it only redoes what changed.
+// every map build and quality change.
 const lightQ = { fine: null };
-function lightQuality(newMap) {
+function* bakeLight() {
+  const L = LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'], pal = PALETTE[MAP_ID] || PALETTE.skydock, c = h => new THREE.Color(h).multiplyScalar(0.7), S = MAP_DEF.space ? SPACE_SUN : SUN_DIR, sky = PLANET_POS.clone().normalize();
+  yield* bakeGI(MAP_DEF.space ? { ...L, planet: [sky.x, sky.y, sky.z, 0.265] } : L, [null, c(pal.wall), c(pal.tower), c(pal.plat), c(pal.cover), c(pal.cover), null, null, null, new THREE.Color(0.075, 0.085, 0.12), new THREE.Color(0.07, 0.075, 0.1)], S, SUN_DIR, V3(...L.at));
+}
+function lightQuality() {
   const fine = settings.quality === 'ultra', cam = sun.shadow.camera;
-  if (newMap) {
-    const L = LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'], pal = PALETTE[MAP_ID] || PALETTE.skydock, c = h => new THREE.Color(h).multiplyScalar(0.7), S = MAP_DEF.space ? SPACE_SUN : SUN_DIR, sky = PLANET_POS.clone().normalize();
-    bakeGI(MAP_DEF.space ? { ...L, planet: [sky.x, sky.y, sky.z, 0.265] } : L, [null, c(pal.wall), c(pal.tower), c(pal.plat), c(pal.cover), c(pal.cover), null, null, null, new THREE.Color(0.075, 0.085, 0.12), new THREE.Color(0.07, 0.075, 0.1)], S, SUN_DIR, V3(...L.at));
-  }
   // Negative radius = soft shadows (see the shader below): how far a shadow's edge spreads per unit of depth, as a share of the shadow map.
   sun.shadow.radius = fine ? -(cam.far - cam.near) * SUN_SIZE / (0.5 * (cam.right - cam.left + cam.top - cam.bottom)) : 1;
 }
-function applyMapLook() {
+function* applyMapLook() {
   const L = LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'];
   scene.environment = vmScene.environment = envFor(L.env); scene.environmentIntensity = L.envK;
   hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2];
   sun.color.set(L.sun[0]); sun.intensity = L.sun[1]; sun.position.copy(MAP_DEF.space ? SPACE_SUN : SUN_DIR).multiplyScalar(120); fitShadow();
   rim.intensity = L.rim; bloom.strength = L.bloom; scene.fog.density = L.fog;
   [MAT.deck.metalness, MAT.deck.roughness] = L.deck; for (const k in BASE_METAL) MAT[k].metalness = BASE_METAL[k] * L.metal;
-  stripU.uStripN.value.copy(NEON.red).multiplyScalar(1.6); stripU.uStripS.value.copy(NEON.cyan).multiplyScalar(1.6); rim.visible = L.rim > 0; lightQuality(true);
+  stripU.uStripN.value.copy(NEON.red).multiplyScalar(1.6); stripU.uStripS.value.copy(NEON.cyan).multiplyScalar(1.6); rim.visible = L.rim > 0; yield* bakeLight(); lightQuality();
   for (const o of world.skies || []) o.visible = !MAP_DEF.space;
 }
+// Start-up on a computer: prepares every material, texture and screen effect a few at a time, on a tiny picture, so the loading
+// screen keeps moving. All at once (which is what the first picture would do) it holds the graphics chip for ~170 ms.
+function* warmUp() {
+  const all = [], seen = new Set(), sh = renderer.shadowMap, L = LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'];
+  shadowQuality(QUALITY[settings.quality]);   // first: it changes every material
+  scene.environment = envFor(L.env); yield;
+  composer.setPixelRatio(1); composer.setSize(64, 36);
+  scene.traverse(o => { if (o.material) all.push([o, o.layers.mask, o.frustumCulled]); });
+  const todo = all.filter(([o]) => { const k = [].concat(o.material).map(m => m.uuid).join() + !!o.isInstancedMesh + !!o.isSkinnedMesh + !!o.instanceColor; return !seen.has(k) && seen.add(k); });
+  const auto = sh.autoUpdate; sh.autoUpdate = false;
+  try {
+    for (const [o] of all) o.layers.mask = 0;
+    for (let i = 0; i < todo.length; i += 4) {
+      const now = todo.slice(i, i + 4); for (const [o, m] of now) { o.layers.mask = m; o.frustumCulled = false; }
+      renderer.setRenderTarget(composer.readBuffer); renderer.render(scene, camera); for (const [o] of now) o.layers.mask = 0; yield;
+    }
+  } finally { for (const [o, m, f] of all) { o.layers.mask = m; o.frustumCulled = f; } sh.autoUpdate = auto; renderer.setRenderTarget(null); }
+  const on = composer.passes.map(p => p.enabled);
+  for (let i = 1; i <= on.length; i++) { if (!on[i - 1]) continue; composer.passes.forEach((p, k) => { p.enabled = on[k] && k < i; }); composer.render(); yield; }
+  composer.passes.forEach((p, k) => { p.enabled = on[k]; }); resize();
+}
 // Tear down the current map's scenery and build the active one.
-function rebuildWorld() {
+function rebuildWorld() { for (const _ of worldSteps()); }
+function* worldSteps() {
   clearModels(); world.props = null;
   for (const o of [...world.mapRoot.children]) { world.mapRoot.remove(o); if (o.isInstancedMesh) o.dispose?.(); }
   world.pylons = []; world.pads = []; world.cars = []; world.padMesh = null; world.city = world.caps = world.traffic = null;
-  GI.emit.length = 0; bakeCorners(); buildArena(); if (MAP_DEF.space) buildSpace(); else buildCity(); applyMapLook(); if (PHONE) tunePhone(); captureEnv();
+  GI.emit.length = 0; bakeCorners(); buildArena(); if (MAP_DEF.space) buildSpace(); else buildCity(); yield; yield* applyMapLook(); if (PHONE) tunePhone(); captureEnv();
 }

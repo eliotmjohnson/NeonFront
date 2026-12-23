@@ -9,6 +9,10 @@ HOOK = r'''
 window.__s = () => ({ state: game.state, spec: game.spectate, over: game.over, phase: game.phase, map: MAP_ID, mode: modeId(), diff: settings.difficulty, prim: settings.primary, pistol: settings.pistol, sens: settings.sens, hash: location.hash,
   focus: NAV.el ? NAV.el.id || NAV.el.dataset.gun || NAV.el.dataset.map || NAV.el.dataset.setting || NAV.el.className : null, active: document.activeElement?.id || document.activeElement?.className, ctrls: $('ctrls').style.display !== 'none', dd: !!openDropdown(), show: SHOW.id, rootBack: !SHOW.root.visible && (!VM.gun || VM.gun.group.parent === VM.root), warn: $('quit').textContent });
 window.__live = () => { game.phase = 'live'; game.phaseT = 5; game.start = gameTime; intro.hide(); $('cine').classList.add('hidden'); $('fade').style.opacity = 0; $('count').textContent = ''; player.shieldUntil = gameTime + 1e4; };
+window.__off = id => { lookGun(id); SHOW.t = 0; SHOW.next = Infinity; const W = innerWidth, H = innerHeight, c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }); c.width = W; c.height = H;
+  vmScene.visible = vmPass.enabled = true; const pic = v => { showTick(0); SHOW.g.group.visible = v; composer.render(); x.drawImage(renderer.domElement, 0, 0, W, H); return x.getImageData(0, 0, W, H).data; }, a = pic(true), b = pic(false); SHOW.g.group.visible = true;
+  const X = new Uint16Array(W), Y = new Uint16Array(H); let n = 0, sx = 0, sy = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) { X[i / 4 % W]++; Y[i / 4 / W | 0]++; n++; sx += i / 4 % W; sy += i / 4 / W | 0; }
+  const mid = q => (q.findIndex(n => n > 1) + q.findLastIndex(n => n > 1)) / 2, h = $('gunhead').getBoundingClientRect(), s = $('gunstat').getBoundingClientRect(); return [Math.round(mid(X) * 0.6 + sx / n * 0.4 - (h.left + h.right) / 2), Math.round(mid(Y) * 0.6 + sy / n * 0.4 - (h.bottom + s.top) / 2)]; };
 window.__end = w => { game.finish(false, w); };
 window.__die = () => { player.shieldUntil = 0; game.killerName = 'VEX'; player.health = 0; player.dead = true; player.onDeath?.(); game.roster[0].respawnAt = gameTime + 60; };
 { const B = Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })); window.__padOn = () => { navigator.getGamepads = () => [{ id: 'Pro Controller 057e', index: 0, connected: true, mapping: 'standard', buttons: B, axes: [0, 0, 0, 0] }]; };
@@ -27,6 +31,24 @@ async def main():
             c = await b.new_context(viewport={'width': size[0], 'height': size[1]}); pg = await c.new_page(); pg.on('pageerror', lambda e: check(False, f'page error {e}'))
             await pg.goto(f'http://localhost:{PORT}/{PAGE}{hash}'); await ready(pg); return pg
         st = lambda pg: pg.evaluate('window.__s()')
+        async def press():   # the loadout changes once per press; the loading screen goes away, or says what is wrong
+            pg = await page(); await pg.click('#mload'); card = pg.locator('[data-gun=bastion]'); bb = await card.bounding_box(); await pg.mouse.move(bb['x'] + 9, bb['y'] + 9); await pg.mouse.down(); s = await st(pg)
+            check(s['prim'] == 'bastion' and s['show'] == 'bastion', 'loadout: the gun is yours as the mouse button goes down', s); await pg.mouse.up(); s = await st(pg); check(s['prim'] == 'bastion', 'and letting go changes nothing', s); await pg.context.close()
+            c = await b.new_context(viewport={'width': 844, 'height': 390}, is_mobile=True, has_touch=True); pg = await c.new_page(); await pg.goto(f'http://localhost:{PORT}/{PAGE}'); await ready(pg); await pg.tap('#mload'); cdp = await c.new_cdp_session(pg)
+            bb = await pg.locator('[data-gun=kodiak]').bounding_box(); await cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': bb['x'] + 20, 'y': bb['y'] + 20}]}); await pg.wait_for_timeout(400); s = await st(pg)
+            check(s['show'] == 'rifle' and s['prim'] == 'rifle', 'loadout: a finger held on a gun changes nothing yet', s); await cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); await pg.wait_for_timeout(200); s = await st(pg)
+            check(s['show'] == 'kodiak' and s['prim'] == 'kodiak', 'and lifting it takes the gun and shows it', s); await c.close()
+            c = await b.new_context(); pg = await c.new_page(); await pg.goto(f'http://localhost:{PORT}/{PAGE}'); await pg.wait_for_function("document.getElementById('loading').classList.contains('hidden')", timeout=30000); check(True, 'the loading screen goes away by itself')
+            await pg.route('**/three.module.js', lambda r: r.abort()); await pg.reload(); await pg.wait_for_selector('#lagain:visible', timeout=10000); check('internet' in await pg.inner_text('#lmsg'), 'without the engine it says so and offers another try'); await c.close()
+        async def retina():
+            r2 = await p.chromium.launch(channel='chrome', headless=True, args=[*CHROME_ARGS, '--force-device-scale-factor=2']); pg = await (await r2.new_context(no_viewport=True)).new_page()   # a real Retina scale: Playwright's own setting doesn't show this fault
+            cdp = await r2.new_browser_cdp_session(); ev, done = [], asyncio.Event(); cdp.on('Tracing.dataCollected', lambda e: ev.extend(e['value'])); cdp.on('Tracing.tracingComplete', lambda e: done.set())
+            await cdp.send('Tracing.start', {'traceConfig': {'includedCategories': ['devtools.timeline', 'blink.animations']}, 'transferMode': 'ReportEvents'}); await pg.goto(f'http://localhost:{PORT}/{PAGE}'); await pg.wait_for_selector('#loading.hidden', state='attached', timeout=30000); await cdp.send('Tracing.end'); await done.wait()
+            an = [e.get('args', {}).get('data', {}) for e in ev if e.get('name') == 'Animation']; check(len(an) > 5 and not any(d.get('compositeFailed') for d in an), 'the loading screen moves on the graphics chip, so it keeps going while the page works', [d for d in an if d.get('compositeFailed')][:4] or len(an)); await r2.close()
+        async def centred():   # by the pixels the gun really covers, not by the game's own sums
+            pg = await page((951, 669)); await pg.click('#mload')
+            for g in ('bastion', 'longbow', 'sidearm'):
+                dx, dy = await pg.evaluate('g => __off(g)', g); check(abs(dx) < 14 and abs(dy) < 14, f'loadout: the {g} stands in the middle of its space', (dx, dy))
         async def mouse():
             pg = await page(); await pg.click('[data-map=zenith]'); await pg.click('[data-mode=hp]'); await pg.click('[data-level=master]'); s = await st(pg)
             check((s['map'], s['mode'], s['diff']) == ('zenith', 'hp', 'master') and s['hash'] == '#map=zenith&mode=hp', 'mouse: place, rules and skill are set and in the link', s)
@@ -74,7 +96,7 @@ async def main():
             await pg.click('#msettings'); await shot('settings'); await pg.click('[data-setting=difficulty] + .dd button'); await shot('settings_list'); await pg.keyboard.press('Escape'); await pg.click('#pctrl'); await shot('controls'); await pg.click('#quit')
             await pg.click('#play'); await pg.wait_for_timeout(300); await pg.evaluate('window.__live()'); await pg.wait_for_timeout(600); await pg.keyboard.press('p'); await pg.keyboard.press('ArrowDown'); await shot('pause'); await pg.keyboard.press('p'); await pg.evaluate('window.__die()'); await shot('down'); await pg.evaluate('window.__end(0)'); await shot('end')
             await pg.click('#emenu'); await pg.evaluate('window.__padOn()'); await pg.evaluate('window.__tap(12)'); await pg.click('#msettings'); await pg.evaluate('window.__tap(13)'); await shot('pad_settings'); await pg.click('#pctrl'); await pg.evaluate('window.__tap(13)'); await shot('pad_controls'); await pg.context.close()
-        r = await asyncio.gather(mouse(), keys(), pad(), shots((1280, 720)), shots((1728, 1117)), return_exceptions=True)
+        r = await asyncio.gather(mouse(), press(), retina(), centred(), keys(), pad(), shots((1280, 720)), shots((1728, 1117)), return_exceptions=True)
         for e in r: isinstance(e, BaseException) and check(False, f'{type(e).__name__}: {str(e)[:400]}')
         await b.close()
     srv.terminate(); print('MENUS TEST: ' + ('ALL PASS' if not bad else f'{len(bad)} FAILED')); return bool(bad)

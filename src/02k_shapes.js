@@ -222,6 +222,12 @@ const CITY_KINDS = (() => {
   return defs.map(([o, tiers, glow]) => {
     const mk = (list, grow = 1) => { const p = []; for (const [y0, y1, a, b] of list) { for (let i = 0; i < o.length; i++) { const P = o[i], Q = o[(i + 1) % o.length], f = [[P[0] * a, y0, P[1] * a], [Q[0] * a, y0, Q[1] * a], [Q[0] * b, y1, Q[1] * b], [P[0] * b, y1, P[1] * b]].map(q => [q[0] * grow, q[1], q[2] * grow]), c = [0, y1, 0]; for (const t of [[0, 2, 1], [0, 3, 2]]) for (const k of t) p.push(...f[k]); p.push(...f[3], ...c, ...f[2]); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g; };
-    return { body: mk(tiers), glow: mk(glow.map(([y, s]) => [y - 0.0028, y, s, s]), 1.012) };
+    // The neon ring stands a little proud of the wall and roof, with an open middle: a lid level with the roof made the two flicker.
+    const ring = [], mid = []; for (const [y, s] of glow) for (let i = 0; i < o.length; i++) {
+      const P = o[i], Q = o[(i + 1) % o.length], at = (p, k, h) => [p[0] * s * k, h, p[1] * s * k], quad = (a, b, c, d) => { ring.push(...a, ...c, ...b, ...a, ...d, ...c); mid.push(...Array(6).fill(y - 0.0008)); }, lo = y - 0.0028, hi = y + 0.0012;
+      quad(at(P, 1.02, lo), at(Q, 1.02, lo), at(Q, 1.02, hi), at(P, 1.02, hi)); quad(at(P, 1.02, hi), at(Q, 1.02, hi), at(Q, 0.95, hi), at(P, 0.95, hi));
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(ring, 3)); g.setAttribute('mid', new THREE.Float32BufferAttribute(mid, 1)); g.computeVertexNormals();
+    return { body: mk(tiers), glow: g };
   });
 })();

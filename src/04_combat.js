@@ -236,12 +236,13 @@ function radialDamage(center, radius, maxDmg, inst, team, weaponName, hurtSelf =
   }
 }
 
+let _frag = null; const fragGeo = () => _frag ??= fragParts(new GunBuilder(), GUN_MAT).merged();
 class Grenade {
   constructor(thrower, start, vel) {
     this.thrower = thrower; this.team = thrower.team; this.pos = start.clone(); this.vel = vel.clone();
     this.age = 0; this.fuse = GREN_FUSE; this.nextBeep = 0; this.lastBeep = -1; this.done = false;
     this.mesh = new THREE.Group();
-    { const m = new THREE.Mesh(gunPart('frag', 'body'), realMat('frag', false)); m.scale.setScalar(1.35); m.castShadow = true; this.mesh.add(m); }
+    { const m = new THREE.Mesh(fragGeo(), WORLD_GUN_MAT); m.scale.setScalar(1.7); m.castShadow = true; this.mesh.add(m); }
     this.band = new THREE.Mesh(bandGeo, new THREE.MeshBasicMaterial({ color: TEAM_COLOR[this.team].clone().multiplyScalar(3) }));
     this.mesh.add(this.band);
     this.mesh.position.copy(this.pos); scene.add(this.mesh);

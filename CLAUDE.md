@@ -109,7 +109,7 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
   ~90 m, Lancer's chest shot to ~40 m). The VX-9 is unchanged on purpose (so was the ARC-12, until Eliot found shotguns only worked point-blank).
 - Each gun has its own move speed (0.92-1.06), aim time, swap time, reload times. Loadout screen (`openLoadout`, `LOAD`): menu, pause, or L / d-pad left
   while down; saved in `settings.primary/pistol`; used from the next spawn (at once during the countdown).
-- **New guns must look like the old ones** (Eliot, said twice; since 2026-12-22 that means real models, see the graphics overhaul). Before: same `GunBuilder` parts and `GUN_MAT`, rails, screws, neon strips, ~4,000-5,000
+- **New guns must look like the old ones** (Eliot, said twice): same `GunBuilder` parts and `GUN_MAT`, rails, screws, neon strips, ~2,300-7,400
   triangles; only the silhouette and one accent colour differ. `gunVM(id)` builds on first use; `worldGun(id)` is the soldiers' version
   (`setModelGun`). Reloads run off each gun's record (`rest`, `grab`, `handle`, moving parts).
 - **Bots** roll a gun per match from `STYLE_GUNS` (by playstyle; at most one Longbow per team; no repeats on a team if it can be helped) plus a pistol.
@@ -178,14 +178,29 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
 - No windows on Zenith (Eliot disliked them, 2026-12-21; now solid walls). Glass (`W`) inside a map is a full solid block, as thick as its collision; on the border it's a thin pane.
 - The planet is tilted (`PLANET_TILT`) so its edge rises above eye level in the east; painted once into textures.
 
-## Graphics overhaul (2026-12-22/23): real models, real light, scanned surfaces
+## Graphics overhaul (2026-12-22/23): real light, scanned surfaces, reshaped maps, our own soldiers and guns
 Eliot: "3D models, movements, animations are making the game look bad"; he wants photorealism, but **the dark purple / cyan / pink colours stay** (a sunny beige
 version was rejected). Free assets only, no logins. All assets are CC0, packed into `src/00_models.js` by `tools/models.py`; how they were prepared: `tools/assets/README.md`.
-- **Soldiers** (`05s_soldier.js`): one skinned model with recorded human movement (Int16 clips written straight into the skin matrices), arms bent onto the gun,
-  body placed so the head sits in the head hit area; near (14,000 triangles) and far (2,600) shapes; recorded falls depending on where the shot came from. 12 cost ~1 ms.
-- **Guns** (`04r_realguns.js`, `REAL`): 11 of 12 are real models with moving parts; the Cyclone is still code-built. The Wasp has the drum gun, the Hornet the stubby one (Eliot, 2026-12-23).
-  A loose part's shape is stored around its own `at`: forgetting that put both pistols' magazines on top of the barrel (`tests/weapons.py` now checks every magazine). Gloves and forearms are the soldier's own.
-  `gunSpring` (`05_player.js`) gives the first-person gun weight; anything that drives the view model (Spectate's `SV`) must have `yaw` and `vel`, or the gun vanishes.
+- **Our own androids and guns, not downloaded ones** (Eliot, 2026-12-23): he had the downloaded soldier and 11 real-world guns taken out again. "The same treatment we did to the maps, starting with the
+  old models": the 2026-12-21 designs, built in code, with scanned steel, the maps' baked light and shaped plates instead of boxes. Same on every device and quality level. Don't bring downloaded ones back.
+- **Soldiers** (`05s_soldier.js`): `androidShape(team, lod)` puts rigid armour pieces on each bone, merged into one skinned mesh with one material (near ~15,600 triangles, far ~4,700). The recorded human
+  movement (Int16 clips written straight into the skin matrices) was kept, with arms bent onto the gun, the head inside the head hit area, and falls that depend on where the shot came from.
+- **Guns** (`04g_guns.js`, `04h_arsenal.js`): `slab` makes a plate from any outline (receivers, stocks, grips), `hull` is the plating texture, `used()` lays the scanned steel over it. Accent strips are lamps
+  baked into the mesh. `worldGun(id)` is the same gun with fewer parts (`new GunBuilder(1)`) merged into one mesh. Hands in first person are the soldier's own gauntlets, fitted per gun in `04r_hands.js`.
+  The forearms run from the wrist to `VM.lElbow` / `VM.rElbow`; they were once built back to front, so Eliot saw a hand without an arm (`tests/weapons.py` now checks).
+- **City towers' neon** (Eliot, 2026-12-23: the tops flickered): the glowing ring had a lid exactly level with the roof, so the two fought over the same pixels. It's now a ring that stands proud of wall and roof and never gets
+  thinner than ~2 pixels (`cityGlow`). To find flicker: move the camera about a tenth of a pixel per frame and count pixels that jump back and forth; faster movement also flags plain texture.
+- **Loading screen** (`BOOT` in `shell.html`, all devices; Eliot, 2026-12-23): follows how much of the page has arrived, then `await BOOT.step(text, share)` before each slow part of start-up. The skyline surges up row by row, then its
+  lights come on (he wanted it smoother and more dramatic). Each row is a plain `<div>` with an `<svg>` in it, moved only by `transform` / `opacity`. Never animate the `<svg>` itself: Chrome then moves it on the page's
+  thread (`compositeFailed` 1024 in a trace) and it freezes while the map is built. Only on a real Retina scale (`--force-device-scale-factor=2` or a real window; Playwright's `device_scale_factor` doesn't show it),
+  and counting drawn frames hid it too: Eliot saw it twice before the tests did. Check that things move, on his kind of screen. `tests/menus.py` now checks it. Says what's wrong if three.js doesn't load.
+  It was choppy on desktop only (he saw it, 2026-12-23): the light bake and the first picture each held the graphics chip for ~150-200 ms, and the menu ran at full cost under the fade. So on a computer `inSteps` runs `worldSteps()` and `warmUp()`
+  in ~10 ms pieces (generators: `yield` = the screen may draw), and the menu holds still until the fade is over (`BOOT.still`). Wait with `fenceSync`: reading a pixel back returned before the work was done. It stops waiting after 3 s (`calmUntil`), or a busy computer would load for ever. Phones run it straight through. No `BOOT.step` between files 05 and 07: input is already listening there. `build.py` preloads three.js alongside the page.
+- **Loadout presses** (Eliot, 2026-12-23): one change per press, nothing while holding: a mouse takes the gun on the way down, a finger on lifting (the list scrolls). Unseen guns are built one by one in the background.
+- **Loadout guns are centred by eye** (`showCentre`, every frame, all devices; Eliot, 2026-12-23), between the title and the stats box: 60% the middle of the outline, 40% the middle of the visual weight (`SHOW_WEIGHT`). By outline alone he still saw
+  them off centre: thin barrel, heavy body. The stats box is compact and centred; the description under the gun's name is narrow, at the left (both his wish).
+- **Loadout screen**: `GUN_SHOW` swaps the map's baked light for neutral studio light there; without it every gun looked purple.
+- `gunSpring` (`05_player.js`) gives the first-person gun weight; anything that drives the view model (Spectate's `SV`) must have `yaw` and `vel`, or the gun vanishes.
 - **Surfaces**: `worn()` lays photo scans (`SCAN`: painted steel on walls and crates, hangar concrete on floors) over the drawn panels by world position, so they never
   repeat with the panels. The scans hold brightness, rust and roughness only; the colour is still the map's paint (`PALETTE`).
 - **Map models** (`02m_models.js`): walls, towers, crates built from parts; ~70% of low cover is a stack of 8 scanned military cases (`caseStack`), some walls have a scanned
@@ -193,7 +208,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Light** (`02_gi.js`): neon, lamps and sky baked into a 3D grid when a map is built. Every new lit material needs `giLit(...)`, or it won't get the neon light.
 - **Final image** (`02_post.js`): corner shading (SSAO), bloom, filmic curve (ACES), one `GRADES` entry per map. Quality has a new top level, Ultra.
 - Cost in a crowded scene, 1440x900 at 2x on the M1 Pro (`tests/cost.py`): High ~16.2 ms on Skydock (Spire 16.0, Zenith 14.5), Ultra ~21.6 ms. High must stay under 16.7 (its corner
-  shading went from 8 to 6 samples and its pixel limit from 2.9 to 2.75 MP to pay for the round shapes). On battery the graphics chip can run at half speed: time old and new in turns. Page ~12 MB, start ~1.3 s.
+  shading went from 8 to 6 samples and its pixel limit from 2.9 to 2.75 MP to pay for the round shapes). On battery the graphics chip can run at half speed: time old and new in turns. Page ~5.7 MB (12.9 with the downloaded models).
 - **Not so boxy, on every map, new ones too** (Eliot, 2026-12-23: "for new maps this is how it should be by default"): `shapeBlocks` in `01_core.js` cuts pieces off
   the blocks (`b.cut` planes, `b.corners`, `b.sloped`, `b.pod`). No flag needed: `mapStyle()` picks the style from the kind of map, sizes are in `CORNERS`, looks in `02k_shapes.js`:
   - `dock` (Skydock): round wall ends and towers, tanks, scanned concrete barriers, barrel roofs and domes (`dockRoofs`).
@@ -207,7 +222,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Team signs** (`teamSign`, all maps; the old glowing banners were "cheeseball"): steel panel on posts, plain Helvetica-style raised letters lit from behind, a small team mark. Keep them calm.
 - The city has eight tower shapes (`CITY_KINDS`).
 - Small props stacked in rows read as brick from a distance; use a few big ones. Match pictures: `tests/matchshots.py`.
-- The sections below about surfaces, guns and soldiers describe the code-drawn versions underneath; where they differ, this one is right.
+- The sections below add detail about surfaces, guns and soldiers; where they differ, this one is right.
 
 ## Graphics: surfaces (2026-12-21, the "cheap step" towards a PS5 look; all in code, no downloads)
 - `makeSurface` paints colour, height (-> normal map) and roughness together with a fixed seed, for deck/wall/tower/plat/cover.
@@ -216,21 +231,18 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   the map grid in `bakeCorners` on each map build; walls darken near the floor. No per-frame AO pass.
 - Reflections: `ENVS` (city / office / space), one small baked scene per map kind. They're also the main fill light on
   metal: too dark an environment turns everything black, a saturated one tints every wall.
-- Cost: +0.5-0.9 ms per frame on High, ~+0.15 s start, +13 KB. Next step if wanted: scanned textures / real models (downloads).
+- Cost: +0.5-0.9 ms per frame on High, ~+0.15 s start, +13 KB.
 
-## Graphics: guns (2026-12-21, code-built; now only the Cyclone, sights and added parts)
+## Graphics: guns (2026-12-21, reshaped 2026-12-23)
 - `04g_guns.js`: `GunBuilder` makes bevelled boxes (`box`; bevels are brighter through vertex colours = worn edges, undersides darker)
-  and turned parts (`tube`, with bores), in cm as (forward, right, up), merged into one mesh per material: ~5,000 triangles in 15-19
-  draw calls. Materials in `GUN_MAT`; soldiers carry simplified versions (`worldGun`).
+  and turned parts (`tube`, with bores), in cm as (forward, right, up), merged into one mesh per material. Materials in `GUN_MAT`; soldiers carry simplified versions (`worldGun`).
+- A `tube` along `r` drawn right to left used to come out inside out (black screws on the left side); `way` in `tube` fixes it.
 - Keep fixed: each gun's muzzle, sight openings and dot (aim line x = y = 0), and the moving parts' and hands' origins in `VM.guns[id]`
   (the reload animations move them). Nothing may stick up above u -1.5 in front of the sights.
 - Look at aiming and both reloads after changes, not just the hip view: large plain areas only show up close while aiming.
 
-## Graphics: soldiers (2026-12-21, replaced by the real model; the hit-area rule still holds)
-- `05s_soldier.js`: built with `GunBuilder` too; one armour material, colours painted per vertex (`b.tint`), shapes shared per team,
-  shoulders and forearms in team paint. Each moving piece is one mesh (+ lights); those pieces are also what flies off on death.
-- Legs and arms bend by two-bone maths: `poseLeg` puts each foot at a spot on the floor for any stance, `poseArms` keeps both palms
-  on the carbine (`GRIPS`). Poses are set in `syncModel`; they're looks only and never change hits.
+## Graphics: soldiers
+- `androidShape` builds with `GunBuilder` (`b.frame` places pieces on a bone); one armour material, colours painted per vertex (`b.tint`), shoulders and forearms in team paint.
 - Hit areas (`rayHit`) don't follow the model: after changing size, head or stances, check the head mesh still sits in the head sphere.
 
 ## Sound (2026-12-22, rebuilt: Eliot wants unique sci-fi, but realistic, punchy, "like you're really there")
@@ -338,8 +350,8 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | File | What it holds |
 |---|---|
 | `00_sfx.js` | Embedded sound effects (built, don't edit) and their measured loudness |
-| `00_models.js` | Real models, movement and textures (built by `tools/models.py`, don't edit) |
-| `00z_assets.js` | Unpacks them: `MODEL_MAPS`, `assetGeo`, `realMat` |
+| `00_models.js` | Recorded movement, scanned props and textures (built by `tools/models.py`, don't edit) |
+| `00z_assets.js` | Unpacks them: `MODEL_MAPS`, `assetGeo` |
 | `01_core.js` | Settings, weapons, maps (Skydock, Spire, Zenith), collision, pathfinding (`findPath` with cost, jump links) |
 | `01t_surfaces.js` | Map surfaces drawn in code: colour, normal and roughness maps, wear, baked corner shading |
 | `02_gi.js` | Baked light: `giLit`, `emitLight` |
@@ -352,8 +364,8 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `03_audio.js` | Mixer, 3D sound, reverb, `MIX` levels, menu music |
 | `04_combat.js` | Shared soldier logic: firing, hitboxes (`rayHit`), damage, melee, grenades |
 | `04g_guns.js` | `GunBuilder`, materials, gloves, grenade, VX-9 and ARC-12 models, muzzle flash |
-| `04h_arsenal.js` | The other 10 guns' models, `gunVM` / `showGun` (first person), `worldGun` (what soldiers carry) |
-| `04r_realguns.js` | Real gun models, gloves, grenade in hand |
+| `04h_arsenal.js` | The guns' models, `gunVM` / `showGun` (first person), `worldGun` (what soldiers carry) |
+| `04r_hands.js` | Gauntlets, forearms and grenade in first person, fitted to each gun |
 | `05_player.js`, `05c_camera.js`, `05r_reload.js` | Player controls, stances (tap crouch, hold for prone), camera bob, reload animations |
 | `05s_soldier.js` | Soldier model, team colours, leg and arm posing |
 | `05t_touch.js` | Touch controls for phones and tablets |
@@ -370,7 +382,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `shell.html` | Page layout, HUD, menus, CSS |
 | `tools/build.py` | Builds `index.html` from `src/` |
 | `tools/dev.py` | Dev server |
-| `tools/models.py`, `tools/assets/` | Packs the real models; the scripts that prepared them |
+| `tools/models.py`, `tools/assets/` | Packs the movement, props and scans; the scripts that prepared them |
 | `tools/sfx_design.py` | Builds the sound effects that go into `00_sfx.js` |
 | `tools/sounds.py`, `.js`, `.html` | The sound board (served by `dev.py` at `/sounds`) |
 
@@ -383,11 +395,14 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Heat** (Eliot, 2026-12-23: his phone got very hot on High and Ultra): phones only offer Medium and Low, and Medium keeps its full look (he asked for a trimmed one to be undone). At most 60 fps in a match,
   30 in the menu, 15 paused (`phoneFps`); `saver` = 30 fps in a match too. `menuView` frames the menu's live map in the box above the strip, which used to hide it.
 - Loadout on a phone: `showFit` finds the largest size at which the whole turning gun (its real outline, `showPoints`) stays in the space it has; `showLight` gives it studio light and a lighter backdrop (Eliot, 2026-12-23: too dark and small).
+- Spectate on phones: "Change view" is at the bottom right (Eliot, 2026-12-23), Loadout (when down) in the middle; `touchDown` has the same two places, change both together.
+- Match display at the top on phones, one under the other without touching: score, Hardpoint box (moved down, Eliot 2026-12-23), recon line, announcement.
+- Eliot's phone is 951x669 points: too tall for the `max-height:520px` layout, so check that size too (its gun stats wrapped on nearly every line until 2026-12-23).
 - Phone layout is at the end of `shell.html`: `body.touch` = match display, `max-height:520px` = sideways, `max-width:560px` = upright; both only with `(hover:none) and (pointer:coarse)`, the same test as `PHONE`, so a small desktop window keeps the desktop layout.
 - **Home Screen app** (Eliot, 2026-12-23: lightweight, covers the whole screen): `pwa/` holds the manifest and icons (deployed next to `index.html` by `pages.yml`, served by `dev.py`). No service worker on purpose: the
   game needs the internet for three.js anyway, and a cached page could go stale. The manifest is only linked on phones and tablets. No fullscreen buttons or wording there (`nofs`, `fsnote`); it tells you how to add it to the Home Screen instead.
 - **Desktop must stay exactly as it was** (Eliot, 2026-12-23): anything for phones goes behind `PHONE`, `TOUCH.on` or the media test above.
-- **Frame rate on a real phone**: `tools/dev.py --lan` adds a readout (`tools/phoneperf.js`, never in `index.html`); its Measure button turns each expensive part off in turn and the server prints the result. The Mac can't answer this.
+- **Frame rate on a real phone**: the Mac can't measure it. The on-screen readout and its Measure button were removed (Eliot, 2026-12-23); if it's ever needed again: `git show a82ebbd:tools/phoneperf.js`.
   `frame` keeps a timetable (`dueTs`): measuring from the last picture gave 45 fps on a 90 Hz screen and 40 at 80 Hz.
   Measured on his iPhone (2026-12-23, Medium, 951x669 points): 60 fps cold, about 30 within a minute, because the hot phone halves its speed (code 7 -> 17 ms a frame); half the resolution barely helped. So do less work, not fewer pixels.
 - **Less work for the same picture** (`02p_phone.js`, phones only, pixel-identical to drawing everything): twins for materials shared by single and instanced meshes, copies of detailed props only when in view (~27% fewer triangles on
@@ -405,6 +420,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 
 ## Things to remember
 - `hurtPass.enabled` does nothing (the damage screen is part of the final shader): to hide it, set `uHurt` and `uHit` to 0.
+- A screenshot taken right after resizing the page can be black (the canvas is emptied and redrawn): wait ~250 ms, and read pixels before believing a black frame.
 - Playwright `click` on an emulated phone is a mouse and switches the game to mouse mode: use `tap`. Lifting one finger of several needs real `TouchEvent`s, Chrome's emulator can't.
 - `spec.py` said the gun was fine in Spectate while its position was NaN and nothing showed: check that a thing is on screen, not that it's switched on.
 - `tests/audio.py` hung for 300 s and the suite's grep showed no FAIL: Chrome's offline audio sometimes freezes on a page's first render. The test now warms each page up and replaces a frozen one. Always
@@ -456,7 +472,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - The project is a git repo (since 2026-12-20); commit before big rewrites. Old pre-git copy: `../NeonFront-backup-2026-12-20-preneural`.
 
 ## Planned next
-- Graphics overhaul and reshaped maps are live (deployed 2026-12-23 at his word). Next: a real model for the Cyclone, removing the old code-built guns that are no longer used.
+- Live since 2026-12-23, at his word: graphics overhaul and reshaped maps, then phone support, the androids and reshaped guns, the loading screen and the loadout changes.
 - Eliot plays a match with the final sounds and levels: does the grenade beep warn him in time, is his own gun too dominant?
 - Eliot plays the 12 guns and the bots that carry them, above all the reworked shotguns (is one-shot to ~12 m too much against a person?).
 - Eliot plays the new brain at several difficulties; tune from what feels off.

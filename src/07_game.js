@@ -189,7 +189,7 @@ const hud = {
     this.set('sv', String(game.scores[my])); this.set('ss', String(game.scores[th]));
     this.set('timer', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
     $('bv').firstChild.style.width = `${(game.scores[my] / game.limit) * 100}%`; $('bs').firstChild.style.width = `${(game.scores[th] / game.limit) * 100}%`;
-    { const vt = my; this.show('recon', game.reconActive(vt)); if (game.reconActive(vt)) this.set('recon', isHP() ? '158px' : '114px', 'top'), this.set('recon', `RECON DRONE ACTIVE · ${Math.ceil(game.recon[vt] - T)}`); }
+    { const vt = my; this.show('recon', game.reconActive(vt)); if (game.reconActive(vt)) this.set('recon', TOUCH.on ? `calc(max(6px, env(safe-area-inset-top)) + ${isHP() ? 112 : 46}px)` : isHP() ? '158px' : '114px', 'top'), this.set('recon', `RECON DRONE ACTIVE · ${Math.ceil(game.recon[vt] - T)}`); }
     this.set('feed', game.feed.slice().reverse().map(f => `<div>${f.killer ? `<span style="color:${TEAM_CSS[f.kt === my ? 0 : 1]}">${this.esc(f.killer)}</span> <span class="w">[${this.esc(f.weapon)}${f.head ? ' · HS' : ''}]</span> ` : `<span class="w">[${this.esc(f.weapon)}]</span> `}<span style="color:${TEAM_CSS[f.vt === my ? 0 : 1]}">${this.esc(f.victim)}</span></div>`).join(''), 'html');
 
     this.show('vitals', alive); this.show('ammo', alive);
@@ -608,7 +608,11 @@ function gunBars(w) {
 function buildLoadout() {
   $('guns').innerHTML = CATEGORIES.map(([cat, label]) => `<section><h3>${label}</h3><div class="pair">` + Object.values(WEAPONS).filter(w => w.cat === cat).map(w =>
     `<button class="guncard" type="button" data-gun="${w.id}"><b>${w.short}</b><small></small></button>`).join('') + '</div></section>').join('');
-  for (const b of document.querySelectorAll('.guncard')) { b.addEventListener('click', () => pickGun(b.dataset.gun)); b.addEventListener('pointerenter', () => lookGun(b.dataset.gun)); b.addEventListener('focus', () => lookGun(b.dataset.gun)); }
+  for (const b of document.querySelectorAll('.guncard')) {
+    // One change per press: a mouse button takes the gun as it goes down, a finger when it lifts (so the list can still be scrolled). Holding does nothing more.
+    const id = b.dataset.gun; b.addEventListener('click', () => pickGun(id)); b.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0) pickGun(id); });
+    b.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') lookGun(id); }); b.addEventListener('focus', () => { if (!TOUCH.on) lookGun(id); });
+  }
 }
 // The gun you're looking at, turning slowly in front of you: the real first-person model, borrowed from your hands
 // and put back when the loadout closes.
@@ -616,12 +620,12 @@ const SHOW = { id: null, root: new THREE.Group(), pivot: new THREE.Group(), g: n
 SHOW.root.visible = false; SHOW.root.add(SHOW.pivot); vmScene.add(SHOW.root);
 { const back = new THREE.Mesh(new THREE.PlaneGeometry(30, 20), new THREE.MeshBasicMaterial({ color: 0x0b0f11, transparent: true, opacity: 0.86, depthWrite: false })); back.position.z = -4; back.renderOrder = -1; SHOW.root.add(back); }
 function showBack() { if (!SHOW.g) return; VM.root.add(SHOW.g.group); SHOW.g.group.visible = SHOW.g === VM.gun; SHOW.g = null; }
-function showStart() { SHOW.rootVis = VM.root.visible; VM.root.visible = false; SHOW.root.visible = true; }
-function showStop() { vmScene.environmentIntensity = 1; showBack(); SHOW.id = null; SHOW.root.visible = false; VM.root.visible = SHOW.rootVis; }
+function showStart() { SHOW.t = 0; SHOW.next = 0.4; GUN_SHOW.value = 1; SHOW.rootVis = VM.root.visible; VM.root.visible = false; SHOW.root.visible = true; }
+function showStop() { GUN_SHOW.value = 0; vmScene.environmentIntensity = 1; showBack(); SHOW.id = null; SHOW.root.visible = false; VM.root.visible = SHOW.rootVis; }
 function lookGun(id) {
   if (game.state !== 'loadout') return;
   if (SHOW.id !== id) {
-    showBack(); const g = gunVM(id); SHOW.id = id; SHOW.g = g; SHOW.t = 0; SHOW.pivot.add(g.group); g.group.visible = true;
+    showBack(); const g = gunVM(id); SHOW.id = id; SHOW.g = g; SHOW.pivot.add(g.group); g.group.visible = true;
     if (!g.box) { SHOW.pivot.rotation.set(0, 0, 0); SHOW.pivot.scale.setScalar(1); SHOW.pivot.position.set(0, 0, 0); SHOW.root.updateMatrixWorld(true); g.group.position.set(0, 0, 0); const b = new THREE.Box3().setFromObject(g.group).applyMatrix4(SHOW.root.matrixWorld.clone().invert()); g.box = { c: b.getCenter(V3()), l: b.max.z - b.min.z }; }
   }
   const w = WEAPONS[id], mine = WEAPONS[settings[w.slot]], same = mine === w, A = gunBars(w), B = gunBars(mine);
@@ -631,42 +635,65 @@ function lookGun(id) {
   const shot = q => q.dmg * q.pellets, F = [['Damage a shot', shot, 1, v => Math.round(v)], ['Shots a minute', q => 60 / q.interval, 1, v => Math.round(v)], ['Rounds', q => q.mag, 1, v => v], ['Reload', q => q.reload, -1, v => `${(+v).toFixed(1)} s`], ['Time to aim', q => q.adsTime, -1, v => `${(+v).toFixed(2)} s`], ['Full damage to', q => q.fall0, 1, v => `${v} m`]];
   $('gunstat').innerHTML = `<p class="cmp">${same ? 'You carry this one.' : `Compared with your ${hud.esc(mine.short)}. The blue mark is the ${hud.esc(mine.short)}.`}</p><div class="bars">${A.map(([n, v], i) => `<span>${n}</span><u><s style="width:${(v * 100).toFixed(0)}%"></s>${same ? '' : `<i style="left:${(B[i][1] * 100).toFixed(0)}%"></i>`}</u>`).join('')}</div><table>${F.map(([n, f, up, fmt]) => { const a = f(w), b = f(mine), d = Math.abs(a - b) < 1e-6 ? 0 : (a - b) * up; return `<tr><td>${n}</td><td class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d ? (a > b ? '▲ ' : '▼ ') : ''}${fmt(a)}</td><td>${same ? '' : fmt(b)}</td></tr>`; }).join('')}</table>`;
 }
-// On a phone the space for the gun is small and wide: the largest size at which the whole gun stays inside it however far it has turned.
-const _fitV = V3(), _fitE = new THREE.Euler(), SHOW_SWING = 0.2;
-// Points on the gun's real outline, about its middle (the box round it is a good deal bigger than what you see).
+// The gun is centred as you see it, at every moment of its turn: between the middle of its outline and the middle of its visual weight.
+// By outline alone a thin barrel counts as much as the heavy body, and the gun looks pushed to one side. On a phone it's also as large as the space allows.
+const _fitV = V3(), _fitE = new THREE.Euler(), _fitB = [0, 0, 0, 0], SHOW_SWING = 0.2, SHOW_WEIGHT = 0.4;
+// The outermost points of the gun in 160 directions, about the middle of its box: enough to know its outline from any side.
 function showPoints(g) {
-  if (g.pts) return g.pts; const pts = []; SHOW.root.updateMatrixWorld(true); const inv = SHOW.pivot.matrixWorld.clone().invert(), at = SHOW.pivot.worldToLocal(SHOW.pivot.getWorldPosition(V3()));
-  g.group.traverseVisible(o => { const q = o.isMesh && o.geometry?.attributes.position; if (!q) return; const m = inv.clone().multiply(o.matrixWorld); for (let i = 0, n = Math.max(1, q.count >> 7); i < q.count; i += n) pts.push(V3().fromBufferAttribute(q, i).applyMatrix4(m).sub(at).sub(g.box.c)); });
-  return g.pts = pts;
+  if (g.pts) return g.pts; const all = [], pts = new Set(); SHOW.root.updateMatrixWorld(true); const inv = SHOW.pivot.matrixWorld.clone().invert();
+  g.group.traverseVisible(o => { const q = o.isMesh && o.geometry?.attributes.position; if (!q) return; const m = inv.clone().multiply(o.matrixWorld); for (let i = 0; i < q.count; i += 2) all.push(V3().fromBufferAttribute(q, i).applyMatrix4(m).sub(g.box.c)); });
+  // Its visual weight: the middle of all its surfaces, each counted by how much of it faces the side you look at.
+  const mid = V3(), a3 = V3(), b3 = V3(), c3 = V3(); let sum = 0;
+  g.group.traverseVisible(o => { const geo = o.isMesh && o.geometry, q = geo?.attributes?.position; if (!q) return; const m = inv.clone().multiply(o.matrixWorld), ix = geo.index, n = ix ? ix.count : q.count;
+    for (let i = 0; i < n; i += 3) { const at = (v, k) => v.fromBufferAttribute(q, ix ? ix.getX(i + k) : i + k).applyMatrix4(m); at(a3, 0); at(b3, 1); at(c3, 2); const area = Math.abs((b3.y - a3.y) * (c3.z - a3.z) - (b3.z - a3.z) * (c3.y - a3.y)); sum += area; mid.addScaledVector(a3.add(b3).add(c3), area / 3); } });
+  g.mid = mid.divideScalar(sum || 1).sub(g.box.c);
+  for (let i = 0; i < 160; i++) { const y = 1 - (2 * i + 1) / 160, r = Math.sqrt(1 - y * y), a = i * 2.39996, x = Math.cos(a) * r, z = Math.sin(a) * r; let best = -1e9, at = null; for (const p of all) { const d = p.x * x + p.y * y + p.z * z; if (d > best) { best = d; at = p; } } if (at) pts.add(at); }
+  return g.pts = [...pts];
 }
+// Outline on the screen (-1..1 each way: left, right, bottom, top) of the gun at size k, turned by yaw, its middle at x, y.
+function showBounds(pts, k, yaw, x, y, H) {
+  const b = _fitB; b[0] = b[2] = 1e9; b[1] = b[3] = -1e9; _fitE.set(0.1, Math.PI / 2 + 0.22 + yaw, 0);
+  for (const q of pts) { const p = _fitV.copy(q).multiplyScalar(k).applyEuler(_fitE), z = Math.max(0.05, 1 - p.z) * H, u = (x + p.x) / z / vmCamera.aspect, v = (y + p.y) / z; if (u < b[0]) b[0] = u; if (u > b[1]) b[1] = u; if (v < b[2]) b[2] = v; if (v > b[3]) b[3] = v; }
+  return b;
+}
+// Where the gun has to stand to look centred on cx, cy.
+function showCentre(g, k, yaw, cx, cy, H, out) {
+  const pts = showPoints(g), W = SHOW_WEIGHT;
+  out.x = cx * H * vmCamera.aspect; out.y = cy * H;
+  for (let i = 0; i < 4; i++) { const b = showBounds(pts, k, yaw, out.x, out.y, H), p = _fitV.copy(g.mid).multiplyScalar(k).applyEuler(_fitE), z = (1 - p.z) * H, u = (out.x + p.x) / z / vmCamera.aspect, v = (out.y + p.y) / z;
+    out.x += (cx - (b[0] + b[1]) / 2 * (1 - W) - u * W) * H * vmCamera.aspect; out.y += (cy - (b[2] + b[3]) / 2 * (1 - W) - v * W) * H; }
+  return out;
+}
+const _showAt = { x: 0, y: 0 };
 // A photo-studio light for a phone's small picture: a big lamp from the viewer's side, a rim behind, and a lighter backdrop.
 function showLight() { const L = VM.lights; L.key.position.set(-0.5, 0.9, 1); L.key.color.set(0xfff4e6); L.key.intensity = 3; L.sky.color.set(0xe6ecf4); L.sky.intensity = 1.3; L.edge.intensity = 1.4; vmScene.environmentIntensity = 1.6; SHOW.root.children[1].material.color.set(0x1f292f); }
-function showFit(g, side, stat, H) {
-  const box = g.box, pts = showPoints(g), key = [box.l, side.left, side.right, side.bottom, stat.top, innerHeight].join(); if (SHOW.fitKey === key) return SHOW.fit; SHOW.fitKey = key;
-  const A = vmCamera.aspect, L = side.left + 10, R = side.right - Math.max(10, TOUCH.insets.r), T = side.bottom + 4, B = stat.top - 6, mx = ((L + R) / innerWidth - 1) * H * A, my = (1 - (T + B) / innerHeight) * H;
-  const fits = k => { for (const yaw of [-SHOW_SWING, 0, SHOW_SWING]) for (const q of pts) {
-    const p = _fitV.copy(q).multiplyScalar(k).applyEuler(_fitE.set(0.1, Math.PI / 2 + 0.22 + yaw, 0)), z = 1 - p.z; if (z < 0.1) return false;
-    const x = ((mx + p.x) / z / H / A + 1) / 2 * innerWidth, y = (1 - (my + p.y) / z / H) / 2 * innerHeight; if (x < L || x > R || y < T || y > B) return false;
-  } return true; };
+function showFit(g, L, R, T, B, H) {   // the largest size at which the whole gun stays inside, however far it has turned
+  const pts = showPoints(g), key = [SHOW.id, L, R, T, B, innerWidth, innerHeight].join(); if (SHOW.fitKey === key) return SHOW.fit; SHOW.fitKey = key;
+  const cx = (L + R) / innerWidth - 1, cy = 1 - (T + B) / innerHeight, hw = (R - L) / innerWidth, hh = (B - T) / innerHeight;
+  const fits = k => [-SHOW_SWING, 0, SHOW_SWING].every(yaw => { const p = showCentre(g, k, yaw, cx, cy, H, _showAt), b = showBounds(pts, k, yaw, p.x, p.y, H); return b[0] >= cx - hw && b[1] <= cx + hw && b[2] >= cy - hh && b[3] <= cy + hh; });
   let k = 2.6; while (k > 0.1 && !fits(k)) k *= 0.97;
-  return SHOW.fit = { k, x: mx, y: my };
+  return SHOW.fit = k;
 }
 function showTick(dt) {
   const g = SHOW.g; if (!g) return; SHOW.t += dt;
+  // Build the guns you haven't looked at yet, one at a time, so that choosing one never makes the picture stall.
+  if (SHOW.t > SHOW.next) { const id = Object.keys(WEAPONS).find(k => !VM.guns[k]?.ready); SHOW.next = id ? SHOW.t + 0.12 : Infinity; if (id) gunVM(id).group.visible = false; }
   const H = Math.tan(vmCamera.fov * Math.PI / 360), d = 1, w = 2 * H * vmCamera.aspect * d, side = $('gunhead').getBoundingClientRect(), stat = $('gunstat').getBoundingClientRect();
-  const cx = (side.left + side.right) / 2 / innerWidth, cy = (side.bottom + stat.top) / 2 / innerHeight, room = side.width / innerWidth * w * 0.8, fit = PHONE && stat.top > side.bottom + 40 ? showFit(g, side, stat, H) : null, k = fit ? fit.k : Math.min(1.5, room / g.box.l);
-  const slow = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : Math.sin(SHOW.t * 0.45) * (fit ? SHOW_SWING : 0.42); if (PHONE) showLight();
+  const small = PHONE && stat.top > side.bottom + 40, edge = small ? 10 : 0, L = side.left + edge, R = side.right - (small ? Math.max(10, TOUCH.insets.r) : 0), T = side.bottom + (small ? 4 : 0), B = stat.top - (small ? 6 : 0);
+  const k = small ? showFit(g, L, R, T, B, H) : Math.min(1.5, side.width / innerWidth * w * 0.8 / g.box.l);
+  const slow = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : Math.sin(SHOW.t * 0.45) * (small ? SHOW_SWING : 0.42); if (PHONE) showLight();
+  const at = showCentre(g, k, slow, (L + R) / innerWidth - 1, 1 - (T + B) / innerHeight, H, _showAt);
   SHOW.pivot.scale.setScalar(k); SHOW.pivot.rotation.set(0.1, Math.PI / 2 + 0.22 + slow, 0, 'XYZ');
-  SHOW.pivot.position.set(fit ? fit.x : (cx - 0.5) * w, fit ? fit.y : (0.5 - cy) * 2 * H * d, -d).sub(g.box.c.clone().multiplyScalar(k).applyEuler(SHOW.pivot.rotation));
+  SHOW.pivot.position.set(at.x, at.y, -d).sub(g.box.c.clone().multiplyScalar(k).applyEuler(SHOW.pivot.rotation));
 }
 function pickGun(id) {
-  const w = WEAPONS[id]; settings[w.slot] = id; saveSettings(); syncLoadout();
+  const w = WEAPONS[id]; if (settings[w.slot] === id) { lookGun(id); return; } settings[w.slot] = id; saveSettings(); syncLoadout(id);
   if (LOAD.from !== 'menu' && !game.spectate && !game.live && !player.dead) { player.give(loadoutGuns()); player.onSwitch(); }   // still in the countdown: take it now
 }
-function syncLoadout() {
+function syncLoadout(show = SHOW.id) {
   const [a, b] = loadoutGuns(); for (const c of document.querySelectorAll('.guncard')) { const on = c.dataset.gun === a.id || c.dataset.gun === b.id; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); c.lastElementChild.textContent = on ? 'Carrying' : `${WEAPONS[c.dataset.gun].mag} rounds`; }
   $('mload').innerHTML = `Loadout <small>${a.short} + ${b.short}</small>`; $('lsum').textContent = `Carrying ${a.short} and ${b.short}`;
-  if (SHOW.id) lookGun(SHOW.id);
+  if (show) lookGun(show);
 }
 function openLoadout() {
   if (game.state === 'loadout') return;
@@ -828,6 +855,11 @@ function menuView() {
   menuBox = box;
 }
 function frame(ts) {
+  if (BOOT.still && $('loading').classList.contains('hidden')) BOOT.still = 0;
+  if (BOOT.still && ts !== undefined) {   // the menu holds still while the loading screen fades out over it: both moving at once stuttered
+    if (game.state === 'menu' && ts < BOOT.still && BOOT.drawn++ > 1) { pollPad(0); lastTs = ts; requestAnimationFrame(frame); return; }
+    if (ts >= BOOT.still || game.state !== 'menu') BOOT.still = 0;
+  }
   if (PHONE && ts !== undefined) {   // keeps a timetable, so the average is right on any screen (measuring from the last picture gave 45 on a 90 Hz screen, 40 on an 80 Hz one)
     const step = 1000 / phoneFps(), late = ts - dueTs;
     if (late < -2.5 && late > -200) { requestAnimationFrame(frame); return; }
@@ -885,12 +917,26 @@ function frame(ts) {
 }
 
 // =====================================================================  boot
-rebuildWorld();
+const calmUntil = performance.now() + 3000;   // a slow or busy computer: after this it stops waiting and just gets on with it
+const inSteps = async g => {   // the screen gets a turn after every ~10 ms of work; phones run straight through: smooth enough, and quicker
+  const gl = renderer.getContext(), ch = new MessageChannel(), soon = () => new Promise(r => { ch.port1.onmessage = r; ch.port2.postMessage(0); }); let t = performance.now(), n = 0;
+  for (const _ of g) {
+    if (PHONE || document.hidden || performance.now() > calmUntil) continue;
+    // Wait until the graphics chip has really done this piece (reading a pixel back returns too early), but never for long.
+    const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), end = performance.now() + 250; gl.flush();
+    do await soon(); while (gl.getSyncParameter(s, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() < end && !gl.isContextLost());
+    gl.deleteSync(s); const now = performance.now(); BOOT.log?.push([n++, Math.round(now - t)]); if (now - t > 10) { await BOOT.breath(); t = performance.now(); }
+  }
+  ch.port1.close();
+};
+await BOOT.step('Building the map', 0.86, 1.6);
+await inSteps(worldSteps());
+await BOOT.step('Turning on the lights', 0.95);
 buildSky();
+if (!PHONE) await inSteps(warmUp());
 applyQuality();
 window.claude?.hot?.snapshot?.(() => ({ settings }));
-$('loading').classList.add('hidden');
-if (PHONE) $('spectate').textContent = 'Spectate';
 $('play').classList.remove('hidden'); $('fs').classList.remove('hidden'); $('msettings').classList.remove('hidden'); $('spectate').classList.remove('hidden');
 requestAnimationFrame(frame);
+requestAnimationFrame(() => requestAnimationFrame(BOOT.done)); setTimeout(BOOT.done, 1500); if (!PHONE) BOOT.still = performance.now() + 2500;   // BOOT.done ends it when the fade is over   // once the first picture is there (a hidden tab draws none)
 /*TEST_HOOK*/

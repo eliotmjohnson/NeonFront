@@ -18,8 +18,11 @@ def build(hook=''):
     lines = js.split('\n')
     imports = [l for l in lines if l.startswith('import ')]
     body = '\n'.join(l for l in lines if not l.startswith('import '))
-    script = importmap + '<script type="module">\n' + '\n'.join(imports) + '\n{\n' + body + '\n}\n</script>'
-    return shell.replace('<!--SCRIPT-->', script).replace('/*TEST_HOOK*/', hook)
+    urls = [i.split("'")[1] for i in imports]; base = 'https://cdn.jsdelivr.net/npm/three@%s/' % THREE
+    # The engine downloads alongside the page instead of after it.
+    pre = importmap + ''.join('<link rel="modulepreload" href="%s">\n' % (base + p) for p in ['build/three.module.js', 'build/three.core.js'] + ['examples/jsm/' + u[len('three/addons/'):] for u in urls if u.startswith('three/addons/')])
+    script = '<script type="module">\n' + '\n'.join(imports) + '\n{\n' + body + '\n}\n</script>'
+    return shell.replace('<!--PRELOAD-->', pre).replace('/*BOOT_TOTAL*/0', str(len(script) - 40)).replace('<!--SCRIPT-->', script).replace('/*TEST_HOOK*/', hook)
 
 
 if __name__ == '__main__':

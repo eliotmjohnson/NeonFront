@@ -56,6 +56,7 @@ async def ready(pg, settle=300):
     for attempt in (1, 2):
         try:
             await pg.wait_for_function('window.__ready === 1', timeout=30000, polling=100)
+            await pg.evaluate("document.getElementById('loading')?.classList.add('hidden')")   # it fades out over the first second
             break
         except Exception:
             if attempt == 2: raise

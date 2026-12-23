@@ -30,7 +30,8 @@ async def main():
         await pg.goto(f'http://localhost:{PORT}/{PAGE}'); await ready(pg); await pg.evaluate('window.__init()')
         import io; from PIL import Image
         async def sheet(name, shots, near=False):
-            nonlocal bad; ims = []; await pg.set_viewport_size({'width': 480, 'height': 560})
+            nonlocal bad; ims = []; await pg.set_viewport_size({'width': 480, 'height': 560}); await pg.wait_for_timeout(250)   # the canvas is emptied when its size changes
+           
             for n, team, view, gun in shots:
                 d = await pg.evaluate('a => window.__one(...a)', [n, team, view, gun, near]); ims.append(Image.open(io.BytesIO(await pg.screenshot(path='_s.png'))).convert('RGB'))
                 if d > 0.12: bad += 1; print('head off its hit area:', n, d, 'm')
@@ -43,7 +44,7 @@ async def main():
         await sheet('stances', [('adsDown', 0, 2, 'rifle'), ('crouch', 1, 2.2, 'rifle'), ('crouchAds', 0, 2, 'lancer'), ('crouchWalk', 1, 2.2, 'wasp'), ('prone', 0, 2, 'longbow'), ('prone', 1, 0.8, 'rifle'), ('slide', 0, 2, 'scatter'), ('jump', 1, 2.2, 'rifle')])
         await sheet('close', [('idle', 0, 2.5, 'rifle'), ('idle', 1, 3.6, 'kodiak'), ('ads', 1, 2.3, 'sidearm'), ('reload', 0, 2.6, 'rifle')], True)
         await sheet('guns', [('idle', i % 2, 1.75, g) for i, g in enumerate(G)], True)
-        await pg.set_viewport_size({'width': 1500, 'height': 640})
+        await pg.set_viewport_size({'width': 1500, 'height': 640}); await pg.wait_for_timeout(250)
         for f in (1, 0): await pg.evaluate(f'window.__fall({f}, "rifle")'); await pg.screenshot(path=f'soldiers_fall{f}.png')
         print(errs[:4] or 'no page errors', '| soldiers:', 'ALL PASS' if not bad and not errs else 'FAIL'); await b.close()
     srv.terminate()

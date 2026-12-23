@@ -1,23 +1,129 @@
-// =====================================================================  soldiers: one skinned model, recorded movement
+// =====================================================================  soldiers: armoured androids, drawn in code, moved by recorded clips
+// The shapes are built with GunBuilder (04g_guns.js) in centimetres and hang on a skeleton: every plate belongs to one bone, and a
+// whole soldier is one mesh with one material (paint and lamps are vertex colours), so it costs one draw call.
 // The body moves by blended motion clips (legs, hips, spine), sampled here straight into the skin's matrices; the arms are then
 // bent (two-bone maths) so the hands stay on the gun wherever it points, and the whole body is placed so the head sits in the
 // head hit area (rayHit, 04_combat.js) in every stance. Looks only: hits never depend on the pose.
 const SK = (() => {
-  const C = MODEL_META.clips, n = C.bones.length, ix = Object.fromEntries(C.bones.map((b, i) => [b, i])), q4 = a => new THREE.Quaternion(...a), TURN = new THREE.Quaternion(0, 1, 0, 0);   // the model faces +z, the game's soldiers -z
-  const inv = MODEL_META.soldier.inv.map(m => new THREE.Matrix4().fromArray(m)), bind = C.bones.map(b => TURN.clone().multiply(q4(C.bind[b]))), bindPos = C.bones.map(b => V3(...C.bindPos[b]).applyQuaternion(TURN));
-  return { ...C, n, ix, inv, bind, bindPos, TURN, rest: C.rest.map(r => V3(...r)), data: new Int16Array(MODEL_RAW.clips), step: 3 + n * 4, geo: { near: assetGeo('soldier', MODEL_META.soldier.near), far: assetGeo('soldier', MODEL_META.soldier.far) } };
+  const C = MODEL_META.clips, n = C.bones.length, ix = Object.fromEntries(C.bones.map((b, i) => [b, i])), q4 = a => new THREE.Quaternion(...a), TURN = new THREE.Quaternion(0, 1, 0, 0);   // the clips face +z, the game's soldiers -z
+  const bind = C.bones.map(b => TURN.clone().multiply(q4(C.bind[b]))), bindPos = C.bones.map(b => V3(...C.bindPos[b]).applyQuaternion(TURN)), rest = C.rest.map(r => V3(...r));
+  // The android is broader than the person who was recorded: shoulders further out, arms a little longer.
+  for (const [s, x] of [['Left', -1], ['Right', 1]]) { const a = ix[s + 'Arm'], p = C.parent[a]; rest[a].copy(V3(x * 0.235, 1.445, 0.03).sub(bindPos[p]).applyQuaternion(bind[p].clone().invert())); rest[ix[s + 'ForeArm']].setLength(0.3); rest[ix[s + 'Hand']].setLength(0.295); }
+  for (let i = 1; i < n; i++) bindPos[i].copy(rest[i]).applyQuaternion(bind[C.parent[i]]).add(bindPos[C.parent[i]]);
+  const inv = bind.map((q, i) => new THREE.Matrix4().compose(bindPos[i], q, V3(1, 1, 1)).invert());
+  return { ...C, n, ix, inv, bind, bindPos, TURN, rest, data: new Int16Array(MODEL_RAW.clips), step: 3 + n * 4 };
 })();
-// near and far shapes have their own small texture sheets (baked from the full model, 239,000 triangles)
-const BOT_MAT = [0, 1].map(team => ['near', 'far'].map(k => { const T = MODEL_MAPS, orm = T[`s_${k}_orm`]; return giLit(glowMask(new THREE.MeshStandardMaterial({ map: T[`s_${k}_${team ? 'red' : 'cyan'}`], normalMap: T[`s_${k}_normal`] || null, roughnessMap: orm, metalnessMap: orm, metalness: 1, roughness: 1 }), TEAM_GLOW[team]), { off: 0.1 }); }));
 const SKB = SK.ix, SPINE = [SKB.Spine02, SKB.Spine01, SKB.Spine], HEAD_C = V3(0, 0.1, -0.015);   // middle of the head from its joint
 // Reference directions of the arms as modelled: along the bone, and the side the elbow points to; for hands the fingers and the palm.
 const _bx = V3(), _by = V3(), _bz = V3(), _bm = new THREE.Matrix4();
 function basisQ(out, along, side) { _by.copy(along).normalize(); _bz.copy(side).addScaledVector(_by, -side.dot(_by)).normalize(); _bx.crossVectors(_by, _bz); return out.setFromRotationMatrix(_bm.makeBasis(_bx, _by, _bz)); }
 const ARMS = ['Left', 'Right'].map(s => {
   const [u, f, h] = ['Arm', 'ForeArm', 'Hand'].map(k => SKB[s + k]), P = SK.bindPos, back = V3(0, 0, 1), H = SK['hand' + s[0]], at = (b, a, side) => basisQ(new THREE.Quaternion(), a, side).invert().multiply(SK.bind[b]);
-  return { u, f, h, A: P[u].distanceTo(P[f]), B: P[f].distanceTo(P[h]), qu: at(u, P[f].clone().sub(P[u]), back), qf: at(f, P[h].clone().sub(P[f]), back), qh: at(h, V3(...H.d).applyQuaternion(SK.TURN), V3(...H.p).applyQuaternion(SK.TURN)) };
+  const fing = V3(...H.d).applyQuaternion(SK.TURN), palm = V3(...H.p).applyQuaternion(SK.TURN);
+  return { u, f, h, fing, palm, A: P[u].distanceTo(P[f]), B: P[f].distanceTo(P[h]), qu: at(u, P[f].clone().sub(P[u]), back), qf: at(f, P[h].clone().sub(P[f]), back), qh: at(h, fing, palm) };
 });
 const LEGS = ['Left', 'Right'].map(s => { const [u, l, f, t] = ['UpLeg', 'Leg', 'Foot', 'ToeBase'].map(k => SKB[s + k]); return { u, l, f, t, A: SK.bindPos[u].distanceTo(SK.bindPos[l]), B: SK.bindPos[l].distanceTo(SK.bindPos[f]) }; });
+
+// ---- the armour. Body and head parts are placed as (forward, right, up) from the floor in the standing pose; limbs from their joint,
+// hanging straight down. lod: the lighter shape for soldiers further away.
+function androidShape(team, lod) {
+  const M = ARMOR_MAT, b = new GunBuilder(lod); b.fine = 0.62; const C = armorTints(team), both = [-1, 1], bones = [], out = [];
+  // Everything drawn in fn belongs to this bone. at: joint, down: which way the limb runs, fwd: its front.
+  const on = (bone, fn, at = null, down = null, fwd = V3(0, 0, -1)) => {
+    if (at) { const y = down.clone().normalize().negate(), z = fwd.clone().addScaledVector(y, -fwd.dot(y)).normalize().negate(), x = V3().crossVectors(y, z); b.frame = new THREE.Matrix4().makeBasis(x, y, z).setPosition(at.clone().multiplyScalar(100)); } else b.frame = null;
+    fn(); const n = (b.b.get(M)?.p.length ?? 0) / 3; while (bones.length < n) bones.push(bone);
+  };
+  const paint = c => { b.tint = c; b.lamp = false; return b; }, lamp = () => { b.tint = C.lamp; b.lamp = true; return b; }, P = SK.bindPos;
+  const shell = (c, rings, o) => paint(c).loft(M, rings, { pow: 3.2, seg: 20, sub: 2, ...o });
+
+  on(SKB.Hips, () => {
+    shell(C.dark, [[90, 0, 0, 7, 9], [94, 0, 0, 9.5, 13], [102, 0, 0, 10, 14.5], [108, 0, 0, 9, 13]]);
+    paint(C.armor).slab(M, [[-7.5, 107], [7.5, 107], [8.5, 101], [4.5, 90], [2.5, 86.5], [-2.5, 86.5], [-4.5, 90], [-8.5, 101]], 9.5, 4, { axis: 'f', bevel: 1, round: 1.5 }); paint(C.plate).slab(M, [[-4.6, 105], [4.6, 105], [5.2, 101], [2.6, 92.5], [-2.6, 92.5], [-5.2, 101]], 11.4, 2, { axis: 'f', bevel: 0.6, round: 1 });
+    paint(C.armor).slab(M, [[-9, 107], [9, 107], [10, 100], [5, 92], [-5, 92], [-10, 100]], -9.5, 4, { axis: 'f', bevel: 1, round: 1.5 });
+    for (const s of both) { paint(C.armor).slab(M, [[-7, 108], [7, 108], [8.5, 102], [5.5, 94], [-4.5, 94], [-8.5, 101]], s * 15.4, 3.2, { bevel: 1, round: 1.6 }); paint(C.plate).slab(M, [[-4, 106], [4.6, 106], [5.4, 102], [3, 97.5], [-3, 97.5], [-5.4, 102]], s * 17, 1.6, { bevel: 0.5, round: 1 }); paint(C.dark).box(M, [9.6, s * 10.4, 103.5], [4, 4.6, 6], { bevel: 0.9 }); paint(C.steel).box(M, [11.8, s * 10.4, 105], [0.5, 2, 1], { bevel: 0.15 }); }
+  });
+  on(SKB.Spine02, () => { for (const u of [107.5, 111, 114.5]) shell(C.dark, [[u - 1.9, 0, 0, 8.4, 12], [u, 0, 0, 9.4, 13.2], [u + 1.9, 0, 0, 8.4, 12]], { pow: 2.6 }); for (const s of both) paint(C.armor).box(M, [8.6, s * 4.9, 111.4], [3, 8.6, 6], { bevel: 1, top: [1.06, 1] }); });
+  on(SKB.Spine01, () => {
+    shell(C.dark, [[113, 0, 0, 8.6, 12.4], [118, 0, 0, 10, 14.5], [124, 0, 0, 11, 16.5]]);
+    for (const s of both) { paint(C.armor).slab(M, [[s * 0.6, 116], [s * 0.6, 123], [s * 14, 125], [s * 14.6, 119.5], [s * 11, 115]], 10, 4, { axis: 'f', bevel: 1, round: 1.4 }); paint(C.armor).slab(M, [[-7, 124], [8, 124], [6.6, 115], [-5, 115]], s * 14.6, 3, { bevel: 1, round: 1.4 }); }
+  });
+  on(SKB.Spine, () => {
+    shell(C.armor, [[118, 0, 0, 9, 14], [122, 0, 0, 12, 18], [130, 0.4, 0, 13.6, 20.5], [139, 0, 0, 13.6, 21], [145, -1, 0, 11.6, 18.5], [149, -2, 0, 8.6, 12.5], [150.6, -2, 0, 6, 8]], { seg: 26 });
+    for (const s of both) {
+      const X = l => l.map(([r, u]) => [r * s, u]);
+      paint(C.plate).slab(M, X([[1.1, 128], [1.1, 135.2], [16.8, 135.2], [17.8, 131], [15.4, 125], [7, 123]]), 13.7, 3.6, { axis: 'f', bevel: 1.1, round: 1.6 }).slab(M, X([[1.1, 140], [1.1, 146], [11, 147.6], [16.4, 144.6], [17.2, 140]]), 12.8, 3.6, { axis: 'f', bevel: 1.1, round: 1.6 });
+      for (const u of [127.6, 129.3]) paint(C.dark).box(M, [15.55, s * 9.4, u], [0.3, 8 - (129.3 - u) * 0.6, 0.7], { bevel: 0.05 });
+      paint(C.steel).tube(M, [15.2, s * 14, 131.8], [[0, 0.95], [0.55, 0.95], [0.75, 0.7], [0.75, 0]], 'f', 10);
+      // Straps over the shoulder to the pack.
+      paint(C.dark).slab(M, [[10, 144], [12.6, 147.6], [6, 151.8], [-8, 151.4], [-13, 147], [-12, 143], [-7, 148.4], [5, 148.8]], s * 11, 4, { bevel: 0.5, round: 1 });
+    }
+    // The light bar across the chest, sunk between the plates.
+    paint(C.dark).slab(M, [[-14.6, 135.6], [-13.4, 139.8], [13.4, 139.8], [14.6, 135.6]], 13.4, 2.6, { axis: 'f', bevel: 0.3, round: 0.6 }); lamp().slab(M, [[-12.6, 136.7], [-12, 138.8], [12, 138.8], [12.6, 136.7]], 14.3, 1.6, { axis: 'f', bevel: 0.1, round: 0.4 });
+    paint(C.dark).loft(M, [[146.5, -1.4, 0, 9.4, 11], [151, -1.6, 0, 9.2, 10], [154, -1.8, 0, 8.4, 8.8], [154.6, -1.8, 0, 7, 7.4]], { pow: 2.4, seg: 18, sub: 2 });
+    // Jet pack: a spine between two engines.
+    paint(C.dark).box(M, [-14.5, 0, 131], [6, 27, 26], { bevel: 1.8 }); paint(C.armor).slab(M, [[-13, 146.5], [-20, 146], [-24.5, 140], [-24.5, 126], [-20, 117.5], [-13, 116.5]], 0, 14, { bevel: 1.6, round: 2.4 }); paint(C.plate).slab(M, [[-3.6, 143], [3.6, 143], [5, 139], [5, 129], [2.6, 124], [-2.6, 124], [-5, 129], [-5, 139]], -24.4, 2, { axis: 'f', bevel: 0.7, round: 1.2 });
+    for (const u of [138, 135.4, 132.8]) paint(C.dark).box(M, [-25.5, 0, u], [0.3, 5.4, 0.9], { bevel: 0.05 });
+    for (const s of both) {
+      const E = [-21, s * 12.6]; paint(C.armor).tube(M, [...E, 115], [[0, 4.9], [1.4, 5.7], [3, 6], [9.4, 6]], 'u', 22); paint(C.steel).tube(M, [...E, 124.4], [[0, 6], [0.2, 6.35], [3.4, 6.35], [3.6, 6]], 'u', 22); paint(C.plate).tube(M, [...E, 128], [[0, 6], [11.6, 6], [14.2, 5.4], [16.2, 4], [17.2, 1.9], [17.5, 0]], 'u', 22);
+      paint(C.dark).tube(M, [...E, 109], [[0, 5.3], [2.2, 4.9], [5.4, 3.9], [6.4, 4.9]], 'u', 20).tube(M, [...E, 109.4], [[0, 5], [3, 3.6]], 'u', 20); lamp().tube(M, [...E, 110.2], [[0, 0], [0.05, 3.9], [1.4, 3.7]], 'u', 16);
+      paint(C.dark).box(M, [-26.9, s * 12.6, 133.4], [0.9, 3, 12.6], { bevel: 0.3 }); lamp().box(M, [-27.3, s * 12.6, 133.4], [0.5, 1.5, 10.6], { bevel: 0.1 });
+      paint(C.steel).tube(M, [-17, s * 7.6, 121], [[0, 0.9], [18, 0.9]], 'u', 8);
+    }
+  });
+  // Shoulders in team paint over a plated lip.
+  both.forEach((s, i) => on(SKB[['LeftShoulder', 'RightShoulder'][i]], () => {
+    shell(C.dark, [[137, -2.6, s * 23, 5, 5], [143, -2.6, s * 23.4, 6.6, 6], [148, -2.6, s * 22, 5, 5]], { pow: 2.2, seg: 14 });
+    shell(C.plate, [[136.6, -2.6, s * 27.6, 8.6, 4.6], [138, -2.6, s * 27.4, 9.4, 5.6], [142, -2.6, s * 26.6, 10, 7], [144, -2.6, s * 26, 9.6, 7]], { pow: 2.8 });
+    shell(C.paint, [[141.4, -2.6, s * 26.6, 10.4, 7.4], [143, -2.6, s * 26.6, 10.8, 7.8], [147.6, -2.6, s * 25.6, 10.2, 7.8], [150.4, -2.6, s * 24, 8.2, 6.6], [151.2, -2.6, s * 23.4, 6.6, 5.4], [151.4, -2.6, s * 23.4, 0.4, 0.4]], { pow: 3.6 }); paint(C.plate).slab(M, [[-10.6, 147], [-7.4, 151.6], [2.2, 151.6], [5.4, 147], [3.4, 147], [1.2, 150.2], [-6.4, 150.2], [-8.6, 147]], s * 25.4, 3, { bevel: 0.4, round: 0.8 });
+    paint(C.dark).box(M, [-2.6, s * 34.05, 144.4], [8, 0.5, 0.9], { bevel: 0.1 });
+  }));
+  on(SKB.neck, () => { for (const u of [150.5, 153, 155.5, 158]) paint(C.dark).tube(M, [-2.2, 0, u - 1.3], [[0, 5.6], [0.6, 6.3], [2, 6.3], [2.6, 5.6]], 'u', 16); });
+  on(SKB.Head, () => {
+    const F = -2; shell(C.armor, [[157.6, F - 0.6, 0, 6, 5.6], [160, F, 0, 9.6, 8.2], [165, F, 0, 11.2, 9.6], [171, F - 0.2, 0, 11.6, 10], [176, F - 0.8, 0, 10.8, 9.2], [179.4, F - 1.6, 0, 8, 6.8], [181, F - 2, 0, 4.4, 3.8], [181.4, F - 2, 0, 0.4, 0.4]], { pow: 2.7, seg: 26 });
+    // Visor: a dark recess right across the face with the glowing band in it, brow above, jaw below.
+    const wrap = (c, rings, a, o) => (c ? paint(c) : lamp()).loft(M, rings, { pow: 2.7, seg: 16, sub: 1, a0: -a, a1: a, ...o });
+    wrap(C.dark, [[165.6, F, 0, 11.3, 9.7], [166, F, 0, 12, 10.2], [173.6, F, 0, 12.2, 10.4], [174, F, 0, 11.4, 9.8]], 1.45); wrap(null, [[167.7, F, 0, 12.1, 10.3], [168, F, 0, 12.6, 10.7], [171.9, F, 0, 12.7, 10.8], [172.2, F, 0, 12.2, 10.4]], 1.22);
+    wrap(C.plate, [[173.4, F, 0, 12.4, 10.5], [173.8, F, 0, 13.7, 11.2], [175.6, F, 0, 13.2, 10.9], [177.6, F - 0.6, 0, 10.8, 9.2]], 1.3); wrap(C.plate, [[157.8, F, 0, 9.6, 7.4], [158.4, F, 0, 11, 8.2], [163, F, 0, 12.7, 9.9], [166, F, 0, 12.6, 10.4], [166.4, F, 0, 11.6, 9.8]], 1.05);
+    for (const s of both) for (const u of [160.4, 162.1]) paint(C.dark).box(M, [F + 11.4, s * 3, u], [1.6, 3, 0.8], { bevel: 0.1 });
+    paint(C.plate).slab(M, [[7, 177.4], [3, 180.8], [-5, 182.7], [-11, 179.6], [-13.8, 173], [-13, 168], [-11, 168], [-11, 173], [-8, 178], [2, 179]], 0, 4.4, { bevel: 0.7, round: 1.2 });
+    for (const s of both) { paint(C.plate).tube(M, [F - 1.4, s * 9, 169.4], [[0, 4.7], [s * 1.5, 4.7], [s * 2.1, 4], [s * 2.1, 0]], 'r', 20); paint(C.paint).tube(M, [F - 1.4, s * 11, 169.4], [[0, 2.7], [s * 0.5, 2.7], [s * 0.7, 2.3], [s * 0.7, 0]], 'r', 16); }
+    paint(C.dark).tube(M, [F - 5.4, 9.8, 172], [[0, 1.1], [4, 1.1], [4.2, 0.6], [14, 0.35], [14, 0]], 'u', 8); shell(C.dark, [[156.5, F - 6, 0, 4, 6], [162, F - 7, 0, 5.4, 7.6], [167, F - 7.4, 0, 4.8, 7]], { seg: 14 });
+  });
+  both.forEach((s, i) => {
+    const A = ARMS[i], L = LEGS[i], along = (a, z) => P[z].clone().sub(P[a]);
+    on(A.u, () => {
+      paint(C.dark).tube(M, [0, 0, -30], [[0, 0], [0, 4.4], [24, 5], [30, 5.4], [33, 4], [34, 0]], 'u', 16); shell(C.armor, [[-25, 0, 0, 5, 4.8], [-24, 0, 0, 5.7, 5.4], [-14, 0, 0, 6.3, 5.9], [-6, 0, 0, 5.8, 5.6], [-5, 0, 0, 5, 4.8]], { seg: 18 });
+      paint(C.plate).slab(M, [[-3.6, -7], [3.6, -7], [4.2, -11], [2.8, -21.6], [-2.8, -21.6], [-4.2, -11]], s * 5.9, 1.5, { bevel: 0.5, round: 1 });
+    }, P[A.u], along(A.u, A.f));
+    on(A.f, () => {
+      paint(C.dark).tube(M, [0, 0, -29.5], [[0, 3.4], [1, 3.8], [22, 4.4], [30, 5], [33, 3.6], [34, 0]], 'u', 16); foreArmor(b, M, C, s);
+      paint(C.armor).loft(M, [[-4.6, -4.6, 0, 1, 3], [-2, -5.2, 0, 1.8, 4], [2, -5.2, 0, 1.8, 4], [4, -4.6, 0, 1, 2.8]], { pow: 2.6, seg: 14, sub: 2 });   // elbow cap
+    }, P[A.f], along(A.f, A.h));
+    { const y = A.palm.clone().negate(), z = A.fing.clone().addScaledVector(y, -A.fing.dot(y)).normalize().negate(); b.frame = new THREE.Matrix4().makeBasis(V3().crossVectors(y, z), y, z).setPosition(P[A.h].clone().multiplyScalar(100)); const fr = b.frame; gauntlet(b, M, C, s, i ? [0.95, 1.15, 0.75] : [0.6, 0.95, 0.7]); b.frame = fr; const n = b.b.get(M).p.length / 3; while (bones.length < n) bones.push(A.h); }
+    on(L.u, () => {
+      paint(C.dark).tube(M, [0, 0, -38], [[0, 0], [0, 5.4], [30, 6.8], [38, 7], [42, 5], [43, 0]], 'u', 18); shell(C.armor, [[-32.5, 0.4, 0, 6.4, 5.8], [-31.5, 0.4, 0, 7.2, 6.6], [-18, 0.4, 0, 8.2, 7.6], [-7, 0, 0, 8.6, 8], [-5, 0, 0, 7.6, 7]], { seg: 20 });
+      paint(C.plate).slab(M, [[-4.6, -7], [4.6, -7], [5.6, -12], [4, -27], [2, -30], [-2, -30], [-4, -27], [-5.6, -12]], 8.3, 2.4, { axis: 'f', bevel: 0.9, round: 1.4 }); paint(C.dark).box(M, [9.55, 0, -13], [0.3, 5.6, 0.8], { bevel: 0.05 });
+      paint(C.plate).slab(M, [[-4.4, -5], [4.8, -5], [5.6, -10], [3.6, -22], [-2.8, -22], [-5.2, -11]], s * 8.1, 1.8, { bevel: 0.6, round: 1.2 }); paint(C.paint).slab(M, [[-2.6, -8], [3, -8], [2.4, -11.4], [-2.2, -11.4]], s * 9, 0.7, { bevel: 0.2, round: 0.6 });
+    }, P[L.u], along(L.u, L.l));
+    on(L.l, () => {
+      paint(C.dark).tube(M, [0, 0, -44], [[0, 3.6], [6, 4], [34, 5.6], [42, 5.8], [46, 5.2], [47, 0]], 'u', 18);
+      shell(C.armor, [[-41, 0, 0, 5.2, 4.8], [-40, 0, 0, 6, 5.6], [-24, -0.6, 0, 7, 6.4], [-14, -1.2, 0, 7.8, 6.8], [-7.5, -0.8, 0, 7, 6.2], [-6.5, -0.8, 0, 6, 5.4]], { seg: 20 });
+      shell(C.plate, [[-7.4, 4.6, 0, 2, 3.6], [-6, 5, 0, 3.4, 5.4], [0, 5, 0, 4, 6.2], [4.6, 4.6, 0, 3, 5], [6, 4, 0, 1.4, 3]], { pow: 2.8, seg: 18 }); paint(C.dark).box(M, [8.9, 0, 0.4], [0.4, 5, 0.9], { bevel: 0.05 });   // knee
+      paint(C.plate).slab(M, [[-3.6, -9.6], [3.6, -9.6], [4.6, -14], [3, -33], [1.4, -36], [-1.4, -36], [-3, -33], [-4.6, -14]], 6.6, 2.4, { axis: 'f', bevel: 0.9, round: 1.2 }); paint(C.steel).box(M, [-7.8, 0, -17], [1.6, 4, 13], { bevel: 0.5 });
+      for (const k of both) paint(C.steel).tube(M, [-4.6, k * 5.2, -40], [[0, 0.8], [9, 0.8]], 'u', 6);
+    }, P[L.l], along(L.l, L.f));
+    // Boots: heel and instep on the foot, the toe cap on the toes. Drawn from the ankle joint, 14.8 cm up.
+    const toe = V3().subVectors(P[L.t], P[L.f]).setY(0), len = toe.length() * 100, dn = V3(0, -1, 0);
+    on(L.f, () => {
+      paint(C.dark).slab(M, [[-8.4, -10.8], [-9, -14.2], [-8, -14.8], [len + 1, -14.8], [len + 1, -11.2], [4, -10.4]], 0, 10.8, { bevel: 0.6, round: 0.8 }); paint(C.armor).slab(M, [[-7.8, -10.8], [-7.2, -4], [-5, -0.6], [4.4, -0.6], [6.4, -4.6], [len + 1.4, -8.6], [len + 1.4, -11.4]], 0, 10, { bevel: 1.6, round: 2 });
+      paint(C.plate).box(M, [5.8, 0, -6], [10, 7.4, 2.4], { pitch: -34, bevel: 0.8 }); for (const k of both) paint(C.plate).tube(M, [-1, k * 4.4, -3.4], [[0, 3], [k * 1.6, 3], [k * 2, 2.5], [k * 2, 0]], 'r', 14); shell(C.dark, [[-6, -0.4, 0, 5.6, 5.2], [1, -0.4, 0, 5.6, 5.2], [4, -0.2, 0, 4.8, 4.4]], { seg: 14 }); shell(C.armor, [[-5, -0.6, 0, 5.8, 5.4], [-4, -0.6, 0, 6.5, 5.9], [0.4, -0.6, 0, 6.5, 5.9], [1.2, -0.6, 0, 5.8, 5.3]], { seg: 16, sub: 1 });
+    }, P[L.f], dn, toe);
+    on(L.t, () => { const g = -P[L.t].y * 100; paint(C.dark).slab(M, [[-1.4, g + 3.4], [-1.4, g], [7.6, g], [9, g + 1.4], [9, g + 2.8], [6, g + 3.4]], 0, 10.6, { bevel: 0.6, round: 0.9 }); paint(C.plate).slab(M, [[-2, g + 3], [-2, g + 6.6], [2.6, g + 6.2], [7.4, g + 4.4], [8.4, g + 2.8]], 0, 10, { bevel: 1.3, round: 1.6 }); }, P[L.t], dn, toe);
+  });
+  const g = b.merged(bones), T = g.attributes.tag, n = T.count, J = new Uint8Array(n * 4), W = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { J[i * 4] = T.array[i]; W[i * 4] = 255; }
+  g.deleteAttribute('tag'); g.setAttribute('skinIndex', new THREE.BufferAttribute(J, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4, true)); return g;
+}
+const ANDROID = [[], []], androidGeo = (team, far) => ANDROID[team][+far] ??= androidShape(team, far ? 2 : 0);
 
 // ---- blending clips: addClip(name, where in it 0..1, weight), then endClips
 const mixQ = new Float32Array(SK.n * 4), mixH = V3(); let mixW = 0;
@@ -45,7 +151,7 @@ function reach(m, a, mid, end, A, B, goal, pole) {
 
 function buildBotModel(team) {
   const g = new THREE.Group(), root = new THREE.Group(), gun = new THREE.Group(); g.add(root); root.add(gun);
-  const bones = SK.bones.map(() => new THREE.Bone()), skel = new THREE.Skeleton(bones, SK.inv), mesh = new THREE.SkinnedMesh(SK.geo.near, BOT_MAT[team][0]);
+  const bones = SK.bones.map(() => new THREE.Bone()), skel = new THREE.Skeleton(bones, SK.inv), mesh = new THREE.SkinnedMesh(androidGeo(team, false), ARMOR_MAT);
   mesh.bindMode = THREE.DetachedBindMode; mesh.bind(skel, new THREE.Matrix4()); mesh.castShadow = mesh.receiveShadow = true; mesh.boundingSphere = new THREE.Sphere(V3(0, 0.8, 0), 1.7);
   skel.computeBoneTexture(); skel.update = () => {};   // the pose writes the matrices itself (writeSkin)
   const body = new THREE.Mesh(...worldGun('rifle').geo); body.castShadow = true; gun.add(body); root.add(mesh); scene.add(g);
@@ -56,7 +162,7 @@ function buildBotModel(team) {
 const DETAIL_M = { ultra: 30, high: 16, medium: 10, low: 6 };
 function modelDetail(m) {
   const d = m.group.position.distanceTo(camera.position) * Math.tan(camera.fov * Math.PI / 360) / 0.75, lim = DETAIL_M[settings.quality] || 15, far = d > lim * (m.far ? 0.92 : 1);
-  if (far !== m.far) { m.far = far; m.mesh.geometry = far ? SK.geo.far : SK.geo.near; m.mesh.material = BOT_MAT[m.team][+far]; }
+  if (far !== m.far) { m.far = far; m.mesh.geometry = androidGeo(m.team, far); }
 }
 // Puts another gun in a soldier's hands (shapes: worldGun in 04h_arsenal.js).
 function setModelGun(m, id) { if (m.gunId === id) return; m.gunId = id; const W = worldGun(id); m.body.geometry = W.geo[0]; m.body.material = W.geo[1]; m.muzzleBase.copy(W.muzzle); m.pistol = W.pistol; }

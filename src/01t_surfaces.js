@@ -1,3 +1,4 @@
+await BOOT.step('Painting the surfaces', 0.66);
 // =====================================================================  surfaces: colour, bumps, shine and wear, all drawn in code
 // Each surface is painted in layers with the same layout: colour, height (turned into a normal map, so seams, bevels
 // and rivets catch the light), roughness, and a mask that says what it's made of and where it gets worn or dirty.
