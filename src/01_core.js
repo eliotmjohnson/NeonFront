@@ -1,9 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 // =====================================================================  constants & helpers
 const $ = id => document.getElementById(id);
@@ -47,13 +45,16 @@ delete settings.learn;
 // The chosen map also rides in the page address, so switching maps works even where storage is blocked.
 { const m = /map=(\w+)/.exec(location.hash || ''); if (m) settings.map = m[1]; }
 { const m = /mode=(\w+)/.exec(location.hash || ''); if (m) settings.mode = m[1]; }
+if (!['ultra', 'high', 'medium', 'low'].includes(settings.quality)) settings.quality = 'high';
 function saveSettings() { try { localStorage.setItem('neonfront.settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } }
 const QUALITY = {
   // mp: most rendered megapixels. A big fullscreen window keeps the same cost as a large window instead of
   // quietly rendering 2-3x the pixels (a 1728x1117 Retina screen at 1.5x would be 4.3 MP).
-  high: { pr: 1.5, shadows: 2048, bloom: true, city: 240, mp: 3.3 },
-  medium: { pr: 1.25, shadows: 1024, bloom: true, city: 160, mp: 2.4 },
-  low: { pr: 1, shadows: 0, bloom: false, city: 90, mp: 1.6 },
+  // ao: corner shading samples; fine: corner shading at full size (too slow on an M1 Pro); extra: floor reflections and sun shafts; floor: fps below which the resolution drops.
+  ultra: { pr: 2, shadows: 4096, bloom: true, ao: 10, extra: true, city: 240, mp: 3.1, floor: 56 },
+  high: { pr: 1.5, shadows: 2048, bloom: true, ao: 6, city: 240, mp: 2.75 },
+  medium: { pr: 1.25, shadows: 1024, bloom: true, ao: 4, city: 160, mp: 2.4 },
+  low: { pr: 1, shadows: 0, bloom: false, ao: 0, city: 90, mp: 1.6 },
 };
 
 // =====================================================================  weapons
@@ -283,6 +284,51 @@ const PADS = [];
 // Straight across only, with a cell to run up from and a cell to spare behind the landing.
 // Links with `box` go over a box instead ('c' low cover: jump; 'm' tall: double jump), on every map.
 const JUMP_LINKS = new Map();
+const SLOPE = 0.32;   // how much is cut off the top edges of a sloped case (m)
+// Cut blocks: a block's box can have pieces cut off, so a map isn't all squares. b.cut = planes [nx, ny, nz, d]:
+// solid only where nx*x + ny*y + nz*z <= d. Movement, bullets, grenades, sight, shadows, the minimap and the models all use them.
+// b.corners: rounded or cut corners [{ sx, sz, R, n }] (n flat facets over a quarter circle of radius R). Pieces are only ever taken off,
+// so every path through the grid stays open. b.sloped: only cut higher up (for feet it's still the whole box). b.pod: cover drawn from its outline.
+// Every map gets this. Its style follows from the kind of map: dock (rounded, industrial), office (smooth round columns), space (angular hull plates).
+const mapStyle = (d = MAP_DEF) => d.space ? 'space' : d.indoor ? 'office' : 'dock';
+const CORNERS = {   // [R, n] by kind of block; end: a wall that ends here
+  dock: { H: [1.5, 4], P: [1.1, 3], '#': [0.9, 1], end: [1.3, 4] },
+  office: { H: [1.4, 5], P: [1.1, 4], '#': [1.2, 5], end: [1.4, 6], m: [1.2, 5], mm: [0.9, 4], c: [0.7, 4] },
+  space: { H: [1.1, 1], P: [1, 1], '#': [1, 1], end: [1.4, 2], m: [0.703, 1] },
+};
+const BLOCK_AT = new Map();
+const cornerPts = (b, c) => { const cx = (c.sx > 0 ? b.maxx : b.minx) - c.sx * c.R, cz = (c.sz > 0 ? b.maxz : b.minz) - c.sz * c.R; return Array.from({ length: c.n + 1 }, (_, i) => { const a = i / c.n * Math.PI / 2; return [cx + c.sx * c.R * Math.cos(a), cz + c.sz * c.R * Math.sin(a)]; }); };
+function shapeBlocks() {
+  BLOCK_AT.clear(); for (const b of BLOCKS) BLOCK_AT.set(b.cy * MAP.w + b.cx, b);
+  const style = mapStyle(), Q = CORNERS[style], open = (x, y) => !'#WHP'.includes(MAP.at(x, y));
+  const cutCorners = (b, [R, n], ok) => {
+    b.corners = []; for (const sx of [1, -1]) for (const sz of [1, -1]) if (ok(sx, sz)) b.corners.push({ sx, sz, R, n });
+    if (!b.corners.length) { b.corners = null; return; }
+    b.cut = b.corners.flatMap(c => { const v = cornerPts(b, c); return v.slice(1).map((q, i) => { const a = (i + 0.5) / c.n * Math.PI / 2, nx = c.sx * Math.cos(a), nz = c.sz * Math.sin(a); return [nx, 0, nz, nx * q[0] + nz * q[1]]; }); });
+  };
+  for (const b of BLOCKS) {
+    const { cx: x, cy: y, kind: k } = b, p = MAP.toWorld(x, y), pick = Math.min(y * MAP.w + x, (MAP.h - 1 - y) * MAP.w + MAP.w - 1 - x) * 3 % 5;   // pick: the same for a cell and the one opposite it
+    const next = (dx, dy) => MAP.at(x + dx, y + dy) === k, alone = !next(1, 0) && !next(-1, 0) && !next(0, 1) && !next(0, -1);
+    if (k === '#' || k === 'H' || k === 'P') cutCorners(b, k === '#' && [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, c]) => open(x + a, y + c)).length >= 3 ? Q.end : Q[k], (sx, sz) => open(x + sx, y) && open(x, y + sz));
+    else if (style === 'dock' && k === 'm' && alone && (x * 5 + y * 3) % 5 < 3) {   // a round tank
+      b.tank = true; b.cut = Array.from({ length: 16 }, (_, i) => { const a = (i + 0.5) / 16 * Math.PI * 2, nx = Math.cos(a), nz = Math.sin(a); return [nx, 0, nz, nx * p.x + nz * p.z + 1.2 * Math.cos(Math.PI / 16)]; });
+    } else if (style === 'dock' && k === 'c' && (y * 5 + (MAP.at(x - 1, y) === 'c' ? x - 1 : x) * 3) % 5 < 2) {   // a concrete barrier, narrower towards the top
+      const h = b.maxy, base = 0.36, top = 0.16, l = Math.hypot(h, base - top); b.barrier = b.sloped = true; b.minz = p.z - base; b.maxz = p.z + base;
+      b.cut = [1, -1].map(s => [0, (base - top) / l, s * h / l, (s * p.z * h + base * h) / l]);
+    } else if (style === 'office' && (k === 'm' || k === 'c')) { b.pod = true; cutCorners(b, k === 'm' && !alone ? Q.mm : Q[k], (sx, sz) => !next(sx, 0) && !next(0, sz)); }   // round pods, curved desks
+    else if (style === 'space' && k === 'm' && alone && pick < 4) { b.pod = true; cutCorners(b, Q.m, () => true); }   // an eight-sided cargo pod
+    else if (style === 'space' && k === 'c' && pick < 3) {   // a case with its top edges cut off at 45 degrees
+      const S = Math.SQRT1_2, e = SLOPE; b.pod = b.sloped = true; b.cut = [[1, 0, b.maxx], [-1, 0, -b.minx], [0, 1, b.maxz], [0, -1, -b.minz]].map(([nx, nz, d]) => [nx * S, S, nz * S, (d + b.maxy - e) * S]);
+    }
+  }
+}
+// The outline of a block seen from above, going round it once: [[x, z], ...].
+function blockPoly(b) {
+  if (b.tank) { const x = (b.minx + b.maxx) / 2, z = (b.minz + b.maxz) / 2; return Array.from({ length: 16 }, (_, i) => [x + 1.2 * Math.cos(i / 8 * Math.PI), z + 1.2 * Math.sin(i / 8 * Math.PI)]); }
+  return [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sx, sz]) => { const c = b.corners?.find(q => q.sx === sx && q.sz === sz); if (!c) return [[sx > 0 ? b.maxx : b.minx, sz > 0 ? b.maxz : b.minz]]; const v = cornerPts(b, c); return sx * sz > 0 ? v : v.reverse(); });
+}
+// Is a round body (radius r) at x, z clear of a block because of its cut-off corners?
+function cutClear(b, x, z, r) { for (const q of b.cut) if (!q[1] && q[0] * x + q[2] * z - q[3] >= r) return true; return false; }
 function setMapData(id) {
   MAP_ID = MAPS[id] ? id : 'skydock'; MAP_DEF = MAPS[MAP_ID];
   MAP.rows = MAP_DEF.rows; MAP.w = MAP.rows[0].length; MAP.h = MAP.rows.length; MAP.ceiling = MAP_DEF.ceiling;
@@ -298,6 +344,7 @@ for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) {
   if (c === 'b') SPAWNS[1].push(p.clone());
   if (c === 'j') PADS.push(p.clone());
 }
+  shapeBlocks();
   JUMP_LINKS.clear();
   // Over a single box, on every map: low cover ('c') takes a jump, a tall box ('m') the double jump. Not where the far
   // side ends at a ledge.
@@ -328,6 +375,7 @@ function rayWorld(o, d, maxDist = 300) {
       t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
       if (t0 > t1) break;
     }
+    if (b.cut && t0 <= t1) for (const q of b.cut) { const c = q[0] * d.x + q[1] * d.y + q[2] * d.z, e = q[3] - q[0] * o.x - q[1] * o.y - q[2] * o.z; if (Math.abs(c) < 1e-9) { if (e < 0) { t0 = Infinity; break; } } else if (c < 0) t0 = Math.max(t0, e / c); else t1 = Math.min(t1, e / c); }
     if (t0 <= t1 && t0 < best) best = t0;
   }
   // The deck: a plane at y = 0 (and its 4 m thick hull below) except over the void.
@@ -344,8 +392,9 @@ function hitNormal(o, d, t) {
     const mn = [b.minx, b.miny, b.minz], mx = [b.maxx, b.maxy, b.maxz];
     if ([0, 1, 2].some(i => p[i] < mn[i] - 0.01 || p[i] > mx[i] + 0.01)) continue;
     for (let i = 0; i < 3; i++) if (Math.abs(D[i]) > 1e-6) { const off = Math.abs(p[i] - (D[i] > 0 ? mn[i] : mx[i])); if (off < bd) { bd = off; best = [i, -Math.sign(D[i])]; } }
+    if (b.cut) for (const q of b.cut) { if (q[0] * D[0] + q[1] * D[1] + q[2] * D[2] > -1e-6) continue; const off = Math.abs(q[0] * p[0] + q[1] * p[1] + q[2] * p[2] - q[3]); if (off < bd) { bd = off; best = q; } }
   }
-  const n = V3(); if (best) n.setComponent(best[0], best[1]); else n.y = 1;   // no block: the deck
+  const n = V3(); if (best?.length === 4) return n.set(best[0], best[1], best[2]); if (best) n.setComponent(best[0], best[1]); else n.y = 1;   // no block: the deck
   return n;
 }
 const _lcD = V3();
@@ -414,12 +463,12 @@ function groundHeight(x, z, r, feet) {
   let h = feet >= -STEP && MAP.floorUnder(x, z) ? 0 : -1e9;
   for (const b of BLOCKS) {
     if (x + r <= b.minx || x - r >= b.maxx || z + r <= b.minz || z - r >= b.maxz) continue;
-    if (b.maxy <= feet + STEP && b.maxy > h) h = b.maxy;
+    if (b.maxy <= feet + STEP && b.maxy > h && !(b.cut && cutClear(b, x, z, r))) h = b.maxy;
   }
   return h;
 }
 function moveBody(e, dt) {
-  const r = e.radius, sunk = e.pos.y < -STEP && e.pos.y > -4 - e.height && !MAP.floorUnder(e.pos.x, e.pos.z);
+  let slid = false; const x0 = e.pos.x, z0 = e.pos.z, r = e.radius, sunk = e.pos.y < -STEP && e.pos.y > -4 - e.height && !MAP.floorUnder(e.pos.x, e.pos.z);
   for (const axis of ['x', 'z']) {
     const step = e.vel[axis] * dt;
     if (!step) continue;
@@ -428,11 +477,18 @@ function moveBody(e, dt) {
     for (const b of BLOCKS) {
       if (b.maxy <= e.pos.y + STEP || b.miny >= e.pos.y + e.height) continue;
       if (e.pos.x + r <= b.minx || e.pos.x - r >= b.maxx || e.pos.z + r <= b.minz || e.pos.z - r >= b.maxz) continue;
+      if (b.cut) {   // came in over a cut-off corner: slide along it
+        let far = -1e9, by = null; for (const q of b.cut) if (!q[1]) { const f = q[0] * e.pos.x + q[2] * e.pos.z - q[3] - r; if (f > far) { far = f; by = q; } }
+        if (far >= 0) continue;
+        if (by && far > -Math.abs(step) - 1e-3) { slid = true; const v = e.vel.x * by[0] + e.vel.z * by[2]; e.pos.x -= by[0] * (far - 1e-4); e.pos.z -= by[2] * (far - 1e-4); if (v < 0) { if (v < -0.8 * Math.hypot(e.vel.x, e.vel.z)) e.blocked = true; e.vel.x -= by[0] * v; e.vel.z -= by[2] * v; } continue; }
+      }
       if (axis === 'x') e.pos.x = step > 0 ? b.minx - r - 1e-4 : b.maxx + r + 1e-4;
       else e.pos.z = step > 0 ? b.minz - r - 1e-4 : b.maxz + r + 1e-4;
       e.vel[axis] = 0; e.blocked = true;
     }
   }
+  // Sliding along a cut corner can press a body into something next to it (a tank close to a wall): then it stays where it was.
+  if (slid) for (const b of BLOCKS) { if (b.maxy <= e.pos.y + STEP || b.miny >= e.pos.y + e.height || e.pos.x + r <= b.minx + 1e-3 || e.pos.x - r >= b.maxx - 1e-3 || e.pos.z + r <= b.minz + 1e-3 || e.pos.z - r >= b.maxz - 1e-3 || (b.cut && cutClear(b, e.pos.x, e.pos.z, r - 1e-3))) continue; e.pos.x = x0; e.pos.z = z0; e.vel.x = e.vel.z = 0; e.blocked = true; break; }
   const gh = groundHeight(e.pos.x, e.pos.z, r, e.pos.y);
   if (e.onGround && e.pos.y - gh > 0.06 && e.pos.y - gh < STEP && e.vel.y <= 0) { e.pos.y = gh; } // stick down small steps
   if (e.onGround && gh > e.pos.y && gh - e.pos.y <= STEP) e.pos.y = gh; // step up

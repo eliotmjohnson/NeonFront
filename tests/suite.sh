@@ -1,15 +1,15 @@
 #!/bin/bash
-# Full test suite. Runs JOBS tests at a time (default: one per CPU core; each test has its own page and port), then prints every
+# Full test suite. Runs JOBS tests at a time (default: 5, more makes pages time out; each test has its own page and port), then prints every
 # result in a fixed order. Usage: tests/suite.sh            JOBS=8 tests/suite.sh            PY=python3 tests/suite.sh
 cd "$(dirname "$0")"
 # macOS has no `timeout`; this does the same with perl.
 to() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 export PY="${PY:-../.venv/bin/python}"   # needs playwright (pip install playwright in .venv)
-JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 5)}"
+JOBS="${JOBS:-5}"
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 start=$(date +%s)
 # Slowest first, so the long ones overlap everything else instead of finishing last.
-TESTS="weapons audio audiolive opening spec sim2 sim2_sp sim3b bunch diff2 boom borb gr gr2 cam2 hp over stance pshot rl rate cad switch tags tags2 zone music ui3 pad2 pad4 pad5 pad8 dd intel s6 s6sp cam mm2 tourrate zenith"
+TESTS="weapons soldiers audio audiolive opening menus spec sim2 sim2_sp sim3b bunch diff2 boom borb gr gr2 cam2 hp over stance pshot rl rate cad switch tags tags2 zone music ui3 pad2 pad4 pad5 pad8 dd intel s6 s6sp cam mm2 tourrate zenith mapmodels shapes"
 run() { local name=$1; shift; ( s=$(date +%s); to 300 "$@" > "$OUT/$name.log" 2>&1; echo "$(( $(date +%s) - s ))s $name" > "$OUT/$name.time" ) & }
 throttle() { while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 0.2; done; }
 # The wall-hack test runs its 7 parts at once by itself, so it starts first and counts as one job.

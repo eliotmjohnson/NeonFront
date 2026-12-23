@@ -58,7 +58,8 @@ function pollPad(dt) {
   clearNavFocus();
   if (game.state !== 'play') return;
   if (game.over && edge(1)) input.pressed.add('Enter');   // play again
-  if (player.dead && !game.spectate && !game.over && edge(14)) { padRelease(); openLoadout(); return; }
+  if (game.over && edge(3)) { padRelease(); toMenu(); return; }
+  if ((player.dead || game.over) && !game.spectate && edge(14)) { padRelease(); openLoadout(); return; }
   if (edge(9)) { document.exitPointerLock?.(); padRelease(); pause(); return; }
   if (game.spectate) {   // spectating: bumpers / d-pad switch bot, top face button swaps view, − holds the scoreboard
     if (edge(5) || edge(15)) specCycle(1); if (edge(4) || edge(14)) specCycle(-1); if (edge(3)) specToggleView();
@@ -102,7 +103,7 @@ const NAV = { el: null, dir: null, holdT: 0, screen: '' };
 function navItems() {
   const root = game.state === 'menu' ? $('menu') : game.state === 'loadout' ? $('loadout') : $('pause');
   return [...root.querySelectorAll('button, input, select')].filter(el => {
-    if (el.disabled || el.closest('.hidden')) return false;
+    if (el.disabled || el.closest('.hidden') || el.classList.contains('jump')) return false;
     const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
   });
 }
@@ -110,8 +111,53 @@ const navBox = el => (el.closest('label') || el);
 function setNavFocus(el) {
   if (NAV.el) navBox(NAV.el).classList.remove('padfocus');
   NAV.el = el;
-  if (el) { navBox(el).classList.add('padfocus'); navBox(el).scrollIntoView?.({ block: 'nearest' }); }
+  if (el) { navBox(el).classList.add('padfocus'); el.focus?.({ preventScroll: true }); navBox(el).scrollIntoView?.({ block: 'nearest' }); }
+  else if (document.activeElement?.closest?.('.scr')) document.activeElement.blur();
 }
+const inMenus = () => ['menu', 'paused', 'settings', 'loadout'].includes(game.state);
+// Where the highlight starts on a screen that just opened.
+function navStart() {
+  const items = navItems(), screen = game.state + ($('ctrls').style.display === 'none' ? '' : ':ctrls');
+  if (NAV.screen === screen && NAV.el && items.includes(NAV.el)) return false;
+  const was = NAV.screen; NAV.screen = screen;
+  const start = game.state === 'menu' ? (was === 'settings' ? $('msettings') : was === 'loadout' ? $('mload') : $('play')) : game.state === 'loadout' ? document.querySelector('.guncard.on') : screen.endsWith(':ctrls') || was.endsWith(':ctrls') ? $('pctrl') : game.state === 'settings' ? null : was === 'loadout' ? $('pload') : $('resume');
+  setNavFocus(items.includes(start) ? start : items[0] || null); return true;
+}
+// Back, the same everywhere: close the list, then the controls page, then the screen.
+function navBack() {
+  if (openDropdown()) closeDropdowns();
+  else if (game.state === 'loadout') closeLoadout();
+  else if ((game.state === 'settings' || game.state === 'paused') && $('ctrls').style.display !== 'none') showControls(false);
+  else if (game.state === 'settings') closeMenuSettings();
+  else if (game.state === 'paused') enterPlay();
+  else return false;
+  return true;
+}
+// Jump to the next or previous group of settings.
+function navGroup(d) {
+  if (!NAV.el || $('ctrls').style.display !== 'none') return;
+  const items = navItems().filter(e => e.closest('.pset')), firsts = items.filter((e, i) => { const h = e => GROUPS.filter(g => g.compareDocumentPosition(e) & 4).length; return !i || h(e) !== h(items[i - 1]); });
+  if (!firsts.length) return; let at = -1; firsts.forEach((e, i) => { if (e === NAV.el || e.compareDocumentPosition(NAV.el) & 4) at = i; });
+  const own = firsts[at] === NAV.el, j = clamp(d > 0 ? at + 1 : own ? at - 1 : at, 0, firsts.length - 1); setNavFocus(firsts[j]); uiBlip('move');
+}
+// Keyboard: arrows move and change values, Enter picks, Esc or Backspace goes back, Page Up / Down jumps groups. Tab works too.
+addEventListener('keydown', e => {
+  if (!inMenus() || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.code, dir = { ArrowUp: 'u', ArrowDown: 'd', ArrowLeft: 'l', ArrowRight: 'r' }[k], D = openDropdown();
+  if (k === 'Escape' || k === 'Backspace') { if (game.state === 'paused' && k === 'Escape' && document.fullscreenElement) return; if (navBack()) { e.preventDefault(); uiBlip('back'); } return; }
+  if (D) {
+    if (dir === 'u' || dir === 'd') { e.preventDefault(); D.hi = clamp(D.hi + (dir === 'd' ? 1 : -1), 0, D.sel.options.length - 1); syncDropdowns(); uiBlip('move'); }
+    else if (k === 'Enter' || k === 'Space') { e.preventDefault(); pickDropdown(D, D.hi); uiBlip('select'); }
+    return;
+  }
+  if (k === 'PageDown' || k === 'PageUp') { e.preventDefault(); navGroup(k === 'PageDown' ? 1 : -1); return; }
+  if (k === 'Tab') { requestAnimationFrame(() => { const el = document.activeElement; if (inMenus() && navItems().includes(el)) { NAV.screen = game.state + ($('ctrls').style.display === 'none' ? '' : ':ctrls'); setNavFocus(el); } }); return; }
+  if (!dir) return;
+  e.preventDefault(); if (navStart()) { uiBlip('move'); return; }
+  const prev = NAV.el;
+  if ((dir === 'l' || dir === 'r') && navAdjust(NAV.el, dir === 'r' ? 1 : -1)) uiBlip('tick', navFrac(prev));
+  else { navMove(dir === 'l' ? -1 : dir === 'r' ? 1 : 0, dir === 'u' ? -1 : dir === 'd' ? 1 : 0); uiBlip(NAV.el !== prev ? 'move' : 'bump'); }
+});
 function clearNavFocus() { if (NAV.el) setNavFocus(null); NAV.screen = ''; }
 function navMove(dx, dy) {
   const items = navItems(); if (!items.length) return;
@@ -178,13 +224,7 @@ const navSel = el => (el?.classList?.contains('ddbtn') ? el.closest('.dd').previ
 const navVal = e => { const el = navSel(e); return el ? (el.type === 'range' ? +el.value : el.tagName === 'SELECT' ? el.selectedIndex : null) : null; };
 const navFrac = e => { const el = navSel(e); return el?.type === 'range' ? (+el.value - +el.min) / (+el.max - +el.min) : el?.tagName === 'SELECT' ? el.selectedIndex / Math.max(1, el.options.length - 1) : 0.5; };
 function menuNav(gp, now, edge, dt) {
-  const screen = game.state + ($('ctrls').style.display === 'none' ? '' : ':ctrls');
-  const items = navItems();
-  if (NAV.screen !== screen || !NAV.el || !items.includes(NAV.el)) {   // new screen: start on its main button
-    NAV.screen = screen;
-    const start = game.state === 'menu' ? $('play') : game.state === 'loadout' ? document.querySelector('.guncard.on') : game.state === 'settings' ? null : $('resume');
-    setNavFocus(items.includes(start) ? start : items[0] || null);
-  }
+  navStart();
   // Direction from the d-pad or left stick, with key-repeat when held.
   const sx = gp.axes[0] || 0, sy = gp.axes[1] || 0;
   const dir = now[12] || sy < -0.6 ? 'u' : now[13] || sy > 0.6 ? 'd' : now[14] || sx < -0.6 ? 'l' : now[15] || sx > 0.6 ? 'r' : null;
@@ -205,11 +245,8 @@ function menuNav(gp, now, edge, dt) {
     else { navMove(dir === 'l' ? -1 : dir === 'r' ? 1 : 0, dir === 'u' ? -1 : dir === 'd' ? 1 : 0); uiBlip(NAV.el !== prev ? 'move' : 'bump'); }
   }
   if (edge(1) && NAV.el) { uiBlip('select'); navActivate(NAV.el); }   // A
-  if (edge(0)) {                                                      // B: back
-    if (game.state === 'loadout') { uiBlip('back'); closeLoadout(); }
-    else if (game.state === 'settings') { uiBlip('back'); if ($('ctrls').style.display !== 'none') $('pctrl').click(); else closeMenuSettings(); }
-    else if (game.state === 'paused') { uiBlip('back'); if ($('ctrls').style.display !== 'none') $('pctrl').click(); else enterPlay(); }
-  }
+  if (edge(0) && navBack()) uiBlip('back');   // B
+  if (edge(4)) navGroup(-1); if (edge(5)) navGroup(1);   // bumpers: groups of settings
   if (edge(9)) { uiBlip('select'); if (game.state === 'menu') $('play').click(); else if (game.state === 'paused') enterPlay(); }   // +
 }
 addEventListener('mousemove', e => { if (NAV.el && Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) > 2) setNavFocus(null); });
@@ -271,8 +308,8 @@ const btn = i => PAD_NAMES[padFamily()][i];
 // What to show for an action on the device you're using right now.
 function KEY(action) {
   const pad = PAD.usingPad && PAD.active;
-  const kb = { streak: 'F', skip: 'SPACE / CLICK', again: 'Enter', pause: 'P', resume: 'P or Enter', grab: 'Click', frag: 'G', reload: 'R', loadout: 'L', steady: 'Shift' };
-  const gp = { streak: 'D-PAD ↑', skip: btn(0), again: btn(1), pause: btn(9), resume: `${btn(9)} or ${btn(0)}`, frag: btn(5), reload: btn(2) };
+  const kb = { streak: 'F', skip: 'SPACE / CLICK', again: 'Enter', pause: 'P', resume: 'P or Enter', grab: 'Click', frag: 'G', reload: 'R', loadout: 'L', menu: 'M', steady: 'Shift' };
+  const gp = { streak: 'D-PAD ↑', skip: btn(0), again: btn(1), pause: btn(9), resume: `${btn(9)} or ${btn(0)}`, frag: btn(5), reload: btn(2), menu: btn(3) };
   return (pad ? gp : kb)[action] ?? kb[action];
 }
 let hintMode = null;
@@ -287,15 +324,15 @@ function refreshHints(force) {
   // Settings: only the ones for the device in use (mouse sensitivity vs controller look speed, aim assist, rumble).
   for (const k of ['sens', 'adsSens']) document.querySelector(`[data-setting="${k}"]`)?.closest('label')?.classList.toggle('hidden', pad);
   for (const k of ['padSens', 'padAdsSens', 'aimAssist', 'rumble']) document.querySelector(`[data-setting="${k}"]`)?.closest('label')?.classList.toggle('hidden', !pad);
-  const inv = document.querySelector('[data-setting="invert"]')?.closest('label');
-  if (inv) inv.lastChild.textContent = pad ? ' Invert look Y' : ' Invert mouse Y';
+  const g = i => (pad ? padGlyph(i) : ''), move = pad ? padGlyph('up') : '<span class="kc">↑</span> <span class="kc">↓</span>';
+  for (const el of document.querySelectorAll('.scr:not(#endbar) .hintline')) el.innerHTML = pad ? `${move} move &nbsp; ${g(1)} select &nbsp; ${g(0)} back` : `${move} move &nbsp; <span class="kc">Enter</span> select &nbsp; <span class="kc">Esc</span> back`;
   $('cskip').innerHTML = `${KEYH('skip')} TO SKIP`;
-  $('fsnote').innerHTML = pad ? `${KEYH('pause')} pauses · ${KEYH('resume')} resumes` : `${KEYH('pause')} pauses · Esc only releases the mouse or leaves fullscreen`;
+  $('fsnote').innerHTML = pad ? `${KEYH('pause')} pauses · ${KEYH('resume')} resumes` : `${KEYH('pause')} pauses · in a match, Esc only frees the mouse or leaves fullscreen`;
 }
 
 // The controller layout as a labelled drawing (Switch Pro shape; button names follow the connected controller).
 function padPicture() {
-  const b = btn, e = hud.esc, ink = '#2a3150', edge = '#5b6690', cy = '#22d3ff';
+  const b = btn, e = hud.esc, ink = '#2a3338', edge = '#76848a', cy = '#62c3d3';
   const T = (x, y, k, v, anchor) => `<text x="${x}" y="${y}" text-anchor="${anchor}"><tspan class="k">${e(k)}</tspan>  ${e(v)}</text>`;
   const L = (x1, y1, x2, y2) => `<path d="M${x1} ${y1} L${x2} ${y2}" stroke="${cy}" stroke-opacity=".55" stroke-width="1.2" fill="none"/><circle cx="${x2}" cy="${y2}" r="2.6" fill="${cy}"/>`;
   const left = [   // [label y, point x, point y, key, text]
@@ -308,14 +345,14 @@ function padPicture() {
     [206, 468, 175, b(0), 'Jump · again mid-air to boost'], [238, 436, 210, 'Right stick', 'Look · click to melee'],
   ];
   const face = [[460, 124, b(3)], [480, 146, b(1)], [440, 146, b(2)], [460, 168, b(0)]]
-    .map(([x, y, k]) => `<circle cx="${x}" cy="${y}" r="9.5" fill="#141a2e" stroke="${edge}"/><text x="${x}" y="${y + 4}" text-anchor="middle" style="font-size:10px">${e(k)}</text>`).join('');
-  const stick = (x, y) => `<circle cx="${x}" cy="${y}" r="21" fill="#141a2e" stroke="${edge}"/><circle cx="${x}" cy="${y}" r="13" fill="#232a44" stroke="${edge}"/>`;
-  return `<div id="padpic"><svg viewBox="-70 30 900 262" xmlns="http://www.w3.org/2000/svg">
+    .map(([x, y, k]) => `<circle cx="${x}" cy="${y}" r="9.5" fill="#151b1f" stroke="${edge}"/><text x="${x}" y="${y + 4}" text-anchor="middle" style="font-size:10px">${e(k)}</text>`).join('');
+  const stick = (x, y) => `<circle cx="${x}" cy="${y}" r="21" fill="#151b1f" stroke="${edge}"/><circle cx="${x}" cy="${y}" r="13" fill="#263035" stroke="${edge}"/>`;
+  return `<div id="padpic"><svg viewBox="-110 30 950 262" xmlns="http://www.w3.org/2000/svg">
   <rect x="262" y="48" width="64" height="20" rx="9" fill="${ink}" stroke="${edge}"/><rect x="434" y="48" width="64" height="20" rx="9" fill="${ink}" stroke="${edge}"/>
-  <rect x="268" y="68" width="56" height="16" rx="6" fill="#323a5c" stroke="${edge}"/><rect x="436" y="68" width="56" height="16" rx="6" fill="#323a5c" stroke="${edge}"/>
+  <rect x="268" y="68" width="56" height="16" rx="6" fill="#37434a" stroke="${edge}"/><rect x="436" y="68" width="56" height="16" rx="6" fill="#37434a" stroke="${edge}"/>
   <path d="M258 92 Q262 74 300 74 L460 74 Q498 74 502 92 L538 236 Q546 282 505 282 Q482 282 471 256 L455 226 L305 226 L289 256 Q278 282 255 282 Q214 282 222 236 Z" fill="${ink}" stroke="${edge}" stroke-width="1.5"/>
   ${stick(300, 146)}${stick(420, 206)}
-  <path d="M332 196 h12 v12 h12 v12 h-12 v12 h-12 v-12 h-12 v-12 h12 z" transform="translate(-12,-12)" fill="#141a2e" stroke="${edge}"/>
+  <path d="M332 196 h12 v12 h12 v12 h-12 v12 h-12 v-12 h-12 v-12 h12 z" transform="translate(-12,-12)" fill="#151b1f" stroke="${edge}"/>
   ${face}
   <rect x="344" y="109" width="12" height="4" rx="2" fill="${edge}"/><path d="M404 111 h12 M410 105 v12" stroke="${edge}" stroke-width="3"/>
   ${left.map(([y, px, py]) => L(232, y - 4, px, py)).join('')}${right.map(([y, px, py]) => L(528, y - 4, px, py)).join('')}
@@ -342,9 +379,9 @@ function padGlyph(i) {
 // HTML for an action's button on the device in use.
 function KEYH(action) {
   if (PAD.usingPad && PAD.active) {
-    const g = { streak: padGlyph('up'), skip: padGlyph(0), again: padGlyph(1), pause: padGlyph(9), resume: padGlyph(0), frag: padGlyph(5), reload: padGlyph(2), loadout: padGlyph('left'), steady: padGlyph(10) }[action];
+    const g = { streak: padGlyph('up'), skip: padGlyph(0), again: padGlyph(1), pause: padGlyph(9), resume: padGlyph(0), frag: padGlyph(5), reload: padGlyph(2), loadout: padGlyph('left'), menu: padGlyph(3), steady: padGlyph(10) }[action];
     if (g) return g;
   }
-  const kb = { streak: ['F'], skip: ['Space'], again: ['Enter'], pause: ['P'], resume: ['P'], frag: ['G'], reload: ['R'], loadout: ['L'], steady: ['Shift'] }[action] || [KEY(action)];
+  const kb = { streak: ['F'], skip: ['Space'], again: ['Enter'], pause: ['P'], resume: ['P'], frag: ['G'], reload: ['R'], loadout: ['L'], menu: ['M'], steady: ['Shift'] }[action] || [KEY(action)];
   return kb.map(k => `<span class="kc">${hud.esc(k)}</span>`).join(' ');
 }

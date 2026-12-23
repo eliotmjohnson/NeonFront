@@ -113,7 +113,7 @@ const intro = {
     if (Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
     // Idle: breathing bob and a little look-around for everyone on screen.
     const bodies = [selfModel, ...game.roster.filter(r => !r.player).map(r => r.ent.model)];
-    bodies.forEach((m, i) => { if (m) { m.root.position.y = 0.96 + Math.sin(t * 2.1 + i * 1.7) * 0.012; m.root.rotation.x = Math.sin(t * 0.9 + i) * 0.04; } });
+    const dt = clamp(t - (this.lastT ?? t), 0, 0.1); this.lastT = t; bodies.forEach((m, i) => { if (m) poseSoldier(m, { pitch: Math.sin(t * 0.9 + i) * 0.05 }, dt); });
     setBarriers(1, t);
     // Titles.
     $('ctitle').style.opacity = t < 2.2 ? clamp(Math.min(t - 0.3, 2.1 - t) / 0.35, 0, 1) : 0;

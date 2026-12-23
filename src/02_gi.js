@@ -1,0 +1,213 @@
+// =====================================================================  light that travels: neon, lamps, sky, and what bounces off the walls
+// (loads before 02_render.js). When a map is built, the graphics chip follows rays through the map grid, the way light really
+// spreads, and keeps the result. Nothing of it is worked out again per frame: a pixel just looks up its light.
+//   tGI0-2   a 3D grid of points 0.75 m apart: how much light arrives there (x) and from which side (yzw), one texture each
+//            for red, green and blue. Lights walls, crates, soldiers, your gun and the haze.
+//   tFloorL  the floor's light in finer detail, seen from above.
+// Anything that glows adds itself with `emitLight` while the map is built; the sun and sky come from the map's LOOKS entry.
+const GI_S = 0.75, GI_F = 8;   // metres between points; floor texels per metre
+const GI = {
+  emit: [], ms: 0,
+  u: { tGI0: { value: null }, tGI1: { value: null }, tGI2: { value: null }, uGIs: { value: V3(1, 1, 1) }, tFloorL: { value: null }, uFloorS: { value: new THREE.Vector2(1, 1) },
+    uGIp0: { value: new THREE.Vector4(1, 0, 0, 0) }, uGIp1: { value: new THREE.Vector4(1, 0, 0, 0) }, uGIp2: { value: new THREE.Vector4(1, 0, 0, 0) },   // the light where the map's reflections were captured
+    uGIm: { value: new THREE.Matrix4() } },   // from the space a thing is drawn in to the world (only your gun needs one)
+};
+// A glowing line from a to b, `width` metres wide. n: the way it faces (none = all round). k: how strongly it lights things.
+// near: only lights what's right next to it (lines in the floor).
+function emitLight(a, b, n, color, width, k, reach = 14, near = false) { GI.emit.push({ a, b, n: n || V3(), c: color.clone().multiplyScalar(width * k), reach, near }); }
+
+// The dusk sky over the city, without its clouds and stars. Also what lights the maps under it.
+const SKY_GLSL = `
+  vec3 skyBase(vec3 d, vec3 sun) {
+    float h = d.y, up = max(h, 0.0), sd = max(dot(d, sun), 0.0), side = dot(normalize(d.xz + vec2(1e-5)), normalize(sun.xz)) * 0.5 + 0.5; side *= side;
+    vec3 hor = mix(vec3(0.42, 0.13, 0.44), vec3(1.15, 0.36, 0.32), side), mid = mix(vec3(0.13, 0.045, 0.30), vec3(0.27, 0.07, 0.36), side), zen = vec3(0.018, 0.011, 0.058);
+    vec3 c = mix(mix(hor, mid, smoothstep(0.0, 0.24, up)), zen, smoothstep(0.17, 0.78, up));
+    c += vec3(1.5, 0.55, 0.32) * pow(sd, 12.0) * 0.55;
+    return mix(c, vec3(0.05, 0.02, 0.09), smoothstep(0.03, -0.22, h));
+  }`;
+// Reading the light back. giShade: light arriving at a surface facing n, from the amount and main direction stored per colour.
+const GI_GLSL = `
+  uniform highp sampler3D tGI0, tGI1, tGI2; uniform vec3 uGIs;
+  void giAt(vec3 p, out vec4 r, out vec4 g, out vec4 b) {
+    vec3 q = vec3(p.xz * uGIs.xy + 0.5, p.y * uGIs.z);
+    if (abs(q.x - 0.5) > 0.5 || abs(q.y - 0.5) > 0.5) q = vec3(clamp(q.xy, 0.0, 1.0), 1.0);   // off the map: open sky
+    r = textureLod(tGI0, q, 0.0); g = textureLod(tGI1, q, 0.0); b = textureLod(tGI2, q, 0.0);
+  }
+  vec3 giShade(vec4 r, vec4 g, vec4 b, vec3 n) {
+    vec3 R0 = max(vec3(r.x, g.x, b.x), vec3(1e-4)), L = vec3(length(r.yzw), length(g.yzw), length(b.yzw)) + 1e-5;
+    vec3 k = min(L / R0, vec3(1.0)), q = clamp(0.5 + 0.5 * vec3(dot(r.yzw, n), dot(g.yzw, n), dot(b.yzw, n)) / L, 0.0, 1.0), p = 1.0 + 2.0 * k, a = (1.0 - k) / (1.0 + k);
+    return R0 * (a + (1.0 - a) * (p + 1.0) * pow(q, p));
+  }`;
+// Following a ray through the map: from cell to cell, testing the one box a cell can hold, the floor and the ceiling.
+const GI_TRACE = `
+  precision highp float; precision highp int; precision highp sampler3D; precision highp sampler2D;
+  uniform sampler2D tMap; uniform vec3 uDim;   // tMap per cell: half its box's width and depth, height, kind; uDim: cells across and deep, ceiling (0 = none)
+  struct Hit { float t; int kind; vec3 n; };    // kind: 0 nothing (sky), 1-5 wall, tower, platform, tall crate, low crate, 9 floor, 10 ceiling, 11 the void
+  Hit trace(vec3 o, vec3 d, float far) {
+    vec3 sg = vec3(d.x < 0.0 ? -1.0 : 1.0, d.y < 0.0 ? -1.0 : 1.0, d.z < 0.0 ? -1.0 : 1.0), id = sg / (abs(d) + 1e-6);
+    vec2 g = o.xz / 3.0 + uDim.xy * 0.5, dt = abs(id.xz) * 3.0; ivec2 c = ivec2(floor(g)), s = ivec2(sg.xz);
+    vec2 side = vec2(s.x > 0 ? 1.0 - fract(g.x) : fract(g.x), s.y > 0 ? 1.0 - fract(g.y) : fract(g.y)) * dt;
+    float tf = d.y < 0.0 ? -o.y * id.y : 1e9, tc = uDim.z > 0.0 && d.y > 0.0 ? (uDim.z - o.y) * id.y : 1e9, at = 0.0;
+    for (int i = 0; i < 80; i++) {
+      if (c.x < 0 || c.y < 0 || c.x >= int(uDim.x) || c.y >= int(uDim.y) || at > far || (d.y >= 0.0 && o.y + d.y * at > 9.1)) break;
+      vec4 m = texelFetch(tMap, c, 0); float end = min(side.x, side.y);
+      if (m.a > 0.5 && m.a < 5.5) {
+        vec2 k = (vec2(c) + 0.5 - uDim.xy * 0.5) * 3.0; vec3 a = (vec3(k.x - m.r, -9.0, k.y - m.g) - o) * id, b = (vec3(k.x + m.r, m.b, k.y + m.g) - o) * id, lo = min(a, b), hi = max(a, b);
+        float t0 = max(lo.x, max(lo.y, lo.z)), t1 = min(hi.x, min(hi.y, hi.z));
+        if (t1 > t0 && t0 > 0.0 && t0 < far && t0 < tf) return Hit(t0, int(m.a + 0.5), t0 == lo.y ? vec3(0.0, 1.0, 0.0) : t0 == lo.x ? vec3(-sg.x, 0.0, 0.0) : vec3(0.0, 0.0, -sg.z));
+      }
+      if (tf < end) { if (tf >= far) break; return Hit(tf, m.a < 7.5 ? 9 : 11, vec3(0.0, 1.0, 0.0)); }
+      if (tc < end) { if (tc >= far) break; return Hit(tc, 10, vec3(0.0, -1.0, 0.0)); }
+      at = end; if (side.x < side.y) { side.x += dt.x; c.x += s.x; } else { side.y += dt.y; c.y += s.y; }
+    }
+    return Hit(far, 0, vec3(0.0));
+  }
+  bool clearTo(vec3 p, vec3 q) { vec3 v = q - p; float l = length(v); return trace(p, v / l, l - 0.05).kind == 0; }
+  vec4 cellAt(vec2 xz, out vec2 mid) { ivec2 c = ivec2(floor(xz / 3.0 + uDim.xy * 0.5)); mid = (vec2(c) + 0.5 - uDim.xy * 0.5) * 3.0; if (c.x < 0 || c.y < 0 || c.x >= int(uDim.x) || c.y >= int(uDim.y)) return vec4(0.0, 0.0, 0.0, 8.0); return texelFetch(tMap, c, 0); }
+  bool inside(vec3 p) { vec2 k; vec4 m = cellAt(p.xz, k); return m.a > 0.5 && m.a < 5.5 && p.y < m.b && abs(p.x - k.x) < m.r && abs(p.z - k.y) < m.g; }`;
+// What a ray brings back: sky, or the light leaving whatever it hit (sun, plus what was already worked out for that spot).
+const GI_LOOK = `
+  uniform vec3 uSunD, uSunC, uSkySun, uVoid, uFill; uniform float uSkyK; uniform vec4 uPlanet; uniform vec3 uPlanetC; uniform vec3 uAlb[12];
+  vec3 skyL(vec3 d) { return uPlanet.w > 0.0 ? mix(uFill, uPlanetC, smoothstep(uPlanet.w - 0.02, uPlanet.w + 0.02, dot(d, uPlanet.xyz))) : skyBase(d, uSkySun) * uSkyK + uFill; }
+  vec3 look(vec3 o, vec3 d) {
+    Hit h = trace(o, d, 1e3); if (h.kind == 0) return skyL(d); if (h.kind == 11) return uVoid;
+    vec3 q = o + d * h.t; vec4 r, g, b; giAt(q + h.n * 0.375, r, g, b); vec3 E = giShade(r, g, b, h.n); float c = dot(h.n, uSunD);
+    if (c > 0.0 && uSunC.r > 0.0 && trace(q + h.n * 0.02, uSunD, 1e3).kind == 0) E += uSunC * c;
+    return uAlb[h.kind] * E * 0.31831;
+  }`;
+const GI_VERT = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const GI_POS = `uniform ivec3 uN; const float S = ${GI_S.toFixed(2)};
+  vec3 pointAt(ivec3 c) { return vec3((float(c.x) + 0.5) * S - uDim.x * 1.5, (float(c.z) + 0.5) * S, (float(c.y) + 0.5) * S - uDim.y * 1.5); }`;   // c: x, z, layer
+const giMat = (uniforms, vertexShader, fragmentShader, o = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms, vertexShader, fragmentShader, depthTest: false, depthWrite: false, ...o });
+const GI_ADD = { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor };
+function giMats() {
+  if (GI.m) return GI.m;
+  const U = GI.b = { tMap: { value: null }, uDim: { value: V3() }, uN: { value: V3() }, uLayer: { value: 0 }, uRays: { value: 64 }, uTurn: { value: 0 }, uF: { value: new THREE.Vector3() }, uWhich: { value: 0 }, uNear: { value: 0 },
+    tD0: { value: null }, tD1: { value: null }, tD2: { value: null }, tA: { value: null }, tB: { value: null }, tC: { value: null },
+    uSunD: { value: V3() }, uSunC: { value: new THREE.Color() }, uSkySun: { value: V3() }, uSkyK: { value: 1 }, uVoid: { value: new THREE.Color() }, uFill: { value: new THREE.Color() }, uPlanet: { value: new THREE.Vector4() }, uPlanetC: { value: new THREE.Color() },
+    uAlb: { value: Array.from({ length: 12 }, () => new THREE.Color()) }, tGI0: GI.u.tGI0, tGI1: GI.u.tGI1, tGI2: GI.u.tGI2, uGIs: GI.u.uGIs };
+  // Glowing lines are added one by one, each only to the points within its reach, with a check for what stands in between.
+  const lineV = `in vec3 iA, iB, iN; in vec4 iC; flat out vec3 A, B, N; flat out vec4 C; uniform vec3 uDim, uF; uniform ivec3 uN; uniform int uLayer;
+    void main() { A = iA; B = iB; N = iN; C = iC; vec2 o = uDim.xy * 1.5, lo = min(iA.xz, iB.xz) - iC.a + o, hi = max(iA.xz, iB.xz) + iC.a + o, p = clamp(mix(lo, hi, position.xy * 0.5 + 0.5), vec2(0.0), uDim.xy * 3.0);
+      vec2 q = p / (uDim.xy * 3.0); if (uLayer >= 0) q.y = (q.y + float(uLayer)) / float(uN.z); gl_Position = vec4(q * 2.0 - 1.0, 0.0, 1.0); }`;
+  const line = `flat in vec3 A, B, N; flat in vec4 C;
+    float lineI(vec3 p, vec3 q, out vec3 w) { vec3 v = q - p; float r2 = dot(v, v), r = sqrt(r2), f = r / C.a; w = v / r; f *= f; f *= f; float c = dot(N, N) < 0.1 ? 1.0 : max((dot(N, -w) + 0.18) / 1.18, 0.0); return f >= 1.0 ? 0.0 : c / (r2 + 0.03) * (1.0 - f) * (1.0 - f); }`;
+  GI.m = {
+    lines: giMat(U, lineV, `${GI_TRACE} ${GI_POS} ${line} layout(location = 0) out vec4 oR; layout(location = 1) out vec4 oG; layout(location = 2) out vec4 oB;
+      void main() { ivec2 f = ivec2(gl_FragCoord.xy); int l = f.y / uN.y; vec3 p = pointAt(ivec3(f.x, f.y - l * uN.y, l)), w; vec4 s = vec4(0.0); if (inside(p)) discard; float len = max(distance(A, B), 0.3);
+        for (int i = 0; i < 3; i++) { vec3 q = mix(A, B, (float(i) + 0.5) / 3.0) + N * 0.07; float I = lineI(p, q, w) * len / 3.0; if (I > 1e-4 && clearTo(p, q)) s += I * vec4(1.0, w); }
+        s *= 0.25; oR = s * C.r; oG = s * C.g; oB = s * C.b; }`, GI_ADD),
+    rays: giMat(U, GI_VERT, `${GI_TRACE} ${GI_POS} ${SKY_GLSL} ${GI_GLSL} ${GI_LOOK} layout(location = 0) out vec4 oR; layout(location = 1) out vec4 oG; layout(location = 2) out vec4 oB; uniform sampler2D tD0, tD1, tD2; uniform int uRays; uniform float uTurn;
+      void main() { ivec2 f = ivec2(gl_FragCoord.xy); int l = f.y / uN.y; vec3 p = pointAt(ivec3(f.x, f.y - l * uN.y, l)); oR = texelFetch(tD0, f, 0); oG = texelFetch(tD1, f, 0); oB = texelFetch(tD2, f, 0); if (inside(p)) return;
+        vec3 a = vec3(0.0), x = a, y = a, z = a; float n = float(uRays);
+        for (int i = 0; i < uRays; i++) { float h = 1.0 - (2.0 * float(i) + 1.0) / n, s = sqrt(1.0 - h * h), t = float(i) * 2.3999632 + uTurn; vec3 d = vec3(cos(t) * s, h, sin(t) * s), L = min(look(p, d), vec3(12.0)); a += L; x += L * d.x; y += L * d.y; z += L * d.z; }
+        float k = 3.14159 / n; oR += k * vec4(a.r, x.r, y.r, z.r); oG += k * vec4(a.g, x.g, y.g, z.g); oB += k * vec4(a.b, x.b, y.b, z.b); }`),
+    // Into the 3D textures, layer by layer. Points inside a wall take the light of their open neighbours, so walls don't go dark at their edges.
+    store: giMat(U, GI_VERT, `${GI_TRACE} ${GI_POS} out vec4 o; uniform sampler2D tA; uniform int uLayer;
+      vec4 at(ivec3 c, out float w) { w = 0.0; if (c.x < 0 || c.y < 0 || c.z < 0 || c.x >= uN.x || c.y >= uN.y || c.z >= uN.z || inside(pointAt(c))) return vec4(0.0); w = 1.0; return texelFetch(tA, ivec2(c.x, c.y + c.z * uN.y), 0); }
+      void main() { ivec3 c = ivec3(ivec2(gl_FragCoord.xy), uLayer); float w; o = at(c, w); if (w > 0.0) return; float n = 0.0;
+        for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 v = at(c + ivec3(x, y, z), w); w *= 1.0 / float(x * x + y * y + z * z + 1); o += v * w; n += w; } if (n > 0.0) o /= n; }`),
+    // The floor from above: glowing lines, then sky and bounces, then both together.
+    floorLines: giMat(U, lineV, `${GI_TRACE} ${line} out vec4 o; uniform vec3 uF; uniform int uNear;
+      void main() { vec3 p = vec3(gl_FragCoord.x / uF.z - uDim.x * 1.5, 0.02, gl_FragCoord.y / uF.z - uDim.y * 1.5), w; float len = max(distance(A, B), 0.3), s = 0.0;
+        if (uNear > 0) {   // a line set in the floor: what it spreads over the few centimetres around it
+          vec3 ab = B - A; float t = clamp(dot(p - A, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0), r = length(p.xz - (A + ab * t).xz), f = clamp(1.0 - r / C.a, 0.0, 1.0); o = vec4(C.rgb * f * f / (0.02 + r * r) * 0.10, 0.0); return; }
+        if (inside(p + vec3(0.0, 0.1, 0.0))) discard;
+        for (int i = 0; i < 4; i++) { vec3 q = mix(A, B, (float(i) + 0.5) / 4.0) + N * 0.07; float I = lineI(p, q, w) * max(w.y, 0.0) * len / 4.0; if (I > 1e-4 && clearTo(p, q)) s += I; }
+        o = vec4(C.rgb * s, 0.0); }`, GI_ADD),
+    floorRays: giMat(U, GI_VERT, `${GI_TRACE} ${SKY_GLSL} ${GI_GLSL} ${GI_LOOK} out vec4 o; uniform vec3 uF; uniform int uRays;
+      void main() { vec3 p = vec3(gl_FragCoord.x / uF.z - uDim.x * 1.5, 0.03, gl_FragCoord.y / uF.z - uDim.y * 1.5); vec2 k; vec4 m = cellAt(p.xz, k);
+        if (m.a > 0.5 && m.a < 5.5) { vec2 v = p.xz - k, e = vec2(m.r, m.g) - abs(v); if (min(e.x, e.y) > 0.0) { if (min(e.x, e.y) > 0.8) { o = vec4(0.0); return; } if (e.x < e.y) p.x = k.x + sign(v.x) * (m.r + 0.05); else p.z = k.y + sign(v.y) * (m.g + 0.05); } }   // under a wall: the light just outside it
+        vec3 s = vec3(0.0); float n = float(uRays); for (int i = 0; i < uRays; i++) { float u = (float(i) + 0.5) / n, r = sqrt(u), t = float(i) * 2.3999632; s += min(look(p, vec3(cos(t) * r, sqrt(1.0 - u), sin(t) * r)), vec3(12.0)); }
+        o = vec4(s * 3.14159 / n, 1.0); }`),
+    floorSum: giMat(U, GI_VERT, `precision highp float; out vec4 o; uniform sampler2D tA, tB, tC; uniform vec3 uF;
+      void main() { vec2 q = gl_FragCoord.xy / uF.xy, e = 1.0 / vec2(textureSize(tB, 0)); vec3 s = vec3(0.0); float w = 0.0;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 v = texture(tB, q + vec2(x, y) * e * 0.8); float k = v.a * (x == 0 && y == 0 ? 2.0 : 1.0); s += v.rgb * k; w += k; }
+        o = vec4(texture(tA, q).rgb + s / max(w, 1e-3) + texture(tC, q).rgb, 1.0); }`),
+  };
+  return GI.m;
+}
+// L: the map's LOOKS entry; albedo: how much light each kind of surface gives back (linear colours by kind, see GI_TRACE).
+function bakeGI(L, albedo, sunDir, skySun, probe) {
+  const t0 = performance.now(), M = giMats(), U = GI.b, W = MAP.w, H = MAP.h, best = settings.quality === 'ultra' || settings.quality === 'high', NX = W * 4, NZ = H * 4, NY = MAP_DEF.indoor ? 7 : 13, r = renderer;
+  const KIND = { '#': [1.5, 1.5, 5, 1], H: [1.5, 1.5, 9, 2], P: [1.5, 1.5, 2.5, 3], m: [1.2, 1.2, 1.9, 4], c: [1.275, 0.825, 1.05, 5], L: [0, 0, 0, 6], W: [0, 0, 0, 7], '~': [0, 0, 0, 8] }, md = new Float32Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) md.set(KIND[MAP.at(x, y)] || [0, 0, 0, 0], (y * W + x) * 4);
+  for (const b of BLOCKS) if (b.barrier) md[(b.cy * W + b.cx) * 4 + 1] = (b.maxz - b.minz) / 2;
+  U.tMap.value?.dispose(); const tm = U.tMap.value = new THREE.DataTexture(md, W, H, THREE.RGBAFormat, THREE.FloatType); tm.needsUpdate = true;
+  U.uDim.value.set(W, H, MAP_DEF.indoor ? MAP.ceiling : 0); U.uN.value.set(NX, NZ, NY); U.uSunD.value.copy(sunDir); U.uSkySun.value.copy(skySun);
+  U.uSunC.value.set(L.sun[0]).multiplyScalar(L.sun[1]); U.uSkyK.value = L.skyK ?? 1; U.uVoid.value.setRGB(...(L.void || [0.05, 0.02, 0.09])); U.uFill.value.setRGB(...(L.fill || [0, 0, 0])); U.uPlanet.value.set(...(L.planet || [0, 0, 0, 0])); U.uPlanetC.value.setRGB(...(L.planetC || [0, 0, 0]));
+  albedo.forEach((c, i) => c && U.uAlb.value[i].copy(c));
+  const half = { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false }, near = { ...half, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }, soft = { ...half, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
+  const D = new THREE.WebGLRenderTarget(NX, NZ * NY, { ...near, count: 3 }), T = new THREE.WebGLRenderTarget(NX, NZ * NY, { ...near, count: 3 });
+  GI.vol?.forEach(v => v.dispose()); GI.vol = [0, 1, 2].map(i => { const v = new THREE.WebGL3DRenderTarget(NX, NZ, NY, soft); v.texture.wrapR = THREE.ClampToEdgeWrapping; GI.u['tGI' + i].value = v.texture; return v; });
+  GI.u.uGIs.value.set(1 / (W * CELL), 1 / (H * CELL), 1 / (NY * GI_S));
+  const quad = GI.quad ||= new FullScreenQuad(null), auto = r.autoClear, was = r.getRenderTarget(), cam = new THREE.Camera(), sh = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
+  const full = (mat, to, layer = 0) => { quad.material = mat; r.setRenderTarget(to, layer); quad.render(r); };
+  const linesGeo = list => { const g = new THREE.InstancedBufferGeometry(), at = (n, f, k) => g.setAttribute(n, new THREE.InstancedBufferAttribute(Float32Array.from(list.flatMap(f)), k)); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    at('iA', e => e.a.toArray(), 3); at('iB', e => e.b.toArray(), 3); at('iN', e => e.n.toArray(), 3); at('iC', e => [e.c.r, e.c.g, e.c.b, e.reach], 4); g.instanceCount = list.length; return g; };
+  const far = GI.emit.filter(e => !e.near), close = GI.emit.filter(e => e.near), sc = new THREE.Scene(), draw = (list, mat, to) => { if (!list.length) return; const m = new THREE.Mesh(linesGeo(list), mat); m.frustumCulled = false; sc.add(m); r.setRenderTarget(to); r.autoClear = false; r.render(sc, cam); sc.remove(m); m.geometry.dispose(); };
+  const wipe = t => { r.setRenderTarget(t); r.setClearColor(0, 0); r.clear(true, false, false); }, cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha();
+  const store = from => { for (let i = 0; i < 3; i++) { U.tA.value = from.textures[i]; for (let l = 0; l < NY; l++) { U.uLayer.value = l; full(M.store, GI.vol[i], l); } } U.tA.value = null; };
+  wipe(D); for (let l = 0; l < NY; l++) { U.uLayer.value = l; draw(far, M.lines, D); }
+  store(D); r.autoClear = false;
+  [U.tD0.value, U.tD1.value, U.tD2.value] = D.textures; U.uRays.value = best ? 96 : 48;
+  for (let i = 0; i < 3; i++) { U.uTurn.value = i * 1.7; full(M.rays, T); store(T); }
+  // The floor
+  const FX = Math.min(2048, W * CELL * GI_F), FY = Math.min(2048, H * CELL * GI_F), a = new THREE.WebGLRenderTarget(W * 12, H * 12, soft), b = new THREE.WebGLRenderTarget(W * 8, H * 8, soft), c = new THREE.WebGLRenderTarget(FX, FY, soft);
+  U.uLayer.value = -1; U.uF.value.set(W * 12, H * 12, 4); U.uNear.value = 0; wipe(a); draw(far, M.floorLines, a);
+  U.uF.value.set(FX, FY, FX / (W * CELL)); U.uNear.value = 1; wipe(c); draw(close, M.floorLines, c);
+  U.uF.value.set(W * 8, H * 8, 8 / 3); U.uRays.value = best ? 128 : 64; full(M.floorRays, b);
+  GI.floor?.dispose(); GI.floor = new THREE.WebGLRenderTarget(FX, FY, soft); U.uF.value.set(FX, FY, 1); U.tA.value = a.texture; U.tB.value = b.texture; U.tC.value = c.texture; full(M.floorSum, GI.floor);
+  GI.u.tFloorL.value = GI.floor.texture; GI.u.uFloorS.value.set(1 / (W * CELL), 1 / (H * CELL));
+  // The light at the spot the reflections are captured from: reflections elsewhere are scaled by how much darker or brighter it is there.
+  const px = Math.floor((probe.x / CELL + W / 2) * 4), pz = Math.floor((probe.z / CELL + H / 2) * 4), pl = clamp(Math.floor(probe.y / GI_S), 0, NY - 1), buf = new Uint16Array(4);
+  for (let i = 0; i < 3; i++) { r.readRenderTargetPixels(T, px, pz + pl * NZ, 1, 1, buf, undefined, i); GI.u['uGIp' + i].value.set(...Array.from(buf, v => THREE.DataUtils.fromHalfFloat(v))); }
+  for (const t of [D, T, a, b, c]) t.dispose(); for (const k of ['tA', 'tB', 'tC', 'tD0', 'tD1', 'tD2']) U[k].value = null;
+  r.setRenderTarget(was); r.setClearColor(cc, ca); r.autoClear = auto; r.shadowMap.autoUpdate = sh; GI.ms = performance.now() - t0;
+}
+
+// Makes a standard material take its light from the bake instead of three.js's lamps, sky dome and blurred surroundings.
+//   gun: also drawn in your hands (its own little scene); floor: use the fine floor picture; strip: a wall that may carry a neon strip.
+const stripU = { uStripN: { value: new THREE.Color() }, uStripS: { value: new THREE.Color() } };   // light a strip throws along its own wall (north, south)
+function giLit(mat, { world = false, gun = false, floor = false, strip = null, off = 0.375 } = {}) {
+  const was = mat.onBeforeCompile, key = Object.hasOwn(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey() : '';
+  mat.onBeforeCompile = (sh, r) => {
+    was?.call(mat, sh, r); Object.assign(sh.uniforms, GI.u, stripU);
+    const P = world ? 'vSP' : 'vGP', N = world ? 'vSN' : 'vGN';
+    if (!world) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGP; varying vec3 vGN; uniform mat4 uGIm;').replace('#include <project_vertex>', `#include <project_vertex>
+      { vec4 gP = vec4(transformed, 1.0); vec3 gN = objectNormal;
+      #ifdef USE_INSTANCING
+        gP = instanceMatrix * gP; gN = mat3(instanceMatrix) * gN;
+      #endif
+      mat4 gM = uGIm * modelMatrix; vGP = (gM * gP).xyz; vGN = mat3(gM) * gN; }`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      ${world ? '' : 'varying vec3 vGP; varying vec3 vGN; uniform mat4 uGIm;'} uniform vec4 uGIp0, uGIp1, uGIp2; uniform vec3 uStripN, uStripS; uniform sampler2D tFloorL; uniform vec2 uFloorS; ${GI_GLSL}`)
+      .replace('#include <lights_fragment_maps>', `{
+        vec3 gG = normalize(${N}), gW = inverseTransformDirection(geometryNormal, viewMatrix), gV = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+        ${gun ? 'gW = mat3(uGIm) * gW; gV = mat3(uGIm) * gV;' : ''}
+        vec4 gA, gB, gC; giAt(${P} + gG * ${off.toFixed(3)}, gA, gB, gC); vec3 gE = giShade(gA, gB, gC, gW);
+        ${floor ? `if (gG.y > 0.6 && ${P}.y < 0.3 && ${P}.y > -0.5) gE *= texture2D(tFloorL, ${P}.xz * uFloorS + 0.5).rgb / max(giShade(gA, gB, gC, vec3(0.0, 1.0, 0.0)), vec3(1e-3));` : ''}
+        ${gun ? 'gE = gE * 1.7 + 0.12;' : ''} irradiance = vec3(0.0); iblIrradiance = gE;
+        // Reflections: the map's captured surroundings, as bright as it is around here.
+        vec3 gK = clamp(giShade(gA, gB, gC, gV) / max(giShade(uGIp0, uGIp1, uGIp2, gV), vec3(1e-3)), 0.4, 2.5); float gL = dot(gK, vec3(0.3, 0.5, 0.2)); gK = mix(vec3(gL), gK, 0.6);
+        #ifdef USE_ENVMAP
+          radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * gK;
+        #endif
+        // A sheen from the side most light comes from, which the blurred surroundings can't give.
+        vec3 gD = gA.yzw * 0.3 + gB.yzw * 0.5 + gC.yzw * 0.2; float gM = length(gD) + 1e-5; gD /= gM;
+        float gS = clamp(gM / max(gA.x * 0.3 + gB.x * 0.5 + gC.x * 0.2, 1e-4), 0.0, 1.0);
+        vec3 gT = ${gun ? 'transpose(mat3(uGIm)) * gD' : 'gD'}; gT = normalize((viewMatrix * vec4(gT, 0.0)).xyz);
+        reflectedLight.directSpecular += clamp(dot(geometryNormal, gT), 0.0, 1.0) * vec3(gA.x, gB.x, gC.x) * 4.0 * gS * gS * BRDF_GGX(gT, geometryViewDir, geometryNormal, material);
+        ${strip ? `
+        // The strip on this wall washes light up and down the wall itself.
+        if (abs(gG.y) < 0.5) {
+          float sA = ${strip[0].toFixed(2)} - ${P}.y, sB = ${(strip[1] ?? strip[0]).toFixed(2)} - ${P}.y, sD = abs(sA) < abs(sB) ? sA : sB, sR = sqrt(sD * sD + 0.0324);
+          directLight.direction = normalize((viewMatrix * vec4(normalize(vec3(gG.x, 0.0, gG.z)) * 0.18 + vec3(0.0, sD, 0.0), 0.0)).xyz);
+          directLight.color = (${P}.z < 0.0 ? uStripN : uStripS) / sR * exp(-sR * 0.35); directLight.visible = true;
+          RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+        }` : ''}
+      }`);
+  };
+  mat.customProgramCacheKey = () => `${key}|gi${+world}${+gun}${+floor}${strip || ''}|${off}`;
+  return mat;
+}

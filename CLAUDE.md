@@ -109,7 +109,7 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
   ~90 m, Lancer's chest shot to ~40 m). The VX-9 is unchanged on purpose (so was the ARC-12, until Eliot found shotguns only worked point-blank).
 - Each gun has its own move speed (0.92-1.06), aim time, swap time, reload times. Loadout screen (`openLoadout`, `LOAD`): menu, pause, or L / d-pad left
   while down; saved in `settings.primary/pistol`; used from the next spawn (at once during the countdown).
-- **New guns must look like the old ones** (Eliot, said twice): same `GunBuilder` parts and `GUN_MAT`, rails, screws, neon strips, ~4,000-5,000
+- **New guns must look like the old ones** (Eliot, said twice; since 2026-12-22 that means real models, see the graphics overhaul). Before: same `GunBuilder` parts and `GUN_MAT`, rails, screws, neon strips, ~4,000-5,000
   triangles; only the silhouette and one accent colour differ. `gunVM(id)` builds on first use; `worldGun(id)` is the soldiers' version
   (`setModelGun`). Reloads run off each gun's record (`rest`, `grab`, `handle`, moving parts).
 - **Bots** roll a gun per match from `STYLE_GUNS` (by playstyle; at most one Longbow per team; no repeats on a team if it can be helped) plus a pistol.
@@ -178,6 +178,37 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
 - No windows on Zenith (Eliot disliked them, 2026-12-21; now solid walls). Glass (`W`) inside a map is a full solid block, as thick as its collision; on the border it's a thin pane.
 - The planet is tilted (`PLANET_TILT`) so its edge rises above eye level in the east; painted once into textures.
 
+## Graphics overhaul (2026-12-22/23): real models, real light, scanned surfaces
+Eliot: "3D models, movements, animations are making the game look bad"; he wants photorealism, but **the dark purple / cyan / pink colours stay** (a sunny beige
+version was rejected). Free assets only, no logins. All assets are CC0, packed into `src/00_models.js` by `tools/models.py`; how they were prepared: `tools/assets/README.md`.
+- **Soldiers** (`05s_soldier.js`): one skinned model with recorded human movement (Int16 clips written straight into the skin matrices), arms bent onto the gun,
+  body placed so the head sits in the head hit area; near (14,000 triangles) and far (2,600) shapes; recorded falls depending on where the shot came from. 12 cost ~1 ms.
+- **Guns** (`04r_realguns.js`, `REAL`): 11 of 12 are real models with moving parts; the Cyclone is still code-built. The Wasp has the drum gun, the Hornet the stubby one (Eliot, 2026-12-23).
+  A loose part's shape is stored around its own `at`: forgetting that put both pistols' magazines on top of the barrel (`tests/weapons.py` now checks every magazine). Gloves and forearms are the soldier's own.
+  `gunSpring` (`05_player.js`) gives the first-person gun weight; anything that drives the view model (Spectate's `SV`) must have `yaw` and `vel`, or the gun vanishes.
+- **Surfaces**: `worn()` lays photo scans (`SCAN`: painted steel on walls and crates, hangar concrete on floors) over the drawn panels by world position, so they never
+  repeat with the panels. The scans hold brightness, rust and roughness only; the colour is still the map's paint (`PALETTE`).
+- **Map models** (`02m_models.js`): walls, towers, crates built from parts; ~70% of low cover is a stack of 8 scanned military cases (`caseStack`), some walls have a scanned
+  power box. Looks only: collision is the plain blocks, nothing may stand out more than 5 cm (`tests/mapmodels.py`).
+- **Light** (`02_gi.js`): neon, lamps and sky baked into a 3D grid when a map is built. Every new lit material needs `giLit(...)`, or it won't get the neon light.
+- **Final image** (`02_post.js`): corner shading (SSAO), bloom, filmic curve (ACES), one `GRADES` entry per map. Quality has a new top level, Ultra.
+- Cost in a crowded scene, 1440x900 at 2x on the M1 Pro (`tests/cost.py`): High ~16.2 ms on Skydock (Spire 16.0, Zenith 14.5), Ultra ~21.6 ms. High must stay under 16.7 (its corner
+  shading went from 8 to 6 samples and its pixel limit from 2.9 to 2.75 MP to pay for the round shapes). On battery the graphics chip can run at half speed: time old and new in turns. Page ~12 MB, start ~1.3 s.
+- **Not so boxy, on every map, new ones too** (Eliot, 2026-12-23: "for new maps this is how it should be by default"): `shapeBlocks` in `01_core.js` cuts pieces off
+  the blocks (`b.cut` planes, `b.corners`, `b.sloped`, `b.pod`). No flag needed: `mapStyle()` picks the style from the kind of map, sizes are in `CORNERS`, looks in `02k_shapes.js`:
+  - `dock` (Skydock): round wall ends and towers, tanks, scanned concrete barriers, barrel roofs and domes (`dockRoofs`).
+  - `office` (Spire, `indoor`): round columns, ribs of dark brushed metal with thin violet light lines, data screens behind frosted glass, round pods, curved desks (`officeWall`, `podParts`,
+    `officeMat`). First tried with wood slats and blinds: read as an office of today, not the year 3000. Eliot compared both side by side and chose the metal: leave it.
+  - `space` (Zenith, `space`): corners cut at 45 degrees like ship armour, sloped plates and equipment on the walls (`hullRoof`, `spaceRoofs`), eight-sided pods, bevelled low cover.
+  A map with another theme needs its own entry in `CORNERS`, its own walls / cover and roofs. Movement, bullets, grenades, sight, corner shading, shadows, minimap and models all use the same cut shape
+  (`tests/shapes.py`, all maps, in the suite). Only ever cut away from a block, never add: then every path in the grid stays open and bots need no changes. Roofs above 5 m are looks only.
+- **Zenith's warships** (`buildWarship`, `loft`, `hullMat` in `02s_space.js`): lofted hull, armour belts, hangar, engine bells. The old hull read as brick because its plates sat in staggered
+  rows: split each cell its own way instead.
+- **Team signs** (`teamSign`, all maps; the old glowing banners were "cheeseball"): steel panel on posts, plain Helvetica-style raised letters lit from behind, a small team mark. Keep them calm.
+- The city has eight tower shapes (`CITY_KINDS`).
+- Small props stacked in rows read as brick from a distance; use a few big ones. Match pictures: `tests/matchshots.py`.
+- The sections below about surfaces, guns and soldiers describe the code-drawn versions underneath; where they differ, this one is right.
+
 ## Graphics: surfaces (2026-12-21, the "cheap step" towards a PS5 look; all in code, no downloads)
 - `makeSurface` paints colour, height (-> normal map) and roughness together with a fixed seed, for deck/wall/tower/plat/cover.
   Roughness maps multiply `material.roughness` (map average ~0.57), so material values look high on purpose.
@@ -187,7 +218,7 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
   metal: too dark an environment turns everything black, a saturated one tints every wall.
 - Cost: +0.5-0.9 ms per frame on High, ~+0.15 s start, +13 KB. Next step if wanted: scanned textures / real models (downloads).
 
-## Graphics: guns (2026-12-21, also all in code)
+## Graphics: guns (2026-12-21, code-built; now only the Cyclone, sights and added parts)
 - `04g_guns.js`: `GunBuilder` makes bevelled boxes (`box`; bevels are brighter through vertex colours = worn edges, undersides darker)
   and turned parts (`tube`, with bores), in cm as (forward, right, up), merged into one mesh per material: ~5,000 triangles in 15-19
   draw calls. Materials in `GUN_MAT`; soldiers carry simplified versions (`worldGun`).
@@ -195,7 +226,7 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
   (the reload animations move them). Nothing may stick up above u -1.5 in front of the sights.
 - Look at aiming and both reloads after changes, not just the hip view: large plain areas only show up close while aiming.
 
-## Graphics: soldiers (2026-12-21)
+## Graphics: soldiers (2026-12-21, replaced by the real model; the hit-area rule still holds)
 - `05s_soldier.js`: built with `GunBuilder` too; one armour material, colours painted per vertex (`b.tint`), shapes shared per team,
   shoulders and forearms in team paint. Each moving piece is one mesh (+ lights); those pieces are also what flies off on death.
 - Legs and arms bend by two-bone maths: `poseLeg` puts each foot at a spot on the floor for any stance, `poseArms` keeps both palms
@@ -293,6 +324,8 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
   - `tests/audio.py`: runs the real mixer offline: clipping and loudness in bot matches, whether hits / steps / grenades stand out in a firefight, direction, walls,
     distance. In the suite. Saves WAVs to `tests/out/audio/`. "Stands out" compares a sound with what's left over it after ducking, not with the undisturbed mix.
   - `tests/spec.py`: Spectate mode. `tests/hpsim.py`: Hardpoint bot matches.
+- `tests/soldiers.py` (stances, falls, head in the hit area), `tests/mapmodels.py` (nothing stands out of its block), `tests/menus.py`: in the suite. The suite runs 5 tests at a time:
+  with more, `audiolive`, `menus` and `opening` time out; rerun those alone before believing a failure.
 - Test output (screenshots saved with a bare file name, clips) goes to `tests/out/` (git-ignored; `_harness.py`
   redirects `page.screenshot`), so the project folder stays clean.
 - Each test builds its own page from `src/` with a test hook injected at `/*TEST_HOOK*/`, and drives the game with
@@ -305,14 +338,21 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
 | File | What it holds |
 |---|---|
 | `00_sfx.js` | Embedded sound effects (built, don't edit) and their measured loudness |
+| `00_models.js` | Real models, movement and textures (built by `tools/models.py`, don't edit) |
+| `00z_assets.js` | Unpacks them: `MODEL_MAPS`, `assetGeo`, `realMat` |
 | `01_core.js` | Settings, weapons, maps (Skydock, Spire, Zenith), collision, pathfinding (`findPath` with cost, jump links) |
 | `01t_surfaces.js` | Map surfaces drawn in code: colour, normal and roughness maps, wear, baked corner shading |
+| `02_gi.js` | Baked light: `giLit`, `emitLight` |
+| `02_post.js` | Corner shading, bloom, filmic curve, colour grade per map |
+| `02m_models.js` | How walls, towers, crates and ceilings are built; scanned props |
+| `02k_shapes.js` | Per map style: roofs, office walls, pods, desks, tanks; team signs, city tower shapes |
 | `02_render.js` | Renderer, bloom chain (RenderPass, viewmodel, UnrealBloom, hurt, output), materials, skyline |
 | `02s_space.js` | Zenith's scenery: stars, planet, warships, fighters, shuttles, space elevator, asteroids, solar wings |
 | `03_audio.js` | Mixer, 3D sound, reverb, `MIX` levels, menu music |
 | `04_combat.js` | Shared soldier logic: firing, hitboxes (`rayHit`), damage, melee, grenades |
 | `04g_guns.js` | `GunBuilder`, materials, gloves, grenade, VX-9 and ARC-12 models, muzzle flash |
 | `04h_arsenal.js` | The other 10 guns' models, `gunVM` / `showGun` (first person), `worldGun` (what soldiers carry) |
+| `04r_realguns.js` | Real gun models, gloves, grenade in hand |
 | `05_player.js`, `05c_camera.js`, `05r_reload.js` | Player controls, stances (tap crouch, hold for prone), camera bob, reload animations |
 | `05s_soldier.js` | Soldier model, team colours, leg and arm posing |
 | `05g_pad.js` | Controller support (Switch Pro), menu navigation, button glyph hints |
@@ -328,6 +368,7 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
 | `shell.html` | Page layout, HUD, menus, CSS |
 | `tools/build.py` | Builds `index.html` from `src/` |
 | `tools/dev.py` | Dev server |
+| `tools/models.py`, `tools/assets/` | Packs the real models; the scripts that prepared them |
 | `tools/sfx_design.py` | Builds the sound effects that go into `00_sfx.js` |
 | `tools/sounds.py`, `.js`, `.html` | The sound board (served by `dev.py` at `/sounds`) |
 
@@ -340,6 +381,7 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
 - After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; the full suite before shipping.
 
 ## Things to remember
+- `spec.py` said the gun was fine in Spectate while its position was NaN and nothing showed: check that a thing is on screen, not that it's switched on.
 - `tests/audio.py` hung for 300 s and the suite's grep showed no FAIL: Chrome's offline audio sometimes freezes on a page's first render. The test now warms each page up and replaces a frozen one. Always
   look for "audio: all checks passed", not just for the absence of FAIL.
 - A test that repeats fights in one page carries things over: the score limit ends the match (later kills don't count), a 5-kill streak calls an orbital
@@ -389,9 +431,10 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
 - The project is a git repo (since 2026-12-20); commit before big rewrites. Old pre-git copy: `../NeonFront-backup-2026-12-20-preneural`.
 
 ## Planned next
+- Graphics overhaul and reshaped maps are live (deployed 2026-12-23 at his word). Next: a real model for the Cyclone, removing the old code-built guns that are no longer used.
 - Eliot plays a match with the final sounds and levels: does the grenade beep warn him in time, is his own gun too dominant?
 - Eliot plays the 12 guns and the bots that carry them, above all the reworked shotguns (is one-shot to ~12 m too much against a person?).
-- Eliot plays the new brain at several difficulties; tune from what feels off (nothing committed until he says so).
+- Eliot plays the new brain at several difficulties; tune from what feels off.
 - Bot-vs-bot hit rate ~44% (above online ~20-35%), but bots move more predictably than people; judge from Eliot's
   playtests how lethal they feel against him before adding error (only human sources: reaction, hand noise, flinch).
 - Ideas: peeks that use real corner geometry; team pushes timed together; killstreak choice by situation.

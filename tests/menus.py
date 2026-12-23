@@ -1,0 +1,81 @@
+"""Menus: walks every flow with the mouse, the keyboard and a controller; --shots DIR also saves every screen at two sizes."""
+import argparse, asyncio, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from clips import page_html  # noqa: E402
+from _harness import PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
+from playwright.async_api import async_playwright  # noqa: E402
+HOOK = r'''
+{ const loop = ts => { frame(ts); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+window.__s = () => ({ state: game.state, spec: game.spectate, over: game.over, phase: game.phase, map: MAP_ID, mode: modeId(), diff: settings.difficulty, prim: settings.primary, pistol: settings.pistol, sens: settings.sens, hash: location.hash,
+  focus: NAV.el ? NAV.el.id || NAV.el.dataset.gun || NAV.el.dataset.map || NAV.el.dataset.setting || NAV.el.className : null, active: document.activeElement?.id || document.activeElement?.className, ctrls: $('ctrls').style.display !== 'none', dd: !!openDropdown(), show: SHOW.id, rootBack: !SHOW.root.visible && (!VM.gun || VM.gun.group.parent === VM.root), warn: $('quit').textContent });
+window.__live = () => { game.phase = 'live'; game.phaseT = 5; game.start = gameTime; intro.hide(); $('cine').classList.add('hidden'); $('fade').style.opacity = 0; $('count').textContent = ''; player.shieldUntil = gameTime + 1e4; };
+window.__end = w => { game.finish(false, w); };
+window.__die = () => { player.shieldUntil = 0; game.killerName = 'VEX'; player.health = 0; player.dead = true; player.onDeath?.(); game.roster[0].respawnAt = gameTime + 60; };
+{ const B = Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })); window.__padOn = () => { navigator.getGamepads = () => [{ id: 'Pro Controller 057e', index: 0, connected: true, mapping: 'standard', buttons: B, axes: [0, 0, 0, 0] }]; };
+  window.__tap = i => new Promise(ok => { B[i] = { pressed: true, value: 1 }; requestAnimationFrame(() => requestAnimationFrame(() => { B[i] = { pressed: false, value: 0 }; requestAnimationFrame(() => requestAnimationFrame(ok)); })); }); }
+window.__over = () => [...document.querySelectorAll('.scr:not(.hidden) *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && !e.closest('svg') && !e.closest('.right,.side') && (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline' && e.clientWidth); }).map(e => e.id || e.className || e.tagName).slice(0, 8);
+'''
+bad = []
+def check(ok, what, got=''): print(('PASS ' if ok else 'FAIL ') + what + ('' if ok else f'  got {got}')); ok or bad.append(what)
+
+async def main():
+    ap = argparse.ArgumentParser(); ap.add_argument('--shots'); a = ap.parse_args()
+    open(os.path.join(os.path.dirname(os.path.abspath(__file__)), PAGE), 'w').write(page_html(HOOK)); srv = serve()
+    async with async_playwright() as p:
+        b = await p.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS)
+        async def page(size=(1280, 720), hash=''):
+            c = await b.new_context(viewport={'width': size[0], 'height': size[1]}); pg = await c.new_page(); pg.on('pageerror', lambda e: check(False, f'page error {e}'))
+            await pg.goto(f'http://localhost:{PORT}/{PAGE}{hash}'); await ready(pg); return pg
+        st = lambda pg: pg.evaluate('window.__s()')
+        async def mouse():
+            pg = await page(); await pg.click('[data-map=zenith]'); await pg.click('[data-mode=hp]'); await pg.click('[data-level=master]'); s = await st(pg)
+            check((s['map'], s['mode'], s['diff']) == ('zenith', 'hp', 'master') and s['hash'] == '#map=zenith&mode=hp', 'mouse: place, rules and skill are set and in the link', s)
+            await pg.reload(); await ready(pg); s = await st(pg); check((s['map'], s['mode'], s['diff']) == ('zenith', 'hp', 'master'), 'the choices survive a reload', s)
+            await pg.click('#mload'); await pg.hover('[data-gun=longbow]'); s = await st(pg); check(s['show'] == 'longbow' and s['prim'] == 'rifle', 'mouse: pointing at a gun shows it without taking it', s)
+            await pg.click('[data-gun=longbow]'); await pg.click('#lback'); s = await st(pg); check(s['state'] == 'menu' and s['prim'] == 'longbow' and s['rootBack'], 'mouse: click takes it, Done goes back, the gun is back in your hands', s)
+            await pg.click('#msettings'); await pg.locator('[data-setting=quality] + .dd button').scroll_into_view_if_needed(); await pg.click('[data-setting=quality] + .dd button'); s = await st(pg); check(s['dd'], 'mouse: a list opens', s)
+            await pg.keyboard.press('Escape'); await pg.click('#pctrl'); s = await st(pg); check(s['ctrls'], 'mouse: controls page', s); await pg.click('#pctrl'); await pg.click('#quit'); s = await st(pg); check(s['state'] == 'menu', 'mouse: back to the start', s)
+            await pg.click('#play'); await pg.wait_for_timeout(300); await pg.evaluate('window.__live()'); s = await st(pg); check(s['state'] == 'play', 'mouse: one click to a match', s)
+            await pg.keyboard.press('p'); await pg.click('#quit'); s = await st(pg); check(s['state'] == 'paused' and 'again' in s['warn'], 'ending a match asks first', s); await pg.click('#quit'); s = await st(pg); check(s['state'] == 'menu', 'and the second press ends it', s)
+            await pg.click('#spectate'); await pg.wait_for_timeout(200); await pg.evaluate('window.__live()'); s = await st(pg); check(s['state'] == 'play' and s['spec'], 'mouse: one click to Spectate', s)
+            await pg.evaluate('window.__end(1)'); await pg.wait_for_timeout(200); await pg.click('#again'); s = await st(pg); check(not s['over'] and s['state'] == 'play', 'mouse: play again', s)
+            await pg.evaluate('window.__live()'); await pg.evaluate('window.__end(0)'); await pg.wait_for_timeout(200); await pg.click('#eload'); s = await st(pg); check(s['state'] == 'loadout', 'mouse: loadout after a match', s)
+            await pg.click('#lback'); await pg.click('#emenu'); s = await st(pg); check(s['state'] == 'menu', 'mouse: main menu after a match', s); await pg.context.close()
+        async def keys():
+            pg = await page(); K = pg.keyboard.press
+            await K('ArrowDown'); s = await st(pg); check(s['focus'] == 'play' and s['active'] == 'play', 'keyboard: the first arrow lands on Deploy', s)
+            await K('ArrowUp'); await K('Enter'); s = await st(pg); check(s['state'] == 'loadout' and s['focus'] is not None, 'keyboard: Enter opens the loadout', s)
+            await K('ArrowDown'); g0 = await st(pg); await K('ArrowDown'); g = await st(pg); check(g['show'] == g['focus'] and g['focus'] != g0['focus'], 'keyboard: arrows move through the guns and show them', g)
+            await K('Enter'); s = await st(pg); check(s['state'] == 'loadout' and s['prim'] == g['focus'], 'keyboard: Enter takes the gun', s); await K('Escape'); s = await st(pg); check(s['state'] == 'menu', 'keyboard: Esc goes back', s)
+            await pg.focus('#msettings'); await K('Enter'); await K('ArrowDown'); s = await st(pg); check(s['state'] == 'settings' and s['focus'] == 'ddbtn', 'keyboard: settings starts at the top', s)
+            await K('Enter'); await K('ArrowDown'); await K('Enter'); s = await st(pg); check(not s['dd'] and s['diff'] == 'veteran', 'keyboard: pick from a list', s)
+            await K('PageDown'); s = await st(pg); check(s['focus'] == 'sens', 'keyboard: Page Down jumps to the next group', s); await K('ArrowRight'); t = await st(pg); check(t['sens'] > s['sens'], 'keyboard: right raises a slider', t); await K('Backspace'); s = await st(pg); check(s['state'] == 'menu', 'keyboard: Backspace goes back', s)
+            await pg.focus('#play'); await K('Enter'); await pg.wait_for_timeout(300); await pg.evaluate('window.__live()'); await K('p'); s = await st(pg); check(s['state'] == 'paused', 'keyboard: P pauses', s)
+            await K('ArrowRight'); await K('ArrowRight'); s = await st(pg); await K('Enter'); t = await st(pg); check(s['focus'] == 'pload' and t['state'] == 'loadout', 'keyboard: Enter on the pause screen does what is highlighted', (s, t))
+            await K('Escape'); s = await st(pg); check(s['state'] == 'paused' and s['rootBack'], 'keyboard: Esc returns to the pause screen', s); await K('p'); s = await st(pg); check(s['state'] == 'play', 'keyboard: P resumes', s)
+            await pg.evaluate('window.__die()'); await pg.wait_for_timeout(100); await K('l'); s = await st(pg); check(s['state'] == 'loadout', 'keyboard: L while down', s); await K('l'); s = await st(pg); check(s['state'] == 'play', 'keyboard: L again returns to the match', s)
+            await pg.evaluate('window.__end(0)'); await pg.wait_for_timeout(100); await K('Enter'); await pg.wait_for_timeout(100); s = await st(pg); check(not s['over'], 'keyboard: Enter plays again', s); await pg.evaluate('window.__live()'); await pg.evaluate('window.__end(0)'); await K('m'); s = await st(pg); check(s['state'] == 'menu', 'keyboard: M to the main menu', s); await pg.context.close()
+        async def pad():
+            pg = await page(); await pg.evaluate('window.__padOn()'); await pg.wait_for_timeout(150); T = lambda i: pg.evaluate(f'window.__tap({i})')
+            s = await st(pg); check(s['focus'] == 'play', 'controller: starts on Deploy', s); await T(12); await T(1); s = await st(pg); check(s['state'] == 'loadout', 'controller: A opens the loadout', s); await T(13); await T(1); await T(0); s = await st(pg); check(s['state'] == 'menu' and s['focus'] == 'mload', 'controller: B goes back to where you were', s)
+            seen = set()
+            for i in [14, 14, 14, 14, 14, 14, 14, 12, 12, 15, 15, 15, 13, 13, 13]: await T(i); seen.add((await st(pg))['focus'])
+            check(len(seen) >= 6, 'controller: the start screen can be walked', seen)
+            await T(9); await pg.wait_for_timeout(200); await pg.evaluate('window.__live()'); s = await st(pg); check(s['state'] == 'play', 'controller: one press to a match', s)
+            await T(9); s = await st(pg); check(s['state'] == 'paused' and s['focus'] == 'resume', 'controller: + pauses', s); await T(12); await T(4); a1 = await st(pg); await T(5); a2 = await st(pg); check(a1['focus'] != a2['focus'], 'controller: bumpers jump between groups', (a1, a2)); await T(0); s = await st(pg); check(s['state'] == 'play', 'controller: B resumes', s)
+            await pg.evaluate('window.__end(0)'); await pg.wait_for_timeout(100); await T(14); s = await st(pg); check(s['state'] == 'loadout', 'controller: loadout after a match', s); await T(0); await T(1); await pg.wait_for_timeout(100); s = await st(pg); check(not s['over'] and s['state'] == 'play', 'controller: A plays again', s); await pg.evaluate('window.__live()'); await pg.evaluate('window.__end(0)'); await T(3); s = await st(pg); check(s['state'] == 'menu', 'controller: X to the main menu', s); await pg.context.close()
+        async def shots(size):   # every screen: looks, and nothing outside the window
+            tag = f'{size[0]}x{size[1]}'; pg = await page(size, '#map=skydock&mode=tdm')
+            async def shot(n):
+                await pg.wait_for_timeout(350); o = await pg.evaluate('window.__over()'); leak = await pg.evaluate("document.querySelector('#score .bar').getBoundingClientRect().height"); check(leak < 8, f'{tag} {n}: menu styles stay out of the HUD', leak); check(not o, f'{tag} {n}: nothing cut off', o)
+                if a.shots: await pg.screenshot(path=os.path.join(os.path.abspath(a.shots), f'{n}_{tag}.png'))
+            await shot('home'); await pg.click('[data-map=spire]'); await pg.focus('[data-map=spire]'); await shot('home_spire'); await pg.click('[data-map=zenith]'); await shot('home_zenith')
+            await pg.click('#mload'); await shot('loadout'); await pg.hover('[data-gun=longbow]'); await shot('loadout_compare'); await pg.hover('[data-gun=sidearm]'); await shot('loadout_pistol'); await pg.click('#lback')
+            await pg.click('#msettings'); await shot('settings'); await pg.click('[data-setting=difficulty] + .dd button'); await shot('settings_list'); await pg.keyboard.press('Escape'); await pg.click('#pctrl'); await shot('controls'); await pg.click('#quit')
+            await pg.click('#play'); await pg.wait_for_timeout(300); await pg.evaluate('window.__live()'); await pg.wait_for_timeout(600); await pg.keyboard.press('p'); await pg.keyboard.press('ArrowDown'); await shot('pause'); await pg.keyboard.press('p'); await pg.evaluate('window.__die()'); await shot('down'); await pg.evaluate('window.__end(0)'); await shot('end')
+            await pg.click('#emenu'); await pg.evaluate('window.__padOn()'); await pg.evaluate('window.__tap(12)'); await pg.click('#msettings'); await pg.evaluate('window.__tap(13)'); await shot('pad_settings'); await pg.click('#pctrl'); await pg.evaluate('window.__tap(13)'); await shot('pad_controls'); await pg.context.close()
+        r = await asyncio.gather(mouse(), keys(), pad(), shots((1280, 720)), shots((1728, 1117)), return_exceptions=True)
+        for e in r: isinstance(e, BaseException) and check(False, f'{type(e).__name__}: {str(e)[:400]}')
+        await b.close()
+    srv.terminate(); print('MENUS TEST: ' + ('ALL PASS' if not bad else f'{len(bad)} FAILED')); return bool(bad)
+sys.exit(asyncio.run(main()))

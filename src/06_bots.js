@@ -1,6 +1,5 @@
 
 // =====================================================================  android bots
-const DEBRIS = [];
 
 // Bots carry the same guns you do, with your spread and recoil (which ones: rollGuns in 06a_persona.js): they miss because
 // of where the crosshair is (06m_aim.js), never because of a hidden accuracy roll.
@@ -151,7 +150,7 @@ class Bot extends Combatant {
   }
   onShieldHit() { playAt('shield', this.pos, 1, rand(0.95, 1.05), 40); glowAt(this.eyePos(V3()).setY(this.pos.y + 1.1), TEAM_COLOR[this.team], 1.3, 0.12, 3); }
   onDamaged(amount, source) {
-    this.trauma = Math.min(1, (this.trauma || 0) + amount / 60);   // flinch, as yours
+    this.hurtAt = gameTime; this.trauma = Math.min(1, (this.trauma || 0) + amount / 60);   // flinch, as yours
     if (!source || source === this || source.team === this.team) return;   // own frag / teammate: not enemy information
     this.lastAttacker = source; this.dmgLog = (this.dmgLog || []).filter(d => gameTime - d.t < 1.5); this.dmgLog.push({ t: gameTime, a: amount });
     // Seen: exact. Unseen: like a damage indicator, the right direction but only a rough distance/offset.
@@ -170,16 +169,11 @@ class Bot extends Combatant {
       if (killer.onKill) killer.onKill(this);
     }
     const dir = this.lastShotDir.clone();
-    this.model.group.updateMatrixWorld(true);
-    for (const m of this.model.parts) {
-      const d = new THREE.Mesh(m.geometry, m.material.isMeshBasicMaterial ? BOT_MAT.dead : m.material);
-      m.matrixWorld.decompose(d.position, d.quaternion, d.scale);
-      d.castShadow = true; scene.add(d);
-      DEBRIS.push({ m: d, v: dir.clone().multiplyScalar(3.8).add(V3(rand(-1.8, 1.8), rand(1.5, 4), rand(-1.8, 1.8))), w: V3(rand(-8, 8), rand(-8, 8), rand(-8, 8)), t: 0 });
-    }
-    this.model.group.visible = false;
-    const c = V3(this.pos.x, this.pos.y + 1, this.pos.z);
-    explosionFx(c, TEAM_COLOR[this.team], 0.8);
+    if (this.model.group.visible) { fallDown(this.model, dir); this.model = null; }
+    // The armour's shield gives out: a short crack of sparks in their colour. (Kept small: the fall says the rest.)
+    const c = V3(this.pos.x, this.pos.y + 1.1, this.pos.z), d = c.distanceTo(player.pos);
+    if (!player.dead && d < 30) padRumble(0.35, clamp(1.2 - d / 25, 0, 1), clamp(1 - d / 30, 0, 1));
+    glowAt(c, TEAM_COLOR[this.team], 0.35, 0.07, 3); burst(c, TEAM_COLOR[this.team], 14, 5, 0.3); flash(c, TEAM_COLOR[this.team], 14, 0.12, 8); puff(c, 0.3, 1, 0.7, 0.16);
   }
 
   // ---------------------------------------------------------------- senses (the rest: 06p_perceive.js)
@@ -522,34 +516,14 @@ class Bot extends Combatant {
   }
   syncModel(dt) {
     const m = this.model; if (!m) return;
-    m.group.position.copy(this.pos); m.group.rotation.y = this.yaw;
+    m.group.position.copy(this.pos); m.group.rotation.y = this.yaw; modelDetail(m);
     const sp = Math.hypot(this.vel.x, this.vel.z);
     this.walk += dt * sp * 2.2;
-    const stride = clamp(sp / 4, 0, 1), swing = Math.sin(this.walk) * 0.56 * stride;
-    // Crouch / prone pose.
     this.pC = approach(this.pC || 0, this.stance === 'crouch' ? 1 : 0, dt * 6); this.pP = approach(this.pP || 0, this.stance === 'prone' ? 1 : 0, dt * 3.5);
-    const pC = this.pC, pP = this.pP;
-    // Raise the carbine to the eye as ADS comes in; the muzzle point moves with it.
-    const a = this.adsA || 0, ae = a * a * (3 - 2 * a);
-    // Prone: the body lies forward (root pitched -1.4) and the gun and arms are turned back level: low in front of the shoulder, under the eyes.
-    m.gun.position.set(lerp(-0.05 * ae, -0.06, pP), lerp(0.33 * ae, 0.58, pP), lerp(0.07 * ae, -0.283, pP) - m.reach * (1 - 0.5 * pP)); m.gun.rotation.x = 1.4 * pP + 0.3 * pC * (1 - pP);   // level the gun against the crouch lean / prone pitch
-    m.muzzle.copy(m.muzzleBase).applyEuler(m.gun.rotation).add(m.gun.position);
-    const sl = gameTime < this.slideUntil;
-    m.root.position.y = lerp(lerp((sl ? 0.55 : 0.96) + (sl ? 0 : Math.abs(Math.sin(this.walk)) * 0.025 * stride), 0.6, pC), 0.2, pP);
-    const back = 0.19 * pC * (1 - pP); m.root.position.z = back;   // crouched, the body leans forward: sit back so the head stays over the head hit area
-    // Third-person carbine reload: dip the gun, cant it and bring it back up.
-    const rl = this.reloading ? Math.sin(this.reloadProgress() * Math.PI) : 0;
-    m.root.rotation.x = lerp(clamp(this.pitch, -0.5, 0.5) * 0.4 - 0.18 * rl - 0.3 * pC, -1.4, pP);
-    m.root.rotation.z = 0.22 * rl * Math.sin(this.reloadProgress() * Math.PI * 2 + 0.6);
-    // Legs: each foot swings forward in the air and back along the floor; sliding, one leg is stretched out in front.
-    const air = approach(this.airA || 0, this.onGround || sl ? 0 : 1, dt * 8), slA = approach(this.slA || 0, sl ? 1 : 0, dt * 9); this.airA = air; this.slA = slA;
-    for (const i of [0, 1]) {
-      const ph = this.walk + (i ? Math.PI : 0), up = Math.max(0, Math.cos(ph)), base = back + (i ? -0.16 : 0.18) * pC * (1 - stride);
-      const fwd = base + Math.sin(ph) * lerp(0.38, 0.26, pC) * stride, lift = up * stride * lerp(0.1 + 0.02 * sp, 0.07, pC);
-      poseLeg(m, i, lerp(lerp(fwd, i ? 0.02 : 0.2, air), i ? 0.12 : 0.62, slA), lerp(lerp(lift, i ? 0.2 : 0.12, air), 0.02, slA), -0.35 * up * stride * (1 - slA) - 0.35 * air + 0.5 * slA * (1 - i), pP, Math.sin(ph) * 0.2 * stride);
-    }
-    poseArms(m, pP);
-    m.head.position.set(0, lerp(0.56, 0.638, pP), -0.064 * pP); m.head.rotation.x = lerp(0.3 * pC, 1.15, pP);   // eyes on what's ahead when crouched or lying down
+    const T = gameTime, sl = T < this.slideUntil, a = this.adsA || 0, sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
+    this.airA = approach(this.airA || 0, this.onGround || sl ? 0 : 1, dt * 8); this.slA = approach(this.slA || 0, sl ? 1 : 0, dt * 9); this.runA = approach(this.runA || 0, this.sprinting && !sl ? 1 : 0, dt * 7);
+    poseSoldier(m, { sp: this.onGround ? sp : 0, vx: this.vel.x * cs - this.vel.z * sn, vz: -this.vel.x * sn - this.vel.z * cs, crouch: this.pC, prone: this.pP, slide: this.slA, air: this.airA, ads: a * a * (3 - 2 * a), run: this.runA,
+      pitch: this.pitch, rl: this.reloading ? this.reloadProgress() : 0, kick: Math.max(0, 1 - (T - this.flashT) / 0.1), hurt: Math.max(0, 1 - (T - (this.hurtAt ?? -9)) / 0.25) }, dt);
     const pos = Math.sin(this.walk) >= 0;
     // Footsteps: you hear enemies when they're close (heavier, louder when sprinting), without them taking over;
     // teammates and your own are almost silent.
@@ -558,21 +532,8 @@ class Bot extends Combatant {
       else playAt('step', this.pos, 1 + clamp(sp / 8, 0, 1) * 0.5, rand(0.8, 0.9), STEP_RANGE, { threat: true });
     }
     this.stepPos = pos;
-    if (gameTime - this.flashT < 0.04 && !(game.spectate && specVMOn() && specTarget() === this)) glowAt(this.muzzlePos(), TEAM_COLOR[this.team], 0.45, 0.05, 5);
+    if (gameTime - this.flashT < 0.04 && !(game.spectate && specVMOn() && specTarget() === this)) glowAt(this.muzzlePos(), TEAM_COLOR[this.team], 0.3, 0.04, 5);
   }
   remove() { if (this.model) { scene.remove(this.model.group); this.model = null; } }
 }
 
-function updateDebris(dt) {
-  for (let i = DEBRIS.length - 1; i >= 0; i--) {
-    const d = DEBRIS[i]; d.t += dt;
-    if (d.t > 6) { scene.remove(d.m); DEBRIS.splice(i, 1); continue; }
-    d.v.y -= 12.25 * dt; d.m.position.addScaledVector(d.v, dt);
-    d.m.rotation.x += d.w.x * dt; d.m.rotation.y += d.w.y * dt; d.m.rotation.z += d.w.z * dt;
-    if (d.m.position.y < 0.05 && d.m.position.y > -0.6 && MAP.floorUnder(d.m.position.x, d.m.position.z) && d.v.y < 0) {
-      d.m.position.y = 0.05; d.v.y *= -0.3; d.v.x *= 0.6; d.v.z *= 0.6; d.w.multiplyScalar(0.6);
-    }
-    if (d.t > 5) d.m.scale.multiplyScalar(0.9);
-  }
-}
-function clearDebris() { for (const d of DEBRIS) scene.remove(d.m); DEBRIS.length = 0; }

@@ -21,7 +21,7 @@ const LIFT = [-0.07, 0.055, -0.03, 4, 10, -18];
 const liftEnv = (t, dur) => sstep(clamp(t / 0.25, 0, 1)) * sstep(clamp((dur - t) / 0.45, 0, 1));
 const HAND_REST = [REST_L, [-0.012, -0.112, -0.215, 15, 0, -10]];   // rifle handguard, scatter fore-end
 const MAG_GRAB = GRAB_L;       // where the hand holds the mag when it is seated
-const PORT = [-0.05, -0.075, -0.06];           // scatter shell port, left side
+const PORT = [-0.005, -0.122, -0.13];          // shells go in from underneath, ahead of the trigger
 const SHELL_LOW = [-0.1, -0.31, 0.0];          // hand below the screen, picking a shell off the rig
 
 const RELOADS = {
@@ -51,7 +51,7 @@ const RELOADS = {
 // The hand's keyframes for a gun: starts and ends on its handguard, everything else shifted to its magazine (or handle).
 function handPath(kind, g) {
   const R = RELOADS[kind], keys = R.h(), rack = R.chargeKeys ? [1.2, 1.6] : null, last = keys.length - 1, sh = (v, to, from) => v.map((x, i) => (i < 3 ? x + to[i] - from[i] : x));
-  return keys.map(([t, v], i) => [t, i === 0 || i === last ? g.rest : rack && t > rack[0] && t < rack[1] ? sh(v, g.handle, HANDLE_L) : t > R.magTo + 0.15 ? sh(v, g.rest, REST_L) : sh(v, g.grab, GRAB_L)]);
+  return keys.map(([t, v], i) => [t, i === 0 || i === last ? g.rest : rack && t > rack[0] && t < rack[1] ? (g.handleRot ? [...sh(v, g.handle, HANDLE_L).slice(0, 3), ...g.handleRot] : sh(v, g.handle, HANDLE_L)) : t > R.magTo + 0.15 ? sh(v, g.rest, REST_L) : sh(v, g.grab, GRAB_L)]);
 }
 // Scatter: start, one insert per shell, end (pump).
 const SC = { start: 0.45, each: 0.42, push: 0.24, end: 0.5, pump: 0.22 };
@@ -65,8 +65,8 @@ function scatterPose(t, n, startEmpty, F) {
   if (t < endAt) {
     const u = (t - SC.start) % SC.each, bump = u > SC.push && u < SC.push + 0.1 ? Math.sin((u - SC.push) / 0.1 * Math.PI) : 0;
     const g = SC_G_LOAD.slice(); g[3] += 3 * bump; g[1] += 0.004 * bump;
-    const h = kf(u, [[0, [...SHELL_LOW, -20, 0, -30]], [0.15, [PORT[0] - 0.035, PORT[1] - 0.02, PORT[2] + 0.01, 0, 0, -60]],
-      [SC.push, [...PORT, 0, 0, -70]], [0.3, [PORT[0] + 0.012, PORT[1], PORT[2], 0, 0, -70]], [SC.each, [...SHELL_LOW, -20, 0, -30]]]);
+    const h = kf(u, [[0, [...SHELL_LOW, -20, 0, -30]], [0.15, [PORT[0] - 0.02, PORT[1] - 0.035, PORT[2] + 0.05, 8, 0, -22]],
+      [SC.push, [...PORT, 8, 0, -15]], [0.3, [PORT[0], PORT[1] - 0.004, PORT[2] - 0.012, 8, 0, -15]], [SC.each, [...SHELL_LOW, -20, 0, -30]]]);
     return { g, h, shell: u < SC.push + 0.01 || u > 0.36, fore: 0 };
   }
   const e = t - endAt;
@@ -207,8 +207,8 @@ function applyReloadPose(p, P, dt) {
   // Forearms: stretch from the wrist back to a fixed elbow point off screen.
   VM.root.updateMatrixWorld(true);
   for (const [hand, arm, elbow] of [[VM.lh, VM.larm, VM.lElbow], [VM.rh, VM.rarm, VM.rElbow]]) {
-    _v.set(0, -0.004, 0.035).applyEuler(_ea.copy(hand.rotation)).add(hand.position);
-    arm.position.copy(_v); arm.scale.z = _v.distanceTo(elbow);
+    _v.copy(hand.userData.wrist).applyEuler(_ea.copy(hand.rotation)).add(hand.position);
+    arm.position.copy(_v);
     arm.lookAt(VM.root.localToWorld(_w.copy(elbow)));
   }
 }

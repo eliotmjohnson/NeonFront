@@ -32,6 +32,18 @@ const zoomSlow = p => lerp(1, Math.min(1, p.weapon.adsFov / 62), p.ads);
 const steadyHeld = D => D.has('PadSteady') || D.has('ShiftLeft') || D.has('ShiftRight') || D.has('AltLeft') || D.has('AltRight');
 
 // =====================================================================  the player
+// The gun has weight: shots, landings, turns in direction and stops push it, and a slightly loose spring brings it back to rest
+// (always exactly back, so the sights stay true). x, v: right, up, back (m), then pitch, yaw, roll (radians).
+const GSP = { x: [0, 0, 0, 0, 0, 0], v: [0, 0, 0, 0, 0, 0], shot: -9, air: true, vy: 0, who: null };
+function gunSpring(p, at, dt) {
+  const { x, v } = GSP, loose = 1 - 0.8 * p.ads, w = p.weapon, k = w.move < 0.96 ? 150 : 210, c = 2 * 0.5 * Math.sqrt(k), sn = Math.sin(p.yaw), cs = Math.cos(p.yaw), vx = p.vel.x * cs - p.vel.z * sn, vz = -p.vel.x * sn - p.vel.z * cs;
+  if (GSP.who !== p) { GSP.who = p; x.fill(0); v.fill(0); GSP.shot = p.flashT ?? -9; }
+  if ((p.flashT ?? -9) > GSP.shot) { const q = Math.min(2.2, w.punch) * loose; v[2] += 0.34 * q; v[3] += 0.75 * q; v[4] += rand(-0.35, 0.35) * q; v[5] += rand(-0.7, 0.7) * q; v[1] += 0.06 * q; } GSP.shot = p.flashT ?? -9;
+  if (p.onGround && GSP.air) { const h = clamp(-GSP.vy / 8, 0, 1.2) * (1 - 0.6 * p.ads); v[1] -= 0.42 * h; v[3] -= 0.7 * h; } GSP.air = !p.onGround; GSP.vy = p.vel.y;
+  const want = [-vx * 0.0012 * loose, p.onGround ? 0 : clamp(-p.vel.y * 0.0022, -0.012, 0.016) * loose, vz * 0.0011 * loose, p.onGround ? 0 : clamp(p.vel.y * 0.006, -0.05, 0.04) * loose, 0, -vx * 0.0095 * loose], n = Math.max(1, Math.ceil(dt / 0.008)), h = Math.min(dt, 0.1) / n;
+  for (let s = 0; s < n; s++) for (let i = 0; i < 6; i++) { v[i] += ((want[i] - x[i]) * k - v[i] * c) * h; x[i] += v[i] * h; }
+  at.x += x[0]; at.y += x[1]; at.z += x[2];
+}
 class Player extends Combatant {
   constructor() {
     super(TEAM.V, 'YOU');
@@ -314,11 +326,13 @@ class Player extends Combatant {
     // Aiming down sights: keep the reload subtle so the sights stay roughly on target.
     if (this.ads > 0) { const k = 1 - 0.75 * this.ads; RA.g = RA.g.map((v, i) => v * (i === 5 ? k * 0.8 : k)); }
     p.x += RA.g[0]; p.y += RA.g[1]; p.z += RA.g[2];
+    gunSpring(this, p, dt);
     VM.root.position.copy(p);
     VM.root.rotation.set(
       THREE.MathUtils.degToRad(this.kick * 1.6 - 12 * this.sprintA - 25 * this.swap - 20 * thr - 28 * this.holdA + RA.g[3]),
       THREE.MathUtils.degToRad(28 * this.sprintA - this.sway.x * 1.5 * nonAds + 30 * mel + RA.g[4]),
       THREE.MathUtils.degToRad(18 * this.sprintA + (this.slide ? 12 : 0) - 40 * mel + RA.g[5]), 'YXZ');
+    VM.root.rotation.x += GSP.x[3]; VM.root.rotation.y += GSP.x[4]; VM.root.rotation.z += GSP.x[5];
     applyReloadPose(this, RA, dt);
     // Held frag: rises into view on the left; pin pops off when pulled, band flashes faster as the fuse runs down.
     const g = this.gn, ha = this.holdA;
@@ -331,13 +345,14 @@ class Player extends Combatant {
       const left = g && g.cookT !== undefined ? GREN_FUSE - g.cookT : GREN_FUSE, rate = left < 0.8 ? 14 : left < 1.5 ? 8 : 4;
       VM.grenBand.material.color.copy(g && g.pinned ? NEON.red : NEON.cyan).multiplyScalar(g && g.pinned ? 1.2 + 1.6 * (0.5 + 0.5 * Math.sin(T * rate * Math.PI)) : 2);
     }
-    const on = T - this.flashT < 0.035;
+    gunLight();
+    const on = T - this.flashT < 0.03;
     const mz = G.muzzle, grp = G.group;
     VM.flash.visible = on; VM.flash.position.copy(mz).add(grp.position);
-    VM.flash.material.color.copy(this.weapon.tracer).multiplyScalar(2.2);
-    if (on && VM.flashAt !== this.flashT) { VM.flashAt = this.flashT; VM.flash.material.rotation = rand(0, 6); VM.flash.scale.setScalar(rand(0.075, 0.115) * (this.weapon.punch > 1.2 ? 1.3 : 1) * (this.weapon.slot === 'pistol' ? 0.85 : 1)); }
-    VM.light.position.copy(VM.flash.position); VM.light.color.copy(this.weapon.tracer); VM.light.intensity = on ? 0.8 : 0;
-    if (on) flash(this.muzzlePos(), this.weapon.tracer, 6, 0.05, 6);
+    VM.flash.material.color.copy(HOT).lerp(this.weapon.tracer, 0.4).multiplyScalar(2);   // burning gas, tinted by the gun
+    if (on && VM.flashAt !== this.flashT) { VM.flashAt = this.flashT; VM.flash.material.rotation = rand(0, 6); VM.flash.scale.setScalar(rand(0.055, 0.085) * (this.weapon.punch > 1.2 ? 1.3 : 1) * (this.weapon.slot === 'pistol' ? 0.85 : 1)); if (!(this.adsA > 0.5)) puff(this.muzzlePos(), 0.07, 0.32, 0.3, 0.09); }
+    VM.light.position.copy(VM.flash.position); VM.light.color.copy(VM.flash.material.color); VM.light.intensity = on ? 0.1 : 0;
+    if (on) flash(this.muzzlePos(), VM.flash.material.color, 2.4, 0.04, 6);
   }
 
   updateCamera(dt) {

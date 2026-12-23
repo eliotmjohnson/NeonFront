@@ -35,15 +35,15 @@ function buildPlanet() {
   const surf = bakePlanet(`
     vec3 w = n * 5.0 + 1.6 * vec3(fbm(n * 6.0, 4), fbm(n * 6.0 + 9.0, 4), fbm(n * 6.0 + 23.0, 4));
     float e = fbm(w + 3.1, 9), land = smoothstep(0.495, 0.512, e), wet = fbm(n * 9.0 + 40.0, 6);
-    vec3 sea = mix(vec3(0.010, 0.060, 0.150), vec3(0.030, 0.230, 0.300), smoothstep(0.42, 0.505, e));
+    vec3 sea = mix(vec3(0.008, 0.032, 0.085), vec3(0.030, 0.120, 0.160), smoothstep(0.44, 0.505, e));
     vec3 low = mix(vec3(0.34, 0.24, 0.13), vec3(0.08, 0.17, 0.07), smoothstep(0.42, 0.56, wet));
     vec3 ground = mix(low, vec3(0.30, 0.25, 0.22), smoothstep(0.56, 0.66, e)); ground = mix(ground, vec3(0.85), smoothstep(0.67, 0.73, e));
     ground *= 0.75 + 0.5 * fbm(n * 70.0, 5);
     gl_FragColor = vec4(mix(sea, ground, land), 1.0 - land);`);
   const cloud = bakePlanet(`
-    vec3 w = n * 11.0 + 1.5 * vec3(fbm(n * 5.0 + 2.0, 4), 0.0, fbm(n * 5.0 + 31.0, 4));
+    vec3 w = n * 17.0 + 2.2 * vec3(fbm(n * 7.0 + 2.0, 5), 0.0, fbm(n * 7.0 + 31.0, 5));
     float c = fbm(w * vec3(1.0, 1.0, 1.7), 9), m = fbm(n * 3.0 + 60.0, 3);
-    float a = smoothstep(0.545, 0.70, c + (m - 0.5) * 0.55);
+    float cells = fbm(n * 160.0, 4); float a = smoothstep(0.495, 0.72, c + (m - 0.5) * 0.6 + (cells - 0.5) * 0.22);
     gl_FragColor = vec4(vec3(a), a);`);
   const planet = new THREE.Mesh(new THREE.SphereGeometry(PLANET_R, 192, 48, 0, Math.PI * 2, 0, 0.42), new THREE.ShaderMaterial({
     fog: false, uniforms: { uSun: { value: SPACE_SUN }, uSurf: { value: surf }, uCloud: { value: cloud }, uDrift: { value: 0 } },
@@ -58,7 +58,7 @@ function buildPlanet() {
         float c = texture2D(uCloud, cap(l) + d).a, sh = texture2D(uCloud, cap(l + uSun * 0.003) + d).a;
         float sun = clamp(dot(n, uSun) * 1.5 + 0.12, 0.0, 1.0);
         float spec = pow(max(dot(reflect(-uSun, n), v), 0.0), 40.0) * s.a * (1.0 - c);
-        vec3 col = s.rgb * (1.0 - sh * 0.45) * sun * 1.15 + vec3(1.0, 0.85, 0.65) * spec * 0.7;
+        vec3 col = s.rgb * (1.0 - sh * 0.45) * sun * 1.15 + vec3(1.0, 0.80, 0.55) * spec * 0.9;
         col = mix(col, vec3(0.80, 0.86, 0.96) * (0.05 + sun * 0.9), c * 0.92);
         float rim = pow(1.0 - max(dot(n, v), 0.0), 5.0);
         col = mix(col, vec3(0.18, 0.48, 1.05) * (0.25 + sun), clamp(rim * 0.95, 0.0, 1.0));
@@ -77,7 +77,7 @@ function buildPlanet() {
         vec3 p = cameraPosition + d * t; float h = (length(p - uC) - uR) / (uR * 0.02);   // how high above the surface this line of sight passes
         float a = exp(-max(h, 0.0) * 5.0) * smoothstep(1.0, 0.6, h);
         float sun = clamp(dot(normalize(p - uC), uSun) * 1.4 + 0.35, 0.0, 1.0);
-        gl_FragColor = vec4(mix(vec3(0.12, 0.35, 1.0), vec3(0.45, 0.8, 1.2), a) * a * sun * 1.5, 1.0);
+        gl_FragColor = vec4(mix(vec3(0.08, 0.25, 0.85), vec3(0.55, 0.78, 1.05), a) * a * sun * 1.1, 1.0);
       }`,
   }));
   air.position.copy(PLANET_POS); air.rotation.z = PLANET_TILT;
@@ -102,7 +102,7 @@ function buildStars() {
   for (let i = 0; i < N; i++) {
     do v.set(gaussish(), gaussish(), gaussish()).normalize(); while (i % 2 && Math.abs(v.dot(axis)) > 0.3);   // half of them along the galaxy's band
     pos.set([v.x * 2600, v.y * 2600, v.z * 2600], i * 3);
-    const b = 0.18 + Math.pow(Math.random(), 7) * 2.6; c.setHSL(Math.random() < 0.7 ? 0.6 : 0.08, 0.5 * Math.random(), 0.8).multiplyScalar(b); col.set([c.r, c.g, c.b], i * 3);
+    const b = 0.18 + Math.pow(Math.random(), 9) * 1.8; c.setHSL(Math.random() < 0.7 ? 0.6 : 0.08, 0.3 * Math.random(), 0.8).multiplyScalar(b); col.set([c.r, c.g, c.b], i * 3);
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const stars = new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.8, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending }));
@@ -115,21 +115,32 @@ const gaussish = () => Math.random() + Math.random() + Math.random() - 1.5;
 
 // Ship hulls: panel lines, lit windows and simple sun + planet light, all in the ship's own space so nothing crawls as it moves.
 function hullMat(base, win = new THREE.Color(1.5, 1.05, 0.6), density = 0.35) {
-  return new THREE.ShaderMaterial({ fog: false, uniforms: { uSun: { value: SPACE_SUN }, uBase: { value: new THREE.Color(base) }, uWin: { value: win }, uDen: { value: density } },
-    vertexShader: 'varying vec3 vL; varying vec3 vN; varying vec3 vW; void main(){ vL = position; vN = normal; vW = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  return new THREE.ShaderMaterial({ fog: false, uniforms: { uSun: { value: SPACE_SUN }, uBase: { value: new THREE.Color(base) }, uWin: { value: win }, uDen: { value: density }, tScan: { value: MODEL_MAPS.s_steel_d } },
+    vertexShader: 'varying vec3 vL; varying vec3 vN; varying vec3 vW; varying vec3 vP; void main(){ mat4 m = modelMatrix;\n#ifdef USE_INSTANCING\n m = m * instanceMatrix;\n#endif\n vL = position; vN = normal; vW = normalize(mat3(m) * normal); vec4 w = m * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `
-      uniform vec3 uSun; uniform vec3 uBase; uniform vec3 uWin; uniform float uDen; varying vec3 vL; varying vec3 vN; varying vec3 vW;
+      uniform vec3 uSun; uniform vec3 uBase; uniform vec3 uWin; uniform float uDen; uniform sampler2D tScan; varying vec3 vL; varying vec3 vN; varying vec3 vW; varying vec3 vP;
+      ${GLSL_NOISE}
       float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      // Plates in a grid whose cells are each split their own way (never in staggered rows: that reads as brick). x: 1 on the plate, 0 in the joint; y, z: random per plate.
+      vec3 plate(vec2 uv, vec2 size, float joint, float seed){
+        vec2 q = uv / size, c = floor(q), f = q - c, lo = vec2(0.0), hi = vec2(1.0); float r = h2(c + seed), s = 0.3 + 0.4 * h2(c + seed + 9.0);
+        if (r < 0.62) { if (f.x < s) hi.x = s; else lo.x = s; } if (r > 0.38) { float t = 0.3 + 0.4 * h2(c + seed + 5.0 + lo.x); if (f.y < t) hi.y = t; else lo.y = t; }
+        vec2 e = min(f - lo, hi - f) * size, px = fwidth(uv) + 1e-4; vec2 l = smoothstep(vec2(joint), joint + px * 1.2, e); float fade = clamp(joint * 3.0 / max(px.x, px.y), 0.0, 1.0);
+        return vec3(mix(1.0, l.x * l.y, fade), h2(c * 3.0 + lo * 7.0 + seed), h2(c * 5.0 + hi * 3.0 + seed)); }
       void main(){
-        vec3 a = abs(vN); vec2 uv = a.y > a.x && a.y > a.z ? vL.xz : a.x > a.z ? vL.zy : vL.xy;
-        vec2 pg = uv / vec2(9.0, 6.0), pc = floor(pg), pf = fract(pg);
-        float seam = step(0.03, pf.x) * step(0.04, pf.y), tone = 0.72 + 0.4 * h2(pc);
-        vec3 n = normalize(vW);
-        vec3 light = vec3(1.0, 0.95, 0.88) * max(dot(n, uSun), 0.0) * 1.7 + vec3(0.12, 0.22, 0.40) * (0.5 - 0.5 * n.y) + 0.05;
-        vec3 col = uBase * tone * mix(0.45, 1.0, seam) * light;
-        vec2 g = uv / vec2(1.7, 2.6), c = floor(g), f = fract(g);
-        float row = step(0.62, h2(vec2(c.y, 3.0))), w = step(0.2, f.x) * step(f.x, 0.8) * step(0.35, f.y) * step(f.y, 0.65);
-        col += uWin * w * row * step(1.0 - uDen, h2(c + 5.0));
+        vec3 a = abs(vN); vec2 uv = a.y > a.x && a.y > a.z ? vL.zx : a.x > a.z ? vL.zy : vL.xy;
+        vec3 p1 = plate(uv, vec2(26.0, 13.0), 0.09, 1.0), p2 = plate(uv, vec2(7.0, 3.4), 0.035, 4.0);   // armour sections, plates
+        vec3 n = normalize(normalize(vW) + (vec3(p1.y, p1.z, p2.y) - 0.5) * 0.07 + (vec3(p2.z, p2.y, p2.z) - 0.5) * 0.04), v = normalize(cameraPosition - vP);
+        float scan = texture2D(tScan, uv * 0.085).r * 0.6 + texture2D(tScan, uv.yx * 0.023).r * 0.4, streak = fbm(vL * vec3(0.5, 0.5, 0.05), 4);
+        float tone = (0.8 + 0.26 * p1.y) * (0.9 + 0.17 * p2.y) * (0.42 + 1.05 * scan) * (0.58 + 0.78 * streak);
+        float d = max(dot(n, uSun), 0.0), sp = pow(max(dot(n, normalize(uSun + v)), 0.0), 26.0) * (0.3 + 0.5 * scan), rim = pow(1.0 - max(dot(n, v), 0.0), 4.0);
+        vec3 light = vec3(1.0, 0.96, 0.90) * d * 2.1 + vec3(0.13, 0.18, 0.25) * (0.62 - 0.5 * n.y) + vec3(0.035, 0.025, 0.05);   // hard sun, soft light from the planet below, a little of the nebula
+        vec3 col = uBase * tone * mix(0.5, 1.0, p1.x) * mix(0.8, 1.0, p2.x) * light + vec3(1.0, 0.95, 0.88) * sp * d * 0.7 + vec3(0.10, 0.09, 0.17) * rim * 0.5;
+        // Portholes: small, only on some decks, in groups, and only on the sides.
+        vec2 g = uv / vec2(1.15, 3.1), c = floor(g), f = fract(g); float px = max(fwidth(g).x, fwidth(g).y);
+        float row = step(0.72, h2(vec2(c.y, 3.0))), grp = step(1.0 - uDen, h2(vec2(floor(c.x / 9.0), c.y) + 5.0)), on = step(0.35, h2(c + 8.0));
+        float w = mix(step(0.3, f.x) * step(f.x, 0.7) * step(0.44, f.y) * step(f.y, 0.58), 0.056, clamp(px * 1.5, 0.0, 1.0));
+        col += uWin * w * row * grp * on * step(a.y, 0.5);
         gl_FragColor = vec4(col, 1.0);
       }` });
 }
@@ -145,30 +156,59 @@ function mergeGeo(list) {
   const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.computeVertexNormals(); return out;
 }
 const glowMat = (color, k) => new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(k), fog: false });
-const ENGINE = new THREE.Color(0.25, 0.65, 1);
+const ENGINE = new THREE.Color(0.55, 0.78, 1);
+
+// A body through a row of outlines: rings = [[x, y, z] ...] each, the same number of points, tail (+z) to nose (-z); closed at both ends.
+function loft(rings) {
+  const n = rings[0].length, p = rings.flat(2), ix = []; for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = k * n + i, b = k * n + j, c = a + n, d = b + n; ix.push(a, d, b, a, c, d); }
+  for (let i = 1; i + 1 < n; i++) { const e = (rings.length - 1) * n; ix.push(0, i, i + 1, e, e + i + 1, e + i); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); return g;
+}
+// Outlines (x, y within +-0.5, anticlockwise): the hull's wedge with a flat belly, and a box with cut corners.
+const HULL_RING = [[0.5, -0.1], [0.5, 0.12], [0.33, 0.5], [-0.33, 0.5], [-0.5, 0.12], [-0.5, -0.1], [-0.27, -0.5], [0.27, -0.5]], CUT_RING = [[0.5, -0.28], [0.5, 0.28], [0.3, 0.5], [-0.3, 0.5], [-0.5, 0.28], [-0.5, -0.28], [-0.3, -0.5], [0.3, -0.5]];
+const body = (ring, secs) => loft(secs.map(([z, w, h, x = 0, y = 0]) => ring.map(([a, b]) => [a * w + x, b * h + y, z])));
 
 // A capital ship, nose toward -z, about 330 m long.
 function buildWarship() {
-  const ship = new THREE.Group(), G = [], glow = [], T = taper;
-  G.push(T(46, 30, 30, 20, 150, 0, 0, 70), T(30, 20, 12, 7, 130, 0, -1, -70), T(12, 7, 3, 2, 30, 0, -1, -150));   // main hull
-  G.push(T(20, 12, 13, 8, 90, 0, 20, 70), T(12, 14, 9, 8, 34, 0, 31, 88), T(22, 4, 18, 3, 12, 0, 39, 88), T(3, 16, 2, 12, 5, 0, 48, 92));   // superstructure, bridge, mast
-  G.push(T(16, 9, 10, 5, 170, 0, -17, 50));                                                                          // keel
+  const ship = new THREE.Group(), G = [], dark = [], glow = [], lamps = [], warm = [], T = taper;
+  const HULL = [[150, 42, 26], [138, 50, 32], [60, 47, 30], [48, 41, 26], [-30, 34, 21], [-40, 29, 17], [-118, 17, 10], [-150, 9, 5.5], [-172, 2.5, 1.6]];
+  const at = z => { let k = 0; while (k < HULL.length - 2 && z < HULL[k + 1][0]) k++; const [z0, w0, h0] = HULL[k], [z1, w1, h1] = HULL[k + 1], t = clamp((z0 - z) / (z0 - z1), 0, 1); return [lerp(w0, w1, t), lerp(h0, h1, t)]; };
+  G.push(body(HULL_RING, HULL));
+  // Armour belts standing off the hull, with deep gaps between them.
+  for (const [a, b] of [[132, 104], [100, 66], [42, 16], [12, -26], [-46, -74], [-78, -108]]) { const [w0, h0] = at(a), [w1, h1] = at(b), g = 1.7; G.push(body(HULL_RING, [[a, w0 + g, h0 + g], [a - 1.6, w0 + g + 1.4, h0 + g + 1.2], [b + 1.6, w1 + g + 1.4, h1 + g + 1.2], [b, w1 + g, h1 + g]])); }
+  // Superstructure: stepped decks, the bridge with its lit window line, sensor masts.
+  G.push(body(CUT_RING, [[126, 20, 9, 0, 18], [118, 22, 11, 0, 19], [52, 17, 8, 0, 17], [34, 9, 4, 0, 14.5]]), body(CUT_RING, [[116, 13, 14, 0, 28], [108, 14, 15, 0, 28], [82, 10, 11, 0, 26], [74, 6, 7, 0, 24]]), body(CUT_RING, [[112, 24, 5, 0, 37], [104, 27, 5.6, 0, 37], [94, 20, 3.6, 0, 37.4]]));
+  G.push(T(1.6, 18, 0.8, 16, 5, 0, 48, 106), T(9, 0.7, 7, 0.6, 1.4, 0, 50, 106), T(6, 0.6, 5, 0.5, 1.2, 0, 53.5, 106)); lamps.push(T(21, 0.5, 20.2, 0.5, 0.6, 0, 37.6, 93.8), T(0.8, 0.8, 0.8, 0.8, 0.8, 0, 57.4, 106));
+  // Under the belly: two keels with the open hangar between them, its ribs, and light along both inner edges.
+  for (const s of [-1, 1]) { G.push(body(CUT_RING, [[118, 5, 7, s * 8.6, -17], [108, 6, 8.4, s * 8.6, -18], [18, 5, 7, s * 8, -15], [4, 2.5, 3, s * 7, -12.5]])); warm.push(T(0.35, 0.5, 0.35, 0.5, 72, s * 5.4, -18.4, 66)); }
+  dark.push(T(11.6, 0.6, 11.2, 0.6, 84, 0, -16.6, 64)); for (let z = 28; z <= 104; z += 9.5) dark.push(T(11.4, 1.5, 11.4, 1.5, 1.6, 0, -17.6, z)); G.push(T(14, 5, 13, 5, 4, 0, -18, 108), T(13, 4.4, 11, 3.4, 5, 0, -17, 20));
+  for (let z = 33; z < 104; z += 9.5) warm.push(T(3.4, 0.2, 3.4, 0.2, 0.7, 0, -17, z));
+  // Engines: two long pods on pylons and three nozzles in the stern, each a dark bell with the fire set back inside.
+  const ring = (x, y, r, z, l) => { const o = new THREE.CylinderGeometry(r, r * 0.84, l, 20, 1, true), i = new THREE.CylinderGeometry(r * 0.93, r * 0.62, l, 20, 1, true), e = new THREE.RingGeometry(r * 0.93, r, 20); for (const g of [o, i]) { g.rotateX(Math.PI / 2); g.translate(x, y, z + l / 2); } i.index.array.reverse(); e.translate(x, y, z + l); dark.push(o, i, e); const c = new THREE.CircleGeometry(r * 0.66, 20); c.translate(x, y, z + 0.6); glow.push(c); };
   for (const s of [-1, 1]) {
-    G.push(T(18, 20, 12, 12, 100, s * 36, -2, 95), T(9, 5, 7, 4, 120, s * 24, 9, 0));                                 // engine blocks, shoulder armour
-    G.push(T(26, 2.2, 8, 1.4, 60, s * 56, -4, 108));                                                                 // wings
-    for (let i = 0; i < 5; i++) G.push(T(6, 4, 5, 3, 7, s * (18 - i * 1.6), 13 - i * 0.8, 30 - i * 34), T(0.8, 0.8, 0.6, 0.6, 16, s * (18 - i * 1.6), 14.5 - i * 0.8, 20 - i * 34));   // turrets
-    for (let i = 0; i < 4; i++) G.push(T(4, 7, 4, 7, 14, s * 24, -9, 20 + i * 24));                                   // ribs
-    for (const y of [-7, 4]) glow.push(T(11, 7, 11, 7, 1.5, s * 36, y, 145.6));
-    glow.push(T(0.5, 0.7, 0.5, 0.7, 150, s * 23.3, 1, 70));                                                          // running light strips
+    G.push(body(CUT_RING, [[148, 14, 15, s * 38, -1], [140, 18, 20, s * 38, -1], [84, 18, 20, s * 37, -1], [76, 15, 17, s * 37, -1], [48, 11, 12, s * 36, -1], [30, 4, 4, s * 35, -1]]), body(CUT_RING, [[128, 19.4, 21.4, s * 38, -1], [94, 19.4, 21.4, s * 37.3, -1]]), T(18, 6, 14, 4, 52, s * 26, 0, 106));
+    ring(s * 38, 4, 5.2, 147.5, 7); ring(s * 38, -6, 5.2, 147.5, 7);
+    G.push(loft([[[s * 46, 1.2, 136], [s * 46, -1.2, 136], [s * 74, -7.6, 146], [s * 74, -6.6, 146]], [[s * 46, 1.2, 84], [s * 46, -1.2, 84], [s * 74, -7.6, 124], [s * 74, -6.6, 124]]].map(r => s > 0 ? r : [...r].reverse())), T(1.4, 9, 1.2, 4, 26, s * 74, -7, 136)); lamps.push(T(0.8, 0.8, 0.8, 0.8, 0.8, s * 74, -11.8, 143));
+    // Gun turrets in a row along each shoulder: a low house, a collar and two long barrels.
+    for (let k = 0; k < 5; k++) { const z = 40 - k * 31, [w, h] = at(z), x = s * w * 0.3, y = h * 0.5 + 1.6, q = 1 - k * 0.1; G.push(body(CUT_RING, [[z + 5 * q, 5 * q, 2.4 * q, x, y + 1], [z + 2 * q, 7 * q, 3.8 * q, x, y + 1.3], [z - 4 * q, 5.4 * q, 2.4 * q, x, y + 0.8]])); for (const o of [-1.1, 1.1]) { const b = new THREE.CylinderGeometry(0.42 * q, 0.55 * q, 13 * q, 8); b.rotateX(-Math.PI / 2); b.translate(x + o * q, y + 1.4 * q, z - 9 * q); dark.push(b); } }
+    // A thin line of light along the hull's edge, in lengths.
+    for (const [a, b] of [[98, 70], [40, 20], [8, -22], [-50, -70], [-82, -104]]) { const [w0, h0] = at(a), [w1, h1] = at(b), e = (w, h, z) => [[0, -0.14], [0.25, -0.14], [0.25, 0.14], [0, 0.14]].map(([u, v]) => [s * (w / 2 + 1.5 + u), h * 0.02 + v, z]), r = [e(w0, h0, a), e(w1, h1, b)]; lamps.push(loft(s > 0 ? r : r.map(q => q.reverse()))); }
   }
-  for (const [x, y] of [[-12, 4], [12, 4], [0, -7]]) glow.push(T(13, 9, 13, 9, 1.5, x, y, 145.6));
-  ship.add(new THREE.Mesh(mergeGeo(G), hullMat(0x596377)));
-  ship.add(new THREE.Mesh(mergeGeo(glow), glowMat(ENGINE, 5)));
-  // The open hangar underneath, facing the arena.
-  ship.add(new THREE.Mesh(mergeGeo([T(9, 0.6, 9, 0.6, 46, 0, -22.4, 60)]), glowMat(new THREE.Color(1, 0.55, 0.2), 2.6)));
-  const flame = new THREE.MeshBasicMaterial({ map: TEX.glow, color: ENGINE.clone().multiplyScalar(1.6), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
-  for (const [x, y, w] of [[-36, -1, 26], [36, -1, 26], [0, 0, 40]]) for (const r of [0, Math.PI / 2]) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(120, w), flame); m.rotation.set(0, Math.PI / 2, 0); m.rotateX(r); m.position.set(x, y, 160); ship.add(m);
+  ring(-11, 3, 6.4, 149, 8); ring(11, 3, 6.4, 149, 8); ring(0, -7, 4.6, 149, 6);
+  // Equipment, laid out like someone designed it: the same on both sides, in rows that follow the hull.
+  const rnd = seeded(505), rr = (a, b) => a + rnd() * (b - a);
+  for (let z = 134; z > -112; z -= 4.6) { const [w, h] = at(z);
+    for (let c = 0; c < 3; c++) { if (rnd() < 0.42) continue; const x = (0.06 + c * 0.085) * w, l = rr(2.6, 7.5), t = rr(0.7, 1.9), d = rr(0.4, 1.2), under = z < 2 || z > 122; for (const s of [-1, 1]) { if (under) dark.push(T(t, d, t * 0.8, d * 0.8, l, s * x, -h / 2 - 1.6, z)); if (c && rnd() < 0.6) G.push(T(t, d, t * 0.8, d * 0.8, l, s * (0.12 + c * 0.07) * w, h / 2 + 1.5, z)); } }
+    if (rnd() < 0.55) { const l = rr(1.5, 4), d = rr(0.8, 2.2); for (const s of [-1, 1]) dark.push(T(0.9, d, 0.8, d * 0.8, l, s * (w / 2 + 1.7), h * 0.02 + rr(-1, -0.4) * 1.2 - 0.8, z)); } }
+  for (const s of [-1, 1]) for (const [a, b, x] of [[0, -100, 0.09], [-4, -70, 0.17]]) { const [w0, h0] = at(a), [w1, h1] = at(b), r = 0.45; dark.push(loft([[w0, h0, a], [w1, h1, b]].map(([w, h, z]) => [[r, -r], [r, r], [-r, r], [-r, -r]].map(([u, v]) => [s * w * x + u, -h / 2 - 1.8 + v, z])))); }   // pipe runs
+  ship.add(new THREE.Mesh(mergeGeo(G), hullMat(0x7d828a, new THREE.Color(1.5, 1.15, 0.75), 0.3)));
+  ship.add(new THREE.Mesh(mergeGeo(dark), hullMat(0x5a5e66, new THREE.Color(0, 0, 0), 0)));
+  ship.add(new THREE.Mesh(mergeGeo(glow), glowMat(ENGINE, 2.2)));
+  ship.add(new THREE.Mesh(mergeGeo(lamps), glowMat(ENGINE, 1.5)));
+  ship.add(new THREE.Mesh(mergeGeo(warm), glowMat(new THREE.Color(1, 0.8, 0.55), 1.5)));
+  const flame = new THREE.MeshBasicMaterial({ map: TEX.glow, color: ENGINE.clone().multiplyScalar(0.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
+  for (const [x, y, w] of [[-38, -1, 24], [38, -1, 24], [0, 0, 36]]) for (const r of [0, Math.PI / 2]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(120, w), flame); m.rotation.set(0, Math.PI / 2, 0); m.rotateX(r); m.position.set(x, y, 166); ship.add(m);
   }
   return ship;
 }
@@ -184,18 +224,18 @@ function buildSpaceRoot() {
   space.escorts = [[-620, 130, -760, 0.7], [700, 190, -560, -0.5]].map(([x, y, z, yaw]) => { const s = new THREE.Group(); for (const c of space.ship.children) s.add(new THREE.Mesh(c.geometry, c.material).copy(c)); s.position.set(x, y, z); s.rotation.y = yaw; s.scale.setScalar(0.8); root.add(s); return s; });
 
   // Fighters: squads of three that cross the sky with a bright trail. Shuttles: slow loops round the station.
-  const fg = FIGHTER_GEO(), fm = hullMat(0x8f98ab, new THREE.Color(0, 0, 0), 0), trailMat = new THREE.MeshBasicMaterial({ map: TEX.glow, color: ENGINE.clone().multiplyScalar(2.6), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
-  const fGlow = new THREE.Mesh(mergeGeo([taper(0.9, 0.9, 0.9, 0.9, 0.3, -1.7, 0, 4.4), taper(0.9, 0.9, 0.9, 0.9, 0.3, 1.7, 0, 4.4)]), glowMat(ENGINE, 6));
+  const fg = FIGHTER_GEO(), fm = hullMat(0x8f98ab, new THREE.Color(0, 0, 0), 0), trailMat = new THREE.MeshBasicMaterial({ map: TEX.glow, color: ENGINE.clone().multiplyScalar(0.8), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
+  const fGlow = new THREE.Mesh(mergeGeo([taper(0.9, 0.9, 0.9, 0.9, 0.3, -1.7, 0, 4.4), taper(0.9, 0.9, 0.9, 0.9, 0.3, 1.7, 0, 4.4)]), glowMat(ENGINE, 3));
   for (let i = 0; i < 3; i++) {
     const g = new THREE.Group(); g.visible = false;
     for (const [x, y, z] of [[0, 0, 0], [-13, -2, 11], [13, -2, 11]]) {
       const f = new THREE.Group(); f.add(new THREE.Mesh(fg, fm), fGlow.clone());
-      for (const r of [0, Math.PI / 2]) { const t = new THREE.Mesh(new THREE.PlaneGeometry(64, 1.8), trailMat); t.rotation.y = Math.PI / 2; t.rotateX(r); t.position.z = 26; f.add(t); }
+      for (const r of [0, Math.PI / 2]) { const t = new THREE.Mesh(new THREE.PlaneGeometry(34, 1.2), trailMat); t.rotation.y = Math.PI / 2; t.rotateX(r); t.position.z = 15; f.add(t); }
       f.position.set(x, y, z); g.add(f);
     }
     root.add(g); space.squads.push({ g, t: 0, dur: 0, wait: 3 + i * 6, a: V3(), b: V3(), bow: 0 });
   }
-  const sg = SHUTTLE_GEO(), sm = hullMat(0x9a8f7a, new THREE.Color(1.6, 1.2, 0.7), 0.5), sGlow = mergeGeo([taper(1.3, 1.3, 1.3, 1.3, 0.3, -3, -0.6, 6.6), taper(1.3, 1.3, 1.3, 1.3, 0.3, 3, -0.6, 6.6)]), sgm = glowMat(NEON.orange, 4);
+  const sg = SHUTTLE_GEO(), sm = hullMat(0x9a8f7a, new THREE.Color(1.6, 1.2, 0.7), 0.5), sGlow = mergeGeo([taper(1.3, 1.3, 1.3, 1.3, 0.3, -3, -0.6, 6.6), taper(1.3, 1.3, 1.3, 1.3, 0.3, 3, -0.6, 6.6)]), sgm = glowMat(new THREE.Color(1, 0.7, 0.45), 2);
   for (let i = 0; i < 6; i++) {
     const g = new THREE.Group(); g.add(new THREE.Mesh(sg, sm), new THREE.Mesh(sGlow, sgm)); root.add(g);
     space.shuttles.push({ g, rx: rand(95, 210), rz: rand(100, 220), y: rand(-45, 45), bob: rand(6, 22), a: i * 1.05, s: rand(9, 16) * (i % 2 ? 1 : -1) });
@@ -204,12 +244,12 @@ function buildSpaceRoot() {
   // The space elevator: a glowing cable from the reactor down to the planet, with climber cars on it.
   const DROP = PLANET_ALT + 60, steel = new THREE.MeshStandardMaterial({ color: 0x59616f, metalness: 0.8, roughness: 0.4, envMapIntensity: 0.5, fog: false });
   const bell = new THREE.Mesh(new THREE.CylinderGeometry(13, 4, 26, 8, 1), steel); bell.position.y = -17; bell.rotation.y = Math.PI / 8; root.add(bell);
-  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.35, DROP, 10, 1, true), glowMat(NEON.cyan, 3.2)); cable.position.y = -28 - DROP / 2; root.add(cable);
+  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.35, DROP, 10, 1, true), glowMat(NEON.cyan, 1.3)); cable.position.y = -28 - DROP / 2; root.add(cable);
   for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3, rail = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.12, DROP, 6, 1, true), steel); rail.position.set(Math.cos(a) * 3.4, -28 - DROP / 2, Math.sin(a) * 3.4); root.add(rail); }
   const O = new THREE.Object3D(), inst = (geo, mat, list) => { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach(([x, y, z, sx, sy, sz, ry = 0, rx = 0], i) => { O.position.set(x, y, z); O.scale.set(sx, sy, sz); O.rotation.set(rx, ry, 0); O.updateMatrix(); m.setMatrixAt(i, O.matrix); }); m.frustumCulled = false; root.add(m); return m; };
   inst(new THREE.TorusGeometry(3.6, 0.22, 6, 24), glowMat(NEON.cyan, 1.6), Array.from({ length: 14 }, (_, i) => [0, -36 - i * 17, 0, 1, 1, 1, 0, Math.PI / 2]));
   space.climbers = inst(new THREE.CylinderGeometry(3, 3, 7, 8), hullMat(0x9aa3b5, new THREE.Color(1.8, 1.3, 0.7), 0.9), Array.from({ length: 4 }, () => [0, -60, 0, 1, 1, 1]));
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 26, 12, 1, true), new THREE.MeshBasicMaterial({ map: SKY_FADE(), color: NEON.cyan.clone().multiplyScalar(2.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 26, 10, 1, true), new THREE.MeshBasicMaterial({ map: SKY_FADE(), color: NEON.cyan.clone().multiplyScalar(0.7), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
   beam.position.y = 22; root.add(beam);   // the reactor's exhaust: marks the middle of the map from anywhere
 
   // The station's outer works: solar wings on booms, truss spars, antenna masts. At least 16 m from any ledge.
@@ -221,22 +261,22 @@ function buildSpaceRoot() {
     }
     spars.push([0, -3.4, s * 74, 0.9, 0.9, 40], [s * 10, 3, s * 90, 0.5, 22, 0.5], [0, -3.4, s * 92, 26, 0.9, 0.9], [-s * 10, 0, s * 90, 0.4, 14, 0.4]);
   }
-  const cellTex = canvasTex(256, (g, s) => { g.fillStyle = '#0a1638'; g.fillRect(0, 0, s, s); g.fillStyle = '#16306e'; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) g.fillRect(x * s / 4 + 3, y * s / 4 + 3, s / 4 - 6, s / 4 - 6); g.fillStyle = '#7f94c855'; for (let x = 0; x < 16; x++) g.fillRect(x * s / 16, 0, 1, s); }, 8, 2);
-  inst(unitBox, new THREE.MeshStandardMaterial({ map: cellTex, metalness: 0.6, roughness: 0.25, emissive: 0x0a1a44, emissiveIntensity: 0.5, fog: false }), panels);
+  const cellTex = canvasTex(256, (g, s) => { g.fillStyle = '#2b2d31'; g.fillRect(0, 0, s, s); g.fillStyle = '#0d1220'; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) g.fillRect(x * s / 4 + 3, y * s / 4 + 3, s / 4 - 6, s / 4 - 6); g.fillStyle = '#3a404a55'; for (let x = 0; x < 16; x++) g.fillRect(x * s / 16, 0, 1, s); }, 8, 2);
+  inst(unitBox, new THREE.MeshStandardMaterial({ map: cellTex, metalness: 0.6, roughness: 0.25, fog: false }), panels);
   inst(unitBox, steel, [...spars, ...frames]);
   for (const s of [-1, 1]) { const dish = new THREE.Mesh(new THREE.SphereGeometry(6, 24, 10, 0, Math.PI * 2, 0, 0.9), new THREE.MeshStandardMaterial({ color: 0xaab2c0, metalness: 0.4, roughness: 0.5, side: THREE.DoubleSide, fog: false })); dish.position.set(-s * 10, 6, s * 90); dish.rotation.set(s * 2.2, 0, 0.4); root.add(dish); }
   for (const [x, y, z] of [[10, 14.4, 90], [-10, 14.4, -90], [-100, -2, 0], [100, -2, 0], [-100, -2, 33], [100, -2, -33]]) {
-    const b = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: new THREE.Color(5, 0.5, 0.4), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); b.position.set(x, y, z); b.scale.setScalar(3); root.add(b); space.blink.push(b);
+    const b = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: new THREE.Color(2.4, 0.25, 0.18), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); b.position.set(x, y, z); b.scale.setScalar(1.6); root.add(b); space.blink.push(b);
   }
 
   // Asteroids and wreckage, tumbling slowly in a wide belt; never over the arena or close to it.
   const rockGeo = new THREE.IcosahedronGeometry(1, 3), rp = rockGeo.attributes.position, v = V3();
   for (let i = 0; i < rp.count; i++) { v.fromBufferAttribute(rp, i); const k = 0.72 + 0.2 * Math.sin(v.x * 3.1 + 1) * Math.cos(v.y * 2.7) + 0.13 * Math.sin(v.z * 6.3 + v.x * 4) + 0.06 * Math.sin(v.y * 13 + v.z * 9); rp.setXYZ(i, v.x * k, v.y * k * 0.8, v.z * k * 1.15); }
   rockGeo.computeVertexNormals();
-  const NR = 90, NW = 60; space.rockMax = NR; space.wreckMax = NW;
+  const NR = 44, NW = 26; space.rockMax = NR; space.wreckMax = NW;
   const orbit = (min, max, size) => { const a = rand(0, Math.PI * 2), d = min + Math.pow(Math.random(), 1.5) * (max - min); return { a, d, y: rand(-0.32, 0.38) * d, s: size, w: V3(rand(-0.15, 0.15), rand(-0.15, 0.15), 0), r: V3(rand(0, 6), rand(0, 6), 0), drift: rand(0.0008, 0.003) }; };
-  space.rockList = Array.from({ length: NR }, () => { const o = orbit(170, 1000, 0); const s = rand(0.008, 0.032) * o.d; o.s = V3(s, s, s); return o; });
-  space.wreckList = Array.from({ length: NW }, () => orbit(125, 420, V3(rand(0.6, 5), rand(0.2, 0.8), rand(1, 7))));
+  space.rockList = Array.from({ length: NR }, () => { const o = orbit(320, 1100, 0); const s = rand(0.004, 0.018) * o.d; o.s = V3(s, s, s); return o; });
+  space.wreckList = Array.from({ length: NW }, () => orbit(190, 520, V3(rand(0.6, 5), rand(0.2, 0.8), rand(1, 7))));
   space.rocks = inst(rockGeo, new THREE.MeshStandardMaterial({ color: 0x4a423d, roughness: 0.95, metalness: 0.05, envMapIntensity: 0.15, fog: false }), space.rockList.map(() => [0, 0, 0, 1, 1, 1]));
   space.wreck = inst(unitBox, steel, space.wreckList.map(() => [0, 0, 0, 1, 1, 1]));
 }

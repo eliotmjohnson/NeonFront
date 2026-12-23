@@ -10,3 +10,6 @@ tests/out/
 
 # downloaded source recordings for tools/sfx_design.py (all CC0; `--fetch` gets them again)
 tools/sfx-src/
+
+# temporary copies made by agents
+.claude/worktrees/

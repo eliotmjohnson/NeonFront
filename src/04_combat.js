@@ -134,9 +134,10 @@ class Combatant {
           const part = head ? w.head : w.zones ? w.zones[victim.zoneAt(so, d)] : 1;
           dmg.set(victim, (dmg.get(victim) || 0) + (charged ? w.chargeDmg : w.dmg) * keep * fall * part);
           if (head) heads.add(victim); if (leg) R.bank = true;
-          glowAt(end, TEAM_COLOR[victim.team], 0.5, 0.12, 5); burst(end, TEAM_COLOR[victim.team], 6, 4, 0.35);
+          glowAt(end, TEAM_COLOR[victim.team], 0.3, 0.09, 5); burst(end, TEAM_COLOR[victim.team], 8, 5, 0.28);
         } else if (tw !== Infinity || victim) {
-          glowAt(end, w.bounces ? w.tracer || col : col, charged ? 0.9 : 0.35, 0.1, 4); burst(end, col, charged ? 14 : 4, 3, 0.3);
+          const n = tw !== Infinity ? hitNormal(so, d, tBest) : d.clone().negate(), hot = HOT.clone().lerp(w.bounces ? w.tracer || col : col, w.bounces || charged ? 0.7 : 0.25);
+          glowAt(end, hot, charged ? 0.6 : 0.17, 0.06, 4); burst(end, hot, charged ? 16 : 6, 4.5, 0.24, n); if (p < 3) puff(end.clone().addScaledVector(n, 0.05), 0.08, charged ? 0.7 : 0.4, 0.4, 0.2, n, 0.34, end);
         }
         if (!this.isPlayer && !ownView && this.team !== viewTeam() && victim !== player && p < 3) whizBy(from, end, d);
         if (!victim && tw !== Infinity) impactSound(end, leg < (w.bounces || 0));
@@ -153,7 +154,7 @@ class Combatant {
     // uneven rhythm. The sound is scheduled at the shot's exact time plus a fixed 25 ms, so the cadence is even.
     const snd = charged ? 'judgebig' : w.sound;
     gunSound(this, snd, muzzle, this.isPlayer || ownView, this.shotLate || 0);
-    if (!this.isPlayer) { if (!zoomed) flash(muzzle, TEAM_COLOR[this.team], ownView ? 7 : 18, 0.05, 6); }
+    if (!this.isPlayer) { if (!zoomed) flash(muzzle, TEAM_COLOR[this.team], ownView ? 4 : 10, 0.04, 6); }
     this.onFired?.(R);
     return R;
   }
@@ -173,7 +174,7 @@ class Combatant {
     }
     if (best && lineClear(o, tmpV2.set(best.pos.x, best.pos.y + 1.1, best.pos.z))) {
       best.damage(135, this, false, d, 'MELEE'); R.hit = true; R.kill = best.dead;
-      glowAt(tmpV2, TEAM_COLOR[best.team], 1, 0.2, 5); burst(tmpV2, TEAM_COLOR[best.team], 14, 5, 0.4);
+      glowAt(tmpV2, TEAM_COLOR[best.team], 0.6, 0.12, 5); burst(tmpV2, TEAM_COLOR[best.team], 14, 5, 0.4);
     }
     return R;
   }
@@ -240,7 +241,7 @@ class Grenade {
     this.thrower = thrower; this.team = thrower.team; this.pos = start.clone(); this.vel = vel.clone();
     this.age = 0; this.fuse = GREN_FUSE; this.nextBeep = 0; this.lastBeep = -1; this.done = false;
     this.mesh = new THREE.Group();
-    this.mesh.add(new THREE.Mesh(grenadeGeo, new THREE.MeshStandardMaterial({ color: 0x111318, metalness: 0.9, roughness: 0.3 })));
+    { const m = new THREE.Mesh(gunPart('frag', 'body'), realMat('frag', false)); m.scale.setScalar(1.35); m.castShadow = true; this.mesh.add(m); }
     this.band = new THREE.Mesh(bandGeo, new THREE.MeshBasicMaterial({ color: TEAM_COLOR[this.team].clone().multiplyScalar(3) }));
     this.mesh.add(this.band);
     this.mesh.position.copy(this.pos); scene.add(this.mesh);
@@ -253,6 +254,11 @@ class Grenade {
     for (const b of BLOCKS) {
       if (next.x + r < b.minx || next.x - r > b.maxx || next.z + r < b.minz || next.z - r > b.maxz || next.y - r > b.maxy || next.y + r < b.miny) continue;
       const pen = [[next.x + r - b.minx, 'x', -1], [b.maxx - (next.x - r), 'x', 1], [next.z + r - b.minz, 'z', -1], [b.maxz - (next.z - r), 'z', 1], [b.maxy - (next.y - r), 'y', 1]];
+      if (b.cut) {   // cut-off corners and slopes: bounce off the plane it came through
+        let far = -1e9, by = null; for (const q of b.cut) { const f = q[0] * next.x + q[1] * next.y + q[2] * next.z - q[3] - r; if (f > far) { far = f; by = q; } }
+        if (far > 0) continue;
+        if (-far < Math.min(...pen.map(q => q[0]))) { const n = V3(by[0], by[1], by[2]), v = this.vel.dot(n); next.addScaledVector(n, -far); if (v < 0) this.vel.addScaledVector(n, -v).multiplyScalar(0.7).addScaledVector(n, -0.35 * v); continue; }
+      }
       pen.sort((p, q) => p[0] - q[0]);
       const [d, axis, sign] = pen[0];
       next[axis] += d * sign; this.vel[axis] *= -0.35; for (const o of ['x', 'y', 'z']) if (o !== axis) this.vel[o] *= 0.7;

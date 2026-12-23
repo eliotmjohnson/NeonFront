@@ -242,14 +242,15 @@ function gunVM(id) {
   let g = VM.guns[id];
   if (g && g.ready) return g;
   const at = ([f, r, u]) => V3(r / 100, u / 100, -f / 100), part = (b, p) => { const o = b.into(new THREE.Group()); if (p) o.position.copy(at(p)); return o; };
+  if (!g && REAL[id]) g = VM.guns[id] = realGun(id);
   if (!g) {
     const D = GUN_BUILD[id](VM.kit, GUN_MAT, VM.kit.neon(WEAPONS[id].tracer));
     g = VM.guns[id] = { group: part(D.b), muzzle: V3(0, D.muzzle[1] / 100, -D.muzzle[0] / 100), rest: D.rest, grab: D.grab, rh: D.rh, adsZ: D.adsZ, hip: D.hip, glow: D.glow, pulse: D.pulse };
     for (const k of ['mag', 'charge', 'fore', 'lid', 'spin', 'slide', 'bolt']) if (D[k]) { g[k] = part(D[k], D[k + 'At']); g.group.add(g[k]); }
     if (g.mag) g.mag.rotation.x = D2R0(D.tilt || 0);
     g.handle = D.handle || (D.chargeAt ? [D.chargeAt[1] / 100 - 0.024, D.chargeAt[2] / 100, -D.chargeAt[0] / 100] : null);
-    if (g.glow) g.glowBase = g.glow.color.clone();
-  }
+    }
+  if (g.glow) g.glowBase = g.glow.color.clone();
   g.rest = g.rest || REST_L; g.grab = g.grab || GRAB_L; g.rh = g.rh || REST_R; g.handle = g.handle || HANDLE_L;
   if (g.mag) { g.magRest = { p: g.mag.position.clone(), r: g.mag.rotation.x }; g.drop = g.mag.clone(); g.drop.visible = false; VM.root.add(g.drop); }
   for (const k of ['charge', 'fore', 'slide', 'bolt']) if (g[k]) g[k + 'Z'] = g[k].position.z;
@@ -261,16 +262,16 @@ function D2R0(d) { return THREE.MathUtils.degToRad(d); }
 function showGun(id) {
   const g = gunVM(id); if (VM.gun === g) return g;
   for (const k in VM.guns) { const o = VM.guns[k]; if (o.ready) { o.group.visible = o === g; if (o.drop) o.drop.visible = false; } }
-  VM.gun = g; VM.shellTip.color.copy(WEAPONS[id].tracer).multiplyScalar(1.15); return g;
+  VM.gun = g; VM.shellTip.color.copy(WEAPONS[id].tracer).multiplyScalar(GUN_GLOW); return g;
 }
-showGun('rifle');
 
 // =====================================================================  the guns in other people's hands
 // Simplified versions, one shape per gun shared by everyone who carries it, in the soldier's space (r = 8 cm right).
 // len: muzzle; box magazine, stock and sight differ so you can tell from the outline what you're up against.
-const WORLD_GUNS = {};
+const WORLD_GUNS = {}, TEAM_GLOW = [V3(0.03, 0.95, 1.45), V3(2.1, 0.03, 0.07)];   // (armour lights)
 function worldGun(id) {
   if (WORLD_GUNS[id]) return WORLD_GUNS[id];
+  if (REAL[id]) return (WORLD_GUNS[id] = realWorldGun(id));
   const b = new GunBuilder(), m = GUN_MAT.metal, r = 8, B = { bevel: 0.9 }, box = (f, u, sf, sr, su, o = B) => b.box(m, [f, r, u], [sf, sr, su], o), pipe = (f, u, prof, seg = 10) => b.tube(m, [f, r, u], prof, 'f', seg);
   const brake = (l, R = 2.1) => [[0, 1.5], [l - 6, 1.5], [l - 6, R], [l, R], [l, 1], [l - 2, 0]], grip = () => box(19, 18, 4.5, 4, 9, { pitch: -14, ...B });
   let muzzle = 70, strip = [34, 0.3], sight = [24, 34.8];
@@ -291,6 +292,6 @@ function worldGun(id) {
   else if (id === 'lancer') { box(26, 24.4, 27, 5.8, 6); box(27, 28.4, 28, 5.8, 4); box(52, 28.4, 25, 4.6, 2.2); box(52, 23.6, 25, 5, 2.6); for (let i = 0; i < 4; i++) box(43 + i * 6, 26, 1.6, 4.6, 5, { pitch: 28, bevel: 0.3 }); box(32, 18, 7.6, 4, 9.4); box(9, 26, 10, 4.6, 5); box(2.6, 23.6, 2, 5, 11); grip(); pipe(17, 34.2, [[0, 0], [0, 4], [11, 4], [11, 0]], 14); pipe(40, 26.4, [[0, 1.4], [32, 1.4], [32, 2.2], [40, 2.2], [40, 1], [37, 0]]); muzzle = 80; strip = [36, 0.36]; sight = [28.4, 34.2]; }
   else if (id === 'sidearm') { box(29, 28.6, 20, 4.6, 4.6); box(28, 25, 18, 4.2, 3.4); box(20.4, 18.6, 5.6, 4.4, 11.4, { pitch: -12, ...B }); box(34, 22, 6.6, 3.8, 3.4); box(24, 23, 7, 1.6, 0.8, { bevel: 0.2 }); pipe(38, 28.4, [[0, 1.3], [4, 1.3], [4, 0]]); muzzle = 42; strip = [29, 0.12]; sight = [21, 31.4]; }
   else { box(24, 26.6, 17, 6, 7.6); box(39, 30, 23, 5, 2.8); box(39, 23.4, 22, 4.6, 2.8); box(50, 26.6, 3.6, 6, 9); pipe(30, 26.6, [[0, 1.9], [23, 1.9], [23, 1], [20, 0]]); for (let i = 0; i < 4; i++) pipe(35 + i * 3.6, 26.6, [[0, 1.9], [0, 2.7], [1.8, 2.7], [1.8, 1.9]]); box(20, 18.4, 6, 4.6, 11.4, { pitch: -16, ...B }); pipe(32, 19.6, [[0, 0], [0, 2.9], [9, 2.9], [9, 0]], 12); muzzle = 54; strip = [24, 0.1]; sight = [18, 32]; }
-  const geo = b.geometries()[0]; geo[0].translate(-0.08, -0.26, 0.34);   // centred, so it tumbles properly when dropped
-  return (WORLD_GUNS[id] = { geo, muzzle: V3(0.08, 0.28, -muzzle / 100), strip, sight, pistol: WEAPONS[id].slot === 'pistol' });
+  const geo = b.geometries()[0]; geo[0].translate(-0.08, -0.348, 0.235);   // aim line at 0, grip where the real guns have it
+  return (WORLD_GUNS[id] = { geo, muzzle: V3(0, -0.07, 0.235 - muzzle / 100), strip, sight, pistol: WEAPONS[id].slot === 'pistol' });
 }

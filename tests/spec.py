@@ -24,7 +24,7 @@ window.__find = (what) => {
     if (what === 'fire' && gameTime - t.lastFire < 0.02 && !t.dead) break;
   }
   for (let i = 0; i < 3; i++) frame(performance.now() + i * 16);
-  const t = specTarget(); return what + ': ' + game.roster.find(r => r.ent === t).name + ' ads=' + (t.adsA||0).toFixed(2) + ' reloading=' + t.reloading + ' vm=' + vmScene.visible + ' ammo ' + $('mag').textContent;
+  const t = specTarget(); return what + ': ' + game.roster.find(r => r.ent === t).name + ' ads=' + (t.adsA||0).toFixed(2) + ' reloading=' + t.reloading + ' vm=' + vmScene.visible + (() => { const v = new THREE.Box3().setFromObject(VM.gun.group), c = v.getCenter(V3()); const ok = Number.isFinite(c.x + c.y + c.z) && c.z < 0 && Math.abs(c.x) < 0.6 && Math.abs(c.y) < 0.6; return ok ? ' gun on screen' : ' FAIL: gun not on screen'; })() + ' ammo ' + $('mag').textContent;
 };
 window.__forceReload = () => {   /* renders only some frames: software GL rendering is the slow part */
   const t = specTarget(); t.mag.mag = 3; t.reloading = false; t.startReload();

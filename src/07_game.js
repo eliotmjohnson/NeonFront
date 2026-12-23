@@ -143,19 +143,23 @@ const game = {
   finish(draw, winner) {
     this.over = true; this.draw = draw; this.winner = winner; this.end = gameTime;
     play2D('kill');
-    $('rtitle').textContent = draw ? 'DRAW' : winner === 0 ? 'VICTORY' : 'DEFEAT';
-    $('rtitle').style.color = draw ? '#fff' : winner === 0 ? '#22d3ff' : '#ff3b4e';
+    const my = viewTeam();
+    $('rtitle').textContent = draw ? 'Draw' : game.spectate ? `${TEAM_NAME[winner]} won` : winner === my ? 'Match won' : 'Match lost';
+    $('rtitle').style.color = draw || winner === my ? '#fff' : '#f0a391';
     $('result').classList.remove('hidden');
     input.fire = false;
+    if (this.state === 'play') document.exitPointerLock?.();   // so the buttons can be clicked; the next match takes the mouse back
   },
   update(dt) {
     const T = gameTime;
     if (!this.over && this.live && this.timeLeft() <= 0) { const [a, b] = this.scores; this.finish(a === b, a > b ? 0 : 1); }
     if (this.over) {
       const left = Math.ceil(Math.max(0, 12 - (T - this.end)));
-      const rs = `${TEAM_NAME[0]} ${this.scores[0]} – ${this.scores[1]} ${TEAM_NAME[1]} · Press ${KEYH('again')} to play again · next match in ${left}`;
+      const rs = `${TEAM_NAME[0]} ${this.scores[0]} – ${this.scores[1]} ${TEAM_NAME[1]}`;
       if ($('rsub').innerHTML !== rs) $('rsub').innerHTML = rs;
-      if (T - this.end > 12 || input.pressed.has('Enter')) { input.pressed.delete('Enter'); this.reset(); }
+      const nx = `Next match in ${left}`, eh = `${KEYH('again')} play again &nbsp; ${KEYH('loadout')} loadout &nbsp; ${KEYH('menu')} main menu`;
+      if ($('enext').textContent !== nx) $('enext').textContent = nx; if ($('ehint').dataset.h !== eh) { $('ehint').dataset.h = eh; $('ehint').innerHTML = eh; }
+      if (T - this.end > 12 || input.pressed.has('Enter')) { input.pressed.delete('Enter'); this.reset(); grabMouse(true); }
       return;
     }
     if (!this.live) return;
@@ -246,7 +250,7 @@ const hud = {
     $('toast').style.opacity = T - this.toastT < 1.5 ? 1 : 0;
 
     this.show('death', game.state === 'play' && p.dead && !game.over);
-    if (p.dead && !game.over) { this.set('dby', `by ${game.killerName}`); const r = game.roster[0].respawnAt; this.set('dtime', `Redeploying in ${Math.max(0, r - T).toFixed(1)}`); this.set('dload', `${KEYH('loadout')} change loadout`, 'html'); }
+    if (p.dead && !game.over) { this.set('dby', `Taken out by ${game.killerName}`); const r = game.roster[0].respawnAt; this.set('dtime', `Redeploying in ${Math.max(0, r - T).toFixed(1)}`); this.set('dload', `${KEYH('loadout')} change loadout`, 'html'); }
     // Hardpoint status: what the hill is doing, from your team's side, and how long it has left.
     const hpOn = isHP() && game.state === 'play' && game.phase !== 'intro' && !game.over;
     this.show('hpbox', hpOn);
@@ -268,7 +272,7 @@ const hud = {
     }
     // Scoreboard: hold Tab any time in a match (alive, dead, intro, countdown), and always at match end.
     const board = game.state === 'play' && (game.over || input.down.has('Tab'));
-    this.show('board', board); this.show('boarddim', board);
+    this.show('board', board); this.show('boarddim', board); this.show('endbar', game.state === 'play' && game.over); this.show('score', !game.over);
     if (board) for (const team of [0, 1]) {
       this.set(team ? 'bsh' : 'bvh', `${TEAM_NAME[team]} · ${game.scores[team]}`);
       const rows = game.roster.filter(r => r.team === team && !r.inactive).sort((a, b) => b.s - a.s);
@@ -459,6 +463,7 @@ const hud = {
         const c = MAP.at(x, y); if (c === '~') continue;
         const w = MAP.toWorld(x, y, 0, _mmV);
         g.fillStyle = COL[c] || 'rgba(22,28,42,.85)'; g.fillRect(w.x - CELL / 2 - 0.05, w.z - CELL / 2 - 0.05, CELL + 0.1, CELL + 0.1);
+        const cut = BLOCK_AT.get(y * MAP.w + x); if (cut?.cut && !cut.sloped) { g.fillStyle = 'rgb(22,28,42)'; g.fillRect(w.x - CELL / 2 - 0.05, w.z - CELL / 2 - 0.05, CELL + 0.1, CELL + 0.1); g.fillStyle = COL[c]; g.beginPath(); for (const [X, Z] of cut.poly ||= blockPoly(cut)) g.lineTo(X, Z); g.fill(); }
       }
     // Recon sweep: a bright arm with a fading trail.
     if (reconOn) {
@@ -518,23 +523,28 @@ function enterPlay() {
   $('menu').classList.add('hidden'); $('pause').classList.add('hidden'); $('hud').classList.remove('hidden');
   if (game.phase !== 'live') $('cine').classList.remove('hidden');
   if (game.spectate) return;   // spectating: no mouse capture, clicks switch bots
-  try { const r = renderer.domElement.requestPointerLock?.(); r?.catch?.(() => { if (!PAD.usingPad) hud.toast('Mouse capture blocked: hold a mouse button and drag to look'); }); } catch (e) { if (!PAD.usingPad) hud.toast('Mouse capture blocked: hold a mouse button and drag to look'); }
+  grabMouse();
+}
+function grabMouse(quiet) {
+  if (game.spectate || document.pointerLockElement || (quiet && PAD.usingPad)) return;
+  const no = () => { if (!PAD.usingPad) hud.toast(quiet ? 'Click to grab the mouse again' : 'Mouse capture blocked: hold a mouse button and drag to look'); };
+  try { renderer.domElement.requestPointerLock?.()?.catch?.(no); } catch (e) { no(); }
 }
 function pause() {
   if (game.state !== 'play') return;
   hud.show('boarddim', false);
-  game.state = 'paused'; input.fire = input.ads = false; input.down.clear(); syncSettingsUI();
-  $('pause').classList.remove('hidden'); $('hud').classList.add('hidden'); $('cine').classList.add('hidden'); $('fade').style.opacity = 0; hud.show('death', false); hud.show('board', false);
+  game.state = 'paused'; input.fire = input.ads = false; input.down.clear(); syncSettingsUI(); syncPause(); showControls(false);
+  $('pause').classList.remove('hidden'); $('hud').classList.add('hidden'); $('cine').classList.add('hidden'); $('fade').style.opacity = 0; hud.show('death', false); hud.show('board', false); hud.show('endbar', false);
 }
 // Esc is left to the browser (it releases the mouse / leaves fullscreen); it never opens the menu.
 // P opens and closes the pause menu. Losing the mouse just asks you to click back in.
 document.addEventListener('pointerlockchange', () => {
   input.locked = !!document.pointerLockElement;
-  if (!input.locked && game.state === 'play' && !PAD.usingPad && !game.spectate) { input.fire = input.ads = false; hud.toast('Click to grab the mouse again · P to pause'); }
+  if (!input.locked && game.state === 'play' && !game.over && !PAD.usingPad && !game.spectate) { input.fire = input.ads = false; hud.toast('Click to grab the mouse again · P to pause'); }
 });
 addEventListener('keydown', e => {
   if (e.code === 'KeyP' && game.state === 'play') { e.preventDefault(); document.exitPointerLock?.(); pause(); return; }
-  if ((e.code === 'KeyP' || e.code === 'Enter') && game.state === 'paused') { e.preventDefault(); enterPlay(); }
+  if ((e.code === 'KeyP' || e.code === 'Enter' && !e.target.closest?.('button,input,.dd')) && game.state === 'paused') { e.preventDefault(); enterPlay(); }
 });
 // Switching away from the game (another app or tab) still pauses it.
 addEventListener('blur', () => { if (game.state === 'play') pause(); });
@@ -550,20 +560,39 @@ $('pfs').addEventListener('click', toggleFullscreen);
 updateFsUI();
 $('play').addEventListener('click', () => { game.spectate = false; if (!game.roster.length) game.setup(); else game.reset(); enterPlay(); });
 $('resume').addEventListener('click', enterPlay);
+// Leaving a running match takes a second press, so a slip doesn't cost you the game.
+let quitT = -1e9;
+function toMenu() {
+  game.state = 'menu'; intro.hide(); setMusic(true); hud.show('board', false); hud.show('boarddim', false); hud.show('endbar', false); hud.show('death', false);
+  for (const id of ['pause', 'hud', 'result']) $(id).classList.add('hidden'); $('menu').classList.remove('hidden');
+}
+function calmQuit() { quitT = -1e9; $('quit').classList.remove('warn'); $('quit').textContent = game.state === 'settings' ? 'Back' : game.over ? 'Main menu' : 'End match'; }
 $('quit').addEventListener('click', () => {
-  if (game.state === 'settings') { closeMenuSettings(); return; } game.state = 'menu'; intro.hide(); setMusic(true); $('pause').classList.add('hidden'); $('menu').classList.remove('hidden'); $('result').classList.add('hidden'); });
+  if (game.state === 'settings') { closeMenuSettings(); return; }
+  if (!game.over && performance.now() - quitT > 4000) { quitT = performance.now(); $('quit').classList.add('warn'); $('quit').textContent = 'Press again to end it'; setTimeout(() => { if (performance.now() - quitT > 3900) calmQuit(); }, 4000); return; }
+  calmQuit(); toMenu();
+});
+$('again').addEventListener('click', () => { if (game.over && game.state === 'play') { game.reset(); grabMouse(); } });
+$('emenu').addEventListener('click', toMenu); $('eload').addEventListener('click', () => openLoadout());
+addEventListener('keydown', e => { if (e.code === 'KeyM' && game.state === 'play' && game.over) toMenu(); });
+// What the pause screen says about the match.
+function syncPause() {
+  calmQuit(); if (!game.roster.length) return;
+  const t = Math.ceil(game.timeLeft()), my = viewTeam(), me = game.roster[0], M = MODES[game.mode];
+  $('pstat').innerHTML = `<div class="sc">${game.scores[my]} – ${game.scores[1 - my]}<small>${TEAM_NAME[my]} against ${TEAM_NAME[1 - my]}, first to ${game.limit}</small></div><div>${MAP_DEF.name}<small>${M.name === 'HARDPOINT' ? 'Hardpoint' : 'Team Deathmatch'}, ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} left</small></div>`
+    + (game.spectate ? '<div>Watching bots<small>You are not in this match</small></div>' : `<div>${me.k} kills, ${me.a || 0} assists, ${me.d} deaths<small>Your match so far</small></div>`);
+}
 $('fs').addEventListener('click', toggleFullscreen);
 // Main-menu Settings: the pause panel without Resume; Back returns to the main menu.
 function openMenuSettings() {
   game.state = 'settings'; syncSettingsUI();
-  $('ptitle').textContent = 'SETTINGS'; $('resume').classList.add('hidden'); $('quit').textContent = 'Back';
+  $('ptitle').textContent = 'Settings'; $('pstat').innerHTML = ''; $('resume').classList.add('hidden'); $('pload').classList.add('hidden'); calmQuit(); showControls(false);
   $('menu').classList.add('hidden'); $('pause').classList.remove('hidden');
 }
 function closeMenuSettings() {
   closeDropdowns();
   game.state = 'menu'; $('pause').classList.add('hidden'); $('menu').classList.remove('hidden');
-  $('ptitle').textContent = 'PAUSED'; $('resume').classList.remove('hidden'); $('quit').textContent = 'Back to menu';
-  if ($('ctrls').style.display !== 'none') $('pctrl').click();
+  $('ptitle').textContent = 'Paused'; $('resume').classList.remove('hidden'); $('pload').classList.remove('hidden'); calmQuit(); showControls(false);
 }
 $('msettings').addEventListener('click', openMenuSettings);
 // =====================================================================  loadout
@@ -578,25 +607,55 @@ function gunBars(w) {
 }
 function buildLoadout() {
   $('guns').innerHTML = CATEGORIES.map(([cat, label]) => `<section><h3>${label}</h3><div class="pair">` + Object.values(WEAPONS).filter(w => w.cat === cat).map(w =>
-    `<button class="guncard" type="button" data-gun="${w.id}" style="--c:#${w.trim.getHexString()}"><b>${w.name}</b><em>${w.blurb}</em><span class="bars">${gunBars(w).map(([n, v]) => `<i>${n}</i><u><s style="width:${(v * 100).toFixed(0)}%"></s></u>`).join('')}</span><small>${w.mag} rounds</small></button>`).join('') + '</div></section>').join('');
-  for (const b of document.querySelectorAll('.guncard')) b.addEventListener('click', () => pickGun(b.dataset.gun));
+    `<button class="guncard" type="button" data-gun="${w.id}"><b>${w.short}</b><small></small></button>`).join('') + '</div></section>').join('');
+  for (const b of document.querySelectorAll('.guncard')) { b.addEventListener('click', () => pickGun(b.dataset.gun)); b.addEventListener('pointerenter', () => lookGun(b.dataset.gun)); b.addEventListener('focus', () => lookGun(b.dataset.gun)); }
+}
+// The gun you're looking at, turning slowly in front of you: the real first-person model, borrowed from your hands
+// and put back when the loadout closes.
+const SHOW = { id: null, root: new THREE.Group(), pivot: new THREE.Group(), g: null, t: 0, rootVis: true };
+SHOW.root.visible = false; SHOW.root.add(SHOW.pivot); vmScene.add(SHOW.root);
+{ const back = new THREE.Mesh(new THREE.PlaneGeometry(30, 20), new THREE.MeshBasicMaterial({ color: 0x0b0f11, transparent: true, opacity: 0.86, depthWrite: false })); back.position.z = -4; back.renderOrder = -1; SHOW.root.add(back); }
+function showBack() { if (!SHOW.g) return; VM.root.add(SHOW.g.group); SHOW.g.group.visible = SHOW.g === VM.gun; SHOW.g = null; }
+function showStart() { SHOW.rootVis = VM.root.visible; VM.root.visible = false; SHOW.root.visible = true; }
+function showStop() { showBack(); SHOW.id = null; SHOW.root.visible = false; VM.root.visible = SHOW.rootVis; }
+function lookGun(id) {
+  if (game.state !== 'loadout') return;
+  if (SHOW.id !== id) {
+    showBack(); const g = gunVM(id); SHOW.id = id; SHOW.g = g; SHOW.t = 0; SHOW.pivot.add(g.group); g.group.visible = true;
+    if (!g.box) { SHOW.pivot.rotation.set(0, 0, 0); SHOW.pivot.scale.setScalar(1); SHOW.pivot.position.set(0, 0, 0); SHOW.root.updateMatrixWorld(true); g.group.position.set(0, 0, 0); const b = new THREE.Box3().setFromObject(g.group).applyMatrix4(SHOW.root.matrixWorld.clone().invert()); g.box = { c: b.getCenter(V3()), l: b.max.z - b.min.z }; }
+  }
+  const w = WEAPONS[id], mine = WEAPONS[settings[w.slot]], same = mine === w, A = gunBars(w), B = gunBars(mine);
+  for (const c of document.querySelectorAll('.guncard')) c.classList.toggle('look', c.dataset.gun === id);
+  const cap = t => t.split(' ').map(q => /\d/.test(q) || ['SMG', 'LMG', 'DMR'].includes(q) ? q : q[0] + q.slice(1).toLowerCase()).join(' ');
+  $('gunhead').innerHTML = `<h3>${hud.esc(cap(w.name))}</h3><p>${hud.esc(w.blurb)}</p>`;
+  const shot = q => q.dmg * q.pellets, F = [['Damage a shot', shot, 1, v => Math.round(v)], ['Shots a minute', q => 60 / q.interval, 1, v => Math.round(v)], ['Rounds', q => q.mag, 1, v => v], ['Reload', q => q.reload, -1, v => `${(+v).toFixed(1)} s`], ['Time to aim', q => q.adsTime, -1, v => `${(+v).toFixed(2)} s`], ['Full damage to', q => q.fall0, 1, v => `${v} m`]];
+  $('gunstat').innerHTML = `<p class="cmp">${same ? 'You carry this one.' : `Compared with your ${hud.esc(mine.short)}. The blue mark is the ${hud.esc(mine.short)}.`}</p><div class="bars">${A.map(([n, v], i) => `<span>${n}</span><u><s style="width:${(v * 100).toFixed(0)}%"></s>${same ? '' : `<i style="left:${(B[i][1] * 100).toFixed(0)}%"></i>`}</u>`).join('')}</div><table>${F.map(([n, f, up, fmt]) => { const a = f(w), b = f(mine), d = Math.abs(a - b) < 1e-6 ? 0 : (a - b) * up; return `<tr><td>${n}</td><td class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d ? (a > b ? '▲ ' : '▼ ') : ''}${fmt(a)}</td><td>${same ? '' : fmt(b)}</td></tr>`; }).join('')}</table>`;
+}
+function showTick(dt) {
+  const g = SHOW.g; if (!g) return; SHOW.t += dt;
+  const H = Math.tan(vmCamera.fov * Math.PI / 360), d = 1, w = 2 * H * vmCamera.aspect * d, side = $('gunhead').getBoundingClientRect(), stat = $('gunstat').getBoundingClientRect();
+  const cx = (side.left + side.right) / 2 / innerWidth, cy = (side.bottom + stat.top) / 2 / innerHeight, room = side.width / innerWidth * w * 0.8, k = Math.min(1.5, room / g.box.l);
+  const slow = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : Math.sin(SHOW.t * 0.45) * 0.42;
+  SHOW.pivot.scale.setScalar(k); SHOW.pivot.rotation.set(0.1, Math.PI / 2 + 0.22 + slow, 0, 'XYZ');
+  SHOW.pivot.position.set((cx - 0.5) * w, (0.5 - cy) * 2 * H * d, -d).sub(g.box.c.clone().multiplyScalar(k).applyEuler(SHOW.pivot.rotation));
 }
 function pickGun(id) {
   const w = WEAPONS[id]; settings[w.slot] = id; saveSettings(); syncLoadout();
   if (LOAD.from !== 'menu' && !game.spectate && !game.live && !player.dead) { player.give(loadoutGuns()); player.onSwitch(); }   // still in the countdown: take it now
 }
 function syncLoadout() {
-  const [a, b] = loadoutGuns(); for (const c of document.querySelectorAll('.guncard')) c.classList.toggle('on', c.dataset.gun === a.id || c.dataset.gun === b.id);
-  $('mload').innerHTML = `Loadout <small>${a.short} + ${b.short}</small>`;
+  const [a, b] = loadoutGuns(); for (const c of document.querySelectorAll('.guncard')) { const on = c.dataset.gun === a.id || c.dataset.gun === b.id; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); c.lastElementChild.textContent = on ? 'Carrying' : `${WEAPONS[c.dataset.gun].mag} rounds`; }
+  $('mload').innerHTML = `Loadout <small>${a.short} + ${b.short}</small>`; $('lsum').textContent = `Carrying ${a.short} and ${b.short}`;
+  if (SHOW.id) lookGun(SHOW.id);
 }
 function openLoadout() {
   if (game.state === 'loadout') return;
   if (game.state === 'play') { document.exitPointerLock?.(); LOAD.from = 'play'; pause(); $('pause').classList.add('hidden'); } else LOAD.from = game.state === 'menu' ? 'menu' : 'paused';
-  $('menu').classList.add('hidden'); $('pause').classList.add('hidden'); $('loadout').classList.remove('hidden'); game.state = 'loadout'; syncLoadout();
-  $('lnote').textContent = LOAD.from === 'menu' ? 'One primary, one pistol. Saved for every match.' : 'Changes apply from your next spawn.';
+  $('menu').classList.add('hidden'); $('pause').classList.add('hidden'); $('loadout').classList.remove('hidden'); game.state = 'loadout'; showStart(); syncLoadout(); lookGun(settings.primary);
+  $('lnote').textContent = LOAD.from === 'menu' ? 'Pick one main gun and one pistol.' : game.live ? 'You get these the next time you spawn.' : 'Pick one main gun and one pistol.';
 }
 function closeLoadout() {
-  $('loadout').classList.add('hidden');
+  $('loadout').classList.add('hidden'); showStop();
   if (LOAD.from === 'menu') { game.state = 'menu'; $('menu').classList.remove('hidden'); }
   else if (LOAD.from === 'play') { game.state = 'paused'; enterPlay(); }
   else { game.state = 'paused'; $('pause').classList.remove('hidden'); }
@@ -604,24 +663,31 @@ function closeLoadout() {
 buildLoadout(); syncLoadout();
 $('mload').addEventListener('click', openLoadout); $('pload').addEventListener('click', openLoadout); $('lback').addEventListener('click', closeLoadout);
 addEventListener('keydown', e => {
-  if (e.code === 'KeyL' && game.state === 'play' && player.dead && !game.spectate && !game.over) { e.preventDefault(); openLoadout(); }
-  else if ((e.code === 'KeyL' || e.code === 'Escape' || e.code === 'Enter' && !e.target.closest?.('.guncard')) && game.state === 'loadout') { e.preventDefault(); closeLoadout(); }
+  if (e.code === 'KeyL' && game.state === 'play' && !game.spectate && (player.dead || game.over)) { e.preventDefault(); openLoadout(); }
+  else if ((e.code === 'KeyL' || e.code === 'Enter' && !e.target.closest?.('button')) && game.state === 'loadout') { e.preventDefault(); closeLoadout(); }
 });
 // Map picker: switching maps rebuilds the world, so it reloads the page onto the new map.
 for (const b of document.querySelectorAll('.mapbtn')) b.addEventListener('click', () => switchMap(b.dataset.map));
 // Pause menu: Controls toggles the key list in place of the settings.
-$('pctrl').addEventListener('click', () => {
-  const show = $('ctrls').style.display === 'none';
+function showControls(show) {
   $('ctrls').style.display = show ? 'grid' : 'none';
-  document.querySelector('.pset').style.display = show ? 'none' : '';
+  document.querySelector('.pset').style.display = show ? 'none' : ''; $('jumps').style.display = show ? 'none' : '';
   for (const n of document.querySelectorAll('#pause .pnote')) n.style.display = show ? 'none' : '';
-  $('pctrl').textContent = show ? 'Settings' : 'Controls';
-});
+  $('pctrl').textContent = show ? 'Settings' : 'Controls'; document.querySelector('#pause .right').scrollTop = 0;
+}
+$('pctrl').addEventListener('click', () => showControls($('ctrls').style.display === 'none'));
+// Jump links to each group of settings (mouse; the bumpers or Page Up / Down do the same).
+const GROUPS = [...document.querySelectorAll('.pset h3')];
+for (const h of GROUPS) { const b = document.createElement('button'); b.type = 'button'; b.tabIndex = -1; b.className = 'jump'; b.textContent = h.textContent; b.addEventListener('click', () => { h.parentNode.parentNode.scrollTop = h.nextElementSibling.offsetTop - 60; }); $('jumps').append(b); }
 // Menu music: starts on your first click or key press on the menu (browsers block sound before that).
 const kickMusic = () => { if (game.state === 'menu') { initAudio(); setMusic(true); } setTimeout(() => $('soundhint').classList.toggle('hidden', audio.ctx?.state === 'running'), 300); };
 addEventListener('pointerdown', kickMusic); addEventListener('keydown', kickMusic);
 // Settings controls (main menu and pause menu share them; every [data-setting] control stays in sync).
 const FMT = { padSens: v => v.toFixed(2), padAdsSens: v => `${Math.round(v * 100)}%`, sens: v => v.toFixed(2), adsSens: v => `${Math.round(v * 100)}%`, fov: v => `${v}°`, volume: v => `${Math.round(v * 100)}%`, camMotion: v => `${Math.round(v * 100)}%` };
+const LEVELS = { recruit: ['Recruit', 'Slow to react and easy to surprise.'], regular: ['Regular', 'An even lobby. A good place to start.'], veteran: ['Veteran', 'Quick, careful and hard to catch out.'], master: ['Master', 'The best of them. Expect to lose fights.'], varied: ['Varied', 'A mix, from beginners to experts.'] };
+$('lvls').innerHTML = Object.entries(LEVELS).map(([k, [n]]) => `<button class="lvl" type="button" data-level="${k}">${n}</button>`).join('') + '<p class="note" id="lvlnote"></p>';
+for (const b of document.querySelectorAll('.lvl')) b.addEventListener('click', () => { settings.difficulty = b.dataset.level; saveSettings(); syncSettingsUI(); });
+function syncLevels() { for (const b of document.querySelectorAll('.lvl')) { const on = b.dataset.level === settings.difficulty; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } $('lvlnote').textContent = LEVELS[settings.difficulty][1]; }
 function syncSettingsUI() {
   for (const el of document.querySelectorAll('[data-setting]')) {
     const k = el.dataset.setting;
@@ -629,10 +695,12 @@ function syncSettingsUI() {
     if (el.type === 'range') el.style.setProperty('--p', `${((+el.value - +el.min) / (+el.max - +el.min)) * 100}%`);
   }
   for (const el of document.querySelectorAll('[data-for]')) el.textContent = FMT[el.dataset.for](settings[el.dataset.for]);
-  syncDropdowns();
+  syncDropdowns(); syncLevels();
 }
 // Dropdowns: each settings <select> is shown as a button that opens a list of all its options (mouse or controller).
 // The hidden <select> still holds the value, so saving and syncing work as before.
+if (!QUALITY.ultra) document.querySelector('[data-setting=quality] option[value=ultra]')?.remove();   // only offer what this build has
+if (!QUALITY[settings.quality]) settings.quality = 'high';
 const DROPDOWNS = [];
 for (const sel of document.querySelectorAll('#pause select[data-setting]')) {
   const dd = document.createElement('div'); dd.className = 'dd';
@@ -682,10 +750,17 @@ function updateMapTexts() {
   const M = MODES[modeId()];
   $('ctitle').firstElementChild.textContent = MAP_DEF.title;
   $('cmode').textContent = M.name; $('climit').textContent = `FIRST TO ${M.limit} · 6 V 6`;
-  for (const b of document.querySelectorAll('.mapbtn')) b.classList.toggle('on', b.dataset.map === MAP_ID);
-  for (const b of document.querySelectorAll('.modebtn')) b.classList.toggle('on', b.dataset.mode === modeId());
+  for (const b of document.querySelectorAll('.mapbtn')) { b.classList.toggle('on', b.dataset.map === MAP_ID); b.setAttribute('aria-pressed', b.dataset.map === MAP_ID); }
+  for (const b of document.querySelectorAll('.modebtn')) { b.classList.toggle('on', b.dataset.mode === modeId()); b.setAttribute('aria-pressed', b.dataset.mode === modeId()); }
+  $('mplace').textContent = MAP_DEF.name; $('mblurb').textContent = MAP_DEF.blurb;
 }
-for (const b of document.querySelectorAll('.modebtn')) b.addEventListener('click', () => { settings.mode = b.dataset.mode; saveSettings(); updateMapTexts(); });
+// Each map button shows that map's own floor plan, drawn from its grid.
+for (const b of document.querySelectorAll('.mapbtn')) {
+  const rows = MAPS[b.dataset.map].rows, cv = b.firstElementChild, k = 6, W = rows[0].length, H = rows.length, g = cv.getContext('2d'); cv.width = H * k; cv.height = W * k;   // lying on its side: the maps are taller than wide
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = rows[y][x]; if (c === '~') continue; g.fillStyle = '#W'.includes(c) ? '#d9d6ce' : 'HP'.includes(c) ? '#9aa3a6' : 'mc'.includes(c) ? '#6d777b' : '#333d42'; g.fillRect(y * k, x * k, k, k); }
+}
+function saveLink() { try { history.replaceState(null, '', `#map=${MAP_ID}&mode=${modeId()}`); } catch (e) { /* ignore */ } }
+for (const b of document.querySelectorAll('.modebtn')) b.addEventListener('click', () => { settings.mode = b.dataset.mode; saveSettings(); saveLink(); updateMapTexts(); });
 updateMapTexts();
 // Switch maps in place: rebuild collision, scenery, lighting, spawns, bot data and intro pens. No reload,
 // so menu music keeps playing.
@@ -693,16 +768,16 @@ function switchMap(id) {
   if (id === MAP_ID || !MAPS[id]) return;
   setMapData(id); rebuildWorld(); rebuildBotMapData(); rebuildSpawnCandidates(); rebuildBarriers(); setBarriers(0, 0); buildHills(); resetHP();
   settings.map = MAP_ID; saveSettings();
-  try { history.replaceState(null, '', '#map=' + MAP_ID); } catch (e) { /* ignore */ }
+  saveLink();
   updateMapTexts();
 }
-renderer.domElement.addEventListener('click', () => { if (game.state === 'play' && !document.pointerLockElement) { try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } } });
+renderer.domElement.addEventListener('click', () => { if (game.state === 'play' && !game.over && !document.pointerLockElement) { try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } } });
 addEventListener('resize', resize);
 
 // Damage screen + heartbeat + muffled hearing, driven by your health. Rises fast when hit, eases off as you heal.
 const hurtFx = { h: 0, lastBeat: -9, pulse: 0 };
 function updateHurtFx(dt) {
-  const p = game.spectate ? specTarget() || player : player, live = game.state === 'play' || game.state === 'paused' || (game.state === 'loadout' && LOAD.from !== 'menu');
+  const p = game.spectate ? specTarget() || player : player, live = game.state === 'play' || game.state === 'paused';
   const hp = live ? (p.dead ? 0 : p.health / p.maxHealth) : 1;
   const target = Math.pow(clamp((1 - hp - 0.04) / 0.96, 0, 1), 1.1);
   hurtFx.h = damp(hurtFx.h, target, target > hurtFx.h ? 12 : 3, dt);
@@ -763,6 +838,7 @@ function frame(ts) {
   updateTraffic(dt); updateSpace(dt);
   updateHurtFx(frozen ? 0 : dt); updateAudio(dt, hurtFx.h);
   vmScene.visible = game.state === 'play' && game.phase !== 'intro' && (game.spectate ? specVMOn() : !player.dead) && !scopeOn(game.spectate ? specView() : player);
+  if (game.state === 'loadout') { vmScene.visible = true; showTick(dt); }
   vmPass.enabled = vmScene.visible;
   hud.update(); specHud();
   input.pressed.clear(); input.mdx = input.mdy = 0;

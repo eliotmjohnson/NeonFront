@@ -24,10 +24,10 @@ const SV = { sway: { x: 0, y: 0 }, vel: V3(), sprintA: 0, kick: 0, bloom: 0, swa
 SV.muzzlePos = out => Player.prototype.muzzlePos.call(SV, out);
 function specVMOn() { const b = specTarget(); return !!b && !b.dead && !SPEC.third; }
 function driveSpecVM(b, dt) {
-  if (SV.bot !== b) { SV.bot = b; SV.lastFire = b.lastFire; SV.cur = -1; SV.wsrc = null; SV.ra = null; SV.reloading = false; SV.lastGren = b.grenades; SV.lastYaw = b.yaw; }
+  if (SV.bot !== b) { SV.bot = b; SV.lastFire = b.lastFire; SV.cur = -1; SV.wsrc = null; SV.ra = null; SV.reloading = false; SV.lastGren = b.grenades; SV.lastYaw = b.yaw; GSP.who = null; }
   // The gun it's really carrying, flashing in the bot's team colour.
   if (SV.wsrc !== b.weapon) { SV.cur = 0; SV.wsrc = b.weapon; SV.weapon = Object.assign({}, b.weapon, { tracer: b.weapon.tracer || TEAM_COLOR[b.team] }); Player.prototype.onSwitch.call(SV); }
-  SV.ads = b.adsA || 0; SV.vel.copy(b.vel); SV.onGround = b.onGround; SV.slide = gameTime < (b.slideUntil ?? -1); SV.crouch = b.stance === 'crouch'; SV.prone = b.stance === 'prone';
+  SV.ads = b.adsA || 0; SV.yaw = b.yaw; SV.vel.copy(b.vel); SV.onGround = b.onGround; SV.slide = gameTime < (b.slideUntil ?? -1); SV.crouch = b.stance === 'crouch'; SV.prone = b.stance === 'prone';
   // Bots' normal run is about player sprint speed, so only show the sprint pose when they're really flying and not fighting.
   SV.sprint = Math.hypot(b.vel.x, b.vel.z) > 6.8 && !b.target && SV.ads < 0.1 && !b.reloading;
   const dy = wrapAngle(b.yaw - SV.lastYaw); SV.lastYaw = b.yaw; SV.sway.x = clamp(SV.sway.x + dy * 5, -3, 3);

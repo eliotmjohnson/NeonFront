@@ -59,4 +59,4 @@ async def main():
             await asyncio.gather(*(some(ids[k::4]) for k in range(4) if ids[k::4]))
         print(errs[:6] or 'no page errors'); await b.close()
     srv.terminate()
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())

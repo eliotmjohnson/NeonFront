@@ -2,8 +2,7 @@
 // =====================================================================  renderer, scenes, post
 const stage = $('stage');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMapping = THREE.NoToneMapping;   // the final shader does it (02_post.js)
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 stage.appendChild(renderer.domElement);
@@ -15,15 +14,16 @@ camera.rotation.order = 'YXZ';
 scene.add(camera);
 
 const vmScene = new THREE.Scene();
+vmScene.onBeforeRender = () => GI.u.uGIm.value.copy(camera.matrixWorld); vmScene.onAfterRender = () => GI.u.uGIm.value.identity();   // your gun stands in the light of where you are
 const vmCamera = new THREE.PerspectiveCamera(58, 1, 0.01, 10);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
 // What shiny things reflect: a small scene per map (sky, sun or light panels, neon), baked once each.
 //   top / mid / low: colours overhead, at the horizon and below; lights: [x, y, z, width, height, colour, strength]
 const ENVS = {
-  city: { top: 0x6a5f96, mid: 0xb08a9c, low: 0x5a5a70, k: 2.1, lights: [[-11, 6, -15, 6, 6, 0xffb48c, 14], [14, 4, 2, 1, 16, 0x7fdcff, 8], [-4, 4, 15, 16, 1, 0xff86a4, 6], [5, 14, 0, 9, 4, 0xc4bcff, 8]] },
-  office: { top: 0x8a8494, mid: 0x968c98, low: 0x5c5862, k: 2.1, lights: [[-6, 12, -8, 3, 9, 0xfff0dc, 12], [-6, 12, 7, 3, 9, 0xfff0dc, 12], [6, 12, -8, 3, 9, 0xfff0dc, 12], [6, 12, 7, 3, 9, 0xfff0dc, 12], [-17, 4, 0, 26, 6, 0xffb48c, 4]] },
-  space: { top: 0x55596a, mid: 0x7d8394, low: 0x6f86a4, k: 2.1, lights: [[9, 11, 9, 4, 4, 0xfff4e4, 40], [-14, 4, 0, 1, 18, 0x7fdcff, 8], [2, 4, -15, 18, 1, 0xff9cb0, 5], [-6, 13, -7, 10, 4, 0xc4d2f4, 10]] },
+  city: { top: 0x64809f, mid: 0xb5a795, low: 0x5c564f, k: 1.9, lights: [[-16, 7.5, 3, 6, 6, 0xffcf9c, 22], [9, 13, -3, 12, 8, 0xb4cbe8, 4]] },
+  office: { top: 0x96928a, mid: 0x9a968f, low: 0x66615a, k: 2.1, lights: [[-6, 12, -8, 3, 9, 0xfff0dc, 12], [-6, 12, 7, 3, 9, 0xfff0dc, 12], [6, 12, -8, 3, 9, 0xfff0dc, 12], [6, 12, 7, 3, 9, 0xfff0dc, 12], [-17, 4, 0, 26, 6, 0xffd2a8, 4]] },
+  space: { top: 0x494c55, mid: 0x767c88, low: 0x6f86a4, k: 2.1, lights: [[9, 11, 9, 4, 4, 0xfff4e4, 40], [-14, 3, 0, 3, 18, 0x9cc0e8, 4], [-6, 13, -7, 10, 4, 0xdfe6f4, 9]] },
 };
 const envCache = {};
 function envFor(name) {
@@ -37,55 +37,18 @@ function envFor(name) {
   return envCache[name] = t;
 }
 
-const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+// The picture chain; the passes and the per-map colour grades are in 02_post.js.
+const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4) });
 const composer = new EffectComposer(renderer, rt);
 const mainPass = new RenderPass(scene, camera);
+const aoPass = new CornerShadePass(camera);
 const vmPass = new RenderPass(vmScene, vmCamera);
 vmPass.clear = false;
 vmPass.clearDepth = true;
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.62, 0.5, 0.92);
-composer.addPass(mainPass);
-composer.addPass(vmPass);
-composer.addPass(bloom);
-// Damage screen: the hurter you are, the more the view desaturates, closes in with dark red at the edges,
-// splits colour and blurs a little; a fresh hit flashes the edges. Clears as you heal.
-const hurtPass = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uHurt: { value: 0 }, uHit: { value: 0 }, uPulse: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1 } },
-  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uHurt, uHit, uPulse, uTime, uAspect; varying vec2 vUv;
-    float hash(float n) { return fract(sin(n) * 43758.5453); }
-    float noise1(float x) { float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
-    void main() {
-      vec2 c = vUv - 0.5; c.x *= uAspect;
-      float r = length(c), ang = atan(c.y, c.x);
-      float h = uHurt;
-      // Chromatic split and a light radial blur that grow with damage.
-      vec2 dir = (vUv - 0.5) * (0.010 * h * h + 0.004 * uHit);
-      vec3 col;
-      col.r = texture2D(tDiffuse, vUv + dir).r;
-      col.g = texture2D(tDiffuse, vUv).g;
-      col.b = texture2D(tDiffuse, vUv - dir).b;
-      vec3 blur = (texture2D(tDiffuse, vUv + dir * 2.5).rgb + texture2D(tDiffuse, vUv - dir * 2.5).rgb) * 0.5;
-      col = mix(col, blur, 0.35 * h * h);
-      // Drain the colour.
-      float l = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(col, vec3(l), 0.7 * h);
-      // Ragged blood vignette that creeps inward with damage and throbs with the heartbeat.
-      float ragged = noise1(ang * 3.0 + 1.7) * 0.5 + noise1(ang * 7.0 + uTime * 0.05) * 0.3 + noise1(ang * 15.0) * 0.2;
-      float reach = mix(0.95, 0.38, h) - ragged * 0.12 * h - uPulse * 0.05 * h;
-      float edge = smoothstep(reach, reach + 0.32, r);
-      vec3 blood = vec3(0.11, 0.0, 0.006);
-      col = mix(col, blood * (0.6 + 0.4 * l), clamp(edge * (0.35 + 0.65 * h) * step(0.001, h), 0.0, 0.95));
-      // Hit flash at the edges.
-      col += vec3(0.55, 0.02, 0.04) * uHit * smoothstep(0.4, 1.0, r);
-      // Overall darkening near death.
-      col *= 1.0 - 0.35 * h * h - 0.1 * uPulse * h;
-      gl_FragColor = vec4(col, 1.0);
-    }`,
-});
-composer.addPass(hurtPass);
-composer.addPass(new OutputPass());
+const bloom = new LightBloomPass(0.5);
+const finalPass = new FinalPass(bloom);
+for (const p of [mainPass, aoPass, vmPass, bloom, finalPass]) composer.addPass(p);
+const hurtPass = { uniforms: finalPass.uniforms, enabled: true };   // the damage screen is part of the final shader
 
 let baseHFov = 100;
 // FOV settings are horizontal degrees on a 16:9 screen. The vertical angle is derived from that once, so
@@ -105,7 +68,7 @@ function trackPerf(rawDt, busy) {
   perf.worst.sort((a, b) => a - b);
   const p90 = perf.worst[Math.floor(perf.worst.length * 0.9)] || rawDt;
   perf.frames = 0; perf.time = 0; perf.worst.length = 0;
-  perf.slow = fps < 50 ? perf.slow + 1 : 0;
+  perf.slow = fps < (QUALITY[settings.quality].floor || 50) ? perf.slow + 1 : 0;
   perf.fast = fps > 58 && p90 < 1 / 50 ? perf.fast + 1 : 0;
   if (busy || T < perf.cooldownUntil) return;
   const old = perf.scale;
@@ -159,44 +122,56 @@ function panels(g, s, n, seam, light) {
 const TEX = {   // (map surfaces: 01t_surfaces.js)
   glow: canvasTex(128, (g, s) => { const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.25, '#ffffffaa'); gr.addColorStop(1, '#ffffff00'); g.fillStyle = gr; g.fillRect(0, 0, s, s); }),
 };
-function bannerTex(text, color) {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 256;
-  const g = c.getContext('2d');
-  g.fillStyle = '#05030c'; g.fillRect(0, 0, 1024, 256);
-  const gr = g.createLinearGradient(0, 0, 1024, 0); gr.addColorStop(0, color + '00'); gr.addColorStop(0.5, color + '55'); gr.addColorStop(1, color + '00');
-  g.fillStyle = gr; g.fillRect(0, 0, 1024, 256);
-  g.fillStyle = '#ffffff'; g.font = '700 128px "Chakra Petch", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.shadowColor = color; g.shadowBlur = 30; g.fillText(text, 512, 132);
-  g.fillStyle = color; for (let y = 0; y < 256; y += 6) { g.globalAlpha = 0.12; g.fillRect(0, y, 1024, 2); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
 
 // =====================================================================  materials
 const MAT = {
-  deck: worn(new THREE.MeshStandardMaterial({ ...SURF.deck, metalness: 0.75, roughness: 0.67 })),
-  wall: worn(new THREE.MeshStandardMaterial({ ...SURF.wall, metalness: 0.6, roughness: 0.88 })),
-  tower: worn(new THREE.MeshStandardMaterial({ ...SURF.tower, metalness: 0.9, roughness: 0.44 })),
-  plat: worn(new THREE.MeshStandardMaterial({ ...SURF.plat, metalness: 0.55, roughness: 0.79 })),
-  cover: worn(new THREE.MeshStandardMaterial({ ...SURF.cover, metalness: 0.5, roughness: 0.88 })),
+  // Roughness and metal come from the maps; these only scale them.
+  deck: worn(new THREE.MeshStandardMaterial({ ...SURF.deck, metalness: 1, roughness: 1 }), { paint: 'deck', turn: 'any', scan: 'floor' }),
+  wall: worn(new THREE.MeshStandardMaterial({ ...SURF.wall, metalness: 1, roughness: 1 }), { paint: 'wall', turn: 'mirror' }),
+  tower: worn(new THREE.MeshStandardMaterial({ ...SURF.tower, metalness: 1, roughness: 1 }), { paint: 'tower', turn: 'mirror' }),
+  plat: worn(new THREE.MeshStandardMaterial({ ...SURF.plat, metalness: 1, roughness: 1 }), { paint: 'plat' }),
+  cover: worn(new THREE.MeshStandardMaterial({ ...SURF.cover, metalness: 1, roughness: 1 }), { paint: 'cover' }),
   chrome: new THREE.MeshStandardMaterial({ color: 0x15161c, metalness: 1, roughness: 0.18, envMapIntensity: 1.2 }),
   glass: new THREE.MeshStandardMaterial({ color: 0x9cc8ff, metalness: 0.9, roughness: 0.04, envMapIntensity: 1.4, transparent: true, opacity: 0.13, depthWrite: false }),
-  ceiling: new THREE.MeshStandardMaterial({ map: SURF.wall.map, normalMap: SURF.wall.normalMap, color: 0x8a8f9c, metalness: 0.3, roughness: 0.7, envMapIntensity: 0.2 }),
+  fixture: new THREE.MeshStandardMaterial({ color: 0x5c5f63, metalness: 0.35, roughness: 0.55 }),
+  ceiling: new THREE.MeshStandardMaterial({ map: canvasTex(256, (g, s) => {   // painted ceiling tiles, two per cell
+    noiseFill(g, s, '#c3c4c4', 14); g.fillStyle = 'rgba(60,58,54,.35)'; for (let i = 0; i < 500; i++) g.fillRect(Math.random() * s, Math.random() * s, 1.5, 1.5);
+    g.strokeStyle = '#6d6c69'; g.lineWidth = 5; g.strokeRect(0, 0, s, s); g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 1.5; g.strokeRect(4, 4, s - 8, s - 8);
+  }), color: 0x4c505e, metalness: 0, roughness: 0.95 }),
 };
+function lampCells() { const out = []; for (let y = 1; y < MAP.h - 1; y += 2) for (let x = 1; x < MAP.w - 1; x += 3) if (MAP.walkable(x, y)) out.push([x, y]); return out; }
+for (const [k, h] of [['deck'], ['wall', [4.4]], ['tower', [3.2, 8.82]], ['plat', [2.44]], ['cover']]) giLit(MAT[k], { world: true, floor: k === 'deck', strip: h });
+for (const k of ['fixture', 'ceiling', 'chrome']) giLit(MAT[k]);
+// How strongly glowing things light what's around them (their own brightness is GLOW: to a camera a lamp is far brighter than it looks).
+const SHINE = { strip: 32, edge: 14, seam: 3, ring: 22, pad: 1.4, banner: 1.4, lamp: 85 };
 function neonMat(color, k) { return new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(k) }); }
 const NEON = { cyan: new THREE.Color(0.05, 0.8, 1), red: new THREE.Color(1, 0.08, 0.3), orange: new THREE.Color(1, 0.38, 0.04), green: new THREE.Color(0.2, 1, 0.45), violet: new THREE.Color(0.55, 0.2, 1) };
 
 // =====================================================================  lights
-const hemi = new THREE.HemisphereLight(0x7a5cff, 0x0c0e16, 0.55);
+const hemi = new THREE.HemisphereLight(0x9db9e2, 0x6e5b48, 0.9);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xff9b7d, 2.6);
+const sun = new THREE.DirectionalLight(0xffc794, 4.2);
+const SUN_SIZE = 0.03;   // width of the sun for soft shadows (real: 0.009; larger shows better at this scale)
+// Shadow edges sharp at the contact, softer the further the thing casting them is (Ultra: shadow radius below zero).
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment
+  .replace('float getShadow( sampler2D shadowMap', `float softShadow( sampler2D map, vec2 size, float spread, vec3 c ) {
+    float a = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.2831853, n = 0.0, z = 0.0, lit = 0.0, far = min( spread * 0.1, 0.012 );
+    for ( int i = 0; i < 8; i ++ ) { float f = float( i ), q = sqrt( ( f + 0.5 ) / 8.0 ), t = f * 2.3999632 + a; float d = unpackRGBAToDepth( texture2D( map, c.xy + vec2( cos( t ), sin( t ) ) * q * far ) ); if ( d < c.z ) { n += 1.0; z += d; } }
+    if ( n < 0.5 ) return 1.0;
+    float w = clamp( ( c.z - z / n ) * spread, 1.1 / size.x, far );
+    for ( int i = 0; i < 14; i ++ ) { float f = float( i ), q = sqrt( ( f + 0.5 ) / 14.0 ), t = f * 2.3999632 + a; lit += step( c.z, unpackRGBAToDepth( texture2D( map, c.xy + vec2( cos( t ), sin( t ) ) * q * w ) ) ); }
+    return lit / 14.0;
+  }
+  float getShadow( sampler2D shadowMap`)
+  .replace('if ( frustumTest ) {', 'if ( frustumTest && shadowRadius < 0.0 ) shadow = softShadow( shadowMap, shadowMapSize, - shadowRadius, shadowCoord.xyz ); else if ( frustumTest ) {');
 const SUN_DIR = V3(-0.55, 0.32, -0.77).normalize();
 sun.position.copy(SUN_DIR).multiplyScalar(80);
 sun.shadow.camera.left = sun.shadow.camera.bottom = -48;
 sun.shadow.camera.right = sun.shadow.camera.top = 48;
 sun.shadow.camera.near = 1; sun.shadow.camera.far = 220;
-sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.025;
 scene.add(sun, sun.target);
-const rim = new THREE.DirectionalLight(0x6f8cff, 0.6);
+const rim = new THREE.DirectionalLight(0xa6bde0, 0.4);
 rim.position.set(40, 60, 50);
 scene.add(rim);
 
@@ -221,10 +196,10 @@ function applyQuality() {
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => (m.needsUpdate = true)); });
   }
-  bloom.enabled = q.bloom;
-  spaceQuality();
+  bloom.enabled = q.bloom; aoPass.setQuality(q.ao, q.fine, q.extra);
+  spaceQuality(); surfaceQuality(); lightQuality();
   if (world.city) world.city.count = world.caps.count = Math.min(q.city, world.cityMax);
-  resize();
+  resize(); if (!envShot) captureEnv();
 }
 
 // =====================================================================  arena geometry
@@ -251,23 +226,31 @@ function mapView(rows) {
   return { w, h, at, walkable: (x, y) => '.abj'.includes(at(x, y)), hasFloor: (x, y) => at(x, y) !== '~' && x >= 0 && y >= 0 && x < w && y < h,
     toWorld: (x, y, hh = 0, out = V3()) => out.set((x - w / 2 + 0.5) * CELL, hh, (y - h / 2 + 0.5) * CELL) };
 }
+// How bright each kind of glowing strip is. Accents only: the sun and the lamps light the maps, not these.
+// `edge` marks a deadly drop and `pad` a jump pad, so those stay the easiest to see.
+const GLOW = { trim: 4, edge: 4, seam: 1.6, ring: 4, pad: 1.5 }, SEAM = NEON.violet;
 function buildArena(M = MAP, off = V3(), decor = false) {
   const deck = [], walls = [], towers = [], plats = [], cover = [], pylons = [];
-  const nNorth = [], nSouth = [], nVoid = [], nSeams = [], rings = [], pads = [];
-  const T = 0.06;
+  const channels = [], heads = [], lenses = [], nNorth = [], nSouth = [], nVoid = [], nSeams = [], rings = [], pads = [];
+  const T = 0.04;
   const strips = (x, y, z, h, isExposed) => {
+    const B = M === MAP ? BLOCK_AT.get(y * M.w + x) : null, cut = (sx, sz) => B?.corners?.find(c => c.sx === sx && c.sz === sz)?.R || 0;
     const arr = y < M.h / 2 ? nNorth : nSouth, p = M.toWorld(x, y).add(off);
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (!isExposed(M.at(x + dx, y + dy)) || x + dx < 0 || y + dy < 0 || x + dx >= M.w || y + dy >= M.h) continue;
-      arr.push([p.x + dx * (CELL / 2 + T / 2), z, p.z + dy * (CELL / 2 + T / 2), dx ? T : CELL, h, dx ? CELL : T]);
+      const c0 = dx ? cut(dx, -1) : cut(-1, dy), c1 = dx ? cut(dx, 1) : cut(1, dy), len = CELL - c0 - c1, sh = (c0 - c1) / 2;   // shorter where a corner is cut off
+      channels.push([p.x + dx * (CELL / 2 + 0.015) + (dx ? 0 : sh), z, p.z + dy * (CELL / 2 + 0.015) + (dx ? sh : 0), dx ? 0.03 : len, h + 0.09, dx ? len : 0.03]);   // dark metal channel the strip sits in
+      if (!decor) { const o = V3(p.x + dx * CELL / 2, z, p.z + dy * CELL / 2), t = V3(dy, 0, dx).multiplyScalar(CELL / 2); emitLight(o.clone().sub(t), o.clone().add(t), V3(dx, 0, dy), arr === nNorth ? NEON.red : NEON.cyan, 0.14, SHINE.strip); }
+      arr.push([p.x + dx * (CELL / 2 + T / 2) + (dx ? 0 : sh), z, p.z + dy * (CELL / 2 + T / 2) + (dx ? sh : 0), dx ? T : len, h, dx ? len : T]);
     }
+    if (B?.corners) eachFacet(B, (o, r, n, l) => { const X = o[0] + r[0] * l / 2, Z = o[1] + r[2] * l / 2, turn = Math.atan2(-n[2], n[0]); channels.push([X + n[0] * 0.015, z, Z + n[2] * 0.015, 0.03, h + 0.09, l + 0.01, turn]); arr.push([X + n[0] * T / 2, z, Z + n[2] * T / 2, T, h, l + 0.02, turn]); });
   };
   const windows = [], mullions = [];
   for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) {
     const c = M.at(x, y), p = M.toWorld(x, y).add(off);
     if (!M.hasFloor(x, y)) continue;
     deck.push([p.x, p.y - 2, p.z, CELL, 4, CELL]);
-    if (c === '#') { walls.push([p.x, p.y + 2.5, p.z, CELL, 5, CELL]); strips(x, y, p.y + 4.4, 0.14, n => n !== '#' && n !== 'W'); }
+    if (c === '#') { walls.push([p.x, p.y + 2.5, p.z, CELL, 5, CELL]); strips(x, y, p.y + 4.4, 0.05, n => n !== '#' && n !== 'W'); }
     if (c === 'W') {   // floor-to-ceiling glass: a thin pane in the middle of the cell, framed at each cell edge
       const outer = x === 0 || y === 0 || x === M.w - 1 || y === M.h - 1;
       const alongZ = x === 0 || x === M.w - 1;
@@ -280,37 +263,41 @@ function buildArena(M = MAP, off = V3(), decor = false) {
       mullions.push([p.x + (alongZ ? 0 : -CELL / 2), p.y + 2.5, p.z + (alongZ ? -CELL / 2 : 0), 0.18, 5, 0.18]);
       mullions.push([p.x, p.y + 0.08, p.z, alongZ ? 0.3 : CELL, 0.16, alongZ ? CELL : 0.3]);
     }
-    if (c === 'H') { towers.push([p.x, p.y + 4.5, p.z, CELL, 9, CELL]); strips(x, y, p.y + 3.2, 0.1, n => n !== 'H'); strips(x, y, p.y + 8.82, 0.18, n => n !== 'H'); }
-    if (c === 'P') { plats.push([p.x, p.y + 1.25, p.z, CELL, 2.5, CELL]); strips(x, y, p.y + 2.44, 0.12, n => n !== 'P'); }
+    if (c === 'H') { towers.push([p.x, p.y + 4.5, p.z, CELL, 9, CELL]); strips(x, y, p.y + 3.2, 0.04, n => n !== 'H'); strips(x, y, p.y + 8.82, 0.06, n => n !== 'H'); }
+    if (c === 'P') { plats.push([p.x, p.y + 1.25, p.z, CELL, 2.5, CELL]); strips(x, y, p.y + 2.44, 0.05, n => n !== 'P'); }
     if (c === 'm') { cover.push([p.x, p.y + 0.95, p.z, CELL * 0.8, 1.9, CELL * 0.8]); }
-    if (c === 'c') { cover.push([p.x, p.y + 0.525, p.z, CELL * 0.85, 1.05, CELL * 0.55]); (y < M.h / 2 ? nNorth : nSouth).push([p.x, p.y + 1.07, p.z, CELL * 0.86, 0.04, 0.06]); }
+    if (c === 'c') { cover.push([p.x, p.y + 0.525, p.z, CELL * 0.85, 1.05, CELL * 0.55]); const B = M === MAP ? BLOCK_AT.get(y * M.w + x) : null, arr = y < M.h / 2 ? nNorth : nSouth;
+      if (B?.pod && !B.sloped) for (const { o, r, n, l } of blockSegs(B)) arr.push([o[0] + r[0] * l / 2 - n[0] * 0.03, 0.915, o[2] + r[2] * l / 2 - n[2] * 0.03, 0.022, 0.022, l + 0.01, Math.atan2(-n[2], n[0])]);   // a desk glows under its top
+      else arr.push([p.x, p.y + (B?.barrier ? 0.975 : 1.07), p.z, B?.pod ? CELL * 0.85 - SLOPE * 2 - 0.2 : CELL * 0.86, 0.02, 0.022]); }
     if (c === 'L') {
-      pylons.push([p.x, p.y + 3.25, p.z, 0.7, 6.5, 0.7]);
-      for (let ry = 0.9; ry < 6.5; ry += 1.1) rings.push([p.x, p.y + ry, p.z, 0.84, 0.1, 0.84]);
-      if (!decor) { const l = new THREE.PointLight(NEON.violet, 26, 22, 2); l.position.set(p.x, 6.1, p.z); mapAdd(l); world.pylons.push(l); }
+      pylons.push([p.x, p.y + 3.25, p.z, 0.46, 6.5, 0.46]);
+      for (let r = 0.9; r < 6; r += 1.1) rings.push([p.x, p.y + r, p.z, 0.8, 0.06, 0.8]);
+      heads.push([p.x, p.y + 0.15, p.z, 0.74, 0.3, 0.74], [p.x, p.y + 6.5, p.z, 1.5, 0.14, 1.5], [p.x, p.y + 6.62, p.z, 1.1, 0.1, 1.1]); lenses.push([p.x, p.y + 6.42, p.z, 1.3, 0.03, 1.3]);   // foot plate, lamp head, lens
+      if (!decor) emitLight(V3(p.x, 0.9, p.z), V3(p.x, 6.4, p.z), null, NEON.violet, 0.14, SHINE.ring);
     }
-    if (c === 'j') { pads.push([p.x, p.y + 0.04, p.z, 2.2, 0.08, 2.2]); if (!decor) world.pads.push(p.clone()); }
+    if (c === 'j') { pads.push([p.x, p.y + 0.04, p.z, 2.2, 0.08, 2.2]); if (!decor) { world.pads.push(p.clone()); emitLight(V3(p.x - 1, 0.1, p.z), V3(p.x + 1, 0.1, p.z), V3(0, 1, 0), NEON.green, 1.8, SHINE.pad, 7); } }
     if (M.walkable(x, y)) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      if (M.at(x + dx, y + dy) === '~') nVoid.push([p.x + dx * (CELL / 2 - 0.05), p.y + 0.02, p.z + dy * (CELL / 2 - 0.05), dx ? 0.1 : CELL, 0.04, dx ? CELL : 0.1]);
+      if (M.at(x + dx, y + dy) === '~') {
+        if (!decor) { const o = V3(p.x + dx * 1.45, 0.1, p.z + dy * 1.45), t = V3(dy, 0, dx).multiplyScalar(1.5), A = o.clone().sub(t), B = o.clone().add(t); emitLight(A, B, null, NEON.orange, 0.1, SHINE.edge, 6); emitLight(A, B, null, NEON.orange, 0.1, SHINE.edge, 1.2, true); }
+        nVoid.push([p.x + dx * (CELL / 2 - 0.05), p.y + 0.02, p.z + dy * (CELL / 2 - 0.05), dx ? 0.1 : CELL, 0.04, dx ? CELL : 0.1]); }
     }
   }
   for (let line = 4; line < M.w; line += 4) for (let r = 0; r < M.h; r++) {
-    if (M.walkable(line - 1, r) && M.walkable(line, r)) { const p = M.toWorld(line, r).add(off); nSeams.push([p.x - CELL / 2, p.y + 0.01, p.z, 0.05, 0.02, CELL]); }
-    if (M.walkable(r, line - 1) && M.walkable(r, line)) { const p = M.toWorld(r, line).add(off); nSeams.push([p.x, p.y + 0.01, p.z - CELL / 2, CELL, 0.02, 0.05]); }
+    if (M.walkable(line - 1, r) && M.walkable(line, r)) { const p = M.toWorld(line, r).add(off); nSeams.push([p.x - CELL / 2, p.y + 0.01, p.z, 0.03, 0.02, CELL]); if (!decor) emitLight(V3(p.x - 1.5, 0, p.z - 1.5), V3(p.x - 1.5, 0, p.z + 1.5), null, NEON.violet, 0.1, SHINE.seam, 0.9, true); }
+    if (M.walkable(r, line - 1) && M.walkable(r, line)) { const p = M.toWorld(r, line).add(off); nSeams.push([p.x, p.y + 0.01, p.z - CELL / 2, CELL, 0.02, 0.03]); if (!decor) emitLight(V3(p.x - 1.5, 0, p.z - 1.5), V3(p.x + 1.5, 0, p.z - 1.5), null, NEON.violet, 0.1, SHINE.seam, 0.9, true); }
   }
   instanced(unitBox, MAT.deck, deck);
-  instanced(unitBox, MAT.wall, walls);
+  if (decor) { instanced(unitBox, MAT.wall, walls); instanced(unitBox, MAT.tower, towers); instanced(unitBox, MAT.plat, plats); instanced(unitBox, MAT.cover, cover); }
+  else buildModels(M);   // the playable map: 02m_models.js
   if (windows.length) { instanced(unitBox, MAT.glass, windows, false); instanced(unitBox, MAT.chrome, mullions); }
-  instanced(unitBox, MAT.tower, towers);
-  instanced(unitBox, MAT.plat, plats);
-  instanced(unitBox, MAT.cover, cover);
-  instanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 20), MAT.chrome, pylons);
-  instanced(unitBox, neonMat(NEON.red, 2.6), nNorth, false);
-  instanced(unitBox, neonMat(NEON.cyan, 2.6), nSouth, false);
-  instanced(unitBox, neonMat(NEON.orange, 4), nVoid, false);
-  instanced(unitBox, neonMat(NEON.violet, 1.6), nSeams, false);
-  instanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 24), neonMat(NEON.violet, 4), rings, false);
-  const padMesh = instanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 32), neonMat(NEON.green, 1.5), pads, false);
+  instanced(new THREE.CylinderGeometry(0.42, 0.5, 1, 20), MAT.fixture, pylons);
+  instanced(unitBox, neonMat(NEON.red, GLOW.trim), nNorth, false);
+  instanced(unitBox, neonMat(NEON.cyan, GLOW.trim), nSouth, false);
+  instanced(unitBox, neonMat(NEON.orange, GLOW.edge), nVoid, false);
+  instanced(unitBox, neonMat(SEAM, GLOW.seam), nSeams, false);
+  instanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 24), neonMat(NEON.violet, GLOW.ring), rings, false);
+  instanced(unitBox, MAT.chrome, channels, false); if (heads.length) { instanced(unitBox, MAT.fixture, heads); instanced(unitBox, neonMat(NEON.violet, 4), lenses, false); }
+  const padMesh = instanced(new THREE.CylinderGeometry(0.5, 0.5, 1, 32), neonMat(NEON.green, GLOW.pad), pads, false);
 
   if (decor) return;
   world.padMesh = padMesh;
@@ -318,8 +305,8 @@ function buildArena(M = MAP, off = V3(), decor = false) {
   const B = MAP_DEF.banners;
   for (const [team, z, rotY] of [[1, -MAP.h / 2 * CELL + CELL + 0.2, 0], [0, MAP.h / 2 * CELL - CELL - 0.2, Math.PI]]) {
     for (const x of B.xs) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(B.w, B.h), new THREE.MeshBasicMaterial({ map: bannerTex(TEAM_NAME[team], TEAM_CSS[team]), color: new THREE.Color(2.2, 2.2, 2.2), transparent: true }));
-      m.position.set(x, B.y, z); m.rotation.y = rotY; mapAdd(m);
+      const m = teamSign(TEAM_NAME[team], team ? 'NORTH TERMINAL' : 'SOUTH TERMINAL', TEAM_CSS[team], B.w * 0.8, B.h * 0.8, B.y > 5 ? B.y - B.h * 0.4 - 5 : 0);
+      m.position.set(x, B.y, z); m.rotation.y = rotY; mapAdd(m); emitLight(V3(x - B.w / 2, B.y, z), V3(x + B.w / 2, B.y, z), V3(0, 0, team ? 1 : -1), team ? NEON.red : NEON.cyan, B.h, SHINE.banner, 16);
     }
   }
   if (MAP_DEF.indoor) buildInterior();
@@ -345,17 +332,17 @@ const cityMat = new THREE.ShaderMaterial({
     #include <fog_pars_fragment>
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     void main(){
-      vec3 n = normalize(vN);
+      vec3 n = normalize(cross(dFdx(vWP), dFdy(vWP)));
       vec3 col = uBase * (0.6 + 0.4 * max(n.y, 0.0));
       if (abs(n.y) < 0.5) {
-        vec2 uv = abs(n.x) > 0.5 ? vWP.zy : vWP.xy;
-        vec2 g = uv / vec2(2.4, 3.4);
+        vec2 uv = vec2(dot(vWP.xz, normalize(vec2(n.z, -n.x))), vWP.y);   // along the face, whichever way it's turned
+        vec2 g = uv / vec2(1.5, 3.3), wd = fwidth(g); float far = clamp(max(wd.x, wd.y) * 1.6 - 0.3, 0.0, 1.0);
         vec2 cell = floor(g), f = fract(g);
         float win = step(0.16, f.x) * step(f.x, 0.84) * step(0.22, f.y) * step(f.y, 0.72);
         float h = hash(cell + floor(vWP.xz * 0.013) * 17.0);
-        float lit = step(0.58, h);
+        float flr = hash(vec2(cell.y, floor(vWP.x * 0.013 + vWP.z * 0.017))), grp = hash(vec2(floor(cell.x / 5.0), cell.y)), lit = step(0.62, h * 0.45 + grp * 0.35 + flr * 0.35);
         vec3 wc = h > 0.93 ? uWin2 : uWin;
-        col += wc * win * lit * (0.45 + 0.9 * hash(cell + 7.3));
+        col += mix(wc * win * lit * (0.25 + 1.3 * pow(hash(cell + 7.3), 2.0)) * (0.7 + 0.5 * f.y), uWin * 0.09, far);
       }
       gl_FragColor = vec4(col, 1.0);
       #include <fog_fragment>
@@ -367,12 +354,14 @@ const cityMat = new THREE.ShaderMaterial({
 const SKYDOCK_VIEW = V3(-128, -17, 6);
 function buildInterior() {
   const Wd = MAP.w * CELL, Dp = MAP.h * CELL, C = MAP.ceiling;
-  const ceil = new THREE.Mesh(unitBox, MAT.ceiling); ceil.scale.set(Wd, 0.4, Dp); ceil.position.set(0, C + 0.2, 0); ceil.receiveShadow = true; mapAdd(ceil);
+  const ceil = new THREE.Mesh(unitBox, MAT.ceiling); MAT.ceiling.map.repeat.set(MAP.w * 2, MAP.h * 2); ceil.scale.set(Wd, 0.4, Dp); ceil.position.set(0, C + MODEL.coffer + 0.2, 0); ceil.receiveShadow = false; ceil.castShadow = true; mapAdd(ceil);
   // Light panels in a grid over the walkable floor, plus a glowing trim where ceiling meets glass.
-  const panels = [];
-  for (let y = 1; y < MAP.h - 1; y += 2) for (let x = 1; x < MAP.w - 1; x += 3) if (MAP.walkable(x, y)) { const p = MAP.toWorld(x, y); panels.push([p.x, C - 0.02, p.z, 1.6, 0.04, 0.5]); }
-  instanced(unitBox, neonMat(new THREE.Color(1, 0.93, 0.82), 2.2), panels, false);
-  instanced(unitBox, neonMat(NEON.cyan, 2.2), [[-Wd / 2 + 0.3, C - 0.15, 0, 0.08, 0.08, Dp], [Wd / 2 - 0.3, C - 0.15, 0, 0.08, 0.08, Dp]], false);
+  const panels = lampCells().map(([x, y]) => { const p = MAP.toWorld(x, y); emitLight(V3(p.x - 0.9, C - 0.05, p.z), V3(p.x + 0.9, C - 0.05, p.z), V3(0, -1, 0), new THREE.Color(1, 0.9, 0.78), 0.6, SHINE.lamp, 16); return [p.x, C - 0.02, p.z, 1.8, 0.04, 0.6]; });
+  instanced(unitBox, neonMat(new THREE.Color(1, 0.94, 0.85), 5), panels.map(q => [q[0], q[1] - 0.005, q[2], 1.68, 0.03, 0.48]), false);
+  // Each lamp: a pressed-steel frame standing just proud of the tiles, with two slim blades across the diffuser.
+  const frames = panels.flatMap(([x, y, z]) => [[x, y - 0.015, z - 0.28, 1.84, 0.07, 0.08], [x, y - 0.015, z + 0.28, 1.84, 0.07, 0.08], [x - 0.88, y - 0.015, z, 0.08, 0.07, 0.48], [x + 0.88, y - 0.015, z, 0.08, 0.07, 0.48], [x - 0.28, y - 0.02, z, 0.02, 0.05, 0.48], [x + 0.28, y - 0.02, z, 0.02, 0.05, 0.48]]);
+  instanced(unitBox, new THREE.MeshStandardMaterial({ color: 0xc9c8c4, metalness: 0.1, roughness: 0.6, emissive: 0xfff4e6, emissiveIntensity: 0.12 }), frames, false);
+  instanced(unitBox, neonMat(NEON.cyan, 3), [[-Wd / 2 + 0.3, C - 0.15, 0, 0.08, 0.08, Dp], [Wd / 2 - 0.3, C - 0.15, 0, 0.08, 0.08, Dp]], false);
   // Outside: the tower keeps going above and below this floor (dark facade with lit window bands).
   const facade = [];
   for (const sx of [-1, 1]) {
@@ -381,19 +370,20 @@ function buildInterior() {
   }
   facade.push([0, -60, -(Dp / 2 + 0.6), Wd + 2, 238, 1], [0, -60, Dp / 2 + 0.6, Wd + 2, 238, 1]);
   instanced(unitBox, cityMat, facade);
-  const fill = new THREE.DirectionalLight(0xffe2c4, 0.55); fill.position.set(20, 40, 30); mapAdd(fill);
+  const fill = new THREE.DirectionalLight(0xffecd8, 0.3); fill.position.set(20, 40, 30); mapAdd(fill);
   // Skydock 9, seen through the west windows: the real map's layout, rebuilt as scenery.
   buildArena(mapView(MAPS.skydock.rows), SKYDOCK_VIEW, true);
   // A big holo sign over it, facing the tower, so you know what you're looking at.
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(46, 9), new THREE.MeshBasicMaterial({ map: bannerTex('SKYDOCK 9', '#22d3ff'), color: new THREE.Color(2.4, 2.4, 2.4), transparent: true, depthWrite: false }));
+  const sign = teamSign('SKYDOCK 9', '', '#22d3ff', 40, 9, 0);
   sign.position.set(SKYDOCK_VIEW.x + 20, SKYDOCK_VIEW.y + 24, SKYDOCK_VIEW.z); sign.rotation.y = Math.PI / 2; mapAdd(sign);
 }
 
 function buildCity() {
   const N = 260;
   world.cityMax = N;
-  const city = new THREE.InstancedMesh(unitBox, cityMat, N);
-  const caps = new THREE.InstancedMesh(unitBox, new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 4, 4) }), N);
+  // Eight kinds of tower, dealt out in turn; `count` still sets how many there are in all (quality settings).
+  const A = CITY_KINDS.length, glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 4, 4) }), set = (k, mat) => { const l = CITY_KINDS.map(c => new THREE.InstancedMesh(c[k], mat, Math.ceil(N / A))); return { l, set count(n) { l.forEach((m, i) => { m.count = Math.floor((n - i + A - 1) / A); }); } }; };
+  const city = set('body', cityMat), caps = set('glow', glowMat);
   const o = new THREE.Object3D(), col = new THREE.Color();
   const arenaR = MAP.w * CELL * 0.8;
   for (let i = 0; i < N; i++) {
@@ -403,11 +393,10 @@ function buildCity() {
       // Indoors: keep towers out of the view of Skydock 9 from the west windows.
     } while (MAP_DEF.indoor && ++tries < 30 && ((Math.hypot(x - SKYDOCK_VIEW.x, z - SKYDOCK_VIEW.z) < 95) || (x < -30 && x > SKYDOCK_VIEW.x - 60 && Math.abs(z - SKYDOCK_VIEW.z * (x / SKYDOCK_VIEW.x)) < 70)));
     const w = rand(8, 30), dd = rand(8, 30), top = rand(-70, 60) + (d < 150 ? -25 : 0), bottom = -260;
-    o.position.set(x, (top + bottom) / 2, z); o.scale.set(w, top - bottom, dd); o.rotation.set(0, 0, 0); o.updateMatrix(); city.setMatrixAt(i, o.matrix);
-    o.position.set(x, top - 0.6, z); o.scale.set(w + 0.3, 0.5, dd + 0.3); o.updateMatrix(); caps.setMatrixAt(i, o.matrix);
-    col.copy([NEON.cyan, NEON.red, NEON.violet, NEON.orange][i % 4]); caps.setColorAt(i, col);
+    const k = i % A, j = Math.floor(i / A), round = k === 1 || k === 2 || k === 5 || k === 7, sw = round ? (w + dd) / 1.7 : w; o.position.set(x, bottom, z); o.scale.set(sw, top - bottom, round ? sw : dd); o.rotation.set(0, Math.random() < 0.5 ? 0 : rand(-0.6, 0.6), 0); o.updateMatrix(); city.l[k].setMatrixAt(j, o.matrix); caps.l[k].setMatrixAt(j, o.matrix);
+    col.copy([NEON.cyan, NEON.red, NEON.violet, NEON.orange][i % 4]); caps.l[k].setColorAt(j, col);
   }
-  mapAdd(city, caps);
+  city.count = caps.count = N; mapAdd(...city.l, ...caps.l);
   world.city = city; world.caps = caps;
 
   // Flying traffic lanes.
@@ -505,23 +494,43 @@ for (let i = 0; i < 64; i++) {
   s.visible = false; scene.add(s);
   FX.sprites.push({ s, t: 0, life: 0.15, size: 1, col: new THREE.Color() });
 }
+// Smoke and dust: soft grey, fading as it spreads. Thin on purpose: it must never hide anyone.
+const HOT = new THREE.Color(1, 0.66, 0.32);   // burning gas and hot metal
+const FX_HI = { value: 0 };   // 1 on Ultra: shared by the gun, glove and soldier materials (`used`), so switching needs no rebuild
+const SMOKE = [];
+{
+  const tex = canvasTex(128, (g, s) => { const rnd = seeded(29), c = s / 2; for (let i = 0; i < 34; i++) { const a = rnd() * 6.283, d = c * 0.52 * Math.sqrt(rnd()), r = c * (0.16 + 0.28 * rnd()), x = c + Math.cos(a) * d, y = c + Math.sin(a) * d, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(255,255,255,.2)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, s, s); } });
+  for (let i = 0; i < 40; i++) { const plane = { value: new THREE.Vector4(0, 1, 0, 99) }, s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+    // Fades out where it touches the surface it came from (floor or wall), so there's no hard cut line.
+    s.material.onBeforeCompile = sh => {
+      sh.uniforms.uPlane = plane;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvWP = (inverse(viewMatrix) * mvPosition).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform vec4 uPlane;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= smoothstep(0.0, 0.3, dot(uPlane.xyz, vWP) + uPlane.w);');
+    };
+    s.material.customProgramCacheKey = () => 'smoke'; s.visible = false; scene.add(s); SMOKE.push({ s, plane: plane.value, t: 0, life: 1, a: 0, b: 1, k: 0, v: V3() }); }
+}
+let smokeIdx = 0; const _floor = V3();
+function puff(pos, from, to, life, alpha, dir = null, shade = 0.34, base = null) {   // base: a point on the surface it rises from; dir is the way that faces
+  const p = SMOKE[smokeIdx++ % SMOKE.length], n = dir || V3(0, 1, 0); if (base) p.plane.set(n.x, n.y, n.z, 0.06 - n.dot(base)); else p.plane.set(0, 1, 0, 1e4); p.s.position.copy(pos); p.v.set(rand(-0.15, 0.15), rand(0.15, 0.4), rand(-0.15, 0.15)); if (dir) p.v.addScaledVector(dir, 0.9);
+  p.s.material.rotation = rand(0, 6.28); p.s.material.color.setRGB(shade, shade * 0.97, shade * 0.93); p.t = 0; p.life = life * rand(0.8, 1.2); p.a = from; p.b = to; p.k = alpha; p.s.material.opacity = 0; p.s.visible = true;
+}
 const SPARKS = 700;
 const sparkGeo = new THREE.BufferGeometry();
 const sparkPos = new Float32Array(SPARKS * 3), sparkCol = new Float32Array(SPARKS * 3);
 sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
 sparkGeo.setAttribute('color', new THREE.BufferAttribute(sparkCol, 3));
-const sparkPts = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ size: 0.09, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, map: TEX.glow }));
+const sparkPts = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ size: 0.05, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, map: TEX.glow }));
 sparkPts.frustumCulled = false; scene.add(sparkPts);
 const sparks = Array.from({ length: SPARKS }, () => ({ p: V3(0, -999, 0), v: V3(), t: 1, life: 1, c: new THREE.Color() }));
 let sparkIdx = 0;
 
-function tracer(a, b, color, width = 0.02, life = 0.07) {
+function tracer(a, b, color, width = 0.02, life = 0.06) {
   const t = FX.tracers[FX.tri++ % FX.tracers.length];
   const len = a.distanceTo(b);
   t.mesh.position.lerpVectors(a, b, 0.5);
   t.mesh.lookAt(b);
-  t.mesh.scale.set(width, width, len);
-  t.col.copy(color).multiplyScalar(6);
+  width *= 0.8; t.mesh.scale.set(width, width, len);
+  t.col.copy(color).multiplyScalar(5);
   t.mesh.material.color.copy(t.col);
   t.mesh.visible = true; t.t = 0; t.life = life; t.w = width;
 }
@@ -531,21 +540,24 @@ function glowAt(pos, color, size = 0.6, life = 0.14, k = 4) {
   g.s.position.copy(pos); g.col.copy(color).multiplyScalar(k); g.s.material.color.copy(g.col);
   g.s.scale.setScalar(size); g.s.visible = true; g.t = 0; g.life = life; g.size = size;
 }
-function burst(pos, color, n = 12, speed = 6, life = 0.5) {
+function burst(pos, color, n = 12, speed = 6, life = 0.5, out = null) {   // out: the way the surface faces, sparks fly off it
   for (let i = 0; i < n; i++) {
     const s = sparks[sparkIdx++ % SPARKS];
-    s.p.copy(pos); s.v.set(rand(-1, 1), rand(-0.2, 1.2), rand(-1, 1)).normalize().multiplyScalar(speed * rand(0.4, 1.2));
-    s.t = 0; s.life = life * rand(0.6, 1.2); s.c.copy(color).multiplyScalar(3);
+    s.p.copy(pos); s.v.set(rand(-1, 1), rand(-0.2, 1.2), rand(-1, 1)).normalize(); if (out) s.v.addScaledVector(out, 0.9); s.v.multiplyScalar(speed * rand(0.4, 1.2));
+    s.t = 0; s.life = life * rand(0.6, 1.2); s.c.copy(color).multiplyScalar(4);
   }
 }
 function explosionFx(pos, color, scale = 1) {
   if (typeof player !== 'undefined' && !player.dead) { const d = pos.distanceTo(player.pos); if (d < 30) padRumble(0.35, clamp(1.2 - d / 25, 0, 1), clamp(1 - d / 30, 0, 1)); }
-  glowAt(pos, color, 6 * scale, 0.45, 5);
-  glowAt(pos, new THREE.Color(1, 0.9, 0.7), 3 * scale, 0.25, 6);
-  burst(pos, color, 50 * scale, 12 * scale, 0.9);
-  flash(pos, color, 160 * scale, 0.4, 26 * scale);
+  const fire = HOT.clone().lerp(color, 0.45);
+  glowAt(pos, fire, 3.6 * scale, 0.2, 4);
+  glowAt(pos, new THREE.Color(1, 0.9, 0.7), 2 * scale, 0.11, 6);
+  burst(pos, fire, 55 * scale, 14 * scale, 0.6);
+  _floor.set(pos.x, 0, pos.z); for (let i = 0; i < (FX_HI.value ? 9 : 6); i++) puff(V3(pos.x + rand(-0.5, 0.5) * scale, pos.y + rand(0, 0.6) * scale, pos.z + rand(-0.5, 0.5) * scale), 0.8 * scale, rand(1.8, 2.8) * scale, 0.9, 0.24, null, 0.13, _floor);
+  flash(pos, fire, 120 * scale, 0.22, 24 * scale);
 }
 function updateFx(dt) {
+  FX_HI.value = settings.quality === 'ultra' ? 1 : 0;
   for (const t of FX.tracers) if (t.mesh.visible) {
     t.t += dt; const a = 1 - t.t / t.life;
     if (a <= 0) { t.mesh.visible = false; continue; }
@@ -557,6 +569,10 @@ function updateFx(dt) {
     if (a <= 0) { g.s.visible = false; continue; }
     g.s.material.color.copy(g.col).multiplyScalar(a);
     g.s.scale.setScalar(g.size * (1 + (1 - a) * 0.8));
+  }
+  for (const p of SMOKE) if (p.s.visible) {
+    p.t += dt; const q = p.t / p.life; if (q >= 1) { p.s.visible = false; continue; }
+    p.v.multiplyScalar(Math.exp(-2.5 * dt)); p.s.position.addScaledVector(p.v, dt); p.s.scale.setScalar(lerp(p.a, p.b, 1 - (1 - q) * (1 - q))); p.s.material.opacity = p.k * Math.min(1, q * 8) * (1 - q);
   }
   for (let i = 0; i < SPARKS; i++) {
     const s = sparks[i];
@@ -571,34 +587,57 @@ function updateFx(dt) {
   for (const f of FLASHES) { f.t += dt; f.light.intensity = f.t < f.life ? f.peak * (1 - f.t / f.life) : 0; }
 }
 
-// Per-map lighting and material look. Outdoor values are captured once so switching back restores them.
-const LOOK0 = { sunC: sun.color.getHex(), rimI: rim.intensity,  hemiI: hemi.intensity, hemiC: hemi.color.getHex(), hemiG: hemi.groundColor.getHex(), sunI: sun.intensity, bloom: bloom.strength, deckM: MAT.deck.metalness, deckR: MAT.deck.roughness, fog: scene.fog ? scene.fog.density : 0 };
-function applyMapLook() {
-  scene.environment = vmScene.environment = envFor(MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city');
-  hemi.intensity = LOOK0.hemiI; hemi.color.setHex(LOOK0.hemiC); hemi.groundColor.setHex(LOOK0.hemiG);
-  sun.intensity = LOOK0.sunI; bloom.strength = LOOK0.bloom; MAT.deck.metalness = LOOK0.deckM; MAT.deck.roughness = LOOK0.deckR;
-  if (scene.fog) scene.fog.density = LOOK0.fog;
-  sun.color.setHex(LOOK0.sunC); sun.position.copy(MAP_DEF.space ? SPACE_SUN : SUN_DIR).multiplyScalar(80); rim.intensity = LOOK0.rimI;
-  const sc = sun.shadow.camera, sr = MAP_DEF.shadow || 48;   // half-width of the area that gets shadows
-  if (sc.right !== sr) { sc.left = sc.bottom = -sr; sc.right = sc.top = sr; sc.updateProjectionMatrix(); }
-  for (const o of world.skies || []) o.visible = !MAP_DEF.space;
-  if (MAP_DEF.space) {   // hard white sun, blue light coming up from the planet, no haze
-    hemi.intensity = 0.7; hemi.color.set(0x8a93c8); hemi.groundColor.set(0x16335c);
-    sun.color.set(0xfff1df); sun.intensity = 2.5; rim.intensity = 0.45; bloom.strength = 0.5;
-    MAT.deck.metalness = 0.5; MAT.deck.roughness = 0.9;   // the hard sun glares on polished floor
-    if (scene.fog) scene.fog.density = 0;
-    return;
+// Per-map lighting and material look; everything is set on every switch, so nothing carries over between maps.
+//   metal: the surfaces' metalness times this (rooms and painted walls need less, or lamps can't light them); lamp: strength of the ceiling panels
+const BASE_METAL = Object.fromEntries(['wall', 'tower', 'plat', 'cover'].map(k => [k, MAT[k].metalness]));
+const LOOKS = {
+  city:   { env: 'city',   at: [0, 4, 21], envK: 1.5, hemi: [0x7a5cff, 0x1a1428, 1.1], sun: [0xff9b7d, 6], rim: 0, bloom: 0.5, fog: 0.0042, deck: [1, 0.42], metal: 1, lamp: 0, bounce: [0xff9b7d, 1.2], skyK: 6 },
+  office: { env: 'office', at: [0, 2.5, -14], envK: 1.2, hemi: [0xb6a4ff, 0x2a2230, 0.6], sun: [0xff9b7d, 2], rim: 0, bloom: 0.45, fog: 0.0015, deck: [1, 0.52], metal: 1, lamp: 6, bounce: [0, 0], skyK: 3, fill: [0.05, 0.045, 0.08] },
+  space:  { env: 'space',  at: [0, 4, 14], envK: 1.5, hemi: [0x8a93c8, 0x16335c, 1.3], sun: [0xfff1df, 3.6], rim: 0, bloom: 0.5, fog: 0, deck: [1, 0.42], metal: 1, lamp: 0, bounce: [0xfff1df, 1], fill: [0.16, 0.17, 0.3], planetC: [0.6, 0.85, 1.5], void: [0.15, 0.22, 0.4] },
+};
+// HDR surroundings: the map photographed from its middle (sky, city, neon, lamps), so what shiny things mirror is really there.
+let envShot = null;
+function captureEnv() {
+  if (!world.skies) return;
+  const L = LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'], hide = [], sh = renderer.shadowMap;
+  for (const e of ENTITIES) if (e.model?.group?.visible) { e.model.group.visible = false; hide.push(e.model.group); }
+  scene.environment = envFor(L.env); sh.autoUpdate = false; sh.needsUpdate = true;
+  const shot = pmrem.fromScene(scene, 0, 0.1, 3000, { position: V3(...L.at) });
+  sh.autoUpdate = true; for (const o of hide) o.visible = true; envShot?.dispose(); envShot = shot;
+  scene.environment = vmScene.environment = shot.texture;
+}
+// Fits the shadow area to the map as the sun sees it, so no resolution is spent on empty space around it.
+function fitShadow() {
+  const cam = sun.shadow.camera, w = MAP.w * CELL / 2 + 1, d = MAP.h * CELL / 2 + 1, m = new THREE.Matrix4().lookAt(sun.position, sun.target.position, cam.up).setPosition(sun.position).invert();
+  const b = new THREE.Box3(), v = V3(); for (const x of [-w, w]) for (const y of [-1, 9.5]) for (const z of [-d, d]) b.expandByPoint(v.set(x, y, z).applyMatrix4(m));
+  cam.left = b.min.x; cam.right = b.max.x; cam.bottom = b.min.y; cam.top = b.max.y; cam.near = Math.max(0.5, -b.max.z - 2); cam.far = -b.min.z + 2; cam.updateProjectionMatrix();
+}
+// What depends on the graphics setting: Ultra bakes finer light and sky and lets shadows soften with distance. Called on
+// every map build and quality change; it only redoes what changed.
+const lightQ = { fine: null };
+function lightQuality(newMap) {
+  const fine = settings.quality === 'ultra', cam = sun.shadow.camera;
+  if (newMap) {
+    const L = LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'], pal = PALETTE[MAP_ID] || PALETTE.skydock, c = h => new THREE.Color(h).multiplyScalar(0.7), S = MAP_DEF.space ? SPACE_SUN : SUN_DIR, sky = PLANET_POS.clone().normalize();
+    bakeGI(MAP_DEF.space ? { ...L, planet: [sky.x, sky.y, sky.z, 0.265] } : L, [null, c(pal.wall), c(pal.tower), c(pal.plat), c(pal.cover), c(pal.cover), null, null, null, new THREE.Color(0.075, 0.085, 0.12), new THREE.Color(0.07, 0.075, 0.1)], S, SUN_DIR, V3(...L.at));
   }
-  if (!MAP_DEF.indoor) return;
-  hemi.intensity = 0.8; hemi.color.set(0xb6a4ff); hemi.groundColor.set(0x2a2230);   // warm office fill
-  sun.intensity = 0.85;                 // low dusk sun through the west glass, not a floodlight
-  bloom.strength = 0.45;                // light panels and neon in a closed room glow less
-  MAT.deck.metalness = 0.35; MAT.deck.roughness = 1.05;   // office flooring: less mirror-like sun glare
-  if (scene.fog) scene.fog.density = LOOK0.fog * 0.35;
+  // Negative radius = soft shadows (see the shader below): how far a shadow's edge spreads per unit of depth, as a share of the shadow map.
+  sun.shadow.radius = fine ? -(cam.far - cam.near) * SUN_SIZE / (0.5 * (cam.right - cam.left + cam.top - cam.bottom)) : 1;
+}
+function applyMapLook() {
+  const L = LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'];
+  scene.environment = vmScene.environment = envFor(L.env); scene.environmentIntensity = L.envK;
+  hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2];
+  sun.color.set(L.sun[0]); sun.intensity = L.sun[1]; sun.position.copy(MAP_DEF.space ? SPACE_SUN : SUN_DIR).multiplyScalar(120); fitShadow();
+  rim.intensity = L.rim; bloom.strength = L.bloom; scene.fog.density = L.fog;
+  [MAT.deck.metalness, MAT.deck.roughness] = L.deck; for (const k in BASE_METAL) MAT[k].metalness = BASE_METAL[k] * L.metal;
+  stripU.uStripN.value.copy(NEON.red).multiplyScalar(1.6); stripU.uStripS.value.copy(NEON.cyan).multiplyScalar(1.6); rim.visible = L.rim > 0; lightQuality(true);
+  for (const o of world.skies || []) o.visible = !MAP_DEF.space;
 }
 // Tear down the current map's scenery and build the active one.
 function rebuildWorld() {
+  clearModels();
   for (const o of [...world.mapRoot.children]) { world.mapRoot.remove(o); if (o.isInstancedMesh) o.dispose?.(); }
   world.pylons = []; world.pads = []; world.cars = []; world.padMesh = null; world.city = world.caps = world.traffic = null;
-  bakeCorners(); buildArena(); if (MAP_DEF.space) buildSpace(); else buildCity(); applyMapLook();
+  GI.emit.length = 0; bakeCorners(); buildArena(); if (MAP_DEF.space) buildSpace(); else buildCity(); applyMapLook(); captureEnv();
 }

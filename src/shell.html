@@ -73,8 +73,6 @@ body.spectating #streak,body.spectating #reward,body.spectating #prog,body.spect
 #hptime{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:#fff}
 #hpbox .hpbar{grid-column:1/-1;height:3px;background:#ffffff1a}#hpbox .hpbar i{display:block;height:100%;background:currentColor;width:100%}
 #hpbox.locked{color:#c9d2e6}
-.modebtn span{font-size:13px;color:var(--muted)}.modebtn b{font-size:16px}.modebtn{padding:11px 16px}.modebtn.on{padding:10px 15px}
-.modes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:-4px}
 #medal{left:50%;top:calc(50% + 50px);transform:translateX(-50%);font-size:30px;font-weight:700;color:var(--amber);white-space:nowrap}
 #zonevig{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 0 6px #ff2a3a,inset 0 0 160px 60px rgba(255,30,50,.55);animation:zpulse .5s ease-in-out infinite alternate}
 @keyframes zpulse{from{opacity:.45}to{opacity:1}}
@@ -87,10 +85,10 @@ body.spectating #streak,body.spectating #reward,body.spectating #prog,body.spect
 #announce{left:50%;top:24%;transform:translateX(-50%);font-size:34px;font-weight:700;white-space:nowrap;text-align:center}
 #hint{left:50%;bottom:110px;transform:translateX(-50%);text-align:center;font-size:14px;color:#e9eefc;transition:opacity .6s;width:min(92vw,980px)}
 #toast{left:50%;top:calc(50% - 90px);transform:translateX(-50%);color:var(--cyan);font-size:16px;font-weight:600}
-#death{position:fixed;inset:0;background:radial-gradient(ellipse at center,#2a0010aa,#12000699);display:grid;place-content:center;text-align:center;pointer-events:none}
-#death h2{margin:0;font-size:64px;line-height:1;color:var(--red)}
-#death p{margin:8px 0 0;font-size:20px}
-#death small{display:block;margin-top:6px;color:var(--muted);font-size:16px}
+#death{position:fixed;inset:0;background:linear-gradient(#0b0f1100 45%,#0b0f11d0);display:grid;align-content:end;justify-items:center;padding-bottom:15vh;text-align:center;pointer-events:none}
+#death h2{margin:0;font-size:40px;line-height:1.1;color:#fff}
+#death p{margin:2px 0 0;font-size:20px;color:#f0a391}
+#death small{display:block;margin-top:8px;color:#d5d8d6;font-size:16px}
 /* match intro */
 body.intro #hud,body.intro #overlay{display:none}
 #cine{position:fixed;inset:0;pointer-events:none;z-index:4}
@@ -144,20 +142,22 @@ body.intro #hud,body.intro #overlay{display:none}
   <div id="zonewarn" class="hidden"><div class="zt">⚠ ORBITAL STRIKE ⚠</div><div class="zs" id="zsub">GET OUT OF THE ZONE</div><div id="zarrow">▲</div><div class="zd" id="zdist"></div></div>
   <div id="toast" class="hp"></div>
 </div>
-<div id="death" class="hidden"><h2>ELIMINATED</h2><p id="dby"></p><small id="dtime"></small><small id="dload"></small></div>
+<div id="death" class="hidden"><h2>You're down</h2><p id="dby"></p><small id="dtime"></small><small id="dload"></small></div>
 
 <style>
-#board{position:fixed;left:50%;top:50%;transform:translate(-50%,-46%);width:min(94vw,980px);background:rgba(4,6,16,.88);border:1px solid #ffffff14;border-radius:8px;padding:22px 26px;pointer-events:none}
-#board .cols{display:grid;grid-template-columns:1fr 1fr;gap:28px}
-#board h3{margin:0 0 10px;font-size:22px}
-#board table{width:100%;border-collapse:collapse;font-size:16px}
-#board th{color:var(--muted);font-weight:500;text-align:left;font-size:13px;padding:4px 0}
-#board td{padding:5px 0;border-top:1px solid #ffffff10}
-#board th:not(:first-child),#board td:not(:first-child){text-align:right;width:56px}
-#board tr.me td{color:#fff;font-weight:700}
-#result{position:fixed;left:50%;top:9%;transform:translateX(-50%);text-align:center;pointer-events:none}
-#result h1{margin:0;font-size:84px;line-height:1}
-#result p{margin:6px 0 0;color:var(--muted);font-size:18px}
+#board{position:fixed;left:50%;top:50%;transform:translate(-50%,-46%);width:min(94vw,1040px);background:#0d1114f2;border:1px solid #ffffff24;border-radius:3px;padding:20px 26px;pointer-events:none;z-index:30}
+#boarddim{position:fixed;inset:0;background:#0b0f1180;pointer-events:none;z-index:19}
+#board .cols{display:grid;grid-template-columns:1fr 1fr;gap:32px}
+#board h3{margin:0 0 8px;font-size:22px}
+#board table{width:100%;border-collapse:collapse;font-size:16px;font-variant-numeric:tabular-nums}
+#board th{color:#a9b0b3;font-weight:500;text-align:left;font-size:14px;padding:4px 0}
+#board td{padding:5px 0;border-top:1px solid #ffffff14}
+#board th:not(:first-child),#board td:not(:first-child){text-align:right;width:52px}
+#board tr.me td{color:#fff;font-weight:700;background:#ffffff14}
+#result{position:fixed;left:0;right:0;top:4vh;text-align:center;pointer-events:none;z-index:30;text-shadow:0 1px 4px #000}
+#result h1{margin:0;font-size:60px;line-height:1}
+#result p{margin:6px 0 0;color:#ece9e1;font-size:18px}
+#endbar{top:auto;z-index:31}
 </style>
 <div id="cine" class="hidden"><i class="bar t"></i><i class="bar b"></i>
   <div id="ctitle"><span>SKYDOCK 9 · YEAR 3000</span><b id="cmode">TEAM DEATHMATCH</b><span id="climit">FIRST TO 75 · 6 V 6</span></div>
@@ -171,142 +171,149 @@ body.intro #hud,body.intro #overlay{display:none}
 <div id="result" class="hidden"><h1 id="rtitle">VICTORY</h1><p id="rsub"></p></div>
 
 <style>
-#menu{position:fixed;inset:0;display:grid;align-content:center;padding:clamp(20px,6vw,80px);scroll-padding:24px;background:linear-gradient(90deg,rgba(5,3,14,.92) 0%,rgba(5,3,14,.7) 40%,rgba(5,3,14,0) 75%);overflow:auto}
-#menu .wrap{max-width:560px;display:grid;gap:22px}
-#menu h1{margin:0;font-size:clamp(52px,9vw,104px);line-height:.92;font-weight:700;color:#fff;text-shadow:0 0 28px rgba(34,211,255,.55),0 0 2px #fff}
-#menu h1 span{color:var(--cyan)}
-#menu .sub{margin:0;font-size:19px;color:#d7def0}
-.btn{appearance:none;border:0;border-radius:6px;padding:16px 28px;font-size:22px;font-weight:700;background:var(--cyan);color:#02131b;cursor:pointer;justify-self:start;min-height:56px;box-shadow:0 0 30px rgba(34,211,255,.45)}
-.btn:hover{filter:brightness(1.12)}.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.btn.alt{background:#ffffff14;color:var(--ink);box-shadow:none;font-size:16px;padding:12px 18px;min-height:44px}
-.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;background:#ffffff0a;border:1px solid #ffffff12;border-radius:8px;padding:14px}
-.set label{display:grid;gap:6px;font-size:14px;color:var(--muted)}
-.set select,.set input[type=range]{width:100%;min-height:44px;background:#0b1020;border:1px solid #ffffff22;border-radius:6px;padding:0 8px;font-size:16px;accent-color:var(--cyan)}
-.set .chk{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:16px;cursor:pointer}
-.set .chk input{width:22px;height:22px;accent-color:var(--cyan)}
-.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px;color:#c9d2e6}
-.keys b{color:#fff;font-weight:600;white-space:nowrap}
-.keys .padh{margin-top:10px;color:var(--cyan)}
-#padpic{grid-column:1/-1;width:min(900px,90vw)}#padpic svg{width:100%;height:auto;display:block}
-#padpic text{font:600 13px system-ui,sans-serif;fill:#e9eefc}#padpic .k{fill:var(--cyan);font-weight:700}
-.padfocus{outline:2px solid var(--cyan);outline-offset:4px;border-radius:8px;box-shadow:0 0 18px rgba(34,211,255,.45)}
-.note{font-size:13px;color:var(--muted);margin:0}
-#loading{font-size:15px;color:var(--cyan)}
-#soundhint{font-size:13px;color:var(--muted);letter-spacing:.08em;animation:zpulse 1.2s ease-in-out infinite alternate}
-.maps{display:grid;grid-template-columns:1fr 1fr;gap:12px}.maps.three{grid-template-columns:repeat(3,1fr)}@media(max-width:640px){.maps.three{grid-template-columns:1fr}}
-.mapbtn,.modebtn{appearance:none;text-align:left;border:1px solid #ffffff1f;border-radius:8px;background:#ffffff0d;color:var(--ink);padding:14px 16px;cursor:pointer;display:grid;gap:4px;font:inherit}
-.mapbtn b,.modebtn b{font-size:20px;letter-spacing:.06em;color:#fff}.mapbtn span{font-size:13px;color:var(--muted)}
-.mapbtn,.modebtn{position:relative;transition:opacity .2s,background .2s,border-color .2s,transform .2s}
-.mapbtn:not(.on),.modebtn:not(.on){opacity:.55}
-.mapbtn:not(.on):hover,.mapbtn:not(.on).padfocus,.modebtn:not(.on):hover,.modebtn:not(.on).padfocus{opacity:.85}
-.mapbtn.on,.modebtn.on{border:2px solid var(--cyan);padding:13px 15px;background:linear-gradient(135deg,rgba(34,211,255,.28),rgba(34,211,255,.08));box-shadow:0 0 28px rgba(34,211,255,.45),inset 0 0 18px rgba(34,211,255,.15);transform:translateY(-2px)}
-.mapbtn.on b,.modebtn.on b{color:var(--cyan);text-shadow:0 0 12px rgba(34,211,255,.7)}
-.mapbtn.on span,.modebtn.on span{color:#d8f6ff}
-.mapbtn.on::after,.modebtn.on::after{content:'✓ SELECTED';position:absolute;top:-11px;right:12px;background:var(--cyan);color:#041018;font:800 11px/1 system-ui,sans-serif;letter-spacing:.12em;padding:5px 8px;border-radius:5px;box-shadow:0 0 12px rgba(34,211,255,.6)}
-.mapbtn.padfocus,.modebtn.padfocus{outline-color:#fff}
-#ctrls{width:min(92vw,760px);text-align:left}
-#boarddim{position:fixed;inset:0;background:rgba(2,3,10,.45);pointer-events:none;z-index:29}
-#board{z-index:30}
-#pause h2{margin:0;font-size:56px;line-height:1}
-.pset{width:min(92vw,760px);text-align:left;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
-.pset .val{float:right;color:var(--cyan);font-weight:600}
-/* Settings: one vertical list (label · value · control) so up/down on a controller moves straight down the list. */
-#pause .pset{grid-template-columns:1fr;gap:2px;width:min(620px,92vw);padding:14px 18px;max-height:58vh;overflow-y:auto;text-align:left;scroll-padding:18px 0}
-/* scroll-padding: a row the controller scrolls to stops short of the edge, so its focus glow isn't cut off */
-#pause .pset label{grid-template-columns:1fr 64px 230px;align-items:center;gap:12px;padding:5px 10px;min-height:42px;border-radius:8px;color:var(--ink);font-size:15px}
-#pause .pset label .val{float:none;text-align:right}
-#pause .pset select,#pause .pset input[type=range]{min-height:32px}
-#pause .pset select{display:none}
-/* Sliders: a full-width track that fills to the value, with the knob reaching both ends. */
-#pause .pset input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;border:0;padding:0;margin:0;width:100%;min-height:28px;cursor:pointer;--p:50%}
-#pause .pset input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,var(--cyan) var(--p),#ffffff26 var(--p))}
-#pause .pset input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:#ffffff26}
-#pause .pset input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--cyan)}
-#pause .pset input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;background:#fff;border:3px solid var(--cyan);box-shadow:0 0 10px rgba(34,211,255,.6)}
-#pause .pset input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid var(--cyan)}
-/* Dropdowns: a button showing the choice; opens a list of every option. */
-.dd{grid-column:2/-1;justify-self:end;width:230px;position:relative}
-.ddbtn{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0b1020;border:1px solid #ffffff2e;border-radius:6px;color:var(--ink);font:inherit;font-size:15px;padding:6px 10px;cursor:pointer;text-align:left}
-.ddbtn i{font-style:normal;color:var(--cyan);transition:transform .15s}.dd.open .ddbtn{border-color:var(--cyan)}.dd.open .ddbtn i{transform:rotate(180deg)}
-.ddlist{position:fixed;z-index:60;background:#0b1020;border:1px solid var(--cyan);border-radius:6px;padding:4px;box-shadow:0 12px 30px rgba(0,0,0,.6),0 0 18px rgba(34,211,255,.25)}
-.ddlist div{padding:7px 10px;border-radius:4px;cursor:pointer;font-size:15px;color:var(--ink)}
-.ddlist div:hover,.ddlist div.hi{background:rgba(34,211,255,.16)}
-.ddlist div.sel{color:var(--cyan);font-weight:700}.ddlist div.sel::before{content:'✓ '}
-#pause .pset .chk{display:flex;flex-direction:row-reverse;justify-content:space-between}
-.padfocus{outline-offset:2px}
-.kc{display:inline-block;border:1.5px solid currentColor;border-radius:5px;padding:0 .4em;font-size:.82em;line-height:1.45;min-width:1.5em;text-align:center;vertical-align:.08em;font-weight:700}
+/* Menus: one strip along the bottom of every screen carries its actions; the live map stays visible above it. */
+:root{--slab:#0d1114;--slab2:#151b1f;--line:#ffffff24;--paper:#ece9e1;--dim:#a9b0b3;--ion:#62c3d3}
+.scr{position:fixed;inset:0;color:var(--paper);z-index:20}
+.scr button{font:inherit;color:inherit;cursor:pointer}
+.btn{appearance:none;border:1px solid var(--line);border-radius:3px;background:#1b2327;color:var(--paper);min-height:44px;padding:9px 18px;font-size:16px;font-weight:600;white-space:nowrap}
+.btn:hover{background:#273238}
+.btn.go{background:var(--paper);border-color:var(--paper);color:#101416}.btn.go:hover{background:#fff}
+.btn.warn{background:#5a2620;border-color:#b0564a}
+.scr :focus-visible,.padfocus{outline:3px solid #fff!important;outline-offset:2px;box-shadow:0 0 0 7px #0b0f11}
+.scr>.bar,.scr.bar{display:flex;align-items:center;gap:10px;background:var(--slab);border-top:1px solid var(--line);padding:14px 32px;min-height:74px}
+.scr .hintline{margin-left:auto;color:var(--dim);font-size:14px;white-space:nowrap}
+.note{font-size:14px;color:var(--dim);margin:0}
+.kc{display:inline-block;border:1.5px solid currentColor;border-radius:4px;padding:0 .4em;font-size:.82em;line-height:1.45;min-width:1.5em;text-align:center;vertical-align:.08em;font-weight:700}
 .glyph{height:1.55em;width:auto;vertical-align:-.42em;overflow:visible}
-.pnote{margin:-6px 0 0;color:var(--muted);font-size:13px}
+#menu{display:grid;grid-template-rows:auto 1fr auto;overflow:auto;background:linear-gradient(#0b0f1199,#0b0f1100 22%,#0b0f1100 46%,#0b0f11b8)}
+#menu .top{display:flex;align-items:center;gap:10px;padding:22px 32px}
+#menu h1{margin:0 auto 0 0;font-size:30px;line-height:1;font-weight:700;color:#fff}
+#menu h1 span{display:inline-block;border-left:3px solid var(--ion);margin-left:10px;padding-left:12px}
+#menu .place{align-self:end;padding:0 32px 22px;max-width:760px;text-shadow:0 1px 3px #000c}
+#menu .place h2{margin:0;font-size:58px;line-height:1.02;font-weight:700;color:#fff}
+#menu .place p{margin:8px 0 0;font-size:18px}
+#loading,#soundhint{font-size:14px;color:var(--paper)}
+.strip{display:grid;grid-template-columns:minmax(400px,1.5fr) minmax(200px,.8fr) minmax(270px,1fr) minmax(220px,.8fr);background:var(--slab);border-top:1px solid var(--line)}
+.strip>section{padding:16px 20px 20px;border-right:1px solid var(--line);display:grid;grid-template-rows:auto 1fr;gap:10px}
+.strip>section:first-child{padding-left:32px}.strip>section:last-child{padding-right:32px;border:0}
+.strip h3{margin:0;font-size:14px;font-weight:500;color:var(--dim)}
+.maps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.mapbtn,.modebtn,.lvl{appearance:none;text-align:left;border:1px solid var(--line);border-radius:3px;background:var(--slab2)}
+.mapbtn:hover,.modebtn:hover,.lvl:hover{background:#222b30}
+.mapbtn{display:grid;grid-template-rows:1fr auto;gap:6px;padding:8px 10px}
+.mapbtn canvas{width:100%;height:78px;object-fit:contain;opacity:.55}.mapbtn.on canvas{opacity:1}
+.mapbtn b,.modebtn b{font-size:16px;font-weight:600}
+.modes{display:grid;gap:8px}.modebtn{padding:8px 12px;display:grid;align-content:center}.modebtn span{font-size:13px;line-height:1.25;color:var(--dim)}
+.on.mapbtn,.on.modebtn,.on.lvl{border-color:var(--ion);background:#1c3239;box-shadow:inset 0 3px 0 var(--ion)}
+.lvls{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;align-content:start}.lvl{grid-column:span 2;min-height:38px;padding:4px 6px;font-size:14px!important;text-align:center}.lvl:nth-child(n+4){grid-column:span 3}
+#lvlnote{grid-column:1/-1;font-size:13px;line-height:1.35;margin-top:2px}
+.kit{display:grid;gap:8px;grid-template-rows:auto 1fr}
+#mload{display:flex;justify-content:space-between;align-items:center;gap:10px}#mload small{color:var(--dim);font-size:13px}
+#play{font-size:26px;font-weight:700;min-height:62px}
+@media(max-width:1120px){.strip{grid-template-columns:1fr 1fr}.strip>section{padding:14px 20px!important}#menu .place h2{font-size:42px}}
+@media(max-height:680px){#menu .place h2{font-size:40px}.mapbtn canvas{height:56px}}
 </style>
-<div id="menu">
-  <div class="wrap">
-    <h1>NEON<br><span>FRONT</span></h1>
-    <div class="maps three">
-      <button class="mapbtn" data-map="skydock"><b>SKYDOCK 9</b><span>Open arena above the megacity</span></button>
-      <button class="mapbtn" data-map="spire"><b>SPIRE 31</b><span>Indoor · three lanes</span></button>
-      <button class="mapbtn" data-map="zenith"><b>ZENITH</b><span>Space station · deadly jumps</span></button>
-    </div>
-    <div class="modes">
-      <button class="modebtn" data-mode="tdm"><b>TEAM DEATHMATCH</b><span>First to 75 kills</span></button>
-      <button class="modebtn" data-mode="hp"><b>HARDPOINT</b><span>Hold the rotating hill · first to 250</span></button>
-    </div>
-    <div id="loading">Loading the engine…</div>
-    <div id="soundhint">♪ Click anywhere to turn on sound</div>
-    <div class="row"><button id="play" class="btn hidden">Deploy</button><button id="spectate" class="btn alt hidden">Spectate</button><button id="mload" class="btn alt">Loadout</button><button id="msettings" class="btn alt hidden">Settings</button><button id="fs" class="btn alt hidden">Fullscreen</button></div>
+<div id="menu" class="scr">
+  <div class="top"><h1>NEON<span>FRONT</span></h1><button id="spectate" class="btn hidden">Watch bots play</button><button id="msettings" class="btn hidden">Settings</button><button id="fs" class="btn hidden">Fullscreen</button></div>
+  <div class="place"><h2 id="mplace"></h2><p id="mblurb"></p><div id="loading">Loading the engine…</div><div id="soundhint">Click or press a key to turn on sound</div></div>
+  <div class="strip">
+    <section><h3>Place</h3><div class="maps">
+      <button class="mapbtn" data-map="skydock"><canvas></canvas><b>Skydock 9</b></button>
+      <button class="mapbtn" data-map="spire"><canvas></canvas><b>Spire 31</b></button>
+      <button class="mapbtn" data-map="zenith"><canvas></canvas><b>Zenith</b></button></div></section>
+    <section><h3>Rules</h3><div class="modes">
+      <button class="modebtn" data-mode="tdm"><b>Team Deathmatch</b><span>First to 75 kills</span></button>
+      <button class="modebtn" data-mode="hp"><b>Hardpoint</b><span>Hold the moving hill, first to 250</span></button></div></section>
+    <section><h3>Bot skill</h3><div class="lvls" id="lvls"></div></section>
+    <section><h3>Your guns</h3><div class="kit"><button id="mload" class="btn">Loadout</button><button id="play" class="btn go hidden">Deploy</button></div></section>
   </div>
 </div>
 <style>
-#loadout{position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr auto;justify-items:center;gap:14px;padding:26px 28px 22px;background:rgba(4,3,12,.84);overflow:hidden}
-#loadout header{text-align:center}#loadout h2{margin:0;font-size:34px;letter-spacing:.08em}#lnote{margin:2px 0 0;color:var(--muted);font-size:14px}
-#guns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px 26px;width:min(100%,1420px);overflow-y:auto;align-content:start;padding:4px}
-#guns h3{margin:0 0 6px;font-size:14px;letter-spacing:.14em;color:var(--muted);font-weight:600}
-#guns .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.guncard{position:relative;display:grid;align-content:start;gap:6px;text-align:left;background:var(--panel);border:1px solid #ffffff1c;border-radius:6px;padding:12px 14px 11px;cursor:pointer;color:var(--ink)}
-.guncard b{font-size:15px;line-height:1.2;color:var(--c)}.guncard em{font-style:normal;font-size:12.5px;line-height:1.35;color:#c6cfe4;min-height:3.9em}
-.guncard .bars{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;align-items:center;font-size:11.5px;color:var(--muted)}.guncard .bars i{font-style:normal}
-.guncard .bars u{display:block;height:4px;background:#ffffff17;text-decoration:none}.guncard .bars s{display:block;height:100%;background:var(--c)}
-.guncard small{font-size:11.5px;color:var(--muted)}
-.guncard:hover{border-color:#ffffff55}.guncard.on{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c),inset 0 0 40px color-mix(in srgb,var(--c) 16%,transparent)}
-.guncard.on::after{content:"EQUIPPED";position:absolute;right:12px;bottom:10px;font-size:10.5px;letter-spacing:.14em;color:var(--c)}
-#lback{justify-self:center;min-width:220px}
-#mload small{opacity:.75;font-size:12px;margin-left:6px}#dload{display:block;margin-top:14px}
+/* Loadout: guns on the left, the real model turning on the right, its numbers against the one you carry below it. */
+#loadout{display:grid;grid-template:auto 1fr auto/minmax(440px,40%) 1fr}
+#loadout .side{grid-row:1/3;background:var(--slab);border-right:1px solid var(--line);overflow-y:auto;padding:22px 24px 16px 32px;scroll-padding:16px}
+#loadout h2{margin:0;font-size:32px;line-height:1.1}#lnote{margin:4px 0 14px;color:var(--dim);font-size:14px}
+#guns section{display:grid;grid-template-columns:112px 1fr;gap:8px;align-items:center;padding:7px 0;border-top:1px solid #ffffff14}
+#guns h3{margin:0;font-size:14px;font-weight:500;color:var(--dim)}#guns .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.guncard{appearance:none;text-align:left;border:1px solid var(--line);border-radius:3px;background:var(--slab2);padding:8px 12px;min-height:58px;display:grid;align-content:center}
+.guncard:hover,.guncard.look{background:#26313a}.guncard b{font-size:16px;line-height:1.2}.guncard small{font-size:13px;color:var(--dim)}
+.guncard.on{border-color:var(--ion);background:#1c3239;box-shadow:inset 4px 0 0 var(--ion)}.guncard.on small{color:var(--ion)}
+#gunhead{padding:26px 32px 0;text-shadow:0 1px 3px #000}#gunhead h3{margin:0;font-size:34px;line-height:1.1}#gunhead p{margin:6px 0 0;font-size:17px;max-width:52ch}
+#gunstat{align-self:end;margin:0 32px 20px;background:#0d1114e6;border:1px solid var(--line);border-radius:3px;padding:14px 20px;display:grid;grid-template-columns:1.15fr 1fr;gap:6px 34px;font-size:15px}
+#gunstat .cmp{grid-column:1/-1;margin:0;color:var(--dim);font-size:14px}
+#gunstat .bars{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;align-content:center;align-items:center}
+#gunstat .bars u{display:block;height:9px;background:#ffffff1c;position:relative}#gunstat .bars s{position:absolute;inset:0 auto 0 0;background:var(--paper)}#gunstat .bars i{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:var(--ion)}
+#gunstat table{border-collapse:collapse;width:100%}#gunstat td{padding:2px 0}#gunstat td+td{text-align:right;font-variant-numeric:tabular-nums}#gunstat .up{color:#8fd6a0}#gunstat .dn{color:#f0a391}#gunstat td:last-child{width:84px;color:var(--dim)}
+#loadout .bar{grid-column:1/-1}
 </style>
-<div id="loadout" class="hidden"><header><h2>LOADOUT</h2><p id="lnote"></p></header><div id="guns"></div><button id="lback" class="btn">Done</button></div>
+<div id="loadout" class="scr hidden"><div class="side"><h2>Loadout</h2><p id="lnote"></p><div id="guns"></div></div><div id="gunhead"></div><div id="gunstat"></div>
+  <div class="bar"><button id="lback" class="btn go">Done</button><span class="note" id="lsum"></span><span class="hintline"></span></div></div>
 <div id="boarddim" class="hidden"></div>
 <div id="board" class="hidden"><div class="cols"><div><h3 style="color:var(--cyan)" id="bvh">Vanguard</h3><table id="bvt"></table></div><div><h3 style="color:var(--red)" id="bsh">Syndicate</h3><table id="bst"></table></div></div></div>
-<div id="pause" class="hidden" style="position:fixed;inset:0;display:grid;place-content:center;gap:18px;text-align:center;background:rgba(4,3,12,.72)">
-  <h2 id="ptitle">PAUSED</h2>
+<div id="endbar" class="scr bar hidden"><button id="again" class="btn go">Play again</button><button id="eload" class="btn">Loadout</button><button id="emenu" class="btn">Main menu</button><span class="note" id="enext"></span><span class="hintline" id="ehint"></span></div>
+<style>
+/* Pause and settings share one page: match facts on the left (paused only), every setting on the right. */
+#pause{display:grid;grid-template:1fr auto/minmax(270px,30%) 1fr;background:#0b0f11b8}
+#pause .left{padding:30px 24px 20px 32px;overflow:auto;text-shadow:0 1px 3px #000}#pause h2{margin:0 0 18px;font-size:46px;line-height:1}
+#pstat{display:grid;gap:14px;font-size:16px}#pstat .sc{font-size:34px;font-weight:700;line-height:1.1}#pstat small{display:block;font-size:14px;color:var(--dim);font-weight:400}
+#jumps{display:grid;gap:4px;justify-items:start;margin-top:24px}#jumps button{appearance:none;background:none;border:0;border-left:3px solid var(--line);padding:6px 14px;font-size:16px;text-align:left}#jumps button:hover,#jumps button.on{border-color:var(--ion);color:#fff}
+#pause .right{background:var(--slab);border-left:1px solid var(--line);overflow-y:auto;padding:14px 32px 24px;scroll-padding:52px 0 24px}
+.pset h3{position:sticky;top:-14px;background:var(--slab);margin:0;padding:18px 12px 8px;font-size:20px;z-index:1}
+.pset label{display:grid;grid-template-columns:1fr 62px 250px;gap:14px;align-items:center;padding:9px 12px;border-top:1px solid #ffffff14;font-size:16px;cursor:pointer}
+.pset label.padfocus{outline-offset:-3px;box-shadow:none;background:#1b2327}.pset label :focus-visible{outline:0!important;box-shadow:none}.pset label small{display:block;font-size:14px;line-height:1.35;color:var(--dim)}.pset .val{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.pset select{display:none}.pset .chk input{grid-column:3;justify-self:end;width:24px;height:24px;accent-color:var(--ion)}
+.pset input[type=range]{-webkit-appearance:none;appearance:none;background:none;width:100%;height:30px;margin:0;cursor:pointer;--p:50%}
+.pset input[type=range]::-webkit-slider-runnable-track{height:6px;background:linear-gradient(to right,var(--ion) var(--p),#ffffff30 var(--p))}
+.pset input[type=range]::-moz-range-track{height:6px;background:#ffffff30}.pset input[type=range]::-moz-range-progress{height:6px;background:var(--ion)}
+.pset input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:24px;margin-top:-9px;border-radius:2px;background:var(--paper)}
+.pset input[type=range]::-moz-range-thumb{width:12px;height:24px;border:0;border-radius:2px;background:var(--paper)}
+.dd{grid-column:3}.ddbtn{width:100%;display:flex;justify-content:space-between;background:var(--slab2);border:1px solid var(--line);border-radius:3px;font-size:16px;padding:8px 12px}.ddbtn i{font-style:normal}
+.ddlist{position:fixed;z-index:60;background:#1b2327;border:1px solid #ffffff55;border-radius:3px;padding:4px;box-shadow:0 10px 24px #000a}
+.ddlist div{padding:8px 10px;font-size:16px}.ddlist div:hover,.ddlist div.hi{background:var(--paper);color:#101416}.ddlist div.sel::before{content:'✓ '}
+.keys{grid-template-columns:auto 1fr;gap:12px 24px;font-size:16px;padding:20px 12px}.keys b{white-space:nowrap}.keys span{color:#d5d8d6}
+#padpic{grid-column:1/-1}#padpic svg{width:100%;height:auto;display:block}#padpic text{font:600 13px system-ui,sans-serif;fill:#ece9e1}#padpic .k{fill:var(--ion);font-weight:700}
+#pause .bar{grid-column:1/-1}.pnote{margin:18px 12px 0;color:var(--dim);font-size:14px}
+</style>
+<div id="pause" class="scr hidden">
+  <div class="left"><h2 id="ptitle">Paused</h2><div id="pstat"></div><div id="jumps"></div></div>
+  <div class="right">
   <div class="keys" id="ctrls" style="display:none">
       <div id="kbrows" style="display:contents">
-      <b>WASD · Shift</b><span>Move · hold Shift to sprint (double-tap W or Option also work) · C / Ctrl tap to crouch or stand, slide out of a sprint, hold to go prone (tap again to get up)</span>
-      <b>Space</b><span>Jump, press again mid-air to thruster boost</span>
-      <b>Mouse</b><span>Right-click to aim down sights, click to fire · Shift holds your breath in a sniper scope</span>
-      <b>R · 1 2 Q</b><span>Reload · switch between your primary and your pistol · L while you're down changes your loadout</span>
-      <b>G · V · F</b><span>Frag grenade · melee · use killstreak</span>
-      <b>Tab · P</b><span>Scoreboard (hold) · pause menu</span>
-      <b>[ ]</b><span>Lower / raise mouse sensitivity in game</span>
+      <b>W A S D</b><span>Move</span>
+      <b>Shift</b><span>Hold to sprint. Double-tap W or Option also work. In a sniper scope it holds your breath</span>
+      <b>C or Ctrl</b><span>Tap to crouch or stand, tap in a sprint to slide, hold to go prone</span>
+      <b>Space</b><span>Jump. Press again in the air to boost</span>
+      <b>Mouse</b><span>Left button fires, right button aims</span>
+      <b>R</b><span>Reload</span>
+      <b>1, 2 or Q</b><span>Switch between your primary and your pistol</span>
+      <b>G, V, F</b><span>Frag grenade, melee, use a killstreak</span>
+      <b>L</b><span>Change loadout while you're down or after the match</span>
+      <b>Tab, P</b><span>Hold for the scoreboard, pause</span>
+      <b>[ and ]</b><span>Lower or raise mouse sensitivity in a match</span>
       </div>
       <div id="padrows" style="display:contents"></div>
     </div>
   <div class="set pset">
-    <label>Mouse sensitivity <b class="val" data-for="sens"></b><input data-setting="sens" type="range" min="0.1" max="4" step="0.05"></label>
-    <label>Controller look speed <b class="val" data-for="padSens"></b><input data-setting="padSens" type="range" min="0.3" max="2.5" step="0.05"></label>
-    <label>Controller aim (ADS) look speed <b class="val" data-for="padAdsSens"></b><input data-setting="padAdsSens" type="range" min="0.3" max="1.5" step="0.05"></label>
-    <label>Mouse aim (ADS) sensitivity <b class="val" data-for="adsSens"></b><input data-setting="adsSens" type="range" min="0.3" max="1.5" step="0.05"></label>
-    <label>Field of view <b class="val" data-for="fov"></b><input data-setting="fov" type="range" min="80" max="120" step="1"></label>
-    <label>Camera motion <b class="val" data-for="camMotion"></b><input data-setting="camMotion" type="range" min="0" max="1.5" step="0.05"></label>
-    <label>Volume <b class="val" data-for="volume"></b><input data-setting="volume" type="range" min="0" max="1" step="0.05"></label>
-    <label>Bot difficulty <select data-setting="difficulty"><option value="recruit">Recruit</option><option value="regular">Regular</option><option value="veteran">Veteran</option><option value="master">Master</option><option value="varied">Varied</option></select></label>
-    <label>Graphics <select data-setting="quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
-    <label class="chk"><input data-setting="invert" type="checkbox"> Invert look Y (mouse and controller)</label>
-    <label class="chk"><input data-setting="aimAssist" type="checkbox"> Controller aim assist</label>
-    <label class="chk"><input data-setting="rumble" type="checkbox"> Controller rumble</label>
-    <label class="chk"><input data-setting="infAmmo" type="checkbox"> Infinite reserve ammo</label>
+    <h3>Match</h3>
+    <label><span>Bot difficulty<small>The average skill of both teams. Starts with the next match</small></span><select data-setting="difficulty"><option value="recruit">Recruit</option><option value="regular">Regular</option><option value="veteran">Veteran</option><option value="master">Master</option><option value="varied">Varied</option></select></label>
+    <label class="chk"><span>Infinite reserve ammo<small>You still reload, but never run out</small></span><input data-setting="infAmmo" type="checkbox"></label>
+    <h3>Aiming</h3>
+    <label><span>Mouse sensitivity<small>How far you turn for the same hand movement</small></span><b class="val" data-for="sens"></b><input data-setting="sens" type="range" min="0.1" max="4" step="0.05"></label>
+    <label><span>Aiming sensitivity<small>Mouse speed while looking down the sights</small></span><b class="val" data-for="adsSens"></b><input data-setting="adsSens" type="range" min="0.3" max="1.5" step="0.05"></label>
+    <label><span>Look speed<small>How fast the right stick turns you</small></span><b class="val" data-for="padSens"></b><input data-setting="padSens" type="range" min="0.3" max="2.5" step="0.05"></label>
+    <label><span>Aiming look speed<small>Stick speed while looking down the sights</small></span><b class="val" data-for="padAdsSens"></b><input data-setting="padAdsSens" type="range" min="0.3" max="1.5" step="0.05"></label>
+    <label class="chk"><span>Aim assist<small>Slows and nudges your aim near a visible enemy</small></span><input data-setting="aimAssist" type="checkbox"></label>
+    <label class="chk"><span>Rumble<small>Shakes the controller when you fire or get hit</small></span><input data-setting="rumble" type="checkbox"></label>
+    <label class="chk"><span>Invert look<small>Push up to look down</small></span><input data-setting="invert" type="checkbox"></label>
+    <h3>Picture</h3>
+    <label><span>Graphics<small>Go lower if the game stutters</small></span><select data-setting="quality"><option value="ultra">Ultra</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+    <label><span>Field of view<small>Higher shows more at the sides, but everything looks smaller</small></span><b class="val" data-for="fov"></b><input data-setting="fov" type="range" min="80" max="120" step="1"></label>
+    <label><span>Camera motion<small>Head bob, tilt and shake. Set to 0% if it makes you queasy</small></span><b class="val" data-for="camMotion"></b><input data-setting="camMotion" type="range" min="0" max="1.5" step="0.05"></label>
+    <h3>Sound</h3>
+    <label><span>Volume<small>Everything, including music</small></span><b class="val" data-for="volume"></b><input data-setting="volume" type="range" min="0" max="1" step="0.05"></label>
   </div>
-  <p class="pnote">Changes apply instantly. A new bot difficulty applies from the next match.</p>
-  <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap"><button id="resume" class="btn">Resume</button><button id="pload" class="btn alt">Loadout</button><button id="pctrl" class="btn alt">Controls</button><button id="pfs" class="btn alt">Fullscreen</button><button id="quit" class="btn alt">Back to menu</button></div>
-  <p class="pnote" id="fsnote"></p>
+  <p class="pnote">Changes are saved straight away.</p><p class="pnote" id="fsnote"></p></div>
+  <div class="bar"><button id="resume" class="btn go">Resume</button><button id="pload" class="btn">Loadout</button><button id="pctrl" class="btn">Controls</button><button id="pfs" class="btn">Fullscreen</button><button id="quit" class="btn">End match</button><span class="hintline"></span></div>
 </div>
 <!--SCRIPT-->
 </body>
