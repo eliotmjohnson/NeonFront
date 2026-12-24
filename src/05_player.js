@@ -76,7 +76,7 @@ class Player extends Combatant {
   aimDir(out = V3()) { return camera.getWorldDirection(out); }
   muzzlePos(out = V3()) {
     VM.root.updateMatrixWorld(true);
-    const local = VM.gun.group.localToWorld(VM.gun.muzzle.clone());
+    const G = VM.gun, local = (G.pair ? G.pair[this.side || 0].o : G.group).localToWorld(G.muzzle.clone());
     return out.copy(local).applyQuaternion(camera.quaternion).add(camera.position);
   }
   onSwitch() { const g = showGun(this.weapon.id); if (g.drop) g.drop.visible = false; this.swap = 1; this.bloom = 0; this.ra = null; }
@@ -109,7 +109,7 @@ class Player extends Combatant {
     if (this.dead) { this.updateCamera(dt); return; }
 
     // Look
-    const sens = 0.0022 * settings.sens * lerp(1, settings.adsSens, this.ads) * zoomSlow(this);
+    const sens = 0.0022 * settings.sens * lerp(1, settings.adsSens, this.weapon.dual ? 0 : this.ads) * zoomSlow(this);
     this.yaw -= input.mdx * sens;
     this.pitch = clamp(this.pitch - input.mdy * sens * (settings.invert ? -1 : 1), -1.5, 1.5);
     this.sway.x = clamp(this.sway.x + input.mdx * 0.002, -3, 3); this.sway.y = clamp(this.sway.y + input.mdy * 0.002, -3, 3);
@@ -330,10 +330,11 @@ class Player extends Combatant {
     p.x += RA.g[0]; p.y += RA.g[1]; p.z += RA.g[2];
     gunSpring(this, p, dt);
     VM.root.position.copy(p);
+    const both = G.pair ? 1 - 0.85 * this.sprintA : 1;   // a gun in each hand: they turn inwards by themselves (poseTwins)
     VM.root.rotation.set(
       THREE.MathUtils.degToRad(this.kick * 1.6 - 12 * this.sprintA - 25 * this.swap - 20 * thr - 28 * this.holdA + RA.g[3]),
-      THREE.MathUtils.degToRad(28 * this.sprintA - this.sway.x * 1.5 * nonAds + 30 * mel + RA.g[4]),
-      THREE.MathUtils.degToRad(18 * this.sprintA + (this.slide ? 12 : 0) - 40 * mel + RA.g[5]), 'YXZ');
+      THREE.MathUtils.degToRad(28 * this.sprintA * both - this.sway.x * 1.5 * nonAds + 30 * mel + RA.g[4]),
+      THREE.MathUtils.degToRad(18 * this.sprintA * both + (this.slide ? 12 : 0) - 40 * mel + RA.g[5]), 'YXZ');
     VM.root.rotation.x += GSP.x[3]; VM.root.rotation.y += GSP.x[4]; VM.root.rotation.z += GSP.x[5];
     applyReloadPose(this, RA, dt);
     // Held frag: rises into view on the left; pin pops off when pulled, band flashes faster as the fuse runs down.
@@ -350,10 +351,10 @@ class Player extends Combatant {
     gunLight();
     const on = T - this.flashT < 0.03;
     const mz = G.muzzle, grp = G.group;
-    VM.flash.visible = on; VM.flash.position.copy(mz).add(grp.position);
+    VM.flash.visible = on; if (G.pair) { const q = G.pair[this.side || 0].o; VM.flash.position.copy(mz); if (this.side) VM.flash.position.x *= -1; VM.flash.position.applyQuaternion(q.quaternion).add(q.position).add(grp.position); } else VM.flash.position.copy(mz).add(grp.position);
     VM.flash.material.color.copy(HOT).lerp(this.weapon.tracer, 0.4).multiplyScalar(2);   // burning gas, tinted by the gun
     if (on && VM.flashAt !== this.flashT) { VM.flashAt = this.flashT; VM.flash.material.rotation = rand(0, 6); VM.flash.scale.setScalar(rand(0.055, 0.085) * (this.weapon.punch > 1.2 ? 1.3 : 1) * (this.weapon.slot === 'pistol' ? 0.85 : 1)); if (!(this.adsA > 0.5)) puff(this.muzzlePos(), 0.07, 0.32, 0.3, 0.09); }
-    VM.light.position.copy(VM.flash.position); VM.light.color.copy(VM.flash.material.color); VM.light.intensity = on ? 0.1 : 0;
+    VM.light.position.copy(VM.flash.position); VM.light.color.copy(VM.flash.material.color); VM.light.intensity = on ? 0.1 : 0; if (G.hot && !on) { const h = heatOf(this); VM.light.position.set(0, -0.01, -0.24); VM.light.color.copy(G.hot.color); VM.light.intensity = 0.035 * h * h; }   // a hot barrel lights the gun
     if (on) flash(this.muzzlePos(), VM.flash.material.color, 2.4, 0.04, 6);
   }
 

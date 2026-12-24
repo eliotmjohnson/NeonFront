@@ -267,7 +267,8 @@ const VM = { root: new THREE.Group(), guns: {}, gun: null, kit: null };
   // Pistol grip: a hand-filling shape with a palm swell, raked back, on a flat base cap; then the guard and a curved trigger.
   const grip = (b, w) => { b.loft(poly, [[-8.4, -3.9, 0, 2.1, w * 0.46], [-9.6, -4.1, 0, 1.75, w * 0.47], [-11.6, -4.7, 0, 1.85, w * 0.53], [-13.8, -5.3, 0, 1.95, w * 0.53], [-15.6, -5.8, 0, 2.1, w * 0.5], [-16.2, -6, 0, 2.15, w * 0.5]], { pow: 2.6, seg: 20 }).box(metal, [-6, 0, -16.3], [4.2, w * 0.96, 0.5], { bevel: 0.2 }); b.box(metal, [-0.6, 0, -12.6], [5, 1.1, 0.35], { bevel: 0.12 }).box(metal, [1.8, 0, -11.6], [0.4, 1.1, 2.2], { bevel: 0.12 }).box(metal, [-0.9, 0, -11.2], [0.45, 0.6, 1.9], { pitch: 12, bevel: 0.15 }); };
 
-  VM.kit = { G, neon, rail, screw, grip, soft, flat, both, dot: new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.15, 0.15) }) };
+  const hot = () => { const m = new THREE.MeshBasicMaterial({ color: 0x000000 }); m.userData.accent = true; return m; };   // glows with a gun's heat (heatLook)
+  VM.kit = { G, neon, hot, rail, screw, grip, soft, flat, both, dot: new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.15, 0.15) }) };
   // --- your hands and forearms (the gauntlets are fitted in 04r_hands.js). Forearms run from each hand towards an elbow just off screen.
   VM.lh = new THREE.Group(); VM.rh = new THREE.Group(); VM.larm = new THREE.Group(); VM.rarm = new THREE.Group(); VM.root.add(VM.lh, VM.larm, VM.rh, VM.rarm);
   VM.lElbow = V3(-0.28, -0.3, 0.1); VM.rElbow = V3(0.14, -0.42, 0.14);
@@ -296,6 +297,10 @@ const VM = { root: new THREE.Group(), guns: {}, gun: null, kit: null };
   const sky = new THREE.HemisphereLight(0xc8d0dc, 0x3a3632, 0.5), key = new THREE.DirectionalLight(0xffe2c4, 1.6), edge = new THREE.DirectionalLight(0xc4d8f0, 0.5);
   edge.position.set(0.9, 0.7, -0.8); vmScene.add(VM.root, sky, key, edge); VM.lights = { sky, key, edge, shade: 1, lit: 1, at: 0 };
 }
+// Steam in front of your own gun: soft puffs that drift up and away as it vents.
+VM.steam = Array.from({ length: 26 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: SMOKE[0].s.material.map, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; s.renderOrder = 3; VM.root.add(s); return { s, t: 1, life: 1, v: V3(), k: 0, size: 1 }; }); VM.steamI = 0;
+function steamPuff(x, y, z, side, k) { const p = VM.steam[VM.steamI++ % VM.steam.length]; p.s.position.set(x, y, z); p.v.set(side * rand(0.16, 0.34), rand(0.08, 0.26), rand(-0.05, 0.12)); p.t = 0; p.life = rand(0.3, 0.55); p.k = k; p.size = rand(0.05, 0.085); p.s.material.rotation = rand(0, 6.28); p.s.visible = true; }
+function tickSteam(dt) { for (const p of VM.steam) { if (!p.s.visible) continue; p.t += dt; const a = p.t / p.life; if (a >= 1) { p.s.visible = false; continue; } p.v.multiplyScalar(1 - 2.2 * dt); p.s.position.addScaledVector(p.v, dt); p.s.scale.setScalar(p.size * (0.5 + 2.4 * a)); const w = 1 - a; p.s.material.color.setRGB(0.42 + 0.5 * w * w, 0.36 + 0.2 * w, 0.36 + 0.1 * w); p.s.material.opacity = p.k * Math.min(1, a * 8) * w; } }
 // Follows the map: takes the colours and strength of its sun and sky (softened towards neutral, so metal stays metal), turns
 // with you, and dims when something stands between you and the sun. GUN_LIGHT: overall strengths.
 const GUN_LIGHT = { key: 0.62, sky: 0.85, edge: 0.15, tint: 0.5, shade: 0.3 };

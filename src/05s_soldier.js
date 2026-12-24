@@ -165,7 +165,11 @@ function modelDetail(m) {
   if (far !== m.far) { m.far = far; m.mesh.geometry = androidGeo(m.team, far); }
 }
 // Puts another gun in a soldier's hands (shapes: worldGun in 04h_arsenal.js).
-function setModelGun(m, id) { if (m.gunId === id) return; m.gunId = id; const W = worldGun(id); m.body.geometry = W.geo[0]; m.body.material = W.geo[1]; m.muzzleBase.copy(W.muzzle); m.pistol = W.pistol; }
+function setModelGun(m, id) {
+  if (m.gunId === id) return; m.gunId = id; const W = worldGun(id); m.body.geometry = W.geo[0]; m.body.material = W.geo[1]; m.muzzleBase.copy(W.muzzle); m.pistol = W.pistol; m.dual = W.dual; m.sep = TWIN[0]; m.body.position.set(0, 0, 0); m.body.rotation.set(0, 0, 0);
+  if (W.dual && !m.twin) { m.twin = new THREE.Mesh(...W.geo); m.twin.scale.x = -1; m.twin.castShadow = true; m.gun.add(m.twin); } if (m.twin) m.twin.visible = W.dual;
+  if (W.core && !m.core) { m.core = new THREE.Mesh(W.core, new THREE.MeshBasicMaterial({ color: 0x000000 })); m.gun.add(m.core); } if (m.core) m.core.visible = !!W.core;   // glows with the gun's heat
+}
 
 const _m4 = new THREE.Matrix4();
 function writeSkin(m) { const B = m.skel.boneMatrices; for (let i = 0; i < SK.n; i++) _m4.compose(m.P[i], m.W[i], _one).multiply(SK.inv[i]).toArray(B, i * 16); m.skel.boneTexture.needsUpdate = true; }
@@ -185,6 +189,9 @@ const HOLD = {
   long: [{ at: V3(-0.012, -0.112, -0.2), d: V3(0.62, 0.12, -0.78), p: V3(0.1, 1, 0.1) }, { at: V3(0.012, -0.125, 0.075), d: V3(-0.12, -0.3, -1), p: V3(-1, 0.05, 0.1) }],
   pistol: [{ at: V3(-0.018, -0.095, 0.07), d: V3(0.45, 0.05, -1), p: V3(1, 0.25, 0.3) }, { at: V3(0.012, -0.095, 0.07), d: V3(-0.08, -0.25, -1), p: V3(-1, 0.05, 0.1) }],
 };
+// A gun in each hand: both held like the right one. TWIN: how far from the middle, relaxed and pulled together.
+const TWIN = [0.2, 0.095];
+HOLD.dual = [{ at: V3(-0.012, -0.125, 0.075), d: V3(0.12, -0.3, -1), p: V3(1, 0.05, 0.1) }, HOLD.long[1]];
 const ELBOW = [V3(-0.55, -1, 0.1), V3(0.75, -0.85, 0.3)], ELBOW_LOW = [V3(-1, -0.25, 0.1), V3(1, -0.25, 0.1)], PALM = 0.085, _goal = V3(), _fing = V3(), _palm = V3(), _pole = V3(), _hc = V3(), _want = V3(), _gp = V3();
 const EX = {}; for (const i of [...SPINE, SKB.neck, SKB.Hips]) EX[i] = new THREE.Quaternion(); const _tw = new THREE.Quaternion(), _eu = new THREE.Euler();
 const twist = (i, x, y, z) => EX[i].setFromEuler(_eu.set(x, y, z, 'YXZ'));
@@ -201,13 +208,13 @@ function poseSoldier(m, s, dt) {
   addClip('idle', idle, up * (1 - mv) * (1 - air)); addClip('walk', m.ph, up * mv * (1 - c1)); addClip('jog', m.ph, up * mv * c1 * (1 - c2)); addClip('sprint', m.ph, up * mv * c2);
   addClip('cidle', (m.t / SK.clips.cidle.dur) % 1, (pC * (1 - mv) + 0.001) * (1 - sl) * (1 - air) + sl); addClip('cwalk', m.ph, pC * mv * (1 - sl) * (1 - air)); addClip('jump', (m.t / SK.clips.jump.dur) % 1, air * (up + pC * (1 - sl)));
   // The upper body turns back to face the aim, left shoulder a little forward, and bends with the view.
-  const blade = m.pistol ? 0.12 : -0.42 * (1 - 0.6 * run) * (1 - pP), back = (blade - m.dir) / 3, look = clamp(s.pitch || 0, -0.9, 0.9), tip = look * 0.16 * (1 - pP) - 0.05 * ads - 0.1 * sl * -1.6 + 0.09 * hurt - 0.05 * rl;
+  const blade = m.dual ? 0 : m.pistol ? 0.12 : -0.42 * (1 - 0.6 * run) * (1 - pP), back = (blade - m.dir) / 3, look = clamp(s.pitch || 0, -0.9, 0.9), tip = look * 0.16 * (1 - pP) - 0.05 * ads - 0.1 * sl * -1.6 + 0.09 * hurt - 0.05 * rl;
   for (const i of SPINE) twist(i, tip, back, 0); EX.steady = (0.55 - 0.3 * run) * (1 - pC * 0.3);
   placeBones(m, m.dir, EX);
   // Lying down: the straight body tips forward onto its chest, back arched to look ahead, legs apart and crawling.
   if (pP > 0) lieDown(m, pP, sp);
   // The head looks where the soldier looks, and the body is placed so it sits in the head hit area.
-  const H = SKB.Head, N = SKB.neck; _tw.setFromEuler(_eu.set(look * 0.75 + 0.05 * hurt, 0, 0.13 * ads * (m.pistol ? 0.2 : -1), 'YXZ')); W[H].copy(_tw).multiply(SK.bind[H]);
+  const H = SKB.Head, N = SKB.neck; _tw.setFromEuler(_eu.set(look * 0.75 + 0.05 * hurt, 0, 0.13 * ads * (m.dual ? 0 : m.pistol ? 0.2 : -1), 'YXZ')); W[H].copy(_tw).multiply(SK.bind[H]);
   _hc.copy(HEAD_C).applyQuaternion(_tw).add(P[H]);
   const hy = lerp(lerp(1.68, 1.23, pC), 1.03, sl), k = lerp(0.55, 1, Math.max(pC, sl)); _want.set(0, _hc.y + (hy - _hc.y) * k, 0); if (pP > 0) { _d2.set(0, 0.34, -0.68); _want.lerp(_d2, pP); }
   const dx = _want.x - _hc.x, dy = _want.y - _hc.y, dz = _want.z - _hc.z; for (let i = 0; i < SK.n; i++) P[i].x += dx, P[i].z += dz, P[i].y += dy; _hc.copy(_want);
@@ -221,14 +228,21 @@ function poseSoldier(m, s, dt) {
   const G = m.gun, brth = Math.sin(m.t * 1.7) * 0.004 * (1 - ads), bob = Math.sin(m.ph * Math.PI * 4) * clamp(sp / 6, 0, 1) * (0.012 + 0.014 * run) * (1 - 0.6 * ads), swg = Math.sin(m.ph * Math.PI * 2) * clamp(sp / 6, 0, 1) * (0.012 + 0.03 * run);
   const dip = Math.sin(Math.min(1, rl * 1.15) * Math.PI), pist = m.pistol ? 1 : 0;
   _gp.set(lerp(lerp(0.125, 0.05, pist), lerp(0.035, 0.01, pist), ads), lerp(lerp(-0.27, -0.24, pist), 0.012, ads), lerp(lerp(-0.25, -0.42, pist), lerp(-0.27, -0.5, pist), ads));
-  if (run > 0) { _d2.set(0.1, -0.36, -0.27); _gp.lerp(_d2, run); }
+  if (m.dual) _gp.set(0, lerp(-0.25, -0.13, ads), lerp(-0.3, -0.42, ads));
+  if (run > 0) { _d2.set(m.dual ? 0 : 0.1, -0.36, -0.27); _gp.lerp(_d2, run); }
   if (pP > 0) { _d2.set(0.03, -0.035, m.pistol ? -0.46 : -0.33); _gp.lerp(_d2, pP); }
-  _gp.x += swg * (1 - pP) + 0.02 * dip; _gp.y += (brth + bob) * (1 - pP) - 0.05 * dip; _gp.z += 0.035 * kick + 0.03 * dip;
-  G.rotation.set(look * (1 - 0.7 * run) + 0.05 * kick - 0.42 * run + 0.22 * dip, 0.85 * run * (1 - 0.6 * pist) + 0.25 * dip, (-0.3 * run - 0.35 * dip) * (1 - pist * 0.5), 'YXZ');
+  const twin = m.dual ? 1 : 0; _gp.x += (swg * (1 - pP) + 0.02 * dip) * (1 - twin); _gp.y += (brth + bob) * (1 - pP) - (0.05 + 0.12 * twin) * dip; _gp.z += 0.035 * kick + 0.03 * dip;
+  G.rotation.set(look * (1 - 0.7 * run) + 0.05 * kick - 0.42 * run + 0.22 * dip, (0.85 * run * (1 - 0.6 * pist) + 0.25 * dip) * (1 - twin), (-0.3 * run - 0.35 * dip) * (1 - pist * 0.5) * (1 - twin), 'YXZ');
   _d2.set(0.12, -0.2, 0); _gp.sub(_d2).applyAxisAngle(X_AX, look * (1 - 0.7 * run) * (1 - pP)).add(_d2); G.position.copy(_hc).add(_gp);
-  m.muzzle.copy(m.muzzleBase).applyQuaternion(G.quaternion).add(G.position);
+  if (twin) {   // side: the gun that has just fired (0 right, 1 left)
+    const x = lerp(TWIN[0], TWIN[1], ads) - 0.03 * pP, sd = s.side || 0; m.sep = x; m.body.position.set(x, 0, sd ? 0 : 0.03 * kick); m.twin.position.set(-x, 0, sd ? 0.03 * kick : 0); G.position.z -= 0.035 * kick; G.rotation.x -= 0.05 * kick;
+    m.body.rotation.set(sd ? 0 : 0.07 * kick, 0.05 + 0.3 * run, -0.1 * (1 - ads)); m.twin.rotation.set(sd ? 0.07 * kick : 0, -0.05 - 0.3 * run, 0.1 * (1 - ads));
+  } else if (s.heat !== undefined && m.core?.visible) heatColor(s.heat, m.core.material.color);
+  twinMuzzle(m, s.side || 0, m.muzzle);
   poseArms(m, pP, rl); writeSkin(m);
 }
+// Where the shot leaves: with two guns, from the one whose turn it is.
+function twinMuzzle(m, side, out) { out.copy(m.muzzleBase); if (m.dual) out.x += side ? -m.sep : m.sep; return out.applyQuaternion(m.gun.quaternion).add(m.gun.position); }
 function solveLeg(m, L, goal, pole, foot, sl, i) {
   const { P, W } = m, was = _sr.copy(W[L.u]), a0 = _d1.subVectors(P[L.l], P[L.u]).normalize().clone(), b0 = _d1.subVectors(P[L.f], P[L.l]).normalize().clone(), toe = P[L.t].clone().sub(P[L.f]);
   reach(m, L.u, L.l, L.f, L.A, L.B, goal, pole);
@@ -247,12 +261,13 @@ function lieDown(m, k, sp) {
   LEGS.forEach((L, i) => { const s = i ? 1 : -1, b = Math.max(0, s * cr); _goal.set(s * (0.2 + 0.14 * b), -0.05, 0.85 - 0.3 * b); _pole.set(s, -0.15, -0.3); solveLeg(m, L, _goal, _pole, null, 0, i); });
   if (k < 1) for (let i = 0; i < SK.n; i++) { W[i].slerp(_pw[i], 1 - k); const p = SK.parent[i]; if (p < 0) P[i].lerp(_pp[i], 1 - k); else P[i].copy(SK.rest[i]).applyQuaternion(W[p]).add(P[p]); }
 }
+const g0 = m => worldGun(m.gunId);
 function poseArms(m, prone, rl) {
-  const { P, W } = m, G = m.gun, hold = m.pistol ? HOLD.pistol : HOLD.long, g = worldGun(m.gunId);
+  const { P, W } = m, G = m.gun, hold = m.dual ? HOLD.dual : m.pistol ? HOLD.pistol : HOLD.long, belt = !m.dual && !g0(m).core, g = worldGun(m.gunId);
   ARMS.forEach((a, i) => {
-    const h = hold[i]; _fing.copy(h.d).normalize(); _palm.copy(h.p); _goal.copy(h.at); if (!i && g.fore) _goal.fromArray(g.fore); if (!i && prone && !m.pistol) _goal.z = Math.max(_goal.z, -0.16);
+    const h = hold[i]; _fing.copy(h.d).normalize(); _palm.copy(h.p); _goal.copy(h.at); if (!i && g.fore) _goal.fromArray(g.fore); if (m.dual) _goal.x += i ? m.sep : -m.sep; if (!i && prone && !m.pistol && !m.dual) _goal.z = Math.max(_goal.z, -0.16);
     // Reloading: the left hand takes the magazine out, down to the belt and back up with a new one.
-    if (!i && rl > 0) { const o = Math.min(sstep3(rl / 0.18), sstep3((0.92 - rl) / 0.14)), b = Math.min(sstep3((rl - 0.2) / 0.2), sstep3((0.72 - rl) / 0.2)); _d2.set(-0.02, -0.21, m.pistol ? 0.05 : -0.08); _goal.lerp(_d2, o); if (b > 0) { _d2.set(-0.2, -0.4 + 0.25 * prone, -0.06); _goal.lerp(_d2, b); } }
+    if (!i && rl > 0 && belt) { const o = Math.min(sstep3(rl / 0.18), sstep3((0.92 - rl) / 0.14)), b = Math.min(sstep3((rl - 0.2) / 0.2), sstep3((0.72 - rl) / 0.2)); _d2.set(-0.02, -0.21, m.pistol ? 0.05 : -0.08); _goal.lerp(_d2, o); if (b > 0) { _d2.set(-0.2, -0.4 + 0.25 * prone, -0.06); _goal.lerp(_d2, b); } }
     _goal.addScaledVector(_fing, -PALM); _goal.applyQuaternion(G.quaternion).add(G.position); _fing.applyQuaternion(G.quaternion); _palm.applyQuaternion(G.quaternion);
     _pole.lerpVectors(ELBOW[i], ELBOW_LOW[i], prone); reach(m, a.u, a.f, a.h, a.A, a.B, _goal, _pole);
     setArm(m, a, _pole, _fing, _palm);
@@ -266,7 +281,7 @@ function setArm(m, a, pole, fing, palm) { const { P, W } = m; basisQ(W[a.u], _d0
 const FALLEN = [];
 function fallDown(m, dir) {
   const g = m.group, front = -Math.sin(g.rotation.y) * dir.x - Math.cos(g.rotation.y) * dir.z <= 0.25, hit = rayWorld(V3(g.position.x, g.position.y + 0.5, g.position.z), V3(0, -1, 0), 60);
-  const floor = hit === Infinity || !MAP.floorUnder(g.position.x, g.position.z) ? -1e3 : g.position.y + 0.5 - hit, gun = m.gun; scene.attach(gun);
+  const floor = hit === Infinity || !MAP.floorUnder(g.position.x, g.position.z) ? -1e3 : g.position.y + 0.5 - hit, gun = m.gun; scene.attach(gun); if (m.dual) { m.body.position.set(0, 0, -0.13); m.twin.position.set(0.05, 0.06, 0.16); m.twin.rotation.set(0, 1.1, 0); }
   FALLEN.push({ m, t: 0, front, clip: Math.random() < 0.5 ? 'death' : 'deathM', rate: rand(1.25, 1.6), floor, vy: 0, v: dir.clone().setY(0).normalize().multiplyScalar(rand(0.7, 1.3)), P0: m.P.map(p => p.clone()), W0: m.W.map(q => q.clone()), gv: V3(dir.x * 1.2 + rand(-0.6, 0.6), rand(0.6, 1.6), dir.z * 1.2 + rand(-0.6, 0.6)), gw: rand(-3, 3), gy: gun.rotation.y });
 }
 function updateDebris(dt) {

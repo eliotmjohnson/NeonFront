@@ -29,7 +29,7 @@ const SPACE = {
 };
 const KIND = { explode: 'boom', lance: 'boom', farboom: 'boom', orbital: 'warn', beep: 'warn', step: 'step', impact: 'small', ricochet: 'small', throw: 'small', whiz: 'small' };
 // What a gun turns into far away, and how hard firing it pushes other sounds down (dB).
-const FAR_OF = { rifle: 'farrifle', kodiak: 'farheavy', wasp: 'farsmg', hornet: 'farsmg', shotgun: 'farshotgun', rebound: 'farshotgun', bastion: 'farheavy', cyclone: 'farheavy', longbow: 'farsniper', lancer: 'farsniper', sidearm: 'farpistol', judge: 'farpistol', judgebig: 'farsniper' };
+const FAR_OF = { rifle: 'farrifle', kodiak: 'farheavy', wasp: 'farsmg', ember: 'farrifle', gemini: 'farsmg', hornet: 'farsmg', shotgun: 'farshotgun', rebound: 'farshotgun', bastion: 'farheavy', cyclone: 'farheavy', longbow: 'farsniper', lancer: 'farsniper', sidearm: 'farpistol', judge: 'farpistol', judgebig: 'farsniper' };
 const HEAVY = { shotgun: 6, rebound: 5, longbow: 8, lancer: 5, judge: 5, judgebig: 8, kodiak: 4, bastion: 4 };
 const MAX_VOICES = 52, SOUND_SPEED = 343;
 

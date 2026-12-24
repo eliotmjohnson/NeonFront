@@ -15,6 +15,8 @@ function handTurn(palm, fing) { const e = new THREE.Euler().setFromRotationMatri
   const forearm = s => { const b = new GunBuilder(); b.frame = new THREE.Matrix4().makeBasis(V3(1, 0, 0), V3(0, 0, 1), V3(0, -1, 0)).setPosition(0, 0, 28.5); foreArmor(b, ARMOR_FP, C, side[s]); b.tint = C.dark; b.tube(ARMOR_FP, [0, 0, -31], [[0, 3], [2, 3.3], [30, 4.8], [48, 5.4]], 'u', 18); const m = new THREE.Mesh(b.merged(), ARMOR_FP); m.rotation.z = side[s] * 0.8; const g = new THREE.Group(); g.add(m); return g; };   // rolled so the painted plate and its light face you
   fit(VM.lh, 'l', LH_PALM, LH_FING, V3(0, -0.02, -0.075), V3(0, 0, 0), [0.75, 1.0, 0.7], { thumb: 0.35 });
   fit(VM.rh, 'r', V3(-1, 0, 0), V3(-0.05, 0.02, -1), V3(0, -0.018, -0.07), V3(0.014, 0.005, 0), [0.95, 1.35, 0.9], { trigger: 0.78, thumb: 0.6 });
+  // With a gun in each hand the left one is the right one's mirror image.
+  VM.lg = new THREE.Group(); VM.root.add(VM.lg); VM.lg.visible = false; fit(VM.lg, 'l', V3(1, 0, 0), V3(0.05, 0.02, -1), V3(0, -0.018, -0.07), V3(-0.014, 0.005, 0), [0.95, 1.35, 0.9], { trigger: 0.78, thumb: 0.6 });
   VM.larm.add(forearm('l')); VM.rarm.add(forearm('r'));
   // The frag, held upright in the left hand, with its forearm.
   const h = fit(VM.gren, 'l', V3(1, 0, 0.25), V3(0.25, 0.12, -1), V3(0, -0.018, -0.082), V3(-0.024, -0.006, 0.004), [0.8, 1.1, 0.8], { thumb: 0.5 }), fa = forearm('l'); fa.position.copy(h.position); fa.lookAt(V3(-0.1, -0.3, 0.25)); VM.gren.add(fa);

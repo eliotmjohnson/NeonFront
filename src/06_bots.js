@@ -135,7 +135,7 @@ class Bot extends Combatant {
     const sh = tr * tr, f = gameTime * 22, q = this.P ? this.P.q.phase : 0;
     return dirFrom(this.yaw + D2R(2.6) * sh * smoothNoise(f, 7.9 + q), this.pitch + D2R(3.2) * sh * smoothNoise(f, 1.3 + q), out);
   }
-  muzzlePos(out = V3()) { this.model.group.updateMatrixWorld(true); return this.model.root.localToWorld(out.copy(this.model.muzzle)); }
+  muzzlePos(out = V3()) { this.model.group.updateMatrixWorld(true); return this.model.root.localToWorld(this.model.dual ? twinMuzzle(this.model, this.side, out) : out.copy(this.model.muzzle)); }
   // Your gun's spread: hip vs sights, moving, in the air, crouched, prone, and bloom from firing.
   spreadDeg() {
     const w = this.weapon, a = this.adsA; let s = lerp(w.hip, w.ads, a);
@@ -531,7 +531,7 @@ class Bot extends Combatant {
     const T = gameTime, sl = T < this.slideUntil, a = this.adsA || 0, sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
     this.airA = approach(this.airA || 0, this.onGround || sl ? 0 : 1, dt * 8); this.slA = approach(this.slA || 0, sl ? 1 : 0, dt * 9); this.runA = approach(this.runA || 0, this.sprinting && !sl ? 1 : 0, dt * 7);
     poseSoldier(m, { sp: this.onGround ? sp : 0, vx: this.vel.x * cs - this.vel.z * sn, vz: -this.vel.x * sn - this.vel.z * cs, crouch: this.pC, prone: this.pP, slide: this.slA, air: this.airA, ads: a * a * (3 - 2 * a), run: this.runA,
-      pitch: this.pitch, rl: this.reloading ? this.reloadProgress() : 0, kick: Math.max(0, 1 - (T - this.flashT) / 0.1), hurt: Math.max(0, 1 - (T - (this.hurtAt ?? -9)) / 0.25) }, dt);
+      pitch: this.pitch, side: this.side, heat: this.heatA(), rl: this.reloading ? this.reloadProgress() : 0, kick: Math.max(0, 1 - (T - this.flashT) / 0.1), hurt: Math.max(0, 1 - (T - (this.hurtAt ?? -9)) / 0.25) }, dt);
     const pos = Math.sin(this.walk) >= 0;
     // Footsteps: you hear enemies when they're close (heavier, louder when sprinting), without them taking over;
     // teammates and your own are almost silent.

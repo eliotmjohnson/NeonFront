@@ -15,11 +15,11 @@ class Combatant {
     this.nextFire = 0; this.reloading = false; this.reloadStart = 0; this.reloadEnd = 0; this.switchReady = 0;
     this.grenades = 2; this.nextThrow = 0; this.nextMelee = 0;
     this.rosterIndex = -1;
-    this.spin = 0; this.chargeT = -1;
+    this.spin = 0; this.chargeT = -1; this.side = 0;   // side: which of two guns fires next (0 right, 1 left)
   }
   get weapon() { return this.weapons[this.cur]; }
   get mag() { return this.ammo[this.cur]; }
-  give(list) { this.weapons = list; this.ammo = list.map(w => ({ mag: w.mag, reserve: w.reserve })); this.cur = 0; this.spin = 0; this.chargeT = -1; }
+  give(list) { this.weapons = list; this.ammo = list.map(w => ({ mag: w.mag, reserve: w.reserve })); this.cur = 0; this.spin = 0; this.chargeT = -1; this.side = 0; }
   eyePos(out = V3()) { return out.set(this.pos.x, this.pos.y + this.eye, this.pos.z); }
   aimDir(out = V3()) { return dirFrom(this.yaw, this.pitch, out); }
   muzzlePos(out = V3()) { return this.eyePos(out).addScaledVector(this.aimDir(tmpV2), 0.6); }
@@ -61,8 +61,9 @@ class Combatant {
     if (this.health < this.maxHealth && gameTime - this.lastDamage > 4) this.health = Math.min(this.maxHealth, this.health + 45 * dt);
     if (this.reloading && gameTime >= this.reloadEnd) {
       const a = this.mag, take = Math.min(this.weapon.mag - a.mag, a.reserve);
-      a.mag += take; a.reserve -= take; this.reloading = false;
+      a.mag += take; if (!this.weapon.heat) a.reserve -= take; this.reloading = false;
     }
+    this.tickHeat();
     if (this.pos.y < -20) this.die(null, false, 'THE VOID');
   }
 
@@ -70,6 +71,7 @@ class Combatant {
     if (this.dead || this.reloading) return;
     const a = this.mag; if (a.mag >= this.weapon.mag || a.reserve <= 0) return;
     this.reloading = true; this.reloadStart = gameTime; this.reloadEnd = gameTime + this.weapon.reload;
+    if (this.weapon.heat) { this.startVent(); return; }
     this.isPlayer ? play2D('reload') : playAt('reload', this.pos, 1, rand(0.96, 1.04), 30, { threat: this.team !== viewTeam() });
   }
   switchTo(i) {
@@ -79,6 +81,23 @@ class Combatant {
     this.onSwitch?.();
   }
 
+  // Guns that run on heat: `mag` counts down as the heat goes up, in fractions while it cools. At 0 it's overheated: `over` is when it may
+  // fire again, whatever you do meanwhile (put away, it cools off by itself). Venting early lets the heat out bit by bit, so you can stop halfway.
+  tickHeat() {
+    const T = gameTime, dt = clamp(T - (this.heatT ?? T), 0, 0.1); this.heatT = T;
+    for (let i = 0; i < this.weapons.length; i++) {
+      const w = this.weapons[i], a = this.ammo[i]; if (!w.heat) continue;
+      if (a.over) { if (T >= a.over && !(i === this.cur && this.reloading)) { a.over = 0; a.mag = w.mag; } continue; }
+      if (a.mag > 0 && T > (a.coolAt || 0)) a.mag = Math.min(w.mag, a.mag + dt * w.mag / (i === this.cur && this.reloading ? w.reload * 0.85 : w.coolT));
+    }
+  }
+  startVent() {   // reloadStart is set; overheated or by choice
+    const w = this.weapon, a = this.mag; if (a.mag <= 0 && !a.over) a.over = gameTime + w.empty;
+    this.reloadEnd = a.over ? Math.max(a.over, gameTime + 0.35) : gameTime + w.reload; a.coolAt = gameTime + 0.1;
+    const s = a.over ? 'overheat' : 'vent'; this.isPlayer ? play2D(s) : playAt(s, this.muzzlePos(), 1, rand(0.96, 1.04), 40, { threat: this.team !== viewTeam() });
+  }
+  heatA() { const w = this.weapon, a = this.mag; return !w || !w.heat ? 0 : a.over ? clamp((a.over - gameTime) / w.empty, 0, 1) : clamp(1 - a.mag / w.mag, 0, 1); }
+  venting() { return this.reloading && !!this.weapon.heat; }
   // Working the bolt between shots: no scope, no shooting.
   bolting() { return this.weapon.mode === 'bolt' && this.mag.mag > 0 && gameTime > this.lastFire + 0.22 && gameTime < this.nextFire - 0.12; }
   // Spinning barrels: up to speed while wanted, winding down after. Heard by everyone near.
@@ -100,7 +119,7 @@ class Combatant {
     const R = { fired: false, hit: false, kill: false, head: false, dmg: 0, charged: false };
     if (this.dead || gameTime < this.nextFire || gameTime < this.switchReady || this.reloading) return R;
     const w = this.weapon, a = this.mag;
-    if (a.mag <= 0) {
+    if (a.mag <= 0 || a.over) {
       this.nextFire = gameTime + 0.25;
       if (a.reserve > 0) this.startReload(); else if (this.isPlayer) play2D('empty');
       return R;
@@ -110,7 +129,8 @@ class Combatant {
     // Steady fire rate whatever the frame rate: during a burst the next shot is timed from when this one was DUE,
     // not from the frame it happened to land on (otherwise 60 fps turns 85 ms into 100 ms, and it drifts with fps).
     const due = this.nextFire, inBurst = due > 0 && gameTime - due < Math.min(w.interval, 0.05);
-    a.mag -= charged ? w.chargeCost : 1; this.nextFire = (inBurst ? due : gameTime) + w.interval * (charged ? 1.8 : 1);
+    a.mag -= charged ? w.chargeCost : 1; this.nextFire = (inBurst ? due : gameTime) + (w.heat ? lerp(w.interval, w.hot, this.heatA()) : w.interval) * (charged ? 1.8 : 1);
+    if (w.heat) { a.coolAt = gameTime + w.cool; if (a.mag < 0.5) { a.mag = 0; a.over = gameTime + w.empty; } } if (w.dual) this.side ^= 1;
     this.lastFire = gameTime; R.fired = true; this.shieldUntil = 0;
     this.shotLate = inBurst ? gameTime - due : 0;   // how far past its exact time this shot landed (frame granularity)
     const o = this.eyePos(), aim = this.aimDir(), muzzle = this.muzzlePos(), spread = THREE.MathUtils.degToRad(Math.max(0, this.spreadDeg()));
