@@ -36,7 +36,7 @@ window.__layout = () => {
 window.__physics = () => {
   const o = {}; let rays = 0, wrong = 0, badN = 0; const ex = [];
   while (rays < 1500) { const [x, y] = cells[Math.floor(rnd() * cells.length)], p = MAP.toWorld(x, y); p.x += R(-1.4, 1.4); p.z += R(-1.4, 1.4); p.y = MAP.floorAt(p.x, p.z) + R(0.2, 2.6); if (solidAt(p.x, p.y, p.z)) continue; const a = R(0, 6.283), e = R(-0.7, 0.7), d = V3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)), t = rayWorld(p, d, 14);
-    let m = Infinity; for (let s = 0; s < 14; s += 0.01) if (solidAt(p.x + d.x * s, p.y + d.y * s, p.z + d.z * s)) { m = s; break; } rays++;
+    let m = Infinity, r0 = 1e9; for (let s = 0; s < 14; s += 0.01) { const X = p.x + d.x * s, Y = p.y + d.y * s, Z = p.z + d.z * s, r1 = MAP.roofAt(X, Z); if (solidAt(X, Y, Z) || (s && r0 < 1e3 && r1 < r0 && Y > r1)) { m = s; break; } r0 = r1; } rays++;   /* between a higher and a lower roof the wall is closed */
     if (!(t === m || Math.abs(t - m) < 0.0101)) { const T = Math.min(t, 14), near = [-0.004, 0.004, 0.02].some(u => solidAt(p.x + d.x * (T + u), p.y + d.y * (T + u), p.z + d.z * (T + u))); if (!(t < m && near) && !(m === Infinity && t > 13.98) && !(t === Infinity && m > 13.98)) { wrong++; if (ex.length < 4) ex.push([[p.x, p.y, p.z].map(v => +v.toFixed(2)), +t.toFixed(2), +m.toFixed(2)]); } }
     if (t < 14) { const n = hitNormal(p, d, t); if (Math.abs(n.length() - 1) > 1e-3 || n.dot(d) > 1e-4) badN++; } }
   Object.assign(o, { rays, wrong, badN, ex });

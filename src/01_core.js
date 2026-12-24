@@ -370,6 +370,7 @@ function shapeBlocks() {
 }
 // The outline of a block seen from above, going round it once: [[x, z], ...].
 function blockPoly(b) {
+  if (b.poly) return b.poly;   // a map's own outline (its shape())
   if (b.tank) { const x = (b.minx + b.maxx) / 2, z = (b.minz + b.maxz) / 2; return Array.from({ length: 16 }, (_, i) => [x + 1.2 * Math.cos(i / 8 * Math.PI), z + 1.2 * Math.sin(i / 8 * Math.PI)]); }
   return [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sx, sz]) => { const c = b.corners?.find(q => q.sx === sx && q.sz === sz); if (!c) return [[sx > 0 ? b.maxx : b.minx, sz > 0 ? b.maxz : b.minz]]; const v = cornerPts(b, c); return sx * sz > 0 ? v : v.reverse(); });
 }
