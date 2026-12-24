@@ -17,7 +17,7 @@ important changes or a lesson is learned, add it here (especially to "Things to 
   `.githooks/` (`git config core.hooksPath .githooks`, set on this Mac): pre-commit runs `tools/build.py` and adds
   `index.html` to every commit; pre-push to `main` rebuilds and refuses if the committed `index.html` is stale.
 - Syntax check: `cat src/0*.js > /tmp/all.mjs && node --check /tmp/all.mjs`.
-- `#map=spire&mode=hp` (maps: skydock, spire, zenith) in the URL picks the map and mode. three.js comes from the CDN, so the game needs internet.
+- `#map=spire&mode=hp` (maps: skydock, spire, zenith, asteroid, dreadnought, tether, undercity) in the URL picks the map and mode. three.js comes from the CDN, so the game needs internet.
 - No machine learning any more (removed 2026-12-21 at Eliot's request: he didn't want to train bots, and had the
   backup patch and recordings deleted). The old neural Trained tier survives only in git history (`d269a88`).
 
@@ -99,14 +99,19 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
   (`hpObjective`; anchors come from the bot's plan via `bot.hpAnchor`).
 - Spectate shows each bot's playstyle, rank and current plan.
 
-## Weapons (2026-12-22): 6 categories, 12 guns, loadout = primary + pistol
+## Weapons (2026-12-22): 6 categories, 14 guns (Ember and Gemini added 2026-12-23), loadout = primary + pistol
 Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild; LMGs differ in firing style; snipers bolt-action + marksman.
-- AR VX-9 `rifle`, Kodiak · SMG Wasp-7, Hornet · shotgun ARC-12 `scatter`, Rebound (pellets bounce twice) · LMG Bastion, Cyclone (0.65 s
+- AR VX-9 `rifle`, Kodiak, Ember · SMG Wasp-7, Hornet, Gemini · shotgun ARC-12 `scatter`, Rebound (pellets bounce twice) · LMG Bastion, Cyclone (0.65 s
   spin-up, aiming keeps it spinning) · sniper Longbow (full-screen scope, sway, hold breath with Shift / L-stick), Lancer (scope on the gun) ·
   pistol P-20 `sidearm`, Judge (tap, or hold 0.7 s for a 120 damage shot that costs 2 rounds and hums). All numbers and modes: `WEAPONS` in `01_core.js`.
 - Hit zones (`zoneAt`: head, chest, torso, arm, leg; by where the shot passes closest to the body's middle) only matter for guns with `zones`:
   Longbow kills on any torso or head hit, not arms or legs; Lancer only on upper chest or head. Both weaken with range (Longbow one-shots to
   ~90 m, Lancer's chest shot to ~40 m). The VX-9 is unchanged on purpose (so was the ARC-12, until Eliot found shotguns only worked point-blank).
+- **Ember** (`heat: true`; Eliot: an AR that overheats): no magazine. `mag` counts down as heat: 28 shots in a row lock it for 2.2 s (`over`), reload vents early in 1.1 s; hotter = faster fire. `tickHeat`, `startVent`,
+  `venting`, `heatLook`. Everyone near hears it vent, so bots may react to it (wall-hack test knows). Bots vent in cover and stop short of overheating, better with rank.
+- **Gemini** (`dual: true`; Eliot: dual wield): left and right in turn (`side`, `G.pair`, `twinMuzzle`); aiming only tightens the spread, no zoom. 18 damage, fades from 12 m, loses clearly beyond 22 m on purpose
+  (`closeOnly(w)`). Its hit tick comes 22 ms after the shot (others 45), to fit between shots.
+- Three guns in a loadout row need the narrow phone rules in `shell.html`. K/D at rank 0.5: Ember ~1.0, Gemini ~0.83. Their sounds are not picked yet: three ideas each in `ALTS`, idea A is in the game.
 - Each gun has its own move speed (0.92-1.06), aim time, swap time, reload times. Loadout screen (`openLoadout`, `LOAD`): menu, pause, or L / d-pad left
   while down; saved in `settings.primary/pistol`; used from the next spawn (at once during the countdown).
 - **New guns must look like the old ones** (Eliot, said twice): same `GunBuilder` parts and `GUN_MAT`, rails, screws, neon strips, ~2,300-7,400
@@ -224,7 +229,15 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - Small props stacked in rows read as brick from a distance; use a few big ones. Match pictures: `tests/matchshots.py`.
 - The sections below add detail about surfaces, guns and soldiers; where they differ, this one is right.
 
-## Adding a map (groundwork 2026-12-23, for Asteroid, Undercity, Dreadnought and Tether)
+## The four new maps (2026-12-23; Eliot's choices), all the same under a half turn, five hills each
+- **Asteroid** (just "Asteroid", his wish): a mine cut into a rock near Zenith. Stepped pit with a drill rig, winding tunnels, crystal cavern, refinery, rail depot, two open landing pads. Zenith and its warship in the sky;
+  from Zenith you see one far asteroid with mine lights (`farAsteroid`). Irregular rock outlines: `b.poly`.
+- **Dreadnought**: inside Zenith's warship. Hangar across the middle, open to space on both sides (a fall kills), bridge north (red), engineering south (cyan), control decks at +2.5 m.
+- **Tether**: round, on top of a megatower: outer ring, anchor ring (+1.25 m), core on an island in an open shaft. The longest views (up to ~70 m).
+- **Undercity**: rainy night market under Skydock; canals, metro platforms, shops you fight through. Short views, the darkest map.
+- Bots, physics and light cost more on maps with height: ~14-17 ms per game second against 12 on Skydock (was 30 before `blocksNear`).
+
+## Adding a map (groundwork 2026-12-23)
 - **Two files per map**: `src/00m_<id>.js` = layout (`MAP_FILES.<id> = {...}`, same fields as the maps in `01_core.js`, plus `theme: '<id>'`), `src/02u_<id>.js` = looks (`THEMES.<id> = {...}`, also
   `LOOKS.<id>`, `PALETTE.<id>`, `GLOSS.<id>`, `GRADES.<id>`, `CORNERS.<id>`; the reverb is `THEMES.<id>.room`, as in `ROOMS`). Shared files stay untouched, or a map's change shows up on every map. The menu button, minimap and tests pick a new map up by themselves.
   `tests/provemap.js` is the shortest full example. The file name decides the load order: `02u_` can use everything in 00-02 at load, later files only inside functions.
@@ -234,6 +247,9 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   through (for mostly roofed maps). Reverb: `tight` under a roof, `wide` in the open.
 - **Looks** (list of what a theme can set: above `themeNow` in `02_render.js`): `models(K, X, M)` replaces walls, cover, ledges and roofs (`standardModels` for the parts you don't draw), `scenery()`, `update(dt)`, `signs()`, `sky`, `sun`. Helpers: `eachSide`, `eachFacet`, `eachLedge`,
   `roofSlabs`, `rampMeshes` (already drawn), `buildVista(id)` (another map as scenery), `emitLight` for everything that glows, `instanced`, `GunBuilder`-style `PartKit`. New lit materials: `giLit`. Models may stand out at most 5 cm from what's solid.
+- More theme options (list above `themeNow`): `plain` / `trim: false` (no standard light strips), `pod(K, X, b, theme)` (own cover; return false to leave one to `podParts`), `aboard` (no passing warship), `scenery` may be a
+  generator (`yield` keeps the loading screen moving). On blocks: `b.bare` (no strips), `b.slim` (lets light past), `b.poly` (own outline).
+- Between a high roof and a lower one the wall is closed for shots, grenades and bodies; tests that march rays must know it too.
 - **`shape(b, tools)`** on the map gives blocks their own form (cut away only; return true when decided).
 - **Tests**: `tests/maps.py <id> --shots` (layout, physics, ramps, cameras, bots, pictures); `NF_MAPS="<id>" ` before any test that goes through all maps limits it to those; `tests/same.py` proves the other maps didn't change (`--save` first, on the old build).
 
@@ -370,7 +386,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `00z_assets.js` | Unpacks them: `MODEL_MAPS`, `assetGeo` |
 | `00m__maps.js`, `00m_<id>.js` | Maps with files of their own: layouts |
 | `02u_<id>.js` | Their looks |
-| `01_core.js` | Settings, weapons, maps (Skydock, Spire, Zenith), collision, pathfinding (`findPath` with cost, jump links) |
+| `01_core.js` | Settings, weapons, maps (Skydock, Spire, Zenith; the rest in `00m_*`), collision, pathfinding (`findPath` with cost, jump links) |
 | `01t_surfaces.js` | Map surfaces drawn in code: colour, normal and roughness maps, wear, baked corner shading |
 | `02_gi.js` | Baked light: `giLit`, `emitLight` |
 | `02_post.js` | Corner shading, bloom, filmic curve, colour grade per map |
@@ -445,6 +461,11 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; the full suite before shipping.
 
 ## Things to remember
+- A frame cost page that sets `game.state` by hand leaves the first-person hands frozen across the screen: `vmPass.enabled = false`, and look at a picture of what was timed. Widest views with 11 soldiers, no gun, High
+  (2026-12-23): Undercity 14.3 ms, Skydock 13.6, Spire 13.3, Dreadnought 12.0, Asteroid 11.6, Tether 10.2, Zenith 9.3.
+- Anything done per body per frame must not go through all `BLOCKS`: `blocksNear(x, z)` gives the few that can touch (same order, same answers; cut bot cost by ~40% on every map). `NEAR_BLOCKS` is emptied when blocks change.
+- `same.py` compares pictures only fairly because it reseeds the random numbers before the light bake and the sky; without that, adding a gun shifted the random city and every picture "differed".
+- Several agents at once: each in its own worktree with its own two map files; the conflicts were only in shared one-liners and tests. `index.html` is rebuilt, never merged.
 - "Running" doesn't mean you hear it: an overloaded audio thread reports `running` at 1% speed. Compare `currentTime` with the real clock. Look for what grows over a match, not only at one moment.
 - `hurtPass.enabled` does nothing (the damage screen is part of the final shader): to hide it, set `uHurt` and `uHit` to 0.
 - A screenshot taken right after resizing the page can be black (the canvas is emptied and redrawn): wait ~250 ms, and read pixels before believing a black frame.
@@ -499,9 +520,11 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - The project is a git repo (since 2026-12-20); commit before big rewrites. Old pre-git copy: `../NeonFront-backup-2026-12-20-preneural`.
 
 ## Planned next
+- New maps, still to check: longer bot matches (`botstats`, `jitter`, `soak`), first-shooter rate on Undercity (57% of 47 fights), long fights on Dreadnought, Gemini balance, Low / Medium / Ultra and phone layout.
 - Live since 2026-12-23, at his word: graphics overhaul and reshaped maps, then phone support, the androids and reshaped guns, the loading screen and the loadout changes.
 - Eliot plays a match with the final sounds and levels: does the grenade beep warn him in time, is his own gun too dominant?
-- Eliot plays the 12 guns and the bots that carry them, above all the reworked shotguns (is one-shot to ~12 m too much against a person?).
+- Not live yet: four maps, Ember, Gemini (branch `new-maps`). Eliot plays them, picks the two guns' sounds on the sound board, then says whether it goes live.
+- Eliot plays the 14 guns and the bots that carry them, above all the reworked shotguns (is one-shot to ~12 m too much against a person?).
 - Eliot plays the new brain at several difficulties; tune from what feels off.
 - Bot-vs-bot hit rate ~44% (above online ~20-35%), but bots move more predictably than people; judge from Eliot's
   playtests how lethal they feel against him before adding error (only human sources: reaction, hand noise, flinch).
