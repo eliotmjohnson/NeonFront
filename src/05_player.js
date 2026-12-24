@@ -204,6 +204,7 @@ class Player extends Combatant {
     // the mag ran dry (auto-reload), the reload plays out in full instead of cutting off the moment a round is in.
     if (this.ra && !input.fire) this.ra.trigUp = true;
     if (input.fire && !held && this.ra && this.ra.trigUp && !this.ra.cancelT && this.mag.mag > 0 && !this.sprint) cancelPlayerReload(this);
+    if (input.fire && !held && this.weapon.heat && this.ra && !this.reloading && !this.ra.cancelT && !this.sprint) cancelPlayerReload(this);   // the Ember fires again the moment it has cooled, even with the trigger held
     tickPlayerReload(this, T);
     if (this.weapon.mode === 'charge') this.chargeFire(T, held, P);
     else if (input.fire && !held && !(this.ra && !this.ra.cancelT) && (this.weapon.auto || !this.consumed)) {

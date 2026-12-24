@@ -27,6 +27,8 @@ hook='''window.__wallhack = (mode, secs) => {
     if (sp > 1.2 && ENTITIES.some(t => t.team === team && !t.dead && t.pos.distanceTo(e.pos) < 28)) return 'footsteps';
     /* a spinning Cyclone or a charging Judge can be heard (you hear it too, up to 35-40 m) */
     if ((e.charging() || e.spin > 0.3) && ENTITIES.some(t => t.team === team && !t.dead && t.pos.distanceTo(e.pos) < 23.5)) return 'spin-up / charge hum';
+    /* an Ember letting its heat out hisses (you hear that up to 40 m) */
+    if (e.venting() && ENTITIES.some(t => t.team === team && !t.dead && t.pos.distanceTo(e.pos) < 23.5)) return 'venting';
     return null;
   }
   const origNote = noteEnemy;

@@ -627,7 +627,7 @@ function showStop() { GUN_SHOW.value = 0; vmScene.environmentIntensity = 1; show
 function lookGun(id) {
   if (game.state !== 'loadout') return;
   if (SHOW.id !== id) {
-    showBack(); const g = gunVM(id); SHOW.id = id; SHOW.g = g; SHOW.pivot.add(g.group); g.group.visible = true; if (g.pair) g.pair.forEach((q, i) => { q.mag.visible = true; q.slide.position.z = q.slideZ; q.o.position.set(i ? 0.05 : -0.05, i ? -0.045 : 0.045, i ? 0.045 : -0.045); q.o.rotation.set(0.1, i ? 0.1 : -0.1, 0); });   // one behind the other, so you see both
+    showBack(); const g = gunVM(id); SHOW.id = id; SHOW.g = g; SHOW.pivot.add(g.group); g.group.visible = true; if (g.pair) g.pair.forEach((q, i) => { q.mag.visible = true; q.slide.position.z = q.slideZ; q.o.position.set(i ? 0.05 : -0.05, i ? -0.05 : 0.05, i ? 0.085 : -0.085); q.o.rotation.set(0.1, i ? 0.1 : -0.1, 0); });   // one behind the other, so you see both
     if (!g.box) { SHOW.pivot.rotation.set(0, 0, 0); SHOW.pivot.scale.setScalar(1); SHOW.pivot.position.set(0, 0, 0); SHOW.root.updateMatrixWorld(true); g.group.position.set(0, 0, 0); const b = new THREE.Box3().setFromObject(g.group).applyMatrix4(SHOW.root.matrixWorld.clone().invert()); g.box = { c: b.getCenter(V3()), l: b.max.z - b.min.z }; }
   }
   const w = WEAPONS[id], mine = WEAPONS[settings[w.slot]], same = mine === w, A = gunBars(w), B = gunBars(mine);

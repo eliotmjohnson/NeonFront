@@ -129,7 +129,7 @@ class Combatant {
     // Steady fire rate whatever the frame rate: during a burst the next shot is timed from when this one was DUE,
     // not from the frame it happened to land on (otherwise 60 fps turns 85 ms into 100 ms, and it drifts with fps).
     const due = this.nextFire, inBurst = due > 0 && gameTime - due < Math.min(w.interval, 0.05);
-    a.mag -= charged ? w.chargeCost : 1; this.nextFire = (inBurst ? due : gameTime) + (w.heat ? lerp(w.interval, w.hot, this.heatA()) : w.interval) * (charged ? 1.8 : 1);
+    a.mag -= charged ? w.chargeCost : 1; this.nextFire = (inBurst ? due : gameTime) + (w.heat ? lerp(w.interval, w.hot, this.heatA() ** 0.75) : w.interval) * (charged ? 1.8 : 1);
     if (w.heat) { a.coolAt = gameTime + w.cool; if (a.mag < 0.5) { a.mag = 0; a.over = gameTime + w.empty; } } if (w.dual) this.side ^= 1;
     this.lastFire = gameTime; R.fired = true; this.shieldUntil = 0;
     this.shotLate = inBurst ? gameTime - due : 0;   // how far past its exact time this shot landed (frame granularity)

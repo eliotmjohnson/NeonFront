@@ -25,8 +25,8 @@ const PLAYSTYLES = {
 // The guns each playstyle likes. Every match each bot rolls one of them plus a pistol and keeps both (at most one Longbow per
 // team, and no two of the same gun on a team while the playstyle leaves another choice).
 const STYLE_GUNS = {
-  slayer: ['wasp', 'hornet', 'rifle', 'kodiak'], flanker: ['wasp', 'hornet', 'scatter', 'rebound'], objective: ['rifle', 'kodiak', 'hornet', 'scatter', 'rebound'],
-  support: ['rifle', 'kodiak', 'bastion', 'lancer'], anchor: ['bastion', 'cyclone', 'lancer'], lurker: ['longbow', 'lancer', 'kodiak'],
+  slayer: ['wasp', 'hornet', 'gemini', 'rifle', 'kodiak', 'ember'], flanker: ['wasp', 'hornet', 'gemini', 'scatter', 'rebound'], objective: ['rifle', 'kodiak', 'ember', 'hornet', 'scatter', 'rebound'],
+  support: ['rifle', 'kodiak', 'ember', 'bastion', 'lancer'], anchor: ['bastion', 'cyclone', 'lancer'], lurker: ['longbow', 'lancer', 'kodiak'],
 };
 const GUN_CAP = { longbow: 1 };
 function rollGuns(P, taken = []) {

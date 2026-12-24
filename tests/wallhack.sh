@@ -53,6 +53,7 @@ check() { echo "$sc" | grep -q "$1" && echo "PASS scenario: $2" || { echo "FAIL 
 check "still enemy 6 m behind, silent -> noticed: false" "silent enemy standing behind a bot goes unnoticed"
 check "same enemy walking -> noticed: true" "same enemy walking is heard"
 check "same enemy firing -> noticed: true" "same enemy firing is heard"
+check "same enemy venting an Ember -> heard: true" "an Ember letting its heat out is heard"
 check "known enemies before any contact: 0, hill enemy guess: null" "a team with no contact knows nothing"
 check "team knows 2 enemy" "gunfire pings the shooter like the minimap"
 echo "$sc" | grep "guess off by" | sed 's/^/INFO: /'

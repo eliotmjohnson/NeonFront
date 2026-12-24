@@ -185,6 +185,11 @@ Object.assign(Bot.prototype, {
     if (!e || !E || E.e !== e || e.dead || T < E.react || E.mode === 'react') { this.burstLeft = 0; this.firing = false; return; }
     const d = e.pos.distanceTo(this.pos);
     if (d < 1.7 && E.knife) { const R = this.tryMelee(); if (R && R.hit) this.noteHit(R, false); return; }
+    // The Ember nearly at its limit: disciplined players let go in time and vent, or draw the pistol up close, unless one more burst wins it.
+    // The rest hold on until it locks. Decided once per fight, by the heat they see and the hits they've landed.
+    if (w.heat && !this.reloading && this.mag.mag > 0 && this.mag.mag <= lerp(2, 5, A.discipline) && 100 - E.dealt > w.dmg * 2 && E.hot === undefined) {
+      E.hot = chance(A.discipline * 1.05); if (E.hot) { if (d < 14 && chance(A.sense) && this.swapTo(1, 'too-hot')) return; this.startReload(); botAct('vent', 'before-it-locks'); this.firing = false; return; }
+    }
     // Dry in the middle of a fight: the pistol is faster than any reload. Weaker players just reload.
     if (this.mag.mag === 0 && this.cur === 0 && d < 20 && !E.dryCheck) { E.dryCheck = true; if (chance(lerp(0.15, 0.95, A.sense)) && this.swapTo(1, 'empty-in-fight')) return; }
     if (this.mag.mag === 0) { if (!this.reloading) this.startReload(); this.firing = false; return; }

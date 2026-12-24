@@ -286,7 +286,7 @@ class Bot extends Combatant {
     // Jumping the void: good movers treat it as a shortcut, weak ones take the walkway when there is one.
     const jk = lerp(4, 0.8, this.ab.tech);
     // Short guns also keep off wide open ground, where every other gun beats them.
-    const shy = tac && this.weapons[0].ideal < 10 ? { shotgun: 1.6, smg: 0.3 }[this.weapons[0].cat] : 0, grid = tac ? shy ? dangerGrid(this.team).map((v, i) => v + EXPOSED[i] * shy) : dangerGrid(this.team) : null;
+    const shy = tac && this.weapons[0].ideal < 10 ? closeOnly(this.weapons[0]) ? 1.6 : 0.3 : 0, grid = tac ? shy ? dangerGrid(this.team).map((v, i) => v + EXPOSED[i] * shy) : dangerGrid(this.team) : null;
     const cells = findPath(sx, sy, gx, gy, grid, tac ? tact * (this.state === 'obj' ? (shy > 1 ? 0.6 : 0.3) : 1) : 0, jk) || (tac ? findPath(sx, sy, gx, gy, null, 0, jk) : null);
     if (!cells) return;
     const pts = cells.slice(1).map(([x, y], i) => {
@@ -490,7 +490,7 @@ class Bot extends Combatant {
     this.gunHands(T, dt);
     this.trigger(T, dt);
     // Reload during lulls (when: 06b_brain.js decides; an empty mag always).
-    if (!this.reloading && this.mag.mag < this.weapon.mag && (this.mag.mag === 0 || (!this.target && this.wantReload))) this.startReload();
+    if (!this.reloading && this.mag.mag < this.weapon.mag && (this.mag.mag === 0 || (!this.target && this.wantReload))) { if (this.weapon.heat) botAct('vent', this.mag.mag === 0 ? 'locked' : this.state === 'cover' ? 'in-cover' : 'lull'); this.startReload(); }
     this.syncModel(dt);
   }
   // Your speeds and acceleration: sprint 8.2 (forward only, not aiming, not right after firing), walk 5.2, aiming 3.2,
@@ -540,6 +540,7 @@ class Bot extends Combatant {
       else playAt('step', this.pos, 1 + clamp(sp / 8, 0, 1) * 0.5, rand(0.8, 0.9), STEP_RANGE, { threat: true });
     }
     this.stepPos = pos;
+    if (this.venting() && T >= (this.steamAt || 0) && !(game.spectate && specVMOn() && specTarget() === this)) { this.steamAt = T + 0.07; puff(this.muzzlePos().addScaledVector(this.aimDir(V3()), -0.22), 0.1, 0.62, 0.55, 0.3, null, 0.8); }   // steam pours out
     if (gameTime - this.flashT < 0.04 && !(game.spectate && specVMOn() && specTarget() === this)) glowAt(this.muzzlePos(), TEAM_COLOR[this.team], 0.3, 0.04, 5);
   }
   remove() { if (this.model) { scene.remove(this.model.group); this.model = null; } }
