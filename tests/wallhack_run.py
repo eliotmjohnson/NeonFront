@@ -1,6 +1,6 @@
 import asyncio, re, subprocess, time, sys
 args=sys.argv[1:]
-MAPH=next(('#map='+m for m in ('spire','zenith') if m in args),'')
+MAPH=next(('#map='+m for m in args if m != 'hp'),'')
 MODE='hp' if 'hp' in args else 'tdm'
 SECS=180
 from playwright.async_api import async_playwright

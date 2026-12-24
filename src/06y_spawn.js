@@ -18,6 +18,7 @@ function rebuildSpawnCandidates() {
     if (c !== '.' && c !== 'a' && c !== 'b') continue;
     let ok = !(MAP_DEF.noSpawn || []).some(([x1, y1, x2, y2]) => x >= x1 && x <= x2 && y >= y1 && y <= y2);
     for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1; dx++) if (MAP.at(x + dx, y + dy) === '~' || MAP.at(x + dx, y + dy) === 'j') { ok = false; break; }
+    if (RAMPS[MAP_DEF.floor?.[y][x]]) ok = false;   // not on a ramp
     if (ok) SPAWN_CANDIDATES.push({ x, y, p: MAP.toWorld(x, y), lastUsed: -100 });
   }
 }
@@ -104,7 +105,7 @@ function chooseRespawn(r) {
   // Pass 2: line-of-sight safety for the best few (expensive, so only the shortlist).
   const finalists = [];
   for (const it of scored.slice(0, 36)) {
-    _sp.set(it.c.p.x, 1.2, it.c.p.z);
+    _sp.set(it.c.p.x, it.c.p.y + 1.2, it.c.p.z);
     let threat = 0;
     for (const e of enemies) {
       const d = Math.hypot(e.pos.x - _sp.x, e.pos.z - _sp.z); if (d > SPAWN.sightRange) continue;
@@ -139,7 +140,7 @@ function spawnFacing(p, team) {
   const toward = yawTo(p, target);
   let best = toward, bestScore = -1e9;
   for (let k = -3; k <= 3; k++) {
-    const yaw = toward + k * 0.35, d = dirFrom(yaw, 0), o = V3(p.x, 1.6, p.z);
+    const yaw = toward + k * 0.35, d = dirFrom(yaw, 0), o = V3(p.x, (MAP.T ? p.y : 0) + 1.6, p.z);
     const open = Math.min(rayWorld(o, d, 30), 30);
     const sc = open - Math.abs(k) * 2.5;
     if (sc > bestScore) { bestScore = sc; best = yaw; }

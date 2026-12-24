@@ -65,10 +65,11 @@ const ROOMS = {
     tight: { len: 1.3, low: 1.25, high: 0.5, pre: 0.003, ring: 0.03, seed: 41, early: [[0.007, 1], [0.013, 0.9], [0.022, 0.7], [0.035, 0.6], [0.055, 0.5]] },
     wide: { len: 3.2, low: 3.1, high: 0.8, pre: 0.026, ring: 0.014, seed: 53, early: [[0.041, 0.9], [0.073, 0.8], [0.121, 0.6], [0.19, 0.5]] } },
 };
+const roomNow = () => ROOMS[MAP_ID] || themeNow()?.room || ROOMS.skydock;   // on maps with roofs of their own, `tight` is under a roof and `wide` in the open
 const IRS = {};
 // Put this map's rooms in (once per map change).
 function setRooms(ctx) {
-  audio.roomMap = MAP_ID; const R = ROOMS[MAP_ID];
+  audio.roomMap = MAP_ID; const R = roomNow();
   for (const k of ['tight', 'wide']) audio.conv[k].buffer = IRS[MAP_ID + k + ctx.sampleRate] ||= makeIR(ctx, R[k]);
 }
 // Yours: how much goes to the room. The gun itself is the sound; the room is a hint behind it.
@@ -184,12 +185,12 @@ function updateAudio(dt, hurt = 0) {
 }
 // Feel out the space with a few rays a frame, then blend the reverbs and set the wall echoes.
 function senseRoom(rays, now, snap = false) {
-  _aO.copy(camera.position); _aO.y = Math.min(_aO.y, 3);          // above the walls (menu camera) still means "in the arena"
+  _aO.copy(camera.position); _aO.y = Math.min(_aO.y, MAP.floorAt(_aO.x, _aO.z) + 3);          // above the walls (menu camera) still means "in the arena"
   for (let k = 0; k < rays; k++) { const i = echo.i = (echo.i + 1) % 12, a = i * Math.PI / 6, t = rayWorld(_aO, _aD.set(Math.sin(a), 0, Math.cos(a)), 60); echo.d[i] = t === Infinity ? 60 : t; }
   if (audio.roomMap !== MAP_ID) setRooms(audio.ctx);
   if (now < echo.next && !snap) return; echo.next = now + 0.1;
   let mean = 0; for (const d of echo.d) mean += Math.min(d, 30) / 12;
-  const tight = 1 - clamp((mean - 4) / 9, 0, 1), R = ROOMS[MAP_ID], tau = snap ? 0.001 : 0.25;
+  let tight = 1 - clamp((mean - 4) / 9, 0, 1); if (MAP.T) tight = MAP.roofAt(_aO.x, _aO.z) < 1e3 ? 0.6 + tight * 0.4 : tight * 0.35; const R = roomNow(), tau = snap ? 0.001 : 0.25;
   echo.wet = { tight: R.level * Math.sqrt(tight), wide: R.level * Math.sqrt(1 - tight) };
   for (const k in audio.wet) audio.wet[k].gain.setTargetAtTime(echo.wet[k], now, tau);
   echo.taps.forEach((T, k) => {
@@ -201,6 +202,7 @@ function senseRoom(rays, now, snap = false) {
 // How much stands between you and a sound: 0 clear, 0.5 it comes over the top of a wall, 1 fully behind something.
 function occlusion(pos) {
   const c = camera.position; if (lineClear(c, pos)) return 0;
+  if (MAP.T && (MAP.roofAt(c.x, c.z) < 1e3 || MAP.roofAt(pos.x, pos.z) < 1e3)) return 1;
   const y = Math.min(MAP.ceiling - 0.3, Math.max(c.y, pos.y) + 3.4), a = V3(c.x, y, c.z), b = V3(pos.x, y, pos.z);
   return MAP.ceiling > 50 && lineClear(a, b) ? 0.5 : 1;
 }

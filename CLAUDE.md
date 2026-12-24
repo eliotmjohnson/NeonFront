@@ -224,6 +224,19 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - Small props stacked in rows read as brick from a distance; use a few big ones. Match pictures: `tests/matchshots.py`.
 - The sections below add detail about surfaces, guns and soldiers; where they differ, this one is right.
 
+## Adding a map (groundwork 2026-12-23, for Asteroid, Undercity, Dreadnought and Tether)
+- **Two files per map**: `src/00m_<id>.js` = layout (`MAP_FILES.<id> = {...}`, same fields as the maps in `01_core.js`, plus `theme: '<id>'`), `src/02u_<id>.js` = looks (`THEMES.<id> = {...}`, also
+  `LOOKS.<id>`, `PALETTE.<id>`, `GLOSS.<id>`, `GRADES.<id>`, `CORNERS.<id>`; the reverb is `THEMES.<id>.room`, as in `ROOMS`). Shared files stay untouched, or a map's change shows up on every map. The menu button, minimap and tests pick a new map up by themselves.
+  `tests/provemap.js` is the shortest full example. The file name decides the load order: `02u_` can use everything in 00-02 at load, later files only inside functions.
+- **Height**: `floor` rows ('.' 0, `1`-`4` up 1.25 m each, `a`-`d` down 1.25 m each, `^ v < >` ramps that climb that way, at most 1.25 m a cell, nothing on them). `MAP.floorAt(x, z)`, `atFloor(x, h, z)`, `MAP.toWorld(x, y, h)` (h above the floor there),
+  `MAP.pass` (1 walk, 2 only down, 0 no), `fallen(e)`. Never write a height as if the floor were 0. No floor above another floor. `MAP.T` is null on flat maps, which must take exactly the old path (`tests/same.py`).
+- **Roofs**: `roof` rows (`1`-`5`: underside at 3.5 / 5 / 7 / 9 / 12 m measured from 0, 0.6 thick; `roofH` changes them). At least 2.9 m above the floor. Walls under a roof reach up to it. Shots, light, sound and grenades all stop at it; `pierce: true` lets orbital strikes
+  through (for mostly roofed maps). Reverb: `tight` under a roof, `wide` in the open.
+- **Looks** (list of what a theme can set: above `themeNow` in `02_render.js`): `models(K, X, M)` replaces walls, cover, ledges and roofs (`standardModels` for the parts you don't draw), `scenery()`, `update(dt)`, `signs()`, `sky`, `sun`. Helpers: `eachSide`, `eachFacet`, `eachLedge`,
+  `roofSlabs`, `rampMeshes` (already drawn), `buildVista(id)` (another map as scenery), `emitLight` for everything that glows, `instanced`, `GunBuilder`-style `PartKit`. New lit materials: `giLit`. Models may stand out at most 5 cm from what's solid.
+- **`shape(b, tools)`** on the map gives blocks their own form (cut away only; return true when decided).
+- **Tests**: `tests/maps.py <id> --shots` (layout, physics, ramps, cameras, bots, pictures); `NF_MAPS="<id>" ` before any test that goes through all maps limits it to those; `tests/same.py` proves the other maps didn't change (`--save` first, on the old build).
+
 ## Graphics: surfaces (2026-12-21, the "cheap step" towards a PS5 look; all in code, no downloads)
 - `makeSurface` paints colour, height (-> normal map) and roughness together with a fixed seed, for deck/wall/tower/plat/cover.
   Roughness maps multiply `material.roughness` (map average ~0.57), so material values look high on purpose.
@@ -338,6 +351,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   - `tests/audio.py`: runs the real mixer offline: clipping and loudness in bot matches, whether hits / steps / grenades stand out in a firefight, direction, walls,
     distance. In the suite. Saves WAVs to `tests/out/audio/`. "Stands out" compares a sound with what's left over it after ducking, not with the undisturbed mix.
   - `tests/spec.py`: Spectate mode. `tests/hpsim.py`: Hardpoint bot matches.
+- `tests/maps.py`: every map, the same checks; `tests/same.py`: with fixed random numbers, whole matches and pictures of a new build against a saved one; `tests/_maps.py`: the one list of maps.
 - `tests/soldiers.py` (stances, falls, head in the hit area), `tests/mapmodels.py` (nothing stands out of its block), `tests/menus.py`: in the suite. The suite runs 5 tests at a time:
   with more, `audiolive`, `menus` and `opening` time out; rerun those alone before believing a failure.
 - Test output (screenshots saved with a bare file name, clips) goes to `tests/out/` (git-ignored; `_harness.py`
@@ -354,6 +368,8 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `00_sfx.js` | Embedded sound effects (built, don't edit) and their measured loudness |
 | `00_models.js` | Recorded movement, scanned props and textures (built by `tools/models.py`, don't edit) |
 | `00z_assets.js` | Unpacks them: `MODEL_MAPS`, `assetGeo` |
+| `00m__maps.js`, `00m_<id>.js` | Maps with files of their own: layouts |
+| `02u_<id>.js` | Their looks |
 | `01_core.js` | Settings, weapons, maps (Skydock, Spire, Zenith), collision, pathfinding (`findPath` with cost, jump links) |
 | `01t_surfaces.js` | Map surfaces drawn in code: colour, normal and roughness maps, wear, baked corner shading |
 | `02_gi.js` | Baked light: `giLit`, `emitLight` |

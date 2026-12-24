@@ -12,6 +12,7 @@ import argparse, asyncio, json, os, re, sys, glob
 from playwright.async_api import async_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _maps import MAPS, HASHES, few
 from _harness import PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
 
 HOOK = r'''
@@ -133,7 +134,7 @@ async def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--level', default='varied'); ap.add_argument('--secs', type=int, default=300)
     ap.add_argument('--rank', type=float, default=-1, help='every bot the same rank, to compare guns'); ap.add_argument('--gun', default='', help='two flankers per team carry this gun'); ap.add_argument('--only', help='e.g. tdm-skydock'); ap.add_argument('--json', action='store_true'); ap.add_argument('--fair', action='store_true'); a = ap.parse_args()
     open(f'{ROOT}/tests/{PAGE}', 'w').write(page_html()); srv = serve()
-    cfgs = [('tdm', 'skydock'), ('hp', 'skydock'), ('tdm', 'spire'), ('hp', 'spire'), ('tdm', 'zenith'), ('hp', 'zenith')]
+    cfgs = [(q, m) for m in MAPS for q in ('tdm', 'hp')]
     if a.only: cfgs = [c for c in cfgs if '-'.join(c) == a.only]
     async with async_playwright() as p:
         br = await p.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS)
@@ -142,7 +143,7 @@ async def main():
             pg.on('pageerror', lambda e: errs.append(str(e)))
             await pg.goto(f'http://localhost:{PORT}/{PAGE}#mode={mode}' + ('' if mapname == 'skydock' else '&map=' + mapname)); await ready(pg)
             r = await pg.evaluate(f"window.__botstats({a.secs}, '{a.level}', {'true' if a.fair else 'false'}, {a.rank}, '{a.gun}')"); r['errors'] = errs[:5]; await pg.close(); return r
-        runs = await asyncio.gather(*(run(m, mp) for m, mp in cfgs))
+        runs = await few(run(m, mp) for m, mp in cfgs)
         await br.close()
     srv.terminate()
     for r in runs:

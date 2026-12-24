@@ -4,12 +4,12 @@
 const INTRO_LEN = 6.6, COUNT_LEN = 5;   // the opening music is written to these and to the camera cuts at 2.2 and 4.6 s (`score` in tools/sfx_design.py)
 // Squad slots (order: YOU/lead, then squadmates) come from the active map, read fresh so map switches apply.
 const startGX = () => MAP_DEF.start.gx, startGY = () => MAP_DEF.start.gy;
-const gridToWorld = (gx, gy, out = V3()) => out.set((gx - MAP.w / 2) * CELL, 0, (gy - MAP.h / 2) * CELL);
+const gridToWorld = (gx, gy, out = V3()) => { out.set((gx - MAP.w / 2) * CELL, 0, (gy - MAP.h / 2) * CELL); out.y = MAP.floorAt(out.x, out.z); return out; };   // on the floor there
 function startSlot(team, i) {
   // Front row first (you lead), then the back row for squads larger than the front row.
   const S = MAP_DEF.start, k = i - S.gx.length;
   const p = k < 0 ? gridToWorld(S.gx[i], S.gy) : gridToWorld(...S.back[k % S.back.length]);
-  if (team === 1) { p.set(-p.x, 0, -p.z); const [sx, sy] = S.enemyShift || MAP_DEF.enemyShift || [0, 0]; p.x += sx * CELL; p.z += sy * CELL; }
+  if (team === 1) { p.set(-p.x, 0, -p.z); const [sx, sy] = S.enemyShift || MAP_DEF.enemyShift || [0, 0]; p.x += sx * CELL; p.z += sy * CELL; p.y = MAP.floorAt(p.x, p.z); }
   return { pos: p, yaw: team === 0 ? -0.2 : Math.PI - 0.2 };
 }
 
@@ -32,7 +32,7 @@ function barrierTex() {
 let BARRIER_H = 4.6, barriers = [];
 function rebuildBarriers() {
   for (const b of barriers) scene.remove(b);
-  BARRIER_H = Math.min(4.6, MAP.ceiling - 0.3);
+  const s0 = startSlot(0, 0).pos; BARRIER_H = Math.min(4.6, MAP.roofAt(s0.x, s0.z) - s0.y - 0.3);
   barriers = [0, 1].map(team => {
   const grp = new THREE.Group(), tex = barrierTex();
   const mat = new THREE.MeshBasicMaterial({ map: tex, color: TEAM_COLOR[team].clone().multiplyScalar(0.85), transparent: true, opacity: 0.3,
@@ -50,6 +50,7 @@ function rebuildBarriers() {
       const e = new THREE.Mesh(unitBox, edgeMat); e.scale.set(len, 0.08, 0.08); e.position.set(mid.x, y, mid.z); e.rotation.y = ang; grp.add(e);
     }
   }
+  grp.position.y = startSlot(team, 0).pos.y;   // a pen stands on level floor
   grp.userData = { team, mats: grp.children.filter(c => c.material.map).map(c => c.material) };
   scene.add(grp);
   return grp;
@@ -85,25 +86,25 @@ const intro = {
   // Camera shots. Each returns [position, lookAt].
   shot(t) {
     const s = startSlot(0, 0), me = s.pos, fwd = dirFrom(s.yaw, 0);
-    const GX = startGX(), midGX = GX.reduce((a, b) => a + b, 0) / GX.length, center = gridToWorld(midGX, startGY()).setY(1.4);
+    const GX = startGX(), midGX = GX.reduce((a, b) => a + b, 0) / GX.length, center = gridToWorld(midGX, startGY()), Y = center.y; center.y += 1.4;
     if (t < 2.2) {            // 1: high crane down over the arena onto the corner
       const a = t / 2.2, e = a * a * (3 - 2 * a);
-      if (MAP.ceiling < 50) {   // indoors: glide down the hall under the ceiling toward the squad
+      if (MAP_DEF.crane) {   // indoors (or a map that says so: grid x, y, metres above 0): glide down the hall under the ceiling toward the squad
         const C = MAP.ceiling;
-        const [[ax, ay], [bx, by]] = MAP_DEF.crane, A = gridToWorld(ax, ay), B = gridToWorld(bx, by);
-        return [V3(lerp(A.x, B.x, e), lerp(C - 1.9, C - 1.4, e), lerp(A.z, B.z, e)), center.clone().setY(lerp(1.6, 1.3, e))];
+        const [[ax, ay, ah = C - 1.9], [bx, by, bh = C - 1.4]] = MAP_DEF.crane, A = gridToWorld(ax, ay), B = gridToWorld(bx, by);
+        return [V3(lerp(A.x, B.x, e), lerp(ah, bh, e), lerp(A.z, B.z, e)), center.clone().setY(Y + lerp(1.6, 1.3, e))];
       }
-      return [V3(lerp(14, -6, e), lerp(30, 15, e), lerp(-14, 10, e)), center.clone().setY(lerp(4, 2, e))];
+      return [V3(lerp(14, -6, e), lerp(30, 15, e), lerp(-14, 10, e)), center.clone().setY(Y + lerp(4, 2, e))];
     }
     if (t < 4.6) {            // 2: low tracking dolly along the line, outside the barrier
       const a = (t - 2.2) / 2.4;
       const x = lerp(center.x + 4, center.x - 8, a);
-      return [V3(x, Math.min(lerp(3.0, 2.3, a), MAP.ceiling - 0.6), center.z - 6.2), V3(x - 1.5 + a * 3, 1.15, center.z)];
+      return [V3(x, Math.min(Y + lerp(3.0, 2.3, a), MAP.roofAt(x, center.z - 6.2) - 0.6), center.z - 6.2), V3(x - 1.5 + a * 3, Y + 1.15, center.z)];
     }
     const a = clamp((t - 4.6) / 2.0, 0, 1), e = 1 - (1 - a) ** 3;   // 3: push in on you
     const side = V3(fwd.z, 0, -fwd.x);
-    const p = me.clone().addScaledVector(fwd, lerp(4.8, 1.7, e)).addScaledVector(side, lerp(1.6, 0.25, e)); p.y = lerp(1.2, 1.7, e);
-    return [p, me.clone().setY(lerp(1.5, 1.66, e))];
+    const p = me.clone().addScaledVector(fwd, lerp(4.8, 1.7, e)).addScaledVector(side, lerp(1.6, 0.25, e)); p.y = me.y + lerp(1.2, 1.7, e);
+    return [p, me.clone().setY(me.y + lerp(1.5, 1.66, e))];
   },
   update(t) {
     const [p, look] = this.shot(t);
@@ -122,7 +123,7 @@ const intro = {
     // Name tags over heads in the dolly shot.
     const squad = game.roster.filter(r => r.team === 0 && !r.inactive);
     this.tags.forEach((el, i) => {
-      const pos = (squad[i].player ? selfModel.group.position : squad[i].ent.pos).clone().setY(2.35).project(camera);
+      const pos = (squad[i].player ? selfModel.group.position : squad[i].ent.pos).clone().add(V3(0, 2.35, 0)).project(camera);
       const on = t >= 2.4 && t < 4.5 && pos.z < 1 && Math.abs(pos.x) < 1.05;
       el.style.opacity = on ? clamp(Math.min(t - 2.4, 4.5 - t) / 0.25, 0, 1) : 0;
       if (on) el.style.transform = `translate(${(pos.x * 0.5 + 0.5) * innerWidth}px, ${(-pos.y * 0.5 + 0.5) * innerHeight}px) translate(-50%, -100%)`;

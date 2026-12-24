@@ -5,6 +5,7 @@ more than 70 deg), running 4 m one way then 4 m back, and time spent facing a wa
 import asyncio, sys, json, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clips import page_html
+from _maps import MAPS, HASHES, few
 from _harness import PAGE, PORT, serve, ready, CHROME_ARGS
 from playwright.async_api import async_playwright
 HOOK=r'''window.__jit=()=>{ settings.difficulty='varied'; document.getElementById('spectate').click(); const S=new Map(), inc=(o,k,n=1)=>o[k]=(o[k]||0)+n; let mins=0,flips=0,revs=0,wall=0,tot=0; const fw={},rw={},ww={},lw={},rs={};
@@ -25,7 +26,7 @@ async def main():
         async def one(m,d):
             async with sem:
                 pg=await b.new_page(); pg.on('pageerror',lambda e:print('PAGEERROR',e)); await pg.goto(f'http://localhost:{PORT}/{PAGE}#map={m}&mode={d}'); await ready(pg); return d,await pg.evaluate('window.__jit()')
-        R=await asyncio.gather(*(one(m,d) for m in ('skydock','spire','zenith') for d in ('hp','tdm') for _ in range(2))); await b.close()
+        R=await few(one(m,d) for m in MAPS for d in ('hp','tdm') for _ in range(2)); await b.close()
     srv.terminate()
     for d in ('hp','tdm'):
         q=[r for x,r in R if x==d]; T=sum(r['mins'] for r in q); tot=sum(r['tot'] for r in q)

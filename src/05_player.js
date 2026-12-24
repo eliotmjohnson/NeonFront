@@ -184,9 +184,9 @@ class Player extends Combatant {
 
     // Jump pads
     if (this.onGround && T > this.padCd) for (const p of PADS) {
-      if (Math.hypot(this.pos.x - p.x, this.pos.z - p.z) < 1.2 && this.pos.y < 0.3) {
+      if (Math.hypot(this.pos.x - p.x, this.pos.z - p.z) < 1.2 && this.pos.y < p.y + 0.3) {
         this.vel.x *= 0.6; this.vel.z *= 0.6; this.vel.y = 11.5; this.onGround = false; this.boostUsed = false; this.padCd = T + 0.5;
-        play2D('pad'); burst(V3(p.x, 0.1, p.z), NEON.green, 24, 5, 0.6); break;
+        play2D('pad'); burst(V3(p.x, p.y + 0.1, p.z), NEON.green, 24, 5, 0.6); break;
       }
     }
 
@@ -300,7 +300,7 @@ class Player extends Combatant {
   }
   useStreak() {
     const o = this.eyePos(), d = this.aimDir(), t = rayWorld(o, d, 200);
-    const aim = t === Infinity ? o.clone().addScaledVector(d, 40).setY(0) : o.clone().addScaledVector(d, t);
+    const far = o.clone().addScaledVector(d, 40), aim = t === Infinity ? far.setY(MAP.floorAt(far.x, far.z)) : o.clone().addScaledVector(d, t);
     if (!game.useReward(this, aim)) play2D('empty');
   }
 

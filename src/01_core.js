@@ -122,6 +122,14 @@ function loadoutGuns() {
 // Legend: . floor  # wall 5m  H tower 9m  P platform 2.5m  m mid cover 1.9m  c low cover 1.05m  W window (floor to ceiling)
 // L neon pylon  j jump pad  ~ open void  a Vanguard spawn  b Syndicate spawn
 // Every map is the same under a 180° turn, so both teams get the same layout.
+// Optional, for maps with height or partly under a roof (same size as `rows`):
+//   floor: how high each cell's floor is. '.' 0 · 1-4 up by 1.25 m each · a-d down by 1.25 m each · ^ v < > a ramp that climbs that way (north, south,
+//          west, east) from the cell behind its run to the cell past it; at most 1.25 m a cell. Nothing solid may stand on a ramp.
+//   roof:  '.' open sky · 1-5 how high the roof's underside is, measured from 0 (not from the floor), see ROOF_H (roofH: { ... } on the map changes them). Walls under a roof reach up to it.
+//   theme: which looks (THEMES in 02_render.js), corners: how its blocks are cut (as CORNERS), shape(b, tools): its own block shapes.
+// More maps: MAP_FILES, filled by the 00m_*.js files.
+const FLOOR_LV = { 1: 1.25, 2: 2.5, 3: 3.75, 4: 5, a: -1.25, b: -2.5, c: -3.75, d: -5 }, RAMPS = { '^': [0, -1], v: [0, 1], '<': [-1, 0], '>': [1, 0] };
+const ROOF_H = { 1: 3.5, 2: 5, 3: 7, 4: 9, 5: 12 }, ROOF_T = 0.6;   // ROOF_T: how thick a roof is
 const MAPS = {
   skydock: {
     name: 'Skydock 9', title: 'SKYDOCK 9 · YEAR 3000',
@@ -211,7 +219,7 @@ const MAPS = {
     ],
   },
   zenith: {
-    name: 'Zenith Station', title: 'ZENITH STATION · IN ORBIT ABOVE SKYDOCK 9',
+    name: 'Zenith Station', short: 'Zenith', title: 'ZENITH STATION · IN ORBIT ABOVE SKYDOCK 9',
     blurb: 'A broken orbital station: long outer spines, a tight reactor core, and two islands you can only reach by jumping.',
     ceiling: Infinity, indoor: false, space: true, laneX: 28,
     jumps: true,       // bots may cross open void by jumping (JUMP_LINKS)
@@ -264,6 +272,7 @@ const MAPS = {
     ],
   },
 };
+Object.assign(MAPS, MAP_FILES);
 // The active map can be swapped in place (no page reload), so everything map-dependent is rebuilt by setMapData().
 let MAP_ID = MAPS[settings.map] ? settings.map : 'skydock';
 let MAP_DEF = MAPS[MAP_ID];
@@ -274,12 +283,43 @@ const MAP = {
   at(x, y) { return x < 0 || y < 0 || x >= this.w || y >= this.h ? '#' : this.rows[y][x]; },
   walkable(x, y) { const c = this.at(x, y); return c === '.' || c === 'a' || c === 'b' || c === 'j'; },
   hasFloor(x, y) { return this.at(x, y) !== '~' && x >= 0 && y >= 0 && x < this.w && y < this.h; },
-  toWorld(x, y, h = 0, out = V3()) { return out.set((x - this.w / 2 + 0.5) * CELL, h, (y - this.h / 2 + 0.5) * CELL); },
+  // h: metres above the floor there.
+  toWorld(x, y, h = 0, out = V3()) { if (this.T && x >= 0 && y >= 0 && x < this.w && y < this.h) h += this.T.b[y * this.w + x] || 0; return out.set((x - this.w / 2 + 0.5) * CELL, h, (y - this.h / 2 + 0.5) * CELL); },
   gx(wx) { return wx / CELL + this.w / 2; },
   gy(wz) { return wz / CELL + this.h / 2; },
   cellOf(p) { return [Math.floor(this.gx(p.x)), Math.floor(this.gy(p.z))]; },
   floorUnder(x, z) { return this.hasFloor(Math.floor(this.gx(x)), Math.floor(this.gy(z))); },
+  T: null,   // height and roofs (buildTerrain), or null on a flat map without its own roofs
+  // How high the floor is there (0 on flat maps, and over the void); how high the underside of the roof is.
+  floorAt(x, z) { const T = this.T; if (!T) return 0; const cx = Math.floor(this.gx(x)), cy = Math.floor(this.gy(z)); return cx < 0 || cy < 0 || cx >= this.w || cy >= this.h ? 0 : planeAt(T, cy * this.w + cx, cx, cy, x, z); },
+  roofAt(x, z) { const T = this.T; if (!T) return this.ceiling; const cx = Math.floor(this.gx(x)), cy = Math.floor(this.gy(z)); return cx < 0 || cy < 0 || cx >= this.w || cy >= this.h ? Infinity : T.roof[cy * this.w + cx]; },
+  // From a cell to the one beside it: 1 walk, 2 only down (a ledge you can drop off), 0 no.
+  pass(x, y, dx, dy) { const T = this.T; return T ? T.pass[(y * this.w + x) * 4 + (dx > 0 ? 0 : dx < 0 ? 1 : dy > 0 ? 2 : 3)] : 1; },
+  get low() { return this.T ? this.T.low : 0; }, get high() { return this.T ? this.T.high : 0; },   // lowest and highest floor
 };
+const planeAt = (T, i, cx, cy, x, z) => T.b[i] + T.sx[i] * (x - (cx - MAP.w / 2 + 0.5) * CELL) + T.sz[i] * (z - (cy - MAP.h / 2 + 0.5) * CELL);
+// A spot h metres above the floor at x, z.
+const atFloor = (x, h, z) => V3(x, MAP.floorAt(x, z) + h, z);
+// Fell off the map? (Below the floor nothing blocks a line of sight, so nobody fallen may count as seen.)
+const fallen = e => e.pos.y < MAP.low - 1.5;
+function buildTerrain() {
+  const D = MAP_DEF, W = MAP.w, H = MAP.h, N = W * H; MAP.T = null; if (!D.floor && !D.roof) return;
+  const T = { b: new Float32Array(N), sx: new Float32Array(N), sz: new Float32Array(N), roof: new Float32Array(N).fill(Infinity), pass: new Uint8Array(N * 4), low: 0, high: 0, top: 0 };
+  const f = (x, y) => (D.floor && x >= 0 && y >= 0 && x < W && y < H ? D.floor[y][x] : '.'), roofH = { ...ROOF_H, ...D.roofH };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, c = f(x, y), d = RAMPS[c]; if (D.roof && D.roof[y][x] !== '.') T.roof[i] = roofH[D.roof[y][x]];
+    if (!d) { T.b[i] = FLOOR_LV[c] || 0; continue; }
+    let n = 1, k = 0; while (f(x - d[0] * (k + 1), y - d[1] * (k + 1)) === c) k++; n += k; let a = 0; while (f(x + d[0] * (a + 1), y + d[1] * (a + 1)) === c) a++; n += a;
+    const lo = FLOOR_LV[f(x - d[0] * (k + 1), y - d[1] * (k + 1))] || 0, hi = FLOOR_LV[f(x + d[0] * (a + 1), y + d[1] * (a + 1))] || 0, rise = (hi - lo) / n;
+    T.b[i] = lo + rise * (k + 0.5); T.sx[i] = rise / CELL * d[0]; T.sz[i] = rise / CELL * d[1];
+  }
+  MAP.T = T;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { if (!MAP.hasFloor(x, y)) continue; const i = y * W + x; T.low = Math.min(T.low, T.b[i]); T.high = Math.max(T.high, T.b[i]); if (T.roof[i] < 1e3) T.top = Math.max(T.top, T.roof[i] + ROOF_T);
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy], k) => { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= W || Y >= H || !MAP.hasFloor(X, Y)) return;
+      const px = (x - W / 2 + 0.5 + dx / 2) * CELL, pz = (y - H / 2 + 0.5 + dy / 2) * CELL, up = [-1.4, 1.4].map(s => planeAt(T, Y * W + X, X, Y, px + s * Math.abs(dy), pz + s * Math.abs(dx)) - planeAt(T, i, x, y, px + s * Math.abs(dy), pz + s * Math.abs(dx)));
+      T.pass[i * 4 + k] = Math.max(...up.map(Math.abs)) <= 0.3 ? 1 : Math.max(...up) <= 0.3 && Math.min(...up) >= -3.9 ? 2 : 0; }); }
+  T.top = Math.max(T.top, T.high);
+}
 
 // Collision boxes for every solid cell.
 const BLOCKS = [];
@@ -295,7 +335,7 @@ const SLOPE = 0.32;   // how much is cut off the top edges of a sloped case (m)
 // b.corners: rounded or cut corners [{ sx, sz, R, n }] (n flat facets over a quarter circle of radius R). Pieces are only ever taken off,
 // so every path through the grid stays open. b.sloped: only cut higher up (for feet it's still the whole box). b.pod: cover drawn from its outline.
 // Every map gets this. Its style follows from the kind of map: dock (rounded, industrial), office (smooth round columns), space (angular hull plates).
-const mapStyle = (d = MAP_DEF) => d.space ? 'space' : d.indoor ? 'office' : 'dock';
+const mapStyle = (d = MAP_DEF) => d.theme || (d.space ? 'space' : d.indoor ? 'office' : 'dock');
 const CORNERS = {   // [R, n] by kind of block; end: a wall that ends here
   dock: { H: [1.5, 4], P: [1.1, 3], '#': [0.9, 1], end: [1.3, 4] },
   office: { H: [1.4, 5], P: [1.1, 4], '#': [1.2, 5], end: [1.4, 6], m: [1.2, 5], mm: [0.9, 4], c: [0.7, 4] },
@@ -305,7 +345,7 @@ const BLOCK_AT = new Map();
 const cornerPts = (b, c) => { const cx = (c.sx > 0 ? b.maxx : b.minx) - c.sx * c.R, cz = (c.sz > 0 ? b.maxz : b.minz) - c.sz * c.R; return Array.from({ length: c.n + 1 }, (_, i) => { const a = i / c.n * Math.PI / 2; return [cx + c.sx * c.R * Math.cos(a), cz + c.sz * c.R * Math.sin(a)]; }); };
 function shapeBlocks() {
   BLOCK_AT.clear(); for (const b of BLOCKS) BLOCK_AT.set(b.cy * MAP.w + b.cx, b);
-  const style = mapStyle(), Q = CORNERS[style], open = (x, y) => !'#WHP'.includes(MAP.at(x, y));
+  const style = mapStyle(), Q = MAP_DEF.corners || CORNERS[style] || CORNERS.dock, open = (x, y) => !'#WHP'.includes(MAP.at(x, y));
   const cutCorners = (b, [R, n], ok) => {
     b.corners = []; for (const sx of [1, -1]) for (const sz of [1, -1]) if (ok(sx, sz)) b.corners.push({ sx, sz, R, n });
     if (!b.corners.length) { b.corners = null; return; }
@@ -314,6 +354,7 @@ function shapeBlocks() {
   for (const b of BLOCKS) {
     const { cx: x, cy: y, kind: k } = b, p = MAP.toWorld(x, y), pick = Math.min(y * MAP.w + x, (MAP.h - 1 - y) * MAP.w + MAP.w - 1 - x) * 3 % 5;   // pick: the same for a cell and the one opposite it
     const next = (dx, dy) => MAP.at(x + dx, y + dy) === k, alone = !next(1, 0) && !next(-1, 0) && !next(0, 1) && !next(0, -1);
+    if (MAP_DEF.shape?.(b, { Q, x, y, p, pick, next, alone, open, cutCorners })) continue;   // a map's own shapes; return true when it has decided this block
     if (k === '#' || k === 'H' || k === 'P') cutCorners(b, k === '#' && [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, c]) => open(x + a, y + c)).length >= 3 ? Q.end : Q[k], (sx, sz) => open(x + sx, y) && open(x, y + sz));
     else if (style === 'dock' && k === 'm' && alone && (x * 5 + y * 3) % 5 < 3) {   // a round tank
       b.tank = true; b.cut = Array.from({ length: 16 }, (_, i) => { const a = (i + 0.5) / 16 * Math.PI * 2, nx = Math.cos(a), nz = Math.sin(a); return [nx, 0, nz, nx * p.x + nz * p.z + 1.2 * Math.cos(Math.PI / 16)]; });
@@ -337,31 +378,31 @@ function cutClear(b, x, z, r) { for (const q of b.cut) if (!q[1] && q[0] * x + q
 function setMapData(id) {
   MAP_ID = MAPS[id] ? id : 'skydock'; MAP_DEF = MAPS[MAP_ID];
   MAP.rows = MAP_DEF.rows; MAP.w = MAP.rows[0].length; MAP.h = MAP.rows.length; MAP.ceiling = MAP_DEF.ceiling;
-  BLOCKS.length = 0; SPAWNS[0].length = SPAWNS[1].length = 0; PADS.length = 0;
+  BLOCKS.length = 0; SPAWNS[0].length = SPAWNS[1].length = 0; PADS.length = 0; buildTerrain();
 for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) {
   const c = MAP.at(x, y), p = MAP.toWorld(x, y);
   let sx = CELL, sz = CELL;
   if (c === 'm') sx = sz = CELL * 0.8;
   if (c === 'c') { sx = CELL * 0.85; sz = CELL * 0.55; }
   if (c === 'L') sx = sz = 0.75;
-  if (HEIGHTS[c]) BLOCKS.push({ minx: p.x - sx / 2, maxx: p.x + sx / 2, minz: p.z - sz / 2, maxz: p.z + sz / 2, miny: 0, maxy: HEIGHTS[c], kind: c, cx: x, cy: y });
+  if (HEIGHTS[c]) BLOCKS.push({ minx: p.x - sx / 2, maxx: p.x + sx / 2, minz: p.z - sz / 2, maxz: p.z + sz / 2, miny: p.y, maxy: '#HW'.includes(c) && MAP.T && MAP.T.roof[y * MAP.w + x] < 1e3 ? Math.max(p.y + HEIGHTS[c], MAP.T.roof[y * MAP.w + x]) : p.y + HEIGHTS[c], kind: c, cx: x, cy: y });
   if (c === 'a') SPAWNS[0].push(p.clone());
   if (c === 'b') SPAWNS[1].push(p.clone());
   if (c === 'j') PADS.push(p.clone());
 }
   shapeBlocks();
-  JUMP_LINKS.clear();
+  JUMP_LINKS.clear(); const level = (x, y, X, Y) => !MAP.T || (MAP.T.b[y * MAP.w + x] === MAP.T.b[Y * MAP.w + X] && !RAMPS[MAP_DEF.floor?.[y][x]] && !RAMPS[MAP_DEF.floor?.[Y][X]]);
   // Over a single box, on every map: low cover ('c') takes a jump, a tall box ('m') the double jump. Not where the far
   // side ends at a ledge.
   for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const box = MAP.at(x + dx, y + dy); if ((box !== 'c' && box !== 'm') || !MAP.walkable(x, y) || !MAP.walkable(x + dx * 2, y + dy * 2) || MAP.at(x + dx * 3, y + dy * 3) === '~') continue;
+    const box = MAP.at(x + dx, y + dy); if ((box !== 'c' && box !== 'm') || !MAP.walkable(x, y) || !MAP.walkable(x + dx * 2, y + dy * 2) || MAP.at(x + dx * 3, y + dy * 3) === '~' || !level(x, y, x + dx * 2, y + dy * 2) || !level(x, y, x + dx, y + dy)) continue;
     const i = y * MAP.w + x; if (!JUMP_LINKS.has(i)) JUMP_LINKS.set(i, []);
     JUMP_LINKS.get(i).push({ to: (y + dy * 2) * MAP.w + x + dx * 2, n: 1, box });
   }
   if (MAP_DEF.jumps) for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     if (!MAP.walkable(x, y) || !MAP.walkable(x - dx, y - dy)) continue;
     let n = 0; while (n < 4 && MAP.at(x + dx * (n + 1), y + dy * (n + 1)) === '~') n++;
-    if (!n || n > 3 || !MAP.walkable(x + dx * (n + 1), y + dy * (n + 1)) || !MAP.walkable(x + dx * (n + 2), y + dy * (n + 2))) continue;
+    if (!n || n > 3 || !MAP.walkable(x + dx * (n + 1), y + dy * (n + 1)) || !MAP.walkable(x + dx * (n + 2), y + dy * (n + 2)) || !level(x, y, x + dx * (n + 1), y + dy * (n + 1)) || !level(x, y, x + dx * (n + 2), y + dy * (n + 2)) || !level(x, y, x - dx, y - dy)) continue;
     const i = y * MAP.w + x; if (!JUMP_LINKS.has(i)) JUMP_LINKS.set(i, []);
     JUMP_LINKS.get(i).push({ to: (y + dy * (n + 1)) * MAP.w + x + dx * (n + 1), n });
   }
@@ -384,12 +425,48 @@ function rayWorld(o, d, maxDist = 300) {
     if (b.cut) for (const q of b.cut) { const c = q[0] * dx + q[1] * dy + q[2] * dz, e = q[3] - q[0] * ox - q[1] * oy - q[2] * oz; if (Math.abs(c) < 1e-9) { if (e < 0) { t0 = Infinity; break; } } else if (c < 0) t0 = Math.max(t0, e / c); else t1 = Math.min(t1, e / c); }
     if (t0 <= t1 && t0 < best) best = t0;
   }
+  if (MAP.T) best = rayTerrain(o, d, best);
   // The deck: a plane at y = 0 (and its 4 m thick hull below) except over the void.
-  if (d.y < -1e-6 && o.y > 0) {
+  else if (d.y < -1e-6 && o.y > 0) {
     const t = -o.y / d.y;
     if (t < best && MAP.floorUnder(o.x + d.x * t, o.z + d.z * t)) best = t;
   }
   return best < maxDist ? best : Infinity;
+}
+// A ray against floors at different heights, ledges, ramps and roofs: cell by cell. Returns the first hit nearer than `best`, or best.
+function rayTerrain(o, d, best) {
+  const T = MAP.T, W = MAP.w, H = MAP.h, dy = d.y, X0 = -W / 2 * CELL, Z0 = -H / 2 * CELL;
+  let cx = Math.floor((o.x - X0) / CELL), cy = Math.floor((o.z - Z0) / CELL), ta = 0, from = Infinity;
+  const sx = d.x > 0 ? 1 : -1, sz = d.z > 0 ? 1 : -1, ex = Math.abs(d.x) < 1e-9 ? Infinity : CELL / Math.abs(d.x), ez = Math.abs(d.z) < 1e-9 ? Infinity : CELL / Math.abs(d.z);
+  let tx = ex === Infinity ? Infinity : (X0 + (cx + (sx > 0 ? 1 : 0)) * CELL - o.x) / d.x, tz = ez === Infinity ? Infinity : (Z0 + (cy + (sz > 0 ? 1 : 0)) * CELL - o.z) / d.z;
+  for (let n = 0; n < 400 && ta < best; n++) {
+    const ya = o.y + dy * ta; if (dy >= 0 && ya > T.top) break;
+    if ((cx < 0 && sx < 0) || (cy < 0 && sz < 0) || (cx >= W && sx > 0) || (cy >= H && sz > 0)) break;
+    const tb = Math.min(tx, tz, best), yb = tb === Infinity ? dy * Infinity : o.y + dy * tb;
+    if (cx >= 0 && cy >= 0 && cx < W && cy < H && MAP.rows[cy][cx] !== '~') {
+      const i = cy * W + cx, R = T.roof[i], flat = !T.sx[i] && !T.sz[i], ga = ya - (flat ? T.b[i] : planeAt(T, i, cx, cy, o.x + d.x * ta, o.z + d.z * ta)), gb = tb === Infinity ? (dy < 0 ? -1 : 1) : yb - (flat ? T.b[i] : planeAt(T, i, cx, cy, o.x + d.x * tb, o.z + d.z * tb));
+      if (ga < -1e-6) { if (n) return ta; } else if (gb < 0) return tb === Infinity ? (T.b[i] - o.y) / dy : ta + (tb - ta) * Math.max(ga, 0) / (Math.max(ga, 0) - gb);
+      if (R < 1e3) {
+        if (n && ya > R && (ya < R + ROOF_T || from < 1e3)) return ta;
+        if (ya <= R && yb > R) return (R - o.y) / dy;
+        if (ya >= R + ROOF_T && yb < R + ROOF_T) return (R + ROOF_T - o.y) / dy;
+      }
+      from = R;
+    } else from = Infinity;
+    if (tx < tz) { ta = tx; tx += ex; cx += sx; } else { ta = tz; tz += ez; cy += sz; }
+    if (ta === Infinity) break;
+  }
+  return best;
+}
+// The way a floor, ledge or roof faces where a ray stopped at p.
+function terrainNormal(p, d, n) {
+  const x = p[0] - d.x * 0.01, z = p[2] - d.z * 0.01, T = MAP.T, cx = Math.floor(MAP.gx(x)), cy = Math.floor(MAP.gy(z)), i = cy * MAP.w + cx;
+  if (cx >= 0 && cy >= 0 && cx < MAP.w && cy < MAP.h) {
+    if (d.y < 0 && MAP.hasFloor(cx, cy) && Math.abs(p[1] - planeAt(T, i, cx, cy, p[0], p[2])) < 0.03) return n.set(-T.sx[i], 1, -T.sz[i]).normalize();
+    if (T.roof[i] < 1e3 && d.y > 0 && Math.abs(p[1] - T.roof[i]) < 0.03) return n.set(0, -1, 0); if (T.roof[i] < 1e3 && d.y < 0 && Math.abs(p[1] - T.roof[i] - ROOF_T) < 0.03) return n.set(0, 1, 0);
+  }
+  const off = v => Math.abs(v - Math.round(v)), ax = off(MAP.gx(p[0])), az = off(MAP.gy(p[2]));
+  return (ax < az && Math.abs(d.x) > 1e-6) || Math.abs(d.z) < 1e-6 ? n.set(-Math.sign(d.x), 0, 0) : n.set(0, 0, -Math.sign(d.z));
 }
 // The way the surface faces where a ray (o, d) stopped after t metres: for pellets that bounce.
 function hitNormal(o, d, t) {
@@ -400,7 +477,7 @@ function hitNormal(o, d, t) {
     for (let i = 0; i < 3; i++) if (Math.abs(D[i]) > 1e-6) { const off = Math.abs(p[i] - (D[i] > 0 ? mn[i] : mx[i])); if (off < bd) { bd = off; best = [i, -Math.sign(D[i])]; } }
     if (b.cut) for (const q of b.cut) { if (q[0] * D[0] + q[1] * D[1] + q[2] * D[2] > -1e-6) continue; const off = Math.abs(q[0] * p[0] + q[1] * p[1] + q[2] * p[2] - q[3]); if (off < bd) { bd = off; best = q; } }
   }
-  const n = V3(); if (best?.length === 4) return n.set(best[0], best[1], best[2]); if (best) n.setComponent(best[0], best[1]); else n.y = 1;   // no block: the deck
+  const n = V3(); if (best?.length === 4) return n.set(best[0], best[1], best[2]); if (best) n.setComponent(best[0], best[1]); else if (MAP.T) terrainNormal(p, d, n); else n.y = 1;   // no block: the deck
   return n;
 }
 const _lcD = V3();
@@ -430,8 +507,9 @@ function findPath(sx, sy, gx, gy, cost = null, k = 0, jumpK = 1) {
       const nx = cx + dx, ny = cy + dy;
       if (!MAP.walkable(nx, ny)) continue;
       if (dx && dy && (!MAP.walkable(cx + dx, cy) || !MAP.walkable(cx, cy + dy))) continue;
+      let drop = 0; if (MAP.T) { if (dx && dy) { if (MAP.pass(cx, cy, dx, 0) !== 1 || MAP.pass(cx, cy, 0, dy) !== 1 || MAP.pass(cx + dx, cy, 0, dy) !== 1 || MAP.pass(cx, cy + dy, dx, 0) !== 1) continue; } else { const w = MAP.pass(cx, cy, dx, dy); if (!w) continue; if (w === 2) drop = 1.5; } }
       const ni = ny * W + nx; if (closed[ni]) continue;
-      const ng = g[cur] + (dx && dy ? 1.4142 : 1) + (cost ? cost[ni] * k : 0);
+      const ng = g[cur] + (dx && dy ? 1.4142 : 1) + drop + (cost ? cost[ni] * k : 0);
       if (ng < g[ni]) { g[ni] = ng; parent[ni] = cur; open.push([ni, ng + hfn(nx, ny)]); }
     }
     const links = JUMP_LINKS.get(cur);
@@ -466,20 +544,45 @@ function randomWalkable() {
 // Shared character physics: axis-separated box collision against blocks, step-up, deck and void.
 const STEP = 0.45;
 function groundHeight(x, z, r, feet) {
-  let h = feet >= -STEP && MAP.floorUnder(x, z) ? 0 : -1e9;
+  let h = MAP.T ? terrainGround(x, z, r, feet) : feet >= -STEP && MAP.floorUnder(x, z) ? 0 : -1e9;
   for (const b of BLOCKS) {
     if (x + r <= b.minx || x - r >= b.maxx || z + r <= b.minz || z - r >= b.maxz) continue;
     if (b.maxy <= feet + STEP && b.maxy > h && !(b.cut && cutClear(b, x, z, r))) h = b.maxy;
   }
   return h;
 }
+// Every cell a square of half-width r touches: fn(i, cx, cy, qx, qz), q: the spot in it nearest to x, z.
+function cellsUnder(x, z, r, fn) {
+  const x0 = Math.floor(MAP.gx(x - r)), x1 = Math.floor(MAP.gx(x + r)), y0 = Math.floor(MAP.gy(z - r)), y1 = Math.floor(MAP.gy(z + r));
+  for (let cy = Math.max(0, y0); cy <= Math.min(MAP.h - 1, y1); cy++) for (let cx = Math.max(0, x0); cx <= Math.min(MAP.w - 1, x1); cx++) {
+    const mx = (cx - MAP.w / 2) * CELL, mz = (cy - MAP.h / 2) * CELL; fn(cy * MAP.w + cx, cx, cy, clamp(x, mx, mx + CELL), clamp(z, mz, mz + CELL)); }
+}
+// The floor under a body on a map with height. A ledge beside you holds you up as a box's edge does; where floors meet smoothly only the middle counts.
+function terrainGround(x, z, r, feet) {
+  const T = MAP.T, cx = Math.floor(MAP.gx(x)), cy = Math.floor(MAP.gy(z)), on = cx >= 0 && cy >= 0 && cx < MAP.w && cy < MAP.h && MAP.hasFloor(cx, cy), i = cy * MAP.w + cx;
+  let h = -1e9; if (on) { const f = planeAt(T, i, cx, cy, x, z); if (feet >= f - STEP) h = f; }
+  if (on) cellsUnder(x, z, r, (j, X, Y, qx, qz) => { if (j === i || !MAP.hasFloor(X, Y)) return; const f = planeAt(T, j, X, Y, qx, qz); if (f > h && f <= feet + STEP && f - planeAt(T, i, cx, cy, qx, qz) > 0.05) h = f; });
+  return h;
+}
+// Ledges and roof edges stop a body moving along `axis`, like the side of a box.
+function terrainStop(e, axis, step) {
+  const T = MAP.T, r = e.radius; let hit = null;
+  cellsUnder(e.pos.x, e.pos.z, r - 1e-5, (j, X, Y, qx, qz) => {
+    const high = MAP.hasFloor(X, Y) && planeAt(T, j, X, Y, qx, qz) > e.pos.y + STEP, low = T.roof[j] < e.pos.y + e.height - 0.05 && e.pos.y < T.roof[j] + 8; if (!high && !low) return;
+    const at = axis === 'x' ? (X - MAP.w / 2 + (step > 0 ? 0 : 1)) * CELL : (Y - MAP.h / 2 + (step > 0 ? 0 : 1)) * CELL, past = step > 0 ? e.pos[axis] + r - at : at - (e.pos[axis] - r);
+    if (past > 0 && past <= Math.abs(step) + 0.02 && (hit === null || (step > 0 ? at < hit : at > hit))) hit = at;
+  });
+  if (hit === null) return; e.pos[axis] = hit - Math.sign(step) * (r + 1e-4); e.vel[axis] = 0; e.blocked = true;
+}
+const headRoom = (x, z, r) => { let h = Infinity; cellsUnder(x, z, r, i => { h = Math.min(h, MAP.T.roof[i]); }); return h; };
 function moveBody(e, dt) {
-  let slid = false; const x0 = e.pos.x, z0 = e.pos.z, r = e.radius, sunk = e.pos.y < -STEP && e.pos.y > -4 - e.height && !MAP.floorUnder(e.pos.x, e.pos.z);
+  let slid = false; const x0 = e.pos.x, z0 = e.pos.z, r = e.radius, sunk = !MAP.T && e.pos.y < -STEP && e.pos.y > -4 - e.height && !MAP.floorUnder(e.pos.x, e.pos.z);
   for (const axis of ['x', 'z']) {
     const step = e.vel[axis] * dt;
     if (!step) continue;
     e.pos[axis] += step;
     if (sunk && MAP.floorUnder(e.pos.x, e.pos.z)) { e.pos[axis] -= step; e.vel[axis] = 0; e.blocked = true; continue; }   // missed the ledge: you hit the side of the hull, not the inside of it
+    if (MAP.T) terrainStop(e, axis, step);
     for (const b of BLOCKS) {
       if (b.maxy <= e.pos.y + STEP || b.miny >= e.pos.y + e.height) continue;
       if (e.pos.x + r <= b.minx || e.pos.x - r >= b.maxx || e.pos.z + r <= b.minz || e.pos.z - r >= b.maxz) continue;
@@ -496,7 +599,7 @@ function moveBody(e, dt) {
   // Sliding along a cut corner can press a body into something next to it (a tank close to a wall): then it stays where it was.
   if (slid) for (const b of BLOCKS) { if (b.maxy <= e.pos.y + STEP || b.miny >= e.pos.y + e.height || e.pos.x + r <= b.minx + 1e-3 || e.pos.x - r >= b.maxx - 1e-3 || e.pos.z + r <= b.minz + 1e-3 || e.pos.z - r >= b.maxz - 1e-3 || (b.cut && cutClear(b, e.pos.x, e.pos.z, r - 1e-3))) continue; e.pos.x = x0; e.pos.z = z0; e.vel.x = e.vel.z = 0; e.blocked = true; break; }
   const gh = groundHeight(e.pos.x, e.pos.z, r, e.pos.y);
-  if (e.onGround && e.pos.y - gh > 0.06 && e.pos.y - gh < STEP && e.vel.y <= 0) { e.pos.y = gh; } // stick down small steps
+  if (e.onGround && e.pos.y - gh > (MAP.T ? 0.001 : 0.06) && e.pos.y - gh < STEP && e.vel.y <= 0) { e.pos.y = gh; } // stick down small steps
   if (e.onGround && gh > e.pos.y && gh - e.pos.y <= STEP) e.pos.y = gh; // step up
   if (e.pos.y > gh + 0.001 || e.vel.y > 0) {
     e.vel.y -= 12.25 * dt;
@@ -504,6 +607,7 @@ function moveBody(e, dt) {
     const g2 = groundHeight(e.pos.x, e.pos.z, r, e.pos.y - e.vel.y * dt);
     if (e.vel.y <= 0 && e.pos.y <= g2) { e.pos.y = g2; const wasAir = !e.onGround; e.vel.y = 0; e.onGround = true; if (wasAir) e.onLanded?.(); }
     else e.onGround = false;
-    if (e.pos.y + e.height > MAP.ceiling - 0.05) { e.pos.y = MAP.ceiling - 0.05 - e.height; if (e.vel.y > 0) e.vel.y = 0; }   // indoor ceiling
+    const roof = MAP.T ? headRoom(e.pos.x, e.pos.z, r) : MAP.ceiling;
+    if (e.pos.y + e.height > roof - 0.05) { e.pos.y = roof - 0.05 - e.height; if (e.vel.y > 0) e.vel.y = 0; }   // indoor ceiling
   } else { e.vel.y = 0; e.onGround = true; }
 }

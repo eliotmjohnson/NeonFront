@@ -11,7 +11,7 @@ const SCREEN_HALF = THREE.MathUtils.degToRad(52);   // about what's on your scre
 Object.assign(Bot.prototype, {
   // How much of o is visible: 0 none, 1 head or body, 2 both.
   exposure(o) {
-    if (this.pos.y < -1.5 || o.pos.y < -1.5) return 0;
+    if (fallen(this) || fallen(o)) return 0;
     const eye = this.eyePos(V3());
     return (lineClear(eye, V3(o.pos.x, o.pos.y + o.eye - 0.1, o.pos.z)) ? 1 : 0) + (lineClear(eye, V3(o.pos.x, o.pos.y + Math.min(1.0, o.height - 0.15), o.pos.z)) ? 1 : 0);
   },

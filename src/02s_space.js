@@ -241,16 +241,19 @@ function buildSpaceRoot() {
     space.shuttles.push({ g, rx: rand(95, 210), rz: rand(100, 220), y: rand(-45, 45), bob: rand(6, 22), a: i * 1.05, s: rand(9, 16) * (i % 2 ? 1 : -1) });
   }
 
+  // The station's own works (elevator, wings, masts) in a group apart from the sky: other maps in space hide it, or show it with zenithVista().
+  const st = space.station = new THREE.Group(); root.add(st); let into = st;
+
   // The space elevator: a glowing cable from the reactor down to the planet, with climber cars on it.
   const DROP = PLANET_ALT + 60, steel = new THREE.MeshStandardMaterial({ color: 0x59616f, metalness: 0.8, roughness: 0.4, envMapIntensity: 0.5, fog: false });
-  const bell = new THREE.Mesh(new THREE.CylinderGeometry(13, 4, 26, 8, 1), steel); bell.position.y = -17; bell.rotation.y = Math.PI / 8; root.add(bell);
-  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.35, DROP, 10, 1, true), glowMat(NEON.cyan, 1.3)); cable.position.y = -28 - DROP / 2; root.add(cable);
-  for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3, rail = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.12, DROP, 6, 1, true), steel); rail.position.set(Math.cos(a) * 3.4, -28 - DROP / 2, Math.sin(a) * 3.4); root.add(rail); }
-  const O = new THREE.Object3D(), inst = (geo, mat, list) => { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach(([x, y, z, sx, sy, sz, ry = 0, rx = 0], i) => { O.position.set(x, y, z); O.scale.set(sx, sy, sz); O.rotation.set(rx, ry, 0); O.updateMatrix(); m.setMatrixAt(i, O.matrix); }); m.frustumCulled = false; root.add(m); return m; };
+  const bell = new THREE.Mesh(new THREE.CylinderGeometry(13, 4, 26, 8, 1), steel); bell.position.y = -17; bell.rotation.y = Math.PI / 8; st.add(bell);
+  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.35, DROP, 10, 1, true), glowMat(NEON.cyan, 1.3)); cable.position.y = -28 - DROP / 2; st.add(cable);
+  for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3, rail = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.12, DROP, 6, 1, true), steel); rail.position.set(Math.cos(a) * 3.4, -28 - DROP / 2, Math.sin(a) * 3.4); st.add(rail); }
+  const O = new THREE.Object3D(), inst = (geo, mat, list) => { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach(([x, y, z, sx, sy, sz, ry = 0, rx = 0], i) => { O.position.set(x, y, z); O.scale.set(sx, sy, sz); O.rotation.set(rx, ry, 0); O.updateMatrix(); m.setMatrixAt(i, O.matrix); }); m.frustumCulled = false; into.add(m); return m; };
   inst(new THREE.TorusGeometry(3.6, 0.22, 6, 24), glowMat(NEON.cyan, 1.6), Array.from({ length: 14 }, (_, i) => [0, -36 - i * 17, 0, 1, 1, 1, 0, Math.PI / 2]));
   space.climbers = inst(new THREE.CylinderGeometry(3, 3, 7, 8), hullMat(0x9aa3b5, new THREE.Color(1.8, 1.3, 0.7), 0.9), Array.from({ length: 4 }, () => [0, -60, 0, 1, 1, 1]));
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 26, 10, 1, true), new THREE.MeshBasicMaterial({ map: SKY_FADE(), color: NEON.cyan.clone().multiplyScalar(0.7), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-  beam.position.y = 22; root.add(beam);   // the reactor's exhaust: marks the middle of the map from anywhere
+  beam.position.y = 22; st.add(beam);   // the reactor's exhaust: marks the middle of the map from anywhere
 
   // The station's outer works: solar wings on booms, truss spars, antenna masts. At least 16 m from any ledge.
   const panels = [], spars = [], frames = [];
@@ -264,11 +267,12 @@ function buildSpaceRoot() {
   const cellTex = canvasTex(256, (g, s) => { g.fillStyle = '#2b2d31'; g.fillRect(0, 0, s, s); g.fillStyle = '#0d1220'; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) g.fillRect(x * s / 4 + 3, y * s / 4 + 3, s / 4 - 6, s / 4 - 6); g.fillStyle = '#3a404a55'; for (let x = 0; x < 16; x++) g.fillRect(x * s / 16, 0, 1, s); }, 8, 2);
   inst(unitBox, new THREE.MeshStandardMaterial({ map: cellTex, metalness: 0.6, roughness: 0.25, fog: false }), panels);
   inst(unitBox, steel, [...spars, ...frames]);
-  for (const s of [-1, 1]) { const dish = new THREE.Mesh(new THREE.SphereGeometry(6, 24, 10, 0, Math.PI * 2, 0, 0.9), new THREE.MeshStandardMaterial({ color: 0xaab2c0, metalness: 0.4, roughness: 0.5, side: THREE.DoubleSide, fog: false })); dish.position.set(-s * 10, 6, s * 90); dish.rotation.set(s * 2.2, 0, 0.4); root.add(dish); }
+  for (const s of [-1, 1]) { const dish = new THREE.Mesh(new THREE.SphereGeometry(6, 24, 10, 0, Math.PI * 2, 0, 0.9), new THREE.MeshStandardMaterial({ color: 0xaab2c0, metalness: 0.4, roughness: 0.5, side: THREE.DoubleSide, fog: false })); dish.position.set(-s * 10, 6, s * 90); dish.rotation.set(s * 2.2, 0, 0.4); st.add(dish); }
   for (const [x, y, z] of [[10, 14.4, 90], [-10, 14.4, -90], [-100, -2, 0], [100, -2, 0], [-100, -2, 33], [100, -2, -33]]) {
-    const b = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: new THREE.Color(2.4, 0.25, 0.18), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); b.position.set(x, y, z); b.scale.setScalar(1.6); root.add(b); space.blink.push(b);
+    const b = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: new THREE.Color(2.4, 0.25, 0.18), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); b.position.set(x, y, z); b.scale.setScalar(1.6); st.add(b); space.blink.push(b);
   }
 
+  into = root;
   // Asteroids and wreckage, tumbling slowly in a wide belt; never over the arena or close to it.
   const rockGeo = new THREE.IcosahedronGeometry(1, 3), rp = rockGeo.attributes.position, v = V3();
   for (let i = 0; i < rp.count; i++) { v.fromBufferAttribute(rp, i); const k = 0.72 + 0.2 * Math.sin(v.x * 3.1 + 1) * Math.cos(v.y * 2.7) + 0.13 * Math.sin(v.z * 6.3 + v.x * 4) + 0.06 * Math.sin(v.y * 13 + v.z * 9); rp.setXYZ(i, v.x * k, v.y * k * 0.8, v.z * k * 1.15); }
@@ -280,12 +284,14 @@ function buildSpaceRoot() {
   space.rocks = inst(rockGeo, new THREE.MeshStandardMaterial({ color: 0x4a423d, roughness: 0.95, metalness: 0.05, envMapIntensity: 0.15, fog: false }), space.rockList.map(() => [0, 0, 0, 1, 1, 1]));
   space.wreck = inst(unitBox, steel, space.wreckList.map(() => [0, 0, 0, 1, 1, 1]));
 }
+// Zenith seen from another map: the station itself with its elevator and wings, in a group to place, turn and scale (only on maps with `space`).
+function zenithVista() { const g = buildVista('zenith'); g.add(space.station); space.station.visible = true; return g; }
 function SKY_FADE() {
   const c = document.createElement('canvas'); c.width = 4; c.height = 64; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 64, 0, 0);
   gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#000000'); g.fillStyle = gr; g.fillRect(0, 0, 4, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-function buildSpace() { if (!space.root) buildSpaceRoot(); mapAdd(space.root); spaceQuality(); updateSpace(0); }
+function buildSpace() { if (!space.root) buildSpaceRoot(); space.root.add(space.station); space.station.visible = !MAP_DEF.theme; mapAdd(space.root); spaceQuality(); updateSpace(0); }
 function spaceQuality() {
   if (!space.root) return; const k = settings.quality === 'low' ? 0.4 : settings.quality === 'medium' ? 0.7 : 1;
   space.rocks.count = Math.round(space.rockMax * k); space.wreck.count = Math.round(space.wreckMax * k);
@@ -295,6 +301,7 @@ function spaceQuality() {
 const SHIP = { cruise: 210, gap: 14, warp: 1.6, from: -430, to: 430, y: 118 };
 const _spO = new THREE.Object3D(), _spA = V3(), _spB = V3();
 function updateSpace(dt) {
+  themeNow()?.update?.(dt);
   if (!MAP_DEF.space || !space.root) return;
   const t = space.t += dt;
   space.planet.material.uniforms.uDrift.value = Math.sin(t * 0.0006) * 0.02;

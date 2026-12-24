@@ -70,7 +70,7 @@ const game = {
         this.phase = 'live'; this.phaseT = 0; this.start = gameTime;
         if (introM.s && audio.ctx.currentTime - introM.t0 < INTRO_LEN + COUNT_LEN) introMusic(INTRO_LEN + COUNT_LEN, 0.04);   // running late: the hit still lands on GO
         introM.free = true;
-        for (const b of barriers) for (const w of b.children) if (w.material.map) burst(w.position.clone().setY(1.5), TEAM_COLOR[b.userData.team], 40, 7, 0.7);
+        for (const b of barriers) for (const w of b.children) if (w.material.map) burst(w.position.clone().setY(b.position.y + 1.5), TEAM_COLOR[b.userData.team], 40, 7, 0.7);
         for (const r of this.roster) if (!r.player) { r.ent.nextThink = gameTime + rand(0, 0.3); r.ent.nextGrenade = gameTime + rand(4, 10); }
         $('count').textContent = 'GO'; $('count').style.opacity = 1; $('countsub').style.opacity = 0;
       }
@@ -426,6 +426,7 @@ const hud = {
     }
     g.restore();
   },
+  // Maps with height: higher floors are lighter.
   // CoD-style radar: a small circle centred on you that turns with your view and shows ~32 m around you.
   // Enemy gunfire leaves a red ping where it was fired from that fades out; the Recon Drone sweeps
   // around every 1.5 s and pings each enemy as the sweep passes them (no constant tracking).
@@ -462,7 +463,7 @@ const hud = {
       for (let x = Math.max(0, Math.floor(px - rc)); x <= Math.min(MAP.w - 1, Math.ceil(px + rc)); x++) {
         const c = MAP.at(x, y); if (c === '~') continue;
         const w = MAP.toWorld(x, y, 0, _mmV);
-        g.fillStyle = COL[c] || 'rgba(22,28,42,.85)'; g.fillRect(w.x - CELL / 2 - 0.05, w.z - CELL / 2 - 0.05, CELL + 0.1, CELL + 0.1);
+        g.fillStyle = COL[c] || (MAP.T ? levelCol(w.y) : 'rgba(22,28,42,.85)'); g.fillRect(w.x - CELL / 2 - 0.05, w.z - CELL / 2 - 0.05, CELL + 0.1, CELL + 0.1);
         const cut = BLOCK_AT.get(y * MAP.w + x); if (cut?.cut && !cut.sloped) { g.fillStyle = 'rgb(22,28,42)'; g.fillRect(w.x - CELL / 2 - 0.05, w.z - CELL / 2 - 0.05, CELL + 0.1, CELL + 0.1); g.fillStyle = COL[c]; g.beginPath(); for (const [X, Z] of cut.poly ||= blockPoly(cut)) g.lineTo(X, Z); g.fill(); }
       }
     // Recon sweep: a bright arm with a fading trail.
@@ -514,6 +515,7 @@ const hud = {
 };
 
 // =====================================================================  menu, pause, loop
+const levelCol = y => { const k = (y - MAP.low) / Math.max(MAP.high - MAP.low, 1.25); return `rgba(${Math.round(lerp(14, 58, k))},${Math.round(lerp(18, 68, k))},${Math.round(lerp(30, 98, k))},.85)`; };
 const clock = new THREE.Clock();
 let attract = 0, tourCurve = null, tourYaw = null;
 function enterPlay() {
@@ -714,6 +716,9 @@ addEventListener('keydown', e => {
   else if ((e.code === 'KeyL' || e.code === 'Enter' && !e.target.closest?.('button')) && game.state === 'loadout') { e.preventDefault(); closeLoadout(); }
 });
 // Map picker: switching maps rebuilds the world, so it reloads the page onto the new map.
+// One button per map, in the order of MAPS.
+for (const id in MAPS) { const b = document.createElement('button'); b.className = 'mapbtn'; b.dataset.map = id; b.innerHTML = '<canvas></canvas><b></b>'; b.lastChild.textContent = MAPS[id].short || MAPS[id].name; document.querySelector('.maps').append(b); }
+document.querySelector('.maps').classList.toggle('many', Object.keys(MAPS).length > 3);
 for (const b of document.querySelectorAll('.mapbtn')) b.addEventListener('click', () => switchMap(b.dataset.map));
 // Pause menu: Controls toggles the key list in place of the settings.
 function showControls(show) {
@@ -881,7 +886,7 @@ function frame(ts) {
     attract += dt * 0.05;
     if (MAP_DEF.tour) {   // indoors: glide through the lanes and spawn rooms on a smooth closed loop
       if (!tourCurve || tourCurve.mapId !== MAP_ID) {
-        tourCurve = new THREE.CatmullRomCurve3(MAP_DEF.tour.map(([gx, gy]) => gridToWorld(gx, gy).setY(2.3)), true, 'centripetal');
+        tourCurve = new THREE.CatmullRomCurve3(MAP_DEF.tour.map(([gx, gy]) => gridToWorld(gx, gy).add(V3(0, 2.3, 0))), true, 'centripetal');
         tourCurve.mapId = MAP_ID; tourYaw = null;
       }
       // ~5 minutes per loop (about walking pace). The view turns gently toward where the path is heading well ahead, so corners
@@ -890,8 +895,8 @@ function frame(ts) {
       const want = Math.atan2(ahead.x - p.x, ahead.z - p.z);
       if (tourYaw === null) tourYaw = want;
       tourYaw += clamp(wrapAngle(want - tourYaw) * Math.min(1, dt * 0.35), -0.22 * dt, 0.22 * dt);   // never faster than ~13°/s
-      camera.position.copy(p).setY(2.3 + Math.sin(attract * 1.2) * 0.05);
-      camera.lookAt(p.x + Math.sin(tourYaw) * 10, 1.9, p.z + Math.cos(tourYaw) * 10);
+      camera.position.copy(p).setY(p.y + Math.sin(attract * 1.2) * 0.05);
+      camera.lookAt(p.x + Math.sin(tourYaw) * 10, p.y - 0.4, p.z + Math.cos(tourYaw) * 10);
     } else {
       const [or, oh] = MAP_DEF.orbit || [52, 22];
       camera.position.set(Math.cos(attract) * or, oh + Math.sin(attract * 2) * 4, Math.sin(attract) * or);

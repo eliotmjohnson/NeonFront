@@ -81,7 +81,7 @@ function eachSide(M, kind, open, fn) {
   for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) if (M.at(x, y) === kind) for (const [dx, dy] of DIRS4) {
     const out = x + dx < 0 || y + dy < 0 || x + dx >= M.w || y + dy >= M.h, c = out ? '~' : M.at(x + dx, y + dy);
     if (!open(c, out)) continue;
-    const r = [dy, 0, -dx], n = [dx, 0, dy], p = M.toWorld(x, y), o = [p.x + (n[0] - r[0]) * CELL / 2, 0, p.z + (n[2] - r[2]) * CELL / 2];
+    const r = [dy, 0, -dx], n = [dx, 0, dy], p = M.toWorld(x, y), o = [p.x + (n[0] - r[0]) * CELL / 2, p.y, p.z + (n[2] - r[2]) * CELL / 2];
     // Does the wall end here (a corner you can see round, or a doorway), or carry straight on?
     const same = s => { const a = x + r[0] * s, b = y + r[2] * s; return a >= 0 && b >= 0 && a < M.w && b < M.h && (M.at(a, b) === kind); };
     const b = M === MAP ? BLOCK_AT.get(y * M.w + x) : null, cut = s => b?.corners?.find(c => c.sx === n[0] + r[0] * s && c.sz === n[2] + r[2] * s)?.R || 0;
@@ -217,7 +217,7 @@ function deckEdges(K, M, theme) {
   const m = modelMat(), W = MAT.wall, S = m.steel, D = m.dark;
   for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) if (M.hasFloor(x, y)) for (const [dx, dy] of DIRS4) {
     if (M.hasFloor(x + dx, y + dy)) continue;
-    const r = [dy, 0, -dx], n = [dx, 0, dy], p = M.toWorld(x, y); K.at([p.x + (n[0] - r[0]) * 1.5, -4, p.z + (n[2] - r[2]) * 1.5], r, n);
+    const r = [dy, 0, -dx], n = [dx, 0, dy], p = M.toWorld(x, y); K.at([p.x + (n[0] - r[0]) * 1.5, p.y - 4, p.z + (n[2] - r[2]) * 1.5], r, n);
     K.box(D, 0, CELL, 3.72, 3.96, -0.01, 0.035, 0.015).box(W, 0, 1.49, 2.5, 3.69, -0.01, 0.02).box(W, 1.51, CELL, 2.5, 3.69, -0.01, 0.02).box(D, 0, CELL, 2.28, 2.46, -0.01, 0.045, 0.02);
     K.pipe(S, 'u', 0, CELL, 1.95, 0.04, 0.06, 9).pipe(S, 'u', 0, CELL, 1.75, 0.03, 0.045, 9);
     if (theme === 'space') for (const u of [0.02, 1.4]) K.box(W, u, u + 0.2, 0, 2.28, -0.01, 0.16, 0.05); else for (const u of [0.1, 1.45]) K.box(D, u, u + 0.12, 0, 2.28, -0.01, 0.1, 0.03);
@@ -247,39 +247,44 @@ function windowFrames(K, M) {
 function pylonParts(K, X, M) {   // neon pylons: base plate, core with four fins, cap; all inside the 0.75 m block
   const m = modelMat(); for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) if (M.at(x, y) === 'L') { const p = M.toWorld(x, y);
     for (const [r, n] of [[[1, 0, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, -1]], [[0, 0, -1], [1, 0, 0]], [[0, 0, 1], [-1, 0, 0]]]) {
-      X.at([p.x, 0, p.z], r, n); K.at([p.x, 0, p.z], r, n).box(m.dark, -0.4, 0.4, 0, 0.09, 0, 0.4, 0.015).top(m.dark, -0.4, 0.4, 0, 0.4, 0.09).box(m.dark, -0.05, 0.05, 0.09, 6.42, 0.3, 0.39, 0.012).box(m.dark, -0.38, 0.38, 6.42, 6.5, 0, 0.38, 0.015).top(m.dark, -0.38, 0.38, 0, 0.38, 6.5);
+      X.at([p.x, p.y, p.z], r, n); K.at([p.x, p.y, p.z], r, n).box(m.dark, -0.4, 0.4, 0, 0.09, 0, 0.4, 0.015).top(m.dark, -0.4, 0.4, 0, 0.4, 0.09).box(m.dark, -0.05, 0.05, 0.09, 6.42, 0.3, 0.39, 0.012).box(m.dark, -0.38, 0.38, 6.42, 6.5, 0, 0.38, 0.015).top(m.dark, -0.38, 0.38, 0, 0.38, 6.5);
       for (const u of [-0.3, 0.3]) X.bolt(m.steel, u, 0.045, 0.4, 0.02); } }
 }
 
-// Builds the current map's models. `fineOnly`: just the extra parts for 'ultra'.
-function buildModels(M = MAP) {
-  POWER_AT.length = 0; const K = new PartKit(), X = new PartKit(), theme = mapStyle();
+// The standard walls, towers, platforms and roofs (a theme's models() can call it for parts it doesn't draw itself).
+function standardModels(K, X, M, theme) {
   eachSide(M, '#', c => c !== '#', (x, y, r, n, o, L, R, out, A, B) => { for (const k of [K, X]) k.at(o, r, n, 3, 5); if (out) outerSide(K); else wallSide(K, X, x, y, L, R, theme, A, B); });
   for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) if ('#HP'.includes(M.at(x, y))) { const p = M.toWorld(x, y), c = M.at(x, y); const b = BLOCK_AT.get(y * M.w + x), mat = c === '#' ? MAT.wall : c === 'H' ? MAT.tower : MAT.plat, pts = b?.corners ? blockPoly(b) : [[p.x + 1.5, p.z + 1.5], [p.x - 1.5, p.z + 1.5], [p.x - 1.5, p.z - 1.5], [p.x + 1.5, p.z - 1.5]];
-    K.at([p.x - 1.5, 0, p.z - 1.5], [1, 0, 0], [0, 0, 1], 3, 3).put(mat, pts.map(q => [q[0] - p.x + 1.5, HEIGHTS[c], q[1] - p.z + 1.5]), [0, 1, 0], [0]);
-    if (b) eachFacet(b, (o, r, n, l) => { K.at([o[0], 0, o[1]], r, n, 3, c === '#' ? 5 : c === 'H' ? 9 : 2.5); if (c === '#' && theme === 'office') officeWall(K, X, b.cx, b.cy, 0, 0, 0, l, true); else plainSide(K, c, 0, l); }); }
+    K.at([p.x - 1.5, p.y, p.z - 1.5], [1, 0, 0], [0, 0, 1], 3, 3).put(mat, pts.map(q => [q[0] - p.x + 1.5, HEIGHTS[c], q[1] - p.z + 1.5]), [0, 1, 0], [0]);
+    if (b) eachFacet(b, (o, r, n, l) => { K.at([o[0], p.y, o[1]], r, n, 3, c === '#' ? 5 : c === 'H' ? 9 : 2.5); if (c === '#' && theme === 'office') officeWall(K, X, b.cx, b.cy, 0, 0, 0, l, true); else plainSide(K, c, 0, l); }); }
   eachSide(M, 'H', c => c !== 'H', (x, y, r, n, o, L, R, out, A, B) => { for (const k of [K, X]) k.at(o, r, n, 3, 9); towerSide(K, X, x, y, L, R, A, B); });
   eachSide(M, 'P', c => c !== 'P', (x, y, r, n, o, L, R, out, A, B) => { for (const k of [K, X]) k.at(o, r, n, 3, 2.5); platSide(K, X, x, y, L, R, A, B); });
   if (!MAP_DEF.indoor) { if (theme === 'space') spaceRoofs(K, M); else dockRoofs(K, M); deckEdges(K, M, theme); } else { ceilingParts(K, X, M); windowFrames(K, M); }
+  if (MAP.T) { const q = instanced(unitBox, MAT.tower, roofSlabs()); q.userData.model = 'base'; }
+}
+// Builds the current map's models. `fineOnly`: just the extra parts for 'ultra'.
+function buildModels(M = MAP) {
+  POWER_AT.length = 0; const K = new PartKit(), X = new PartKit(), theme = mapStyle();
+  if (themeNow()?.models) themeNow().models(K, X, M); else standardModels(K, X, M, theme);
   pylonParts(K, X, M); for (const b of BLOCKS) if (b.pod) podParts(K, X, b, theme);
   const add = (mat, g, fine) => { const q = new THREE.Mesh(g, mat); q.receiveShadow = true; q.userData.model = fine ? 'fine' : 'base'; mapAdd(q); return q; };
   for (const [mat, g] of K.geometries()) add(mat, g);
   const fine = []; let extra = X;
-  const tanks = [], barriers = [], crates = ['m', 'c'].map(k => { const at = []; for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) if (M.at(x, y) === k) { const p = M.toWorld(x, y), b = BLOCK_AT.get(y * M.w + x); if (!b?.pod) (b?.tank ? tanks : b?.barrier ? barriers : at).push([p.x, HEIGHTS[k] / 2, p.z, 1, 1, 1, cellRnd(x, y, 7) > 0.5 ? Math.PI : 0]); } return [k, at]; });
+  const tanks = [], barriers = [], crates = ['m', 'c'].map(k => { const at = []; for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) if (M.at(x, y) === k) { const p = M.toWorld(x, y), b = BLOCK_AT.get(y * M.w + x); if (!b?.pod) (b?.tank ? tanks : b?.barrier ? barriers : at).push([p.x, p.y + HEIGHTS[k] / 2, p.z, 1, 1, 1, cellRnd(x, y, 7) > 0.5 ? Math.PI : 0]); } return [k, at]; });
   // Low cover is mostly stacks of scanned military cases, the rest code-built equipment cases; both fill exactly the same solid block.
   const low = crates[1][1], stacks = low.filter((_, i) => cellRnd(i, low.length, 3) < 0.7); crates[1][1] = low.filter(q => !stacks.includes(q));
   if (stacks.length) for (const [g, mat] of [[caseStack(), propMat('case')], [new THREE.BoxGeometry(2.4, 0.8, 1.5), modelMat().gap]]) { const q = instanced(g, mat, stacks); q.castShadow = false; q.userData.model = 'base'; }
   if (tanks.length) for (const [mat, g] of tankParts()) { const q = instanced(g, mat, tanks); q.castShadow = false; q.userData.model = 'base'; }
-  if (barriers.length) { const q = instanced(assetGeo('props', MODEL_META.props.barrier), propMat('barrier'), barriers.flatMap(([x, y, z]) => [-1, 1].map(s => [x + s * 0.638, 0, z, 1, 1, 1, s < 0 ? 0 : Math.PI]))); q.castShadow = false; q.userData.model = 'base'; }
+  if (barriers.length) { const q = instanced(assetGeo('props', MODEL_META.props.barrier), propMat('barrier'), barriers.flatMap(([x, y, z]) => [-1, 1].map(s => [x + s * 0.638, y - HEIGHTS.c / 2, z, 1, 1, 1, s < 0 ? 0 : Math.PI]))); q.castShadow = false; q.userData.model = 'base'; }
   if (POWER_AT.length) { const q = instanced(assetGeo('props', MODEL_META.props.power), propMat('power'), POWER_AT); q.castShadow = false; q.userData.model = 'base'; }
   const crate = (isFine, out) => { for (const [k, at] of crates) if (at.length) for (const [mat, g] of k === 'm' ? crateParts(CELL * 0.8, 1.9, CELL * 0.8, true, isFine) : crateParts(CELL * 0.85, 1.05, CELL * 0.55, false, isFine)) { const q = instanced(g, mat, at); q.castShadow = false; q.userData.model = isFine ? 'fine' : 'base'; out?.push(q); } };
   crate(false);
   // The plain blocks still cast the shadows (cheap, and exactly the solid shape). They draw nothing themselves, but
   // are always "drawn", so they also watch the quality setting: the fine parts are made the first time ultra is on.
-  const blocks = []; for (const b of BLOCKS) if (b.kind !== 'W' && b.kind !== 'L' && !(b.cut && !b.sloped)) blocks.push([(b.minx + b.maxx) / 2, b.maxy / 2, (b.minz + b.maxz) / 2, b.maxx - b.minx, b.maxy, b.maxz - b.minz]);
+  const blocks = []; for (const b of BLOCKS) if (b.kind !== 'W' && b.kind !== 'L' && !(b.cut && !b.sloped)) blocks.push([(b.minx + b.maxx) / 2, (b.miny + b.maxy) / 2, (b.minz + b.maxz) / 2, b.maxx - b.minx, b.maxy - b.miny, b.maxz - b.minz]);
   const solid = instanced(unitBox, modelMat().solid, blocks); solid.receiveShadow = false; solid.frustumCulled = false; solid.userData.model = 'solid';
   const cut = BLOCKS.filter(b => b.cut && !b.sloped); if (cut.length) {   // cut blocks cast their own outline
-    const v = []; for (const b of cut) { const P = blockPoly(b), h = b.maxy; for (let i = 0; i < P.length; i++) { const [p, q] = [P[i], P[(i + 1) % P.length]]; v.push(p[0], 0, p[1], p[0], h, p[1], q[0], h, q[1], p[0], 0, p[1], q[0], h, q[1], q[0], 0, q[1]); if (i > 1) v.push(P[0][0], h, P[0][1], P[i][0], h, P[i][1], P[i - 1][0], h, P[i - 1][1]); } }
+    const v = []; for (const b of cut) { const P = blockPoly(b), h = b.maxy, l = b.miny; for (let i = 0; i < P.length; i++) { const [p, q] = [P[i], P[(i + 1) % P.length]]; v.push(p[0], l, p[1], p[0], h, p[1], q[0], h, q[1], p[0], l, p[1], q[0], h, q[1], q[0], l, q[1]); if (i > 1) v.push(P[0][0], h, P[0][1], P[i][0], h, P[i][1], P[i - 1][0], h, P[i - 1][1]); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex([...Array(v.length / 3).keys()]); const q = new THREE.Mesh(g, modelMat().solid); q.castShadow = true; q.userData.model = 'solid'; mapAdd(q);
   }
   const root = world.mapRoot, sync = () => {

@@ -11,6 +11,7 @@ Human references (mouse/stick aiming studies and pro FPS footage): reaction 0.2-
 import argparse, asyncio, json, os, sys, statistics as st
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clips import page_html  # noqa: E402
+from _maps import MAPS, HASHES, few
 from _harness import PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 
@@ -63,7 +64,7 @@ async def main():
         async def one(h):
             pg = await br.new_page(); await pg.goto(f'http://localhost:{PORT}/{PAGE}{h}'); await ready(pg)
             res.extend(await pg.evaluate('([l, s]) => window.__aim(l, s)', [a.level, a.secs])); await pg.close()
-        await asyncio.gather(*(one(h) for h in ['#mode=tdm', '#map=spire&mode=tdm', '#map=zenith&mode=tdm', '#mode=hp', '#map=spire&mode=hp', '#map=zenith&mode=hp']))
+        await few(one(h) for h in HASHES)
         await br.close()
     srv.terminate()
     rows = [r for r in map(analyse, res) if r]

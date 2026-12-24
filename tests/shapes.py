@@ -3,6 +3,7 @@ Rays against a slow step-by-step march, bodies pushed around every block, bodies
 import asyncio, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clips import page_html, ROOT
+from _maps import MAPS, HASHES, few
 from _harness import PAGE, PORT, serve, ready, CHROME_ARGS
 from playwright.async_api import async_playwright
 HOOK = r'''
@@ -41,7 +42,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS); pg = await b.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
         rs = {}
-        for i, m in enumerate(['skydock', 'spire', 'zenith']): await pg.goto(f'http://localhost:{PORT}/{PAGE}?{i}#map={m}'); await ready(pg); rs[m] = await pg.evaluate('window.__shapes()')
+        for i, m in enumerate(MAPS): await pg.goto(f'http://localhost:{PORT}/{PAGE}?{i}#map={m}'); await ready(pg); rs[m] = await pg.evaluate('window.__shapes()')
         await b.close()
     srv.terminate(); every = [not errs]
     for m, r in rs.items():

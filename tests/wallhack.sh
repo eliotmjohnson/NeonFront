@@ -9,10 +9,10 @@ cd "$(dirname "$0")"
 to() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 fail=0
 PY="${PY:-../.venv/bin/python}"   # needs playwright (pip install playwright in .venv)
-# All six matches and the scenario checks run at the same time (each has its own page and port), then report in order.
+# Every map in both modes and the scenario checks, 7 at a time (each has its own page and port), then report in order.
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
-cfgs=("" spire zenith hp "hp spire" "hp zenith")
-for i in "${!cfgs[@]}"; do ( to 300 $PY wallhack_run.py ${cfgs[$i]} > "$OUT/m$i.log" 2>&1 ) & done
+cfgs=(); for m in $(python3 _maps.py); do cfgs+=("$m" "hp $m"); done
+for i in "${!cfgs[@]}"; do while [ "$(jobs -rp | wc -l)" -ge 7 ]; do sleep 0.2; done; ( to 300 $PY wallhack_run.py ${cfgs[$i]} > "$OUT/m$i.log" 2>&1 ) & done
 ( to 200 $PY intel.py > "$OUT/intel.log" 2>&1 ) &
 wait
 for i in "${!cfgs[@]}"; do

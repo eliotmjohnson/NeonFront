@@ -22,6 +22,17 @@ const HP_FADE = (() => {
   g.fillStyle = gr; g.fillRect(0, 0, 4, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
 
+// A hill whose floor isn't level: the same look, laid over it cell by cell, with the light walls following the ground round its edge.
+function hillShape([x1, y1, x2, y2], grp, wallMat, floorMat, edgeMat, H) {
+  const F = [], E = [], U = [], L = [], quad = (A, a, b, c, d) => A.push(...a, ...b, ...c, ...a, ...c, ...d), ins = 0.25;
+  for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) {
+    if (!MAP.hasFloor(x, y)) continue; const i = y * MAP.w + x, X = (x - MAP.w / 2) * CELL, Z = (y - MAP.h / 2) * CELL, at = (a, b, h) => { const px = X + a, pz = Z + b; return [px, planeAt(MAP.T, i, x, y, px, pz) + h, pz]; };
+    const a0 = x === x1 ? ins : 0, a1 = x === x2 ? CELL - ins : CELL, b0 = y === y1 ? ins : 0, b1 = y === y2 ? CELL - ins : CELL; quad(F, at(a0, b0, 0.06), at(a0, b1, 0.06), at(a1, b1, 0.06), at(a1, b0, 0.06));
+    for (const [on, p, q, nx, nz] of [[x === x1, [a0, b0], [a0, b1], 1, 0], [x === x2, [a1, b0], [a1, b1], -1, 0], [y === y1, [a0, b0], [a1, b0], 0, 1], [y === y2, [a0, b1], [a1, b1], 0, -1]]) if (on) {
+      quad(E, at(...p, 0.06), at(...q, 0.06), at(...q, 0.06 + H), at(...p, 0.06 + H)); U.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1); quad(L, at(...p, 0.1), at(...q, 0.1), at(q[0] + nx * 0.2, q[1] + nz * 0.2, 0.1), at(p[0] + nx * 0.2, p[1] + nz * 0.2, 0.1)); }
+  }
+  for (const [A, m, o] of [[F, floorMat, 2], [E, wallMat, 3], [L, edgeMat, 2]]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A, 3)); if (A === E) g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); m.side = THREE.DoubleSide; const q = new THREE.Mesh(g, m); q.renderOrder = o; grp.add(q); }
+}
 function buildHills() {
   for (const ch of [...HP.root.children]) { HP.root.remove(ch); ch.traverse(o => { o.geometry?.dispose?.(); }); }
   HP.hills = (MAP_DEF.hills || []).map((h, i) => {
@@ -29,7 +40,7 @@ function buildHills() {
     const min = V3(a.x - CELL / 2, 0, a.z - CELL / 2), max = V3(b.x + CELL / 2, 0, b.z + CELL / 2);
     const cells = [];
     for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) if (MAP.walkable(x, y)) cells.push(MAP.toWorld(x, y));
-    const center = min.clone().add(max).multiplyScalar(0.5), w = max.x - min.x, d = max.z - min.z;
+    const center = min.clone().add(max).multiplyScalar(0.5); center.y = cells.length ? cells.reduce((q, c) => Math.min(q, c.y), 1e9) : 0; const w = max.x - min.x, d = max.z - min.z;
     // Visual: faint floor, glowing edge strips and fading light walls, all one colour that the state sets.
     const grp = new THREE.Group(); grp.visible = false;
     const wallMat = new THREE.MeshBasicMaterial({ map: HP_FADE, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
@@ -38,20 +49,22 @@ function buildHills() {
     const H = MAP.ceiling < 10 ? 2.4 : 3.2;
     // Drawn 0.25 m inside the hill's edge: hill edges sit on cell boundaries, exactly where wall and cover faces
     // are, and coplanar surfaces z-fight (that was the flicker). Polygon offset keeps the floor off the deck too.
+    const terrain = MAP.T && !cells.every(c => c.y === center.y); if (MAP.T) grp.position.y = terrain ? 0 : center.y;
     const ins = 0.25, iw = w - ins * 2, id = d - ins * 2;
     for (const m of [wallMat, floorMat, edgeMat]) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; }
+    if (terrain) hillShape(h.r, grp, wallMat, floorMat, edgeMat, H); else {
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(iw, id), floorMat); floor.rotation.x = -Math.PI / 2; floor.position.set(center.x, 0.06, center.z); floor.renderOrder = 2; grp.add(floor);
     for (const [px, pz, len, rot] of [[center.x, min.z + ins, iw, 0], [center.x, max.z - ins, iw, 0], [min.x + ins, center.z, id, Math.PI / 2], [max.x - ins, center.z, id, Math.PI / 2]]) {
       const wall = new THREE.Mesh(new THREE.PlaneGeometry(len, H), wallMat); wall.position.set(px, H / 2 + 0.06, pz); wall.rotation.y = rot; wall.renderOrder = 3; grp.add(wall);
       const edge = new THREE.Mesh(new THREE.BoxGeometry(len + 0.2, 0.05, 0.2), edgeMat); edge.position.set(px, 0.08, pz); edge.rotation.y = rot; grp.add(edge);
-    }
+    } }
     HP.root.add(grp);
     return { name: h.name, num: i + 1, min, max, center, cells, w, d, grp, wallMat, floorMat, edgeMat };
   });
 }
 buildHills();
 
-function inHill(e, h) { return !!h && e.pos.x >= h.min.x && e.pos.x <= h.max.x && e.pos.z >= h.min.z && e.pos.z <= h.max.z && e.pos.y < 6 && e.pos.y > -1; }
+function inHill(e, h) { return !!h && e.pos.x >= h.min.x && e.pos.x <= h.max.x && e.pos.z >= h.min.z && e.pos.z <= h.max.z && e.pos.y < MAP.floorAt(e.pos.x, e.pos.z) + 6 && e.pos.y > MAP.floorAt(e.pos.x, e.pos.z) - 1; }
 const activeHill = () => (HP.idx >= 0 ? HP.hills[HP.idx] : null);
 const nextHill = () => (HP.nextIdx >= 0 ? HP.hills[HP.nextIdx] : null);
 function resetHP() { HP.idx = -1; HP.nextIdx = -1; HP.left = 0; HP.acc = [0, 0]; HP.counts = [0, 0]; HP.owner = -1; HP.contested = false; HP.lastSay = -100; HP.prevKey = ''; for (const h of HP.hills) h.grp.visible = false; }
@@ -157,7 +170,7 @@ function hpObjective(bot) {
     const near = bot.mates().filter(m => Math.hypot(m.pos.x - hill.center.x, m.pos.z - hill.center.z) < edge + 16).length;
     if (dH < edge + 14 && dH > edge + 3 && near === 0) {
       if (!bot.waitT) bot.waitT = T;
-      if (T - bot.waitT < 3.5) return { goal: bot.pos.clone(), hill, look: V3(hill.center.x, 1.5, hill.center.z), anchor: false, wait: true };
+      if (T - bot.waitT < 3.5) return { goal: bot.pos.clone(), hill, look: atFloor(hill.center.x, 1.5, hill.center.z), anchor: false, wait: true };
     } else if (near > 0) bot.waitT = 0;
   } else bot.waitT = 0;
   // Enemies known to be on the hill: good players don't run in blind; they take a spot outside with a view of them
@@ -166,20 +179,20 @@ function hpObjective(bot) {
     const onHill = bot.myKnown(3).filter(k => k.p.x >= hill.min.x - 1 && k.p.x <= hill.max.x + 1 && k.p.z >= hill.min.z - 1 && k.p.z <= hill.max.z + 1);
     if (onHill.length) {
       const k = onHill[0];
-      if (!bot.clearSpot || T > bot.clearSpot.until || (bot.clearSpot.p.distanceTo(k.p) > 6 && !lineClear(V3(bot.clearSpot.s.x, 1.6, bot.clearSpot.s.z), V3(k.p.x, 1.5, k.p.z)))) {
+      if (!bot.clearSpot || T > bot.clearSpot.until || (bot.clearSpot.p.distanceTo(k.p) > 6 && !lineClear(atFloor(bot.clearSpot.s.x, 1.6, bot.clearSpot.s.z), atFloor(k.p.x, 1.5, k.p.z)))) {
         // Keep a spot that still has a view of them.
-        const old = bot.clearSpot && bot.clearSpot.s, keep = old && old.distanceTo(k.p) > 8 && old.distanceTo(k.p) < 26 && lineClear(V3(old.x, 1.6, old.z), V3(k.p.x, 1.5, k.p.z));
+        const old = bot.clearSpot && bot.clearSpot.s, keep = old && old.distanceTo(k.p) > 8 && old.distanceTo(k.p) < 26 && lineClear(atFloor(old.x, 1.6, old.z), atFloor(k.p.x, 1.5, k.p.z));
         let spot = keep ? old : clearingSpot(bot, hill, k.p);
         if (spot && bot.onward(spot) < -0.2 && spot.distanceTo(bot.pos) > 4) spot = null;   // it's behind me: not worth turning round for
         if (spot && !bot.clearSpot) botAct('hill', 'clear-from-outside');
         bot.clearSpot = spot ? { s: spot, p: k.p.clone(), until: T + 4 } : null;
       }
-      if (bot.clearSpot) return { goal: bot.clearSpot.s, hill, look: V3(k.p.x, 1.5, k.p.z), anchor: false, clearing: true };
+      if (bot.clearSpot) return { goal: bot.clearSpot.s, hill, look: atFloor(k.p.x, 1.5, k.p.z), anchor: false, clearing: true };
     }
   }
   const role = hpRole(bot), ec = enemyCentroid(bot.team) || (bot.team === 0 ? V3(0, 0, -60) : V3(0, 0, 60));
   const toEnemy = _hpV.set(ec.x - hill.center.x, 0, ec.z - hill.center.z); if (toEnemy.lengthSq() < 1) toEnemy.set(0, 0, bot.team === 0 ? -1 : 1); toEnemy.normalize();
-  const look = V3(hill.center.x + toEnemy.x * 30, 1.5, hill.center.z + toEnemy.z * 30);
+  const look = atFloor(hill.center.x + toEnemy.x * 30, 1.5, hill.center.z + toEnemy.z * 30);
   if (role === 'anchor' && hill === cur) {
     // Just outside the hill, between it and the enemy, offset to this anchor's side.
     const out = Math.max(hill.w, hill.d) / 2 + 7, side = (bot.rosterIndex % 2 ? 1 : -1) * 5;

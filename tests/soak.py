@@ -5,6 +5,7 @@ there errors, does anything pile up (scene objects, grenades, memory), how much 
 import argparse, asyncio, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clips import page_html  # noqa: E402
+from _maps import MAPS, HASHES, few
 from _harness import PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 
@@ -37,7 +38,7 @@ async def main():
                 await pg.goto(f'http://localhost:{PORT}/{PAGE}{h}'); await ready(pg)
                 r = await pg.evaluate('([l, c]) => window.__soak(l, c)', [l, a.cap]); await pg.close()
                 out.append((l, h, r, errs))
-        await asyncio.gather(*(one(l, h) for l in ['recruit', 'regular', 'veteran', 'master', 'varied'] for h in ['#mode=tdm', '#map=spire&mode=tdm', '#map=zenith&mode=tdm', '#mode=hp', '#map=spire&mode=hp', '#map=zenith&mode=hp']), return_exceptions=False)
+        await few(one(l, h) for l in ['recruit', 'regular', 'veteran', 'master', 'varied'] for h in HASHES)
         await br.close()
     srv.terminate()
     for l, h, r, errs in sorted(out, key=lambda x: (x[0], x[1])):

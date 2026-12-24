@@ -40,7 +40,14 @@ function knownEnemies(team, maxAge = 4) {
 const DANGER = [null, null], _dangerT = [-9, -9];
 const T_safe = bot => gameTime >= bot.fleeUntil;   // fleeing a grenade: shortest way out, no detours
 function cellBlocksSight(x, y) { const h = HEIGHTS[MAP.at(x, y)]; return h !== undefined && h >= 1.8; }
+// The same on a map with height: the line from eye to eye, over or under what stands in each cell.
+function terrainLOS(x0, y0, x1, y1) {
+  const W = MAP.w, b = MAP.T.b, n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)), a = b[y0 * W + x0] + 1.6, z = b[y1 * W + x1] + 1.3;
+  for (let k = 1; k < n; k++) { const t = k / n, x = Math.round(lerp(x0, x1, t)), y = Math.round(lerp(y0, y1, t)), h = lerp(a, z, t), i = y * W + x; if (MAP.hasFloor(x, y) && (b[i] + (HEIGHTS[MAP.at(x, y)] || 0) > h || MAP.T.roof[i] < h)) return false; }
+  return true;
+}
 function gridLOS(x0, y0, x1, y1) {
+  if (MAP.T) return terrainLOS(x0, y0, x1, y1);
   let dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx - dy, x = x0, y = y0;
   while (x !== x1 || y !== y1) {
     const e2 = err * 2; if (e2 > -dy) { err -= dy; x += sx; } if (e2 < dx) { err += dx; y += sy; }
@@ -72,7 +79,7 @@ function rebuildBotMapData() {
   for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) {
     if (MAP.at(x, y) !== 'P') continue;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      if (!MAP.walkable(x + dx, y + dy) || MAP.at(x + dx, y + dy) === 'j') continue;
+      if (!MAP.walkable(x + dx, y + dy) || MAP.at(x + dx, y + dy) === 'j' || Math.abs(MAP.toWorld(x, y).y - MAP.toWorld(x + dx, y + dy).y) > 0.1) continue;
       PERCHES.push({ top: MAP.toWorld(x, y, 2.5), from: MAP.toWorld(x + dx, y + dy, 0) });
     }
   }
@@ -178,7 +185,7 @@ class Bot extends Combatant {
 
   // ---------------------------------------------------------------- senses (the rest: 06p_perceive.js)
   canSee(o) {
-    if (this.pos.y < -1.5 || o.pos.y < -1.5) return false;   // below the floor nothing blocks sight: nobody fallen counts as seen
+    if (fallen(this) || fallen(o)) return false;   // below the floor nothing blocks sight: nobody fallen counts as seen
     const eye = this.eyePos(V3());
     return lineClear(eye, V3(o.pos.x, o.pos.y + o.eye - 0.1, o.pos.z)) || lineClear(eye, V3(o.pos.x, o.pos.y + Math.min(1.0, o.height - 0.15), o.pos.z));
   }
@@ -218,7 +225,7 @@ class Bot extends Combatant {
       const p = MAP.toWorld(x, y);
       const dEnemy = Math.hypot(p.x - threat.x, p.z - threat.z);
       if (dEnemy < 5) continue;
-      if (lineClear(eye, V3(p.x, 1.5, p.z)) || lineClear(eye, V3(p.x, 0.9, p.z))) continue;
+      if (lineClear(eye, V3(p.x, p.y + 1.5, p.z)) || lineClear(eye, V3(p.x, p.y + 0.9, p.z))) continue;
       // Don't pile into a teammate's cover spot.
       let taken = false; for (const m of this.mates()) if ((m.cover && Math.hypot(m.cover.x - p.x, m.cover.z - p.z) < 3.5) || Math.hypot(m.pos.x - p.x, m.pos.z - p.z) < 2.5) taken = true;
       if (taken) continue;
@@ -233,7 +240,7 @@ class Bot extends Combatant {
     const L = this.lastSeen; if (!L) return this.lastKnown.clone();
     const k = this.ab.sense < 0.25 ? 0 : Math.min(1.2, T - L.t + 0.6) * this.ab.sense;   // weaker players go to where they last saw you
     const g = L.p.clone().addScaledVector(L.vel, k); const off = g.clone().sub(L.p); if (off.length() > 6) g.copy(L.p).add(off.setLength(6));
-    const [x, y] = nearestWalkable(...MAP.cellOf(g)); return MAP.toWorld(x, y, L.p.y);
+    const [x, y] = nearestWalkable(...MAP.cellOf(g)); return MAP.toWorld(x, y, L.p.y - MAP.floorAt(L.p.x, L.p.z));
   }
   // Killzone-style position picking for a fight: a nearby spot you can shoot the target from, near your preferred
   // range, next to something solid (ideally low cover facing them), not exposed to other known enemies, not crowded.
@@ -250,7 +257,7 @@ class Bot extends Combatant {
       if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => SOLID.includes(MAP.at(x + a, y + b)))) s += 7;
       if (MAP.at(x + sx, y) === 'c' || MAP.at(x, y + sy) === 'c') s += 6;   // low cover between us: shoot over it
       if (s <= bs) continue;
-      if (!lineClear(V3(p.x, 1.5, p.z), te)) continue;                    // must be able to shoot from there
+      if (!lineClear(V3(p.x, p.y + 1.5, p.z), te)) continue;                    // must be able to shoot from there
       bs = s; best = p;
     }
     return best;
@@ -258,10 +265,11 @@ class Bot extends Combatant {
   walkLine(a, b) {
     const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz), n = Math.ceil(len / 0.4);
     if (!len) return true;
-    const px = -dz / len * 0.4, pz = dx / len * 0.4;
+    const px = -dz / len * 0.4, pz = dx / len * 0.4, was = MAP.T ? [0, 1, -1].map(s => MAP.floorAt(a.x + px * s, a.z + pz * s)) : null;
     for (let i = 0; i <= n; i++) {
       const x = a.x + dx * i / n, z = a.z + dz * i / n;
       for (const s of [0, 1, -1]) if (!MAP.walkable(Math.floor(MAP.gx(x + px * s)), Math.floor(MAP.gy(z + pz * s)))) return false;
+      if (was) for (let k = 0; k < 3; k++) { const s = k === 2 ? -1 : k, h = MAP.floorAt(x + px * s, z + pz * s); if (h > was[k] + 0.3 || h < was[k] - 3.9) return false; was[k] = h; }   // ramps yes, up a ledge no
     }
     return true;
   }
@@ -282,7 +290,7 @@ class Bot extends Combatant {
     const cells = findPath(sx, sy, gx, gy, grid, tac ? tact * (this.state === 'obj' ? (shy > 1 ? 0.6 : 0.3) : 1) : 0, jk) || (tac ? findPath(sx, sy, gx, gy, null, 0, jk) : null);
     if (!cells) return;
     const pts = cells.slice(1).map(([x, y], i) => {
-      const p = MAP.toWorld(x, y, this.pos.y), [px, py] = cells[i], n = Math.max(Math.abs(x - px), Math.abs(y - py)) - 1;
+      const p = MAP.toWorld(x, y, this.pos.y - MAP.floorAt(this.pos.x, this.pos.z)), [px, py] = cells[i], n = Math.max(Math.abs(x - px), Math.abs(y - py)) - 1;
       const mid = n === 1 ? MAP.at((x + px) / 2, (y + py) / 2) : '~';
       if (n > 0) p.gap = { from: MAP.toWorld(px, py), n, box: mid === '~' ? null : mid };   // a jump over n cells of void lands here
       return p;
@@ -309,7 +317,7 @@ class Bot extends Combatant {
     for (const f of foes) { let n = 0; for (const g of foes) if (Math.hypot(g.pos.x - f.pos.x, g.pos.z - f.pos.z) < 13) n++; if (n > bestN) { bestN = n; best = f; } }
     // Not on top of our own squad.
     if (this.mates().some(m => Math.hypot(m.pos.x - best.pos.x, m.pos.z - best.pos.z) < 18)) return false;
-    STRIKES.push(new OrbitalStrike(this, V3(best.pos.x, 0, best.pos.z)));
+    STRIKES.push(new OrbitalStrike(this, atFloor(best.pos.x, 0, best.pos.z)));
     if (this.team !== viewTeam()) game.say('⚠ ENEMY ORBITAL STRIKE INBOUND', '#ff3b4e'); else game.say('FRIENDLY ORBITAL STRIKE INBOUND · ' + this.name, '#22d3ff');   // friendly: just a heads-up, no danger warning
     return true;
   }
@@ -320,7 +328,7 @@ class Bot extends Combatant {
     for (const P of PERCHES) {
       const d = Math.hypot(P.from.x - this.pos.x, P.from.z - this.pos.z); if (d > 40) continue;
       if (this.mates().some(m => Math.hypot(m.pos.x - P.top.x, m.pos.z - P.top.z) < 5 || (m.perch && m.perch.top.distanceTo(P.top) < 5))) continue;
-      const view = lineClear(V3(P.top.x, 4.1, P.top.z), V3(look.x, 1.4, look.z)) ? 25 : 0;
+      const view = lineClear(V3(P.top.x, P.top.y + 1.6, P.top.z), atFloor(look.x, 1.4, look.z)) ? 25 : 0;
       const s = -d * 0.8 + view - Math.abs(Math.hypot(P.top.x - look.x, P.top.z - look.z) - 25) * 0.4 + rand(0, 6);
       if (s > bestScore) { bestScore = s; best = P; }
     }
@@ -337,7 +345,7 @@ class Bot extends Combatant {
     const G = this.gap, dir = V3(G.to.x - G.from.x, 0, G.to.z - G.from.z).normalize();
     const along = (this.pos.x - G.from.x) * dir.x + (this.pos.z - G.from.z) * dir.z, side = -(this.pos.x - G.from.x) * dir.z + (this.pos.z - G.from.z) * dir.x;
     const right = V3(-dir.z, 0, dir.x), edge = CELL / 2, landing = edge + G.n * CELL, tech = clamp(this.ab.tech, 0, 1);
-    this.stanceWant = 'stand'; this.focus = V3(G.to.x + dir.x * 6, 1.5, G.to.z + dir.z * 6); this.lookWhy = 'gap';
+    const base = G.from.y; this.stanceWant = 'stand'; this.focus = V3(G.to.x + dir.x * 6, base + 1.5, G.to.z + dir.z * 6); this.lookWhy = 'gap';
     if (!G.jumped) {
       if (T - G.t0 > 4 || along < -CELL * 2 || along > edge + 0.3 && this.onGround || Math.abs(side) > CELL * 1.6) { this.gap = null; this.nextRepath = 0; this.path = []; this.pathIdx = 0; return false; }
       if (G.takeoff === undefined) { G.takeoff = edge - 0.35 + gauss() * lerp(0.5, 0.12, tech); G.wake = Math.max(0.05, lerp(0.42, 0.1, tech) + gauss() * lerp(0.16, 0.03, tech)); }
@@ -357,7 +365,7 @@ class Bot extends Combatant {
     // In the air: keep going until over the landing, then settle; correct sideways drift.
     const over = along > landing + 0.5; this.wish.copy(dir).multiplyScalar(over ? -1 : 1).addScaledVector(right, clamp(-side, -0.4, 0.4)); if (this.wish.lengthSq() > 1) this.wish.normalize(); this.moveSpeed = 8.2;
     if (!this.boostUsed && T - G.off > G.wake) {
-      const v = this.vel.x * dir.x + this.vel.z * dir.z, vy = this.vel.y, y = this.pos.y, disc = vy * vy + 2 * 12.25 * y;
+      const v = this.vel.x * dir.x + this.vel.z * dir.z, vy = this.vel.y, y = this.pos.y - base, disc = vy * vy + 2 * 12.25 * y;
       const reach = disc < 0 ? -1 : along + v * (vy + Math.sqrt(disc)) / 12.25;
       if (reach < landing + 0.3 && vy < 1.2) {
         this.boostUsed = true; this.vel.y = 6.4; this.vel.x = this.vel.x * 0.8 + dir.x * 3.2; this.vel.z = this.vel.z * 0.8 + dir.z * 3.2; botAct('dbl', 'gap');
@@ -374,7 +382,7 @@ class Bot extends Combatant {
     const done = ok => { this.gap = null; if (ok) { if (this.pathIdx < this.path.length) this.pathIdx++; } else { this.path = []; this.pathIdx = 0; this.nextRepath = 0; } return ok; };
     if (T - G.t0 > 3) return done(false);
     if (G.wake === undefined) G.wake = Math.max(0, lerp(0.22, 0.02, clamp(this.ab.tech, 0, 1)) + gauss() * 0.04);
-    this.stanceWant = 'stand'; this.focus = V3(G.to.x + dir.x * 6, 1.5, G.to.z + dir.z * 6); this.lookWhy = 'box';
+    this.stanceWant = 'stand'; this.focus = V3(G.to.x + dir.x * 6, G.from.y + 1.5, G.to.z + dir.z * 6); this.lookWhy = 'box';
     this.wish.copy(dir).addScaledVector(right, clamp(-side, -0.4, 0.4)).normalize(); this.moveSpeed = 6.5; this.wantSprint = !G.jumped;
     if (!G.jumped) {
       const face = CELL - (tall ? 1.2 : 0.83 + 0.45 * Math.abs(dir.x)), lead = (tall ? 1.3 : 0.9) + Math.hypot(this.vel.x, this.vel.z) * 0.12;
@@ -385,7 +393,7 @@ class Bot extends Combatant {
     if (tall && !this.onGround && !this.boostUsed && this.vel.y < 1.6 - G.wake * 12.25 && along < CELL + 0.4) {
       this.boostUsed = true; this.vel.y = 6.4; botAct('dbl', 'tall-box'); playAt('boost', this.pos, this.team === viewTeam() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.team !== viewTeam() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35);
     }
-    if (this.onGround && this.pos.y < 0.3) { if (along > CELL + 0.6) return done(true); if (T - G.t0 > 0.6) return done(false); }
+    if (this.onGround && this.pos.y < G.from.y + 0.3) { if (along > CELL + 0.6) return done(true); if (T - G.t0 > 0.6) return done(false); }
     return true;
   }
   // Is there floor under a step of (vx, vz) from here? Used to stay off edges unless jumping on purpose.
@@ -411,14 +419,14 @@ class Bot extends Combatant {
       } else {
         this.vel.x = dir.x * 4.2; this.vel.z = dir.z * 4.2;                       // pull toward the top while airborne
         if (!this.boostUsed && this.vel.y < 1.3) { this.boostUsed = true; this.vel.y = 6.6; playAt('boost', this.pos, this.team === viewTeam() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.team !== viewTeam() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35); }
-        if (this.onGround && this.pos.y > 2.2) { P.phase = 'hold'; P.until = T + rand(7, 15) * (0.6 + this.style.camp); botAct('dbl', 'perch'); this.vel.x = this.vel.z = 0; BOT_STATS.perch++; return true; }
+        if (this.onGround && this.pos.y > P.top.y - 0.3) { P.phase = 'hold'; P.until = T + rand(7, 15) * (0.6 + this.style.camp); botAct('dbl', 'perch'); this.vel.x = this.vel.z = 0; BOT_STATS.perch++; return true; }
       }
       if (T - P.t0 > 2.4) { if (++P.tries >= 2) { this.perch = null; BOT_STATS.perchFail++; this.nextPerchTry = T + rand(10, 16); } else { P.phase = 'go'; this.pathTo(P.from); } }
       return true;
     }
     // Hold: stand watch, turning toward threats; fall back to ground logic if knocked off.
-    if (this.pos.y < 1.5) { this.perch = null; return false; }
-    this.focus = enemy ? this.aim : preAim.distanceTo(this.pos) < 45 ? preAim : V3(0, 1.5, 0);
+    if (this.pos.y < P.top.y - 1) { this.perch = null; return false; }
+    this.focus = enemy ? this.aim : preAim.distanceTo(this.pos) < 45 ? preAim : atFloor(0, 1.5, 0);
     if (enemy && T >= this.nextStrafe) { this.still = true; this.nextStrafe = T + 1; }
     return true;
   }
@@ -500,7 +508,7 @@ class Bot extends Combatant {
     this.height = sliding ? 1.2 : st === 'prone' ? 0.62 : st === 'crouch' ? 1.4 : 1.85; this.eye = sliding ? 1.05 : st === 'prone' ? 0.42 : st === 'crouch' ? 1.25 : 1.65;   // crouch matches the squat pose
     // Nobody strafes off a ledge they can see: without a planned jump, drop the part of the step that has no floor.
     let edge = false;
-    if (this.onGround && !(this.gap && !this.gap.box) && this.pos.y < 1 && MAP.floorUnder(this.pos.x, this.pos.z) && !this.floorStep(hv.x, hv.z)) {
+    if (this.onGround && !(this.gap && !this.gap.box) && this.pos.y < MAP.floorAt(this.pos.x, this.pos.z) + 1 && MAP.floorUnder(this.pos.x, this.pos.z) && !this.floorStep(hv.x, hv.z)) {
       edge = true;
       if (this.floorStep(hv.x, 0)) hv.z = 0; else if (this.floorStep(0, hv.z)) hv.x = 0; else hv.set(0, 0, 0);
       this.slideUntil = Math.min(this.slideUntil, T);

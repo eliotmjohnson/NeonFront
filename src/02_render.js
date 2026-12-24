@@ -211,7 +211,7 @@ function applyQuality() {
 const world = { city: null, caps: null, cityMax: 0, traffic: null, cars: [], pylons: [], pads: [], beacons: [] };
 // Everything that belongs to the current map lives under mapRoot, so switching maps can clear and rebuild it.
 world.mapRoot = new THREE.Group(); scene.add(world.mapRoot);
-function mapAdd(...objs) { world.mapRoot.add(...objs); }
+function mapAdd(...objs) { (world.into || world.mapRoot).add(...objs); }
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 function instanced(geo, mat, list, shadows = true) {
   const m = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
@@ -234,6 +234,34 @@ function mapView(rows) {
 // How bright each kind of glowing strip is. Accents only: the sun and the lamps light the maps, not these.
 // `edge` marks a deadly drop and `pad` a jump pad, so those stay the easiest to see.
 const GLOW = { trim: 4, edge: 4, seam: 1.6, ring: 4, pad: 1.5 }, SEAM = NEON.violet;
+// Ramps: the sloped floor with its sides closed. One mesh, textured like the deck (a cell per repeat).
+function rampMeshes(mat) {
+  const T = MAP.T, p = [], n = [], u = [], out = []; if (!T) return out;
+  const face = (a, b, c, d, N, uv) => { for (const [q, w] of [[a, 0], [b, 1], [c, 2], [a, 0], [c, 2], [d, 3]]) { p.push(...q); n.push(...N); u.push(...uv[w]); } }, U = [[0, 1], [0, 0], [1, 0], [1, 1]];
+  for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) { const i = y * MAP.w + x; if ((!T.sx[i] && !T.sz[i]) || !MAP.hasFloor(x, y)) continue;
+    const c = MAP.toWorld(x, y), h = CELL / 2, q = (sx, sz) => [c.x + sx * h, planeAt(T, i, x, y, c.x + sx * h, c.z + sz * h), c.z + sz * h], low = MAP.low - 0.5, dn = v => [v[0], low, v[2]], N = V3(-T.sx[i], 1, -T.sz[i]).normalize().toArray(), A = q(-1, -1), B = q(-1, 1), C = q(1, 1), D = q(1, -1);
+    face(A, B, C, D, N, U); for (const [a, b, m] of [[B, A, [-1, 0, 0]], [D, C, [1, 0, 0]], [A, D, [0, 0, -1]], [C, B, [0, 0, 1]]]) face(a, dn(a), dn(b), b, m, U); }
+  if (!p.length) return out;
+  const g = new THREE.BufferGeometry(); for (const [k, v, s] of [['position', p, 3], ['normal', n, 3], ['uv', u, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, s)); g.setIndex([...Array(p.length / 3).keys()]);
+  const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.userData.model = 'base'; return [m];
+}
+// Every ledge between floors: fn(right, normal, corner, lo, hi, x, y): a face CELL wide from height lo up to hi, seen from the lower side (corner: at lo).
+function eachLedge(fn) {
+  const T = MAP.T; if (!T) return;
+  for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) if (MAP.hasFloor(x, y)) for (const [dx, dy] of DIRS4) { const X = x + dx, Y = y + dy; if (!MAP.hasFloor(X, Y) || X < 0 || Y < 0 || X >= MAP.w || Y >= MAP.h) continue;
+    const c = MAP.toWorld(x, y), ex = c.x + dx * CELL / 2, ez = c.z + dy * CELL / 2, hi = planeAt(T, y * MAP.w + x, x, y, ex, ez), lo = planeAt(T, Y * MAP.w + X, X, Y, ex, ez); if (hi - lo < 0.3) continue;
+    const r = [dy, 0, -dx], n = [dx, 0, dy]; fn(r, n, [ex - r[0] * CELL / 2, lo, ez - r[2] * CELL / 2], lo, hi, x, y); }
+}
+// Roofs as plain slabs, cells of one height joined into rows: [x, y, z, sx, sy, sz] for `instanced`. grow: how much longer each end is.
+function roofSlabs(thick = ROOF_T) {
+  const T = MAP.T, out = []; if (!T) return out;
+  for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) { const R = T.roof[y * MAP.w + x]; if (R > 1e3) continue; let n = 1; while (x + n < MAP.w && T.roof[y * MAP.w + x + n] === R) n++; const a = MAP.toWorld(x, y); out.push([a.x + (n - 1) * CELL / 2, R + thick / 2, a.z, n * CELL, thick, CELL]); x += n - 1; }
+  return out;
+}
+// Another map as scenery (looks only), as Skydock hangs outside Spire's windows: returns a group you can place, turn and scale.
+function buildVista(id) {
+  const g = new THREE.Group(), was = world.into; world.into = g; try { buildArena(mapView(MAPS[id].rows), V3(), true); } finally { world.into = was; } mapAdd(g); return g;
+}
 function buildArena(M = MAP, off = V3(), decor = false) {
   const deck = [], walls = [], towers = [], plats = [], cover = [], pylons = [];
   const channels = [], heads = [], lenses = [], nNorth = [], nSouth = [], nVoid = [], nSeams = [], rings = [], pads = [];
@@ -254,7 +282,8 @@ function buildArena(M = MAP, off = V3(), decor = false) {
   for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) {
     const c = M.at(x, y), p = M.toWorld(x, y).add(off);
     if (!M.hasFloor(x, y)) continue;
-    deck.push([p.x, p.y - 2, p.z, CELL, 4, CELL]);
+    if (M === MAP && MAP.T) { const i = y * M.w + x, down = MAP.high - MAP.low + 4; if (!MAP.T.sx[i] && !MAP.T.sz[i]) deck.push([p.x, p.y - down / 2, p.z, CELL, down, CELL]); }
+    else deck.push([p.x, p.y - 2, p.z, CELL, 4, CELL]);
     if (c === '#') { walls.push([p.x, p.y + 2.5, p.z, CELL, 5, CELL]); strips(x, y, p.y + 4.4, 0.05, n => n !== '#' && n !== 'W'); }
     if (c === 'W') {   // floor-to-ceiling glass: a thin pane in the middle of the cell, framed at each cell edge
       const outer = x === 0 || y === 0 || x === M.w - 1 || y === M.h - 1;
@@ -287,11 +316,12 @@ function buildArena(M = MAP, off = V3(), decor = false) {
         nVoid.push([p.x + dx * (CELL / 2 - 0.05), p.y + 0.02, p.z + dy * (CELL / 2 - 0.05), dx ? 0.1 : CELL, 0.04, dx ? CELL : 0.1]); }
     }
   }
+  const level = (x, y, X, Y) => !MAP.T || (MAP.toWorld(x, y).y === MAP.toWorld(X, Y).y && ![[x, y], [X, Y]].some(([a, b]) => MAP.T.sx[b * MAP.w + a] || MAP.T.sz[b * MAP.w + a]));
   for (let line = 4; line < M.w; line += 4) for (let r = 0; r < M.h; r++) {
-    if (M.walkable(line - 1, r) && M.walkable(line, r)) { const p = M.toWorld(line, r).add(off); nSeams.push([p.x - CELL / 2, p.y + 0.01, p.z, 0.03, 0.02, CELL]); if (!decor) emitLight(V3(p.x - 1.5, 0, p.z - 1.5), V3(p.x - 1.5, 0, p.z + 1.5), null, NEON.violet, 0.1, SHINE.seam, 0.9, true); }
-    if (M.walkable(r, line - 1) && M.walkable(r, line)) { const p = M.toWorld(r, line).add(off); nSeams.push([p.x, p.y + 0.01, p.z - CELL / 2, CELL, 0.02, 0.03]); if (!decor) emitLight(V3(p.x - 1.5, 0, p.z - 1.5), V3(p.x + 1.5, 0, p.z - 1.5), null, NEON.violet, 0.1, SHINE.seam, 0.9, true); }
+    if (M.walkable(line - 1, r) && M.walkable(line, r) && (M !== MAP || level(line - 1, r, line, r))) { const p = M.toWorld(line, r).add(off); nSeams.push([p.x - CELL / 2, p.y + 0.01, p.z, 0.03, 0.02, CELL]); if (!decor) emitLight(V3(p.x - 1.5, 0, p.z - 1.5), V3(p.x - 1.5, 0, p.z + 1.5), null, NEON.violet, 0.1, SHINE.seam, 0.9, true); }
+    if (M.walkable(r, line - 1) && M.walkable(r, line) && (M !== MAP || level(r, line - 1, r, line))) { const p = M.toWorld(r, line).add(off); nSeams.push([p.x, p.y + 0.01, p.z - CELL / 2, CELL, 0.02, 0.03]); if (!decor) emitLight(V3(p.x - 1.5, 0, p.z - 1.5), V3(p.x + 1.5, 0, p.z - 1.5), null, NEON.violet, 0.1, SHINE.seam, 0.9, true); }
   }
-  instanced(unitBox, MAT.deck, deck);
+  instanced(unitBox, MAT.deck, deck); if (M === MAP && MAP.T) mapAdd(...rampMeshes(MAT.deck));
   if (decor) { instanced(unitBox, MAT.wall, walls); instanced(unitBox, MAT.tower, towers); instanced(unitBox, MAT.plat, plats); instanced(unitBox, MAT.cover, cover); }
   else buildModels(M);   // the playable map: 02m_models.js
   if (windows.length) { instanced(unitBox, MAT.glass, windows, false); instanced(unitBox, MAT.chrome, mullions); }
@@ -306,6 +336,7 @@ function buildArena(M = MAP, off = V3(), decor = false) {
 
   if (decor) return;
   world.padMesh = padMesh;
+  if (themeNow()?.signs) themeNow().signs(); else {
   // Team banners over the end walls.
   const B = MAP_DEF.banners;
   for (const [team, z, rotY] of [[1, -MAP.h / 2 * CELL + CELL + 0.2, 0], [0, MAP.h / 2 * CELL - CELL - 0.2, Math.PI]]) {
@@ -313,7 +344,7 @@ function buildArena(M = MAP, off = V3(), decor = false) {
       const m = teamSign(TEAM_NAME[team], team ? 'NORTH TERMINAL' : 'SOUTH TERMINAL', TEAM_CSS[team], B.w * 0.8, B.h * 0.8, B.y > 5 ? B.y - B.h * 0.4 - 5 : 0);
       m.position.set(x, B.y, z); m.rotation.y = rotY; mapAdd(m); emitLight(V3(x - B.w / 2, B.y, z), V3(x + B.w / 2, B.y, z), V3(0, 0, team ? 1 : -1), team ? NEON.red : NEON.cyan, B.h, SHINE.banner, 16);
     }
-  }
+  } }
   if (MAP_DEF.indoor) buildInterior();
 }
 
@@ -493,7 +524,7 @@ function buildSky() {
   ring.position.copy(planetPos);
   ring.rotation.set(-1.15, 0.25, 0.4);
   scene.add(ring);
-  world.skies.push(planet, ring); for (const o of world.skies) o.visible = !MAP_DEF.space;
+  world.skies.push(planet, ring); for (const o of world.skies) o.visible = duskSky();
 }
 
 // =====================================================================  effects pools
@@ -610,12 +641,19 @@ const LOOKS = {
   office: { env: 'office', at: [0, 2.5, -14], envK: 1.2, hemi: [0xb6a4ff, 0x2a2230, 0.6], sun: [0xff9b7d, 2], rim: 0, bloom: 0.45, fog: 0.0015, deck: [1, 0.52], metal: 1, lamp: 6, bounce: [0, 0], skyK: 3, fill: [0.05, 0.045, 0.08] },
   space:  { env: 'space',  at: [0, 4, 14], envK: 1.5, hemi: [0x8a93c8, 0x16335c, 1.3], sun: [0xfff1df, 3.6], rim: 0, bloom: 0.5, fog: 0, deck: [1, 0.42], metal: 1, lamp: 0, bounce: [0xfff1df, 1], fill: [0.16, 0.17, 0.3], planetC: [0.6, 0.85, 1.5], void: [0.15, 0.22, 0.4] },
 };
+// Maps with a theme of their own (02u_*.js) put it here. Everything is optional:
+//   look: a LOOKS entry (LOOKS.<theme> is used without it; one with `planet: true` gets Zenith's planet light) · sun: where the light comes from (a unit V3)
+//   sky: true keeps the dusk sky of the city maps · models(K, X, M): walls, cover, ledges and roofs, in place of the standard ones (02m_models.js)
+//   scenery(): everything around the map, in place of the city · update(dt): moves things, every frame · signs(): in place of the standard team signs
+const themeNow = () => THEMES[MAP_DEF.theme] || null;
+const lookNow = () => LOOKS[themeNow()?.look || MAP_DEF.theme] || LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'];
+const sunNow = () => themeNow()?.sun || (MAP_DEF.space ? SPACE_SUN : SUN_DIR), duskSky = () => themeNow()?.sky ?? !MAP_DEF.space;
 // HDR surroundings: the map photographed from its middle (sky, city, neon, lamps), so what shiny things mirror is really there.
 let envShot = null;
 function captureEnv() {
   cullProps(true);
   if (!world.skies) return;
-  const L = LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'], hide = [], sh = renderer.shadowMap;
+  const L = lookNow(), hide = [], sh = renderer.shadowMap;
   for (const e of ENTITIES) if (e.model?.group?.visible) { e.model.group.visible = false; hide.push(e.model.group); }
   scene.environment = envFor(L.env); sh.autoUpdate = false; sh.needsUpdate = true;
   const shot = pmrem.fromScene(scene, 0, 0.1, 3000, { position: V3(...L.at) });
@@ -625,15 +663,15 @@ function captureEnv() {
 // Fits the shadow area to the map as the sun sees it, so no resolution is spent on empty space around it.
 function fitShadow() {
   const cam = sun.shadow.camera, w = MAP.w * CELL / 2 + 1, d = MAP.h * CELL / 2 + 1, m = new THREE.Matrix4().lookAt(sun.position, sun.target.position, cam.up).setPosition(sun.position).invert();
-  const b = new THREE.Box3(), v = V3(); for (const x of [-w, w]) for (const y of [-1, 9.5]) for (const z of [-d, d]) b.expandByPoint(v.set(x, y, z).applyMatrix4(m));
+  const b = new THREE.Box3(), v = V3(); for (const x of [-w, w]) for (const y of [MAP.low - 1, MAP.T ? Math.max(9.5, MAP.T.top + 0.5) : 9.5]) for (const z of [-d, d]) b.expandByPoint(v.set(x, y, z).applyMatrix4(m));
   cam.left = b.min.x; cam.right = b.max.x; cam.bottom = b.min.y; cam.top = b.max.y; cam.near = Math.max(0.5, -b.max.z - 2); cam.far = -b.min.z + 2; cam.updateProjectionMatrix();
 }
 // What depends on the graphics setting: Ultra bakes finer light and sky and lets shadows soften with distance. Called on
 // every map build and quality change.
 const lightQ = { fine: null };
 function* bakeLight() {
-  const L = LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'], pal = PALETTE[MAP_ID] || PALETTE.skydock, c = h => new THREE.Color(h).multiplyScalar(0.7), S = MAP_DEF.space ? SPACE_SUN : SUN_DIR, sky = PLANET_POS.clone().normalize();
-  yield* bakeGI(MAP_DEF.space ? { ...L, planet: [sky.x, sky.y, sky.z, 0.265] } : L, [null, c(pal.wall), c(pal.tower), c(pal.plat), c(pal.cover), c(pal.cover), null, null, null, new THREE.Color(0.075, 0.085, 0.12), new THREE.Color(0.07, 0.075, 0.1)], S, SUN_DIR, V3(...L.at));
+  const L = lookNow(), pal = { ...PALETTE.skydock, ...PALETTE[MAP_ID] }, c = h => new THREE.Color(h).multiplyScalar(0.7), S = sunNow(), planet = MAP_DEF.space && (!themeNow() || L.planet), sky = PLANET_POS.clone().normalize();
+  yield* bakeGI(planet ? { ...L, planet: [sky.x, sky.y, sky.z, 0.265] } : L, [null, c(pal.wall), c(pal.tower), c(pal.plat), c(pal.cover), c(pal.cover), null, null, null, new THREE.Color(0.075, 0.085, 0.12), new THREE.Color(0.07, 0.075, 0.1)], S, SUN_DIR, V3(...L.at));
 }
 function lightQuality() {
   const fine = settings.quality === 'ultra', cam = sun.shadow.camera;
@@ -641,19 +679,19 @@ function lightQuality() {
   sun.shadow.radius = fine ? -(cam.far - cam.near) * SUN_SIZE / (0.5 * (cam.right - cam.left + cam.top - cam.bottom)) : 1;
 }
 function* applyMapLook() {
-  const L = LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'];
+  const L = lookNow();
   scene.environment = vmScene.environment = envFor(L.env); scene.environmentIntensity = L.envK;
   hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2];
-  sun.color.set(L.sun[0]); sun.intensity = L.sun[1]; sun.position.copy(MAP_DEF.space ? SPACE_SUN : SUN_DIR).multiplyScalar(120); fitShadow();
+  sun.color.set(L.sun[0]); sun.intensity = L.sun[1]; sun.position.copy(sunNow()).multiplyScalar(120); fitShadow();
   rim.intensity = L.rim; bloom.strength = L.bloom; scene.fog.density = L.fog;
   [MAT.deck.metalness, MAT.deck.roughness] = L.deck; for (const k in BASE_METAL) MAT[k].metalness = BASE_METAL[k] * L.metal;
   stripU.uStripN.value.copy(NEON.red).multiplyScalar(1.6); stripU.uStripS.value.copy(NEON.cyan).multiplyScalar(1.6); rim.visible = L.rim > 0; yield* bakeLight(); lightQuality();
-  for (const o of world.skies || []) o.visible = !MAP_DEF.space;
+  for (const o of world.skies || []) o.visible = duskSky();
 }
 // Start-up on a computer: prepares every material, texture and screen effect a few at a time, on a tiny picture, so the loading
 // screen keeps moving. All at once (which is what the first picture would do) it holds the graphics chip for ~170 ms.
 function* warmUp() {
-  const all = [], seen = new Set(), sh = renderer.shadowMap, L = LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'];
+  const all = [], seen = new Set(), sh = renderer.shadowMap, L = lookNow();
   shadowQuality(QUALITY[settings.quality]);   // first: it changes every material
   scene.environment = envFor(L.env); yield;
   composer.setPixelRatio(1); composer.setSize(64, 36);
@@ -677,5 +715,5 @@ function* worldSteps() {
   clearModels(); world.props = null;
   for (const o of [...world.mapRoot.children]) { world.mapRoot.remove(o); if (o.isInstancedMesh) o.dispose?.(); }
   world.pylons = []; world.pads = []; world.cars = []; world.padMesh = null; world.city = world.caps = world.traffic = null;
-  GI.emit.length = 0; bakeCorners(); buildArena(); if (MAP_DEF.space) buildSpace(); else buildCity(); yield; yield* applyMapLook(); if (PHONE) tunePhone(); captureEnv();
+  GI.emit.length = 0; bakeCorners(); buildArena(); const Th = themeNow(); if (MAP_DEF.space) buildSpace(); else if (!Th?.scenery) buildCity(); Th?.scenery?.(); yield; yield* applyMapLook(); if (PHONE) tunePhone(); captureEnv();
 }

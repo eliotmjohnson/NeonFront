@@ -181,7 +181,7 @@ const WEAR = (() => {
 // out from the map grid when a map is built (nothing to compute per frame).
 const surfU = { tWear: { value: WEAR }, tOcc: { value: null }, uOccS: { value: new THREE.Vector2(1, 1) }, uGloss: { value: 0 } };
 function bakeCorners() {
-  const pal = PALETTE[MAP_ID] || PALETTE.skydock; surfU.uGloss.value = GLOSS[MAP_ID] ?? 0.4; for (const k in pal) PAINT[k].value.setHex(pal[k]);
+  const pal = { ...PALETTE.skydock, ...PALETTE[MAP_ID] }; surfU.uGloss.value = GLOSS[MAP_ID] ?? 0.4; for (const k in pal) PAINT[k].value.setHex(pal[k]);
   const K = 10, W = MAP.w * K, H = MAP.h * K, d = new Uint8Array(W * H), half = { '#': [1.5, 1.5, 1], W: [1.5, 1.5, 1], H: [1.5, 1.5, 1], P: [1.5, 1.5, 0.9], m: [1.2, 1.2, 0.85], c: [1.275, 0.825, 0.7], L: [0.35, 0.35, 0.7] }, R = 1.7;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const px = (x + 0.5) / K, py = (y + 0.5) / K, cx = Math.floor(px), cy = Math.floor(py); let light = 1;
@@ -190,6 +190,10 @@ function bakeCorners() {
       const B = BLOCK_AT.get(j * MAP.w + i), dx = Math.max(0, Math.abs(px - i - 0.5) * CELL - b[0]), dy = Math.max(0, Math.abs(py - j - 0.5) * CELL - (B ? (B.maxz - B.minz) / 2 : b[1])); let far = Math.hypot(dx, dy);
       if (B?.cut) { const X = (px - MAP.w / 2) * CELL, Z = (py - MAP.h / 2) * CELL; for (const c of B.cut) if (!c[1]) far = Math.max(far, c[0] * X + c[2] * Z - c[3]); } const q = 1 - far / R;
       if (q > 0) light = Math.min(light, 1 - 0.62 * b[2] * q * q) * (light < 1 ? 1 - 0.18 * q : 1);
+    }
+    if (MAP.T) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {   // the foot of a ledge
+      const i = cx + dx, j = cy + dy; if (i < 0 || j < 0 || i >= MAP.w || j >= MAP.h || !MAP.hasFloor(i, j)) continue; const X = (px - MAP.w / 2) * CELL, Z = (py - MAP.h / 2) * CELL, ex = dx ? (Math.max(cx, i) - MAP.w / 2) * CELL : X, ez = dy ? (Math.max(cy, j) - MAP.h / 2) * CELL : Z;
+      const up = planeAt(MAP.T, j * MAP.w + i, i, j, ex, ez) - planeAt(MAP.T, cy * MAP.w + cx, cx, cy, ex, ez), q = 1 - Math.hypot(ex - X, ez - Z) / R; if (up > 0.3 && q > 0) light = Math.min(light, 1 - 0.55 * Math.min(1, up / 1.2) * q * q);
     }
     d[y * W + x] = 255 * light;
   }
@@ -230,7 +234,7 @@ const SCAN = { floor: { size: 3.1, look: 1, dent: 0.6, shine: 1 }, steel: { size
 function worn(mat, { wear = 1, paint = 'deck', turn = '', scan = 'steel' } = {}) {
   const Q = SCAN[scan];
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, surfU, { uWear: { value: wear }, uPaint: PAINT[paint], tScanD: { value: MODEL_MAPS[`s_${scan}_d`] }, tScanN: { value: MODEL_MAPS[`s_${scan}_n`] } });
+    Object.assign(sh.uniforms, surfU, { tFlr: GI.u.tFlr, uFlrOn: GI.u.uGIt }, { uWear: { value: wear }, uPaint: PAINT[paint], tScanD: { value: MODEL_MAPS[`s_${scan}_d`] }, tScanN: { value: MODEL_MAPS[`s_${scan}_n`] } });
     const setUv = ['Map MAP map', 'NormalMap NORMALMAP normalMap', 'RoughnessMap ROUGHNESSMAP roughnessMap', 'MetalnessMap METALNESSMAP metalnessMap'].map(q => { const [v, d, t] = q.split(' '); return `
       #ifdef USE_${d}
         v${v}Uv = (${t}Transform * vec3(sU, 1.0)).xy;
@@ -250,7 +254,7 @@ function worn(mat, { wear = 1, paint = 'deck', turn = '', scan = 'steel' } = {})
         sP = instanceMatrix * sP; sN = mat3(instanceMatrix) * sN;
       #endif
       vSP = (modelMatrix * sP).xyz; vSN = mat3(modelMatrix) * sN;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSP; varying vec3 vSN; varying float vTone; uniform sampler2D tWear, tOcc, tScanD, tScanN; uniform vec2 uOccS; uniform float uWear, uGloss; uniform vec3 uPaint;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSP; varying vec3 vSN; varying float vTone; uniform sampler2D tWear, tOcc, tScanD, tScanN; uniform vec2 uOccS; uniform sampler2D tFlr; uniform float uFlrOn; uniform float uWear, uGloss; uniform vec3 uPaint;')
       .replace('#include <clipping_planes_pars_fragment>', PARALLAX_PARS)
       .replace('#include <clipping_planes_fragment>', PARALLAX)
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -263,17 +267,18 @@ function worn(mat, { wear = 1, paint = 'deck', turn = '', scan = 'steel' } = {})
       diffuseColor.rgb = mix(diffuseColor.rgb * min(cL, 2.2), vec3(0.16, 0.085, 0.05) * min(cL, 1.6), cD.g * 0.8);
       float stain = (wA - 0.5) * (flat_ ? 0.05 : 0.14) + (wB - 0.5) * (flat_ ? 0.04 : 0.12), grime = 0.0;
       diffuseColor.rgb *= (1.0 + stain * uWear) * (0.95 + 0.1 * vTone);
-      float shade = 1.0; vec2 oUv = vSP.xz * uOccS + 0.5;
-      if (vSP.y > -0.3 && oUv.x > 0.0 && oUv.y > 0.0 && oUv.x < 1.0 && oUv.y < 1.0) {
-        if (flat_) { if (vSP.y < 0.2) { shade = mix(1.0, texture2D(tOcc, oUv).r, 0.45); grime = (1.0 - shade) * (0.4 + wB); } else grime = 0.3 * wA + 0.1; }
-        else { float g = clamp(vSP.y / 1.5, 0.0, 1.0); shade = mix(0.82, 1.0, g * (2.0 - g)); grime = 0.75 * (1.0 - smoothstep(0.0, 0.75, vSP.y + (wB - 0.5) * 0.9)); }
+      float shade = 1.0, wy = vSP.y; vec2 oUv = vSP.xz * uOccS + 0.5;
+      if (uFlrOn > 0.5) { vec2 fp = vSP.xz + normalize(vSN).xz * 0.3, fg = fp * uOccS + 0.5, fs = vec2(textureSize(tFlr, 0)); vec4 ff = texture2D(tFlr, fg); vec2 fv = (fract(fg * fs) - 0.5) * 3.0; wy -= ff.x + ff.y * fv.x + ff.z * fv.y; }   // height above the floor there
+      if (wy > -0.3 && oUv.x > 0.0 && oUv.y > 0.0 && oUv.x < 1.0 && oUv.y < 1.0) {
+        if (flat_) { if (wy < 0.2) { shade = mix(1.0, texture2D(tOcc, oUv).r, 0.45); grime = (1.0 - shade) * (0.4 + wB); } else grime = 0.3 * wA + 0.1; }
+        else { float g = clamp(wy / 1.5, 0.0, 1.0); shade = mix(0.82, 1.0, g * (2.0 - g)); grime = 0.75 * (1.0 - smoothstep(0.0, 0.75, wy + (wB - 0.5) * 0.9)); }
       }
       grime = clamp(grime + smoothstep(0.62, 0.95, wB) * 0.08, 0.0, 0.8) * uWear;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       #ifdef USE_ROUGHNESSMAP
         diffuseColor.rgb *= mix(vec3(1.0), uPaint, texelRoughness.r);
       #endif
-      diffuseColor.rgb = mix(diffuseColor.rgb, flat_ && vSP.y > 0.2 ? vec3(0.12, 0.13, 0.17) : vec3(0.028, 0.030, 0.042), grime) * shade;   // dust on top of things, dirt lower down
+      diffuseColor.rgb = mix(diffuseColor.rgb, flat_ && wy > 0.2 ? vec3(0.12, 0.13, 0.17) : vec3(0.028, 0.030, 0.042), grime) * shade;   // dust on top of things, dirt lower down
       #ifdef NF_ULTRA
         if (flat_) { float wet = smoothstep(0.6, 0.72, wA + (wB - 0.5) * 0.12) * uGloss; diffuseColor.rgb *= 1.0 - 0.35 * wet; roughnessFactor = mix(roughnessFactor, 0.16, wet); }
       #endif

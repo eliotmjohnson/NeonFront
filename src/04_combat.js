@@ -264,8 +264,9 @@ class Grenade {
       const [d, axis, sign] = pen[0];
       next[axis] += d * sign; this.vel[axis] *= -0.35; for (const o of ['x', 'y', 'z']) if (o !== axis) this.vel[o] *= 0.7;
     }
-    if (next.y > MAP.ceiling - r && this.vel.y > 0) { next.y = MAP.ceiling - r; this.vel.y *= -0.35; }   // bounce off an indoor ceiling
-    if (next.y < r && next.y > -1 && MAP.floorUnder(next.x, next.z) && this.vel.y < 0) { next.y = r; this.vel.y *= -0.35; this.vel.x *= 0.65; this.vel.z *= 0.65; }
+    if (MAP.T) this.terrain(next, r);
+    else if (next.y > MAP.ceiling - r && this.vel.y > 0) { next.y = MAP.ceiling - r; this.vel.y *= -0.35; }   // bounce off an indoor ceiling
+    if (!MAP.T && next.y < r && next.y > -1 && MAP.floorUnder(next.x, next.z) && this.vel.y < 0) { next.y = r; this.vel.y *= -0.35; this.vel.x *= 0.65; this.vel.z *= 0.65; }
     this.pos.copy(next); this.mesh.position.copy(next); this.mesh.rotation.x += this.vel.length() * dt * 2;
     if (this.age >= this.nextBeep) {
       this.nextBeep = this.age + lerp(0.5, 0.08, clamp(this.age / this.fuse, 0, 1)); this.lastBeep = this.age;
@@ -274,6 +275,16 @@ class Grenade {
     const on = this.age - this.lastBeep < 0.05;
     this.band.material.color.copy(TEAM_COLOR[this.team]).multiplyScalar(on ? 12 : 2);
     if (this.age >= this.fuse || this.pos.y < -30) this.explode();
+  }
+  // Floors at different heights, ledges, ramps and roofs.
+  terrain(next, r) {
+    const p = this.pos, F = (x, z) => (MAP.floorUnder(x, z) ? MAP.floorAt(x, z) : -1e9), hit = (x, z) => F(x, z) > p.y + 0.02 || (MAP.roofAt(x, z) < p.y + r && MAP.roofAt(x, z) + ROOF_T > p.y);
+    for (const a of ['x', 'z']) { const x = a === 'x' ? next.x + Math.sign(this.vel.x) * r : p.x, z = a === 'z' ? next.z + Math.sign(this.vel.z) * r : p.z; if (hit(x, z) && !hit(p.x, p.z)) { next[a] = p[a]; this.vel[a] *= -0.35; this.vel.y *= 0.7; this.vel[a === 'x' ? 'z' : 'x'] *= 0.7; } }
+    const roof = MAP.roofAt(next.x, next.z); if (next.y > roof - r && p.y < roof && this.vel.y > 0) { next.y = roof - r; this.vel.y *= -0.35; }
+    if (p.y > roof + ROOF_T && next.y < roof + ROOF_T + r) { next.y = roof + ROOF_T + r; this.vel.y *= -0.35; this.vel.x *= 0.65; this.vel.z *= 0.65; }
+    const f = F(next.x, next.z); if (next.y >= f + r || p.y < f - 0.5) return;
+    const i = Math.floor(MAP.gy(next.z)) * MAP.w + Math.floor(MAP.gx(next.x)), n = V3(-MAP.T.sx[i], 1, -MAP.T.sz[i]).normalize(), v = this.vel.dot(n);
+    next.y = f + r; if (v < 0) this.vel.addScaledVector(n, -v).multiplyScalar(0.65).addScaledVector(n, -0.35 * v);
   }
   explode() {
     this.done = true; scene.remove(this.mesh);
@@ -310,9 +321,9 @@ class OrbitalStrike {
   lance() {
     // Spread evenly over the disc (sunflower pattern + jitter) so nowhere inside the ring is safe.
     const k = this.fired + 0.5, a = k * 2.39996 + rand(-0.3, 0.3), d = this.radius * Math.sqrt(k / this.lances) * rand(0.85, 1);
-    const p = V3(this.target.x + Math.cos(a) * d, 40, this.target.z + Math.sin(a) * d);
+    const p = V3(this.target.x + Math.cos(a) * d, 0, this.target.z + Math.sin(a) * d); const top = p.y = MAP_DEF.pierce && MAP.roofAt(p.x, p.z) < 40 ? MAP.roofAt(p.x, p.z) - 0.1 : 40;   // pierce: a map that is mostly roofed lets it through, as indoors on Spire
     const t = rayWorld(p, V3(0, -1, 0), 80);
-    const ground = t === Infinity ? V3(p.x, 0, p.z) : p.clone().setY(40 - t);
+    const ground = t === Infinity ? atFloor(p.x, 0, p.z) : p.clone().setY(top - t);
     const col = new THREE.Color(1, 0.55, 0.25);
     tracer(V3(ground.x, ground.y + 300, ground.z), ground, col, 0.7, 0.3);
     explosionFx(V3(ground.x, ground.y + 0.4, ground.z), col, 1.15);

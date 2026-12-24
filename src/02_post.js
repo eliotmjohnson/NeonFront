@@ -27,7 +27,7 @@ class CornerShadePass extends Pass {
     this.a = new THREE.WebGLRenderTarget(4, 4, o); this.b = new THREE.WebGLRenderTarget(4, 4, o);
     this.u = { tDepth: { value: null }, tColor: { value: null }, tAO: { value: null }, uClip: { value: new THREE.Vector2() }, uTan: { value: new THREE.Vector2() }, uPx: { value: new THREE.Vector2() }, uHalf: { value: new THREE.Vector2() },
       uRadius: { value: POST.aoRadius }, uPower: { value: POST.aoPower }, uMin: { value: POST.aoMin },
-      tShadow: { value: null }, tLight: { value: null }, uLPx: { value: new THREE.Vector2() }, uCam: { value: null }, uView: { value: null }, uShadowM: { value: null }, uSun: { value: V3() }, uSunC: { value: new THREE.Color() }, uReflect: { value: 0 }, uShafts: { value: 0 } };
+      tShadow: { value: null }, tLight: { value: null }, uLPx: { value: new THREE.Vector2() }, uStep: { value: 1e6 }, uCam: { value: null }, uView: { value: null }, uShadowM: { value: null }, uSun: { value: V3() }, uSunC: { value: new THREE.Color() }, uReflect: { value: 0 }, uShafts: { value: 0 } };
     this.fine = false; this.extra = false;
     this.trace = postMat(this.u, `varying vec2 vUv; uniform vec2 uTan, uPx; uniform float uRadius, uPower, uMin; ${AO_Z}
       // (snapped to the middle of a depth pixel: anything between two pixels draws stripes on flat walls)
@@ -59,13 +59,13 @@ class CornerShadePass extends Pass {
     // sun's shadow map), half size, both only add light.
     const L = { depthBuffer: false, type: THREE.HalfFloatType };
     this.la = new THREE.WebGLRenderTarget(4, 4, L); this.lb = new THREE.WebGLRenderTarget(4, 4, L);
-    this.light = postMat(this.u, `varying vec2 vUv; uniform sampler2D tColor, tShadow; uniform vec2 uTan, uPx; uniform mat4 uCam, uView, uShadowM; uniform vec3 uSun, uSunC; uniform float uReflect, uShafts; ${AO_Z}
+    this.light = postMat(this.u, `varying vec2 vUv; uniform sampler2D tColor, tShadow; uniform vec2 uTan, uPx; uniform mat4 uCam, uView, uShadowM; uniform vec3 uSun, uSunC; uniform float uReflect, uShafts, uStep; ${AO_Z}
       #include <packing>
       vec3 at(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0) * uTan * z, -z); }
       void main() {
         vec2 uv0 = (floor(vUv / uPx - 0.25) + 0.5) * uPx; float z = viewZ(uv0); vec3 P = at(uv0, z), eye = uCam[3].xyz, W = (uCam * vec4(P, 1.0)).xyz, dir = normalize(W - eye), add = vec3(0.0);
         ivec2 c = ivec2(gl_FragCoord.xy) & 3; float turn = (float((c.x * 4 + c.y * 7 + (c.x ^ c.y) * 5) & 15) + 0.5) / 16.0;
-        if (uReflect > 0.0 && z < 50.0 && abs(W.y) < 0.03 && dir.y < -0.01) {
+        if (uReflect > 0.0 && z < 50.0 && abs(mod(W.y + 0.6, uStep) - 0.6) < 0.03 && dir.y < -0.01) {
           float ga = turn * 40.2; vec3 R = normalize((uView * vec4(vec3(dir.x, -dir.y, dir.z) + vec3(cos(ga), 0.0, sin(ga)) * 0.05 * sqrt(turn), 0.0)).xyz);   // rough metal: slightly scattered
            float t = 0.12, dt = 0.18, was = 0.0;
           for (int i = 0; i < REF_STEPS; i++) {
@@ -125,7 +125,7 @@ class CornerShadePass extends Pass {
     u.tAO.value = u.tLight.value = null;
     if (this.extra) {
       const map = sun.castShadow && sun.shadow.map; u.uCam.value = this.cam.matrixWorld; u.uView.value = this.cam.matrixWorldInverse; u.uShadowM.value = sun.shadow.matrix;
-      u.tShadow.value = map ? map.texture : null; u.uShafts.value = map ? (GRADES[settings.map] || GRADES.skydock).shafts : 0; u.uReflect.value = POST.reflect;
+      u.tShadow.value = map ? map.texture : null; u.uShafts.value = map ? (GRADES[settings.map] || GRADES.skydock).shafts : 0; u.uReflect.value = POST.reflect; u.uStep.value = MAP.T ? 1.25 : 1e6;   // floors lie on steps of 1.25 m
       u.uSun.value.copy(sun.position).sub(sun.target.position).normalize(); u.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity);
       drawQuad(r, this.quad, this.light, this.la); u.tAO.value = this.la.texture; drawQuad(r, this.quad, this.soft, this.lb); u.tAO.value = null;
     }

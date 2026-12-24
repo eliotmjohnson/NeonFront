@@ -5,6 +5,7 @@ sides swapped so map side doesn't count. Reports who won, the score margin and e
 import argparse, asyncio, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clips import page_html  # noqa: E402
+from _maps import MAPS, HASHES, few
 from _harness import PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 
@@ -24,7 +25,7 @@ async def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     open(f'{root}/tests/{PAGE}', 'w').write(page_html(HOOK)); srv = serve()
     pairs = [tuple(map(float, p.split(':'))) for p in a.pairs.split(',')]
-    jobs = [(lo, hi, h, sw) for lo, hi in pairs for h in ['#mode=tdm', '#map=spire&mode=tdm', '#map=zenith&mode=tdm', '#mode=hp', '#map=spire&mode=hp', '#map=zenith&mode=hp'] for sw in (0, 1)]
+    jobs = [(lo, hi, h, sw) for lo, hi in pairs for h in HASHES for sw in (0, 1)]
     out = {}
     async with async_playwright() as pw:
         br = await pw.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS)
@@ -36,7 +37,7 @@ async def main():
                 res = await pg.evaluate('([a, b, s]) => window.__ranks(a, b, s)', [r0, r1, a.secs]); await pg.close()
                 lo_i, hi_i = (1, 0) if sw else (0, 1)   # which team had which rank
                 out.setdefault((lo, hi), []).append((h, res['scores'][lo_i], res['scores'][hi_i], res['kd'][lo_i], res['kd'][hi_i]))
-        await asyncio.gather(*(one(*j) for j in jobs))
+        await few(one(*j) for j in jobs)
         await br.close()
     srv.terminate()
     for (lo, hi), rows in out.items():

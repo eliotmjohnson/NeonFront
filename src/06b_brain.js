@@ -200,7 +200,7 @@ Object.assign(Bot.prototype, {
       sx += dx / d * wgt; sz += dz / d * wgt;
     }
     const l = Math.hypot(sx, sz); if (!l) return spot.look.clone();
-    return V3(spot.p.x + sx / l * 15, 1.5, spot.p.z + sz / l * 15);
+    return V3(spot.p.x + sx / l * 15, spot.p.y + 1.5, spot.p.z + sz / l * 15);
   },
   pickMate() {
     let best = null, bd = 1e9;
@@ -270,7 +270,7 @@ Object.assign(Bot.prototype, {
     this.state = 'obj';
     let threat = T - this.lastKnownT < 3 && Math.hypot(this.lastKnown.x - this.pos.x, this.lastKnown.z - this.pos.z) < 14 ? this.lastKnown : null;
     if (!threat) { let bd = 14; for (const k of this.myKnown(3)) { const d = Math.hypot(k.p.x - this.pos.x, k.p.z - this.pos.z); if (d < bd) { bd = d; threat = k.p; } } }
-    this.objLook = threat ? V3(threat.x, 1.5, threat.z) : obj.look;
+    this.objLook = threat ? atFloor(threat.x, 1.5, threat.z) : obj.look;
     if (obj.anchor && threat && this.style.aggro > 0.3) { this.respondTo = threat.clone(); return; }   // anchors go check it
     const d = Math.hypot(obj.goal.x - this.pos.x, obj.goal.z - this.pos.z);
     if (d > 1.2 && (this.pathIdx >= this.path.length || this.pathGoal.distanceTo(obj.goal) > 1.5 || T >= this.nextRepath)) { this.pathTo(obj.goal); this.nextRepath = T + 2; }
@@ -359,7 +359,7 @@ Object.assign(Bot.prototype, {
         this.nadeDone.add(key);
         if (chance((0.25 + S.nade * 0.75) * lerp(0.25, 0.7, A.sense))) {
           const k = this.myKnown(3).find(q => q.p.x > h.min.x && q.p.x < h.max.x && q.p.z > h.min.z && q.p.z < h.max.z);
-          this.windup = { p: (k ? k.p : V3(h.center.x, 0, h.center.z)).clone(), why: 'hill-clear', until: T + 1.2, cd: rand(6, 10) };
+          this.windup = { p: (k ? k.p : atFloor(h.center.x, 0, h.center.z)).clone(), why: 'hill-clear', until: T + 1.2, cd: rand(6, 10) };
         }
       }
     }
@@ -485,7 +485,7 @@ Object.assign(Bot.prototype, {
       if (this.perch && this.perch.phase !== 'hold') this.perch = null;
       const away = this.escapeDir(T); this.lookWhy = 'flee';
       this.wish.copy(away); this.wantSprint = !e; this.moveSpeed = 8.2; this.stanceWant = 'stand';
-      this.focus = e ? this.aim : V3(this.pos.x + away.x * 8, 1.5, this.pos.z + away.z * 8);
+      this.focus = e ? this.aim : atFloor(this.pos.x + away.x * 8, 1.5, this.pos.z + away.z * 8);
       return true;
     }
     this.stanceWant = 'stand';
@@ -935,7 +935,7 @@ Object.assign(Bot.prototype, {
       if (cells) {
         len = cells.length * CELL; const still = this.vel.x * this.vel.x + this.vel.z * this.vel.z < 1, dirY = Math.atan2(tgt.x - this.pos.x, tgt.z - this.pos.z);
         for (let i = 1; i < cells.length; i++) {
-          const q = MAP.toWorld(cells[i][0], cells[i][1], this.pos.y + 1.4), d = q.distanceTo(this.pos); if (d > 30) break;
+          const q = MAP.toWorld(cells[i][0], cells[i][1], this.pos.y - MAP.floorAt(this.pos.x, this.pos.z) + 1.4), d = q.distanceTo(this.pos); if (d > 30) break;
           // A long route that doubles back isn't where they'd show up next; the way round a near corner is.
           if (Math.abs(wrapAngle(Math.atan2(q.x - this.pos.x, q.z - this.pos.z) - dirY)) > (still && len < 24 ? 2.4 : 1.4)) continue;
           if (d > 2.5 && lineClear(eye, q)) v = q;
@@ -1019,7 +1019,7 @@ Object.assign(Bot.prototype, {
       const s = c * 40 - Math.abs(l - 14) * 0.2 + (this.look && this.look.a === a ? 2 : 0); if (s > ps) { ps = s; corner = a; pt = a.p; }
     }
     if (!pt) for (let r = 14; r >= 2 && !pt; r--) { const x = Math.floor(MAP.gx(this.pos.x) + d.x * r), y = Math.floor(MAP.gy(this.pos.z) + d.z * r); if (MAP.walkable(x, y) && gridLOS(cx, cy, x, y)) pt = MAP.toWorld(x, y, 1.5); }
-    return pt ? { p: V3(pt.x, lerp(1.1, 1.55, this.ab.placement), pt.z), a: corner } : null;
+    return pt ? { p: atFloor(pt.x, lerp(1.1, 1.55, this.ab.placement), pt.z), a: corner } : null;
   },
   // Looking at empty space or a wall? Then turn to the nearest direction worth watching instead.
   pickLook(T, moving) {
@@ -1081,7 +1081,7 @@ Object.assign(Bot.prototype, {
       this.angleAhead = this.look && this.look.a && this.look.a.p.distanceTo(this.pos) < 11 ? this.look.a : null;
     }
     if (this.look) { this.lookWhy = 'angle'; this.focus = this.look.p; return; }
-    if (moving) { this.lookWhy = 'path'; const q = this.routeAhead(9); this.focus = V3(q.x, this.pos.y + lerp(1.1, 1.5, A.placement), q.z); this.lookTry = Math.max(this.lookTry || 0, T + 0.5); }
+    if (moving) { this.lookWhy = 'path'; const q = this.routeAhead(9); this.focus = V3(q.x, (MAP.T ? MAP.floorAt(q.x, q.z) : this.pos.y) + lerp(1.1, 1.5, A.placement), q.z); this.lookTry = Math.max(this.lookTry || 0, T + 0.5); }
   },
   // Holding a spot: sweep the main sightline and the corners near it now and then, not a fixed stare.
   scanFrom(T, base) {

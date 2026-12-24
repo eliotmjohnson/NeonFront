@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np, soundfile as sf
 from scipy import signal as sg
 from clips import page_html  # noqa: E402
+from _maps import MAPS, HASHES, few
 from _harness import PAGE, PORT, OUT, serve, ready, CHROME_ARGS  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 
@@ -78,7 +79,7 @@ async def main(a):
                 if np.percentile(loud(dec(r['out'])[:, :2], .4), 90) > -30: break
                 print(f'({m}: nothing happened near the listener, match {k + 1})')
             return m, r
-        for m, r in await asyncio.gather(*[match(m) for m in ('skydock', 'spire', 'zenith')]):
+        for m, r in await few([match(m) for m in MAPS], 3):
             x = dec(r['out']); sf.write(f'{OUT}/audio/match_{m}.wav', x[:, :2], 44100); st = loud(x[:, :2], .4)
             pk, pre = np.abs(x[:, :2]).max(), np.abs(x[:, 2:]); over = 100 * (pre.max(1) > .8).mean()
             print(f"{m}: peak {pk:.2f}  into the clipper {pre.max():.2f}, over 0.8 for {over:.3f}% of the time  loudness: typical {np.median(st):.0f} dB, busy {np.percentile(st, 90):.0f} dB, loudest {st.max():.0f} dB  voices avg {r['vavg']} max {r['vmax']}  listener cost {r['ms']} ms {r['err']}")
