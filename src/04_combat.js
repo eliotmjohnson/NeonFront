@@ -260,6 +260,7 @@ class Grenade {
         if (far > 0) continue;
         if (-far < Math.min(...pen.map(q => q[0]))) { const n = V3(by[0], by[1], by[2]), v = this.vel.dot(n); next.addScaledVector(n, -far); if (v < 0) this.vel.addScaledVector(n, -v).multiplyScalar(0.7).addScaledVector(n, -0.35 * v); continue; }
       }
+      if (MAP.T && '#WH'.includes(b.kind)) { const ok = pen.filter(([, axis, sign]) => axis === 'y' || !'#WH'.includes(MAP.at(b.cx + (axis === 'x' ? sign : 0), b.cy + (axis === 'z' ? sign : 0)))); if (ok.length) pen.splice(0, 5, ...ok); }   // never out through the seam to the next wall
       pen.sort((p, q) => p[0] - q[0]);
       const [d, axis, sign] = pen[0];
       next[axis] += d * sign; this.vel[axis] *= -0.35; for (const o of ['x', 'y', 'z']) if (o !== axis) this.vel[o] *= 0.7;
