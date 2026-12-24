@@ -1,7 +1,7 @@
 // =====================================================================  Asteroid: rock, tunnels, the mine's machines and the view
 // The rock is one skin grown round the solid blocks (rockSkin): the same field gives walls, tunnel roofs, cliffs and the ground above them, eaten away a
 // little everywhere by noise, never added to, so it stays behind what stops you. Loads before 03-07: later files only inside functions.
-LOOKS.asteroid = { env: 'space', at: [7.5, 4, -22.5], envK: 1.5, hemi: [0x8a86d8, 0x2a1f4c, 1.2], sun: [0xfff1df, 3.6], rim: 0, bloom: 0.5, fog: 0, deck: [1, 0.42], metal: 1, lamp: 0, bounce: [0xfff1df, 1], fill: [0.42, 0.35, 0.66], planet: true, planetC: [0.6, 0.85, 1.5], void: [0.07, 0.06, 0.12] };
+LOOKS.asteroid = { env: 'space', at: [7.5, 4, -22.5], envK: 1.5, hemi: [0x8a86d8, 0x2a1f4c, 1.2], sun: [0xfff1df, 3.2], rim: 0, bloom: 0.5, fog: 0, deck: [1, 0.42], metal: 1, lamp: 0, bounce: [0xfff1df, 1], fill: [0.42, 0.35, 0.66], planet: true, planetC: [0.6, 0.85, 1.5], void: [0.07, 0.06, 0.12] };
 PALETTE.asteroid = { wall: 0x59607f, tower: 0x474f6b, plat: 0x666f92, cover: 0x5c647e }; GLOSS.asteroid = 0.25;
 GRADES.asteroid = { exposure: 1.18, contrast: 1.0, sat: 1.0, shadow: [1, 1, 1], light: [1, 1, 1], vig: 0.12, grain: 0.012, shafts: 0.004 };
 const AST = { G: PHONE ? 0.75 : 0.6, niches: [] };
@@ -40,14 +40,14 @@ function astRock(kind) {
       .replace('#include <map_fragment>', `
       vec3 rN = normalize(vSN), rW = pow(abs(rN), vec3(5.0)), rX = dFdx(vSP), rY = dFdy(vSP), rT = vec3(0.0); rW /= rW.x + rW.y + rW.z; float rH = 0.0, rC = 0.0;
       ${side('x', 'zy', 'yz', 'vec3(0.0, n.y, n.x)', 'vec3(0.0, n.x, n.y)')} ${side('y', 'xz', 'zx', 'vec3(n.x, 0.0, n.y)', 'vec3(n.y, 0.0, n.x)')} ${side('z', 'xy', 'yx', 'vec3(n.x, n.y, 0.0)', 'vec3(n.y, n.x, 0.0)')}
-      vec2 rU = rW.y > 0.5 ? vSP.xz : rW.x > rW.z ? vSP.zy + 7.0 : vSP.xy; float rA = texture2D(tWear, rU * 0.031).r, rB = texture2D(tWear, rU * 0.11 + 0.4).g, rS = texture2D(tWear, vec2(vSP.y * 0.09 + dot(vSP.xz, vec2(0.011, 0.016)), 0.3)).r;
+      bvec2 rQ = bvec2(rW.y > 0.5, rW.x > rW.z); vec2 rU = rQ.x ? vSP.xz : rQ.y ? vSP.zy + 7.0 : vSP.xy, uX = rQ.x ? rX.xz : rQ.y ? rX.zy : rX.xy, uY = rQ.x ? rY.xz : rQ.y ? rY.zy : rY.xy; float rA = textureGrad(tWear, rU * 0.031, uX * 0.031, uY * 0.031).r, rB = textureGrad(tWear, rU * 0.11 + 0.4, uX * 0.11, uY * 0.11).g, rS = texture2D(tWear, vec2(vSP.y * 0.09 + dot(vSP.xz, vec2(0.011, 0.016)), 0.3)).r;
       vec3 rk = mix(vec3(0.055, 0.049, 0.072), vec3(0.300, 0.264, 0.335), clamp(rC * 0.95 + rH * 0.35 - 0.22 + (rB - 0.5) * 0.25, 0.0, 1.0));
       rk *= mix(vec3(0.72, 0.72, 0.86), vec3(1.22, 1.08, 1.12), rS) * (0.72 + 0.56 * rA); float rUp = rN.y + (rH - 0.5) * 0.5;
-      rk = mix(rk, vec3(0.170, 0.150, 0.195) * (0.75 + 0.5 * rB), ${floor ? '0.55 * smoothstep(0.25, 0.75, rA * 0.6 + rB * 0.4)' : '0.55 * smoothstep(0.62, 0.95, rUp)'}); rk *= 0.5 + 0.72 * rH;
+      rk = mix(rk, vec3(0.170, 0.150, 0.195) * (0.75 + 0.5 * rB), ${floor ? '0.55 * smoothstep(0.25, 0.75, rA * 0.6 + rB * 0.4)' : '0.55 * smoothstep(0.62, 0.95, rUp)'}); rk *= ${far ? '(0.5 + 0.72 * rH) * 0.62' : '0.5 + 0.72 * rH'};
       ${far ? '' : `{ vec2 oU = vSP.xz * uOccS + 0.5, oF = oU + rN.xz * 0.5 * uOccS, fs = vec2(textureSize(tFlr, 0)); vec4 ff = texture2D(tFlr, oF); vec2 fv = (fract(oF * fs) - 0.5) * 3.0; float wy = vSP.y - ff.x - ff.y * fv.x - ff.z * fv.y;
         ${floor ? 'rk *= mix(1.0, texture2D(tOcc, oU).r, 0.55);' : 'if (wy > -0.4 && rN.y < 0.6) { float g = clamp(wy / 1.4, 0.0, 1.0); rk *= mix(0.55, 1.0, g * (2.0 - g)); }'} }`}
-      ${kind === 'wall' ? `{ float on = smoothstep(0.58, 0.74, texture2D(tWear, rU * 0.0135 + 0.71).r + (rB - 0.5) * 0.25), ln = (1.0 - smoothstep(0.20, 0.34, rH)) * on;
-        rGlow = mix(vec3(0.50, 0.14, 1.0), vec3(0.06, 0.72, 1.0), smoothstep(0.45, 0.6, texture2D(tWear, vSP.xz * 0.006 + 0.2).r)) * ln * 1.6; rk = mix(rk, vec3(0.02), ln * 0.8); }` : ''}
+      ${kind === 'wall' ? `{ float on = smoothstep(0.58, 0.74, textureGrad(tWear, rU * 0.0135 + 0.71, uX * 0.0135, uY * 0.0135).r + (rB - 0.5) * 0.25), ln = pow(1.0 - smoothstep(0.12, 0.36, rH), 2.0) * on;
+        rGlow = mix(vec3(0.50, 0.14, 1.0), vec3(0.06, 0.72, 1.0), smoothstep(0.45, 0.6, texture2D(tWear, vSP.xz * 0.006 + 0.2).r)) * ln * 0.95; rk = mix(rk, vec3(0.02), ln * 0.8); }` : ''}
       diffuseColor.rgb = rk;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(0.98 - 0.42 * smoothstep(0.55, 0.9, rC) + (rB - 0.5) * 0.2, 0.4, 1.0);')
       .replace('#include <normal_fragment_maps>', `normal = normalize(mat3(viewMatrix) * normalize(rN + (rT - rN * dot(rT, rN)) * ${floor ? '0.62' : far ? '1.0' : '1.0'}));`)
@@ -67,7 +67,7 @@ function astNoise(x, y, z) {
 // How deep the rock's surface lies behind the solid block there (m, before the tunnel arches).
 // Little of it where people walk (bullet marks sit on the solid shape), more overhead. Niches are hollows with crystals growing in them.
 const astEat = (x, y, z, up) => { const a = astNoise(x * 0.43 + 3, y * 0.5, z * 0.43), b = 1 - Math.abs(2 * astNoise(x * 0.9, y * 1.1 + 9, z * 0.9 + 4) - 1); let e = 0.05 + (0.17 * a * a + 0.13 * b * b * b) * (1 + 1.6 * up);
-  for (const n of AST.niches) { const dx = x - n.x, dz = z - n.z, dy = (y - n.y) * 0.75; if (Math.abs(dx) > 1.6 || Math.abs(dz) > 1.6) continue; const d = Math.hypot(dx, dy, dz); if (d < 1.5) e = Math.max(e, 0.85 * (1 - (d / 1.5) ** 2) + 0.05); } return e; };
+  for (const n of AST.niches) { const dx = x - n.x, dz = z - n.z, dy = (y - n.y) * 0.75; if (Math.abs(dx) > 2 || Math.abs(dz) > 2) continue; const u = Math.hypot(dx * n.nz - dz * n.nx, dy) / 1.25; if (u < 1 && dx * n.nx + dz * n.nz < 0.5) e = Math.max(e, 1.15 * (1 - u ** 3) + 0.05); } return e; };
 
 // Every straight piece of rock wall that faces open space: fn({ o, r, n, l, cx, cy, fx, fy }): start, right, outward, length, its cell and the open cell in front.
 function astWalls(fn) {
@@ -109,7 +109,7 @@ function astGround(x, z, F) {
   const far = astEase(out / 34), R = Math.hypot(x, z); y += far * (15 * (n(0.021, 40) - 0.38) + 9 * (n(0.05, 12) - 0.45) + 2.5 * (n(0.16, 5) - 0.5));
   for (const [px, pz, r] of AST_PITS) { const d = Math.hypot(x - px, z - pz) / r; if (d < 1.5) y += r * 0.2 * (d < 1 ? (d * d - 1) * 0.9 + 0.32 : 0.32 * (1 - astEase((d - 1) * 2))) * far; }
   for (const s of [1, -1]) {   // the basins
-    const X = x * s, Z = z * s, q = Math.max(Math.min(X - 6, -51 - Z), Math.min(X - 45, -23 - Z)), d = Math.hypot(X - 66, Z + 78), m = astEase((q + 5) / 10) * (1 - astEase((d - 52) / 40));
+    const X = x * s, Z = z * s, q = Math.max(Math.min(X - 11, -51 - Z), Math.min(X - 45, -31 - Z)), d = Math.hypot(X - 66, Z + 78), m = astEase((q + 5) / 10) * (1 - astEase((d - 52) / 40));
     if (m > 0) y = lerp(y, -13.5 + 3 * n(0.07, 20) + 1.4 * n(0.25, 9) + 5 * astEase((d - 30) / 40), m); }
   return y - Math.max(0, R - 70) ** 2 / 2100;   // it's a small world: the ground falls away
 }
@@ -127,7 +127,7 @@ function rockSkin(F) {
       const y = y0 + k * G; let f = -9, roof = false, dd = 0;
       if (edge && y < -0.3) { f = gap[c] - Math.max(0, -1.2 - y) * 0.24 - 0.25; dd = 9; if (Math.abs(f) < 1.7) f += 0.9 * (astNoise(x * 0.3, y * 0.3, z * 0.3) - 0.4) + 0.4 * (astNoise(x * 0.8, y * 0.8, z * 0.8) - 0.5); }
       else { for (let q = 0; q < n; q++) { const v = Math.min(d[q], LV[q] - y); if (v > f) { f = v; roof = LV[q] - y < d[q]; dd = d[q]; } }
-        if (f > -1.7 && f < 0.3) { const up = astEase((y - b - 2.6) / 2); let a = astEat(x, y, z, up); if (roof) a = a * 1.1 + 0.55 * astEase(dd / 1.7) * (0.3 + astNoise(x * 0.5, 7, z * 0.5)); f += a; } }
+        if (f > -1.75 && f < 0.3) { const up = astEase((y - b - 2.6) / 2); let a = astEat(x, y, z, up); if (roof) a = a * 1.1 + 0.55 * astEase(dd / 1.7) * (0.3 + astNoise(x * 0.5, 7, z * 0.5)); f += a; } }
       S[id(i, k, j)] = clamp(Math.max(f, y - g), -1, 1);
     }
   }
@@ -218,6 +218,18 @@ function astStrip() {
   GI.emit = GI.emit.filter(e => { const c = { r: e.c.r, g: e.c.g, b: e.c.b }; return !(near(c, NEON.red) || near(c, NEON.cyan) || (e.near && near(c, NEON.violet) && bare((e.a.x + e.b.x) / 2 - 0.05, (e.a.z + e.b.z) / 2 - 0.05))); });
 }
 
+// What casts the rock's shadows: its open faces, set back behind the skin (the solid blocks themselves stand out of it a little and drew their joints on it), and the roofs.
+function astShade() {
+  const mat = modelMat().solid, rock = b => b.kind === '#' || (b.kind === 'H' && !astRig(b.cx, b.cy)), v = [], quad = (a, b, y0, y1) => v.push(a[0], y0, a[1], a[0], y1, a[1], b[0], y1, b[1], a[0], y0, a[1], b[0], y1, b[1], b[0], y0, b[1]);
+  for (const o of [...world.mapRoot.children]) { if (o.material !== mat || o.userData.model !== 'solid') continue;
+    if (!o.isInstancedMesh) { world.mapRoot.remove(o); o.geometry.dispose(); continue; }
+    const m = new THREE.Matrix4(); BLOCKS.filter(b => b.kind !== 'W' && b.kind !== 'L' && !(b.cut && !b.sloped)).forEach((b, i) => { if (rock(b)) o.setMatrixAt(i, m.makeScale(0, 0, 0)); }); }
+  for (const b of BLOCKS) if (b.cut && !b.sloped && !rock(b)) { const P = blockPoly(b); P.forEach((p, i) => { quad(p, P[(i + 1) % P.length], b.miny, b.maxy); if (i > 1) v.push(P[0][0], b.maxy, P[0][1], ...[p[0], b.maxy, p[1]], P[i - 1][0], b.maxy, P[i - 1][1]); }); }
+  astWalls(({ o, r, n, l, b }) => { const q = 0.42, e = 0.2, A = [o[0] - r[0] * e - n[0] * q, o[2] - r[2] * e - n[2] * q], B = [o[0] + r[0] * (l + e) - n[0] * q, o[2] + r[2] * (l + e) - n[2] * q], out = (B[0] - A[0]) * -n[2] + (B[1] - A[1]) * n[0] < 0; quad(...(out ? [B, A] : [A, B]), Math.min(b.miny, 0) - 0.3, b.maxy + 0.6); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex([...Array(v.length / 3).keys()]); const q = new THREE.Mesh(g, astShade.m ||= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide })); q.castShadow = true; q.userData.model = 'solid'; mapAdd(q);
+  const T = MAP.T, slabs = []; for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) { const R = T.roof[y * MAP.w + x]; if (R > 1e3 || MAP.at(x, y) === '#') continue; const p = MAP.toWorld(x, y); slabs.push([p.x, R + 0.5, p.z, CELL + 0.9, 0.4, CELL + 0.9]); }
+  const k = instanced(unitBox, mat, slabs); k.receiveShadow = false; k.userData.model = 'solid';
+}
 // ---- steelwork, drawn with the map's part kit. half(z): which half a thing is in; the north is lit pink, the south cyan.
 const astTint = (x, z) => (z < -0.01 || (Math.abs(z) <= 0.01 && x < 0) ? NEON.red : NEON.cyan);
 function astMats() {
@@ -274,7 +286,7 @@ function astShard(k) { return (astShard.g ||= [0, 1, 2].map(i => { const r = see
 // A cluster growing at a point along dir. size: how long the longest is; flat: nothing passes this far out along dir.
 function astCluster(list, r, x, y, z, dir, size, count, spread = 0.55, max = Infinity) {
   for (let i = 0; i < count; i++) { const a = r() * 6.283, t = spread * Math.sqrt(r()) * (i ? 1 : 0.2), side = Math.abs(dir.y) > 0.9 ? V3(1, 0, 0) : V3(0, 1, 0), u = side.clone().cross(dir).normalize(), w = dir.clone().cross(u), d = dir.clone().addScaledVector(u, Math.cos(a) * t).addScaledVector(w, Math.sin(a) * t).normalize(); let l = size * (i ? 0.35 + 0.5 * r() : 1); const o = size * 0.22 * t / spread; l = Math.min(l, max / Math.max(0.3, d.dot(dir)));
-    list.push([astShard(i), astAt(x + u.x * Math.cos(a) * o + w.x * Math.sin(a) * o, y + u.y * Math.cos(a) * o + w.y * Math.sin(a) * o, z + u.z * Math.cos(a) * o + w.z * Math.sin(a) * o, l * 0.13 + 0.02, l, l * 0.13 + 0.02, d, r() * 6)]); }
+    list.push([astShard(i), astAt(x + u.x * Math.cos(a) * o + w.x * Math.sin(a) * o, y + u.y * Math.cos(a) * o + w.y * Math.sin(a) * o, z + u.z * Math.cos(a) * o + w.z * Math.sin(a) * o, l * 0.15 + 0.03, l, l * 0.15 + 0.03, d, r() * 6)]); }
 }
 
 // ---- boulders, crystals, carts and tanks: each fills the solid shape it stands for
@@ -291,7 +303,7 @@ function astProps() {
     if (b.kind === 'H' && !astRig(b.cx, b.cy)) continue;
     if (b.cover === 'boulder' || (b.cover === 'bench' && z === 'cavern')) { rocks.push([astBoulder(b), I]); }
     else if (b.cover === 'tank' && z === 'cavern') {   // seven crystals side by side fill the round block
-      for (let i = 0; i < 7; i++) { const a = i * Math.PI / 3 + 0.3, d = i ? 0.74 : 0, h = i ? 1.35 + 0.55 * r() : 1.93; col.push([astShard(i), astAt(cx + Math.cos(a) * d, b.miny - 0.1, cz + Math.sin(a) * d, 0.46, h, 0.46, V3(Math.cos(a) * d * 0.04, 1, Math.sin(a) * d * 0.04).normalize(), r() * 6)]); } lamp(cx, b.miny + 1.3, cz, C, 3.2, 12); }
+      for (let i = 0; i < 7; i++) { const a = i * Math.PI / 3 + 0.3, d = i ? 0.74 : 0, h = i ? 1.35 + 0.55 * r() : 1.93; col.push([astShard(i), astAt(cx + Math.cos(a) * d, b.miny - 0.1, cz + Math.sin(a) * d, 0.46, h, 0.46, V3(Math.cos(a) * d * 0.04, 1, Math.sin(a) * d * 0.04).normalize(), r() * 6)]); } lamp(cx, b.miny + 1.3, cz, C, 6, 14); }
     else if (b.cover === 'tank') tanks.push([cx, b.miny + 0.95, cz, 1, 1, 1, 0]);
     else if (b.cover === 'cart') carts.push(b);
     else if (b.cover === 'bench') podParts(K, K, { ...b, kind: 'c', cut: b.cut }, 'space');
@@ -309,8 +321,8 @@ function astProps() {
     const r = seeded(9 + b.cx); for (let i = 0; i < 6; i++) (b.cz > 0 || cz > 0 ? cc : cv).push([astShard(i), astAt(cx + (r() - 0.5) * 1.7, y + 0.82, cz + (r() - 0.5) * 0.9, 0.07, 0.23, 0.07, V3(r() - 0.5, 1.6, r() - 0.5).normalize())]); lamp(cx, y + 1.1, cz, cz > 0 ? NEON.cyan : NEON.violet, 0.5, 5); }
   if (wheels.length) { astMerge(wheels, D); astMerge(hub, S); }
   // Crystals in the hollows of the rock, and hanging from the cavern's roof
-  for (const n of AST.niches) { const r = seeded(200 + Math.floor(astRnd(MAP.gx(n.x), MAP.gy(n.z), 9) * 1e5)), dir = V3(n.nx, 0.25, n.nz).normalize(); astCluster(n.v ? cv : cc, r, n.x - n.nx * 0.95, n.y - 0.35, n.z - n.nz * 0.95, dir, 1.0, 8, 0.8, 0.98); lamp(n.x + n.nx * 0.3, n.y, n.z + n.nz * 0.3, n.v ? NEON.violet : NEON.cyan, 1.5, 9); }
-  for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) { if (astZone(x, y) !== 'cavern' || MAP.at(x, y) === '#') continue; const R = MAP.T.roof[y * MAP.w + x], q = astRnd(x, y, 21); if (R < 6 || q > 0.3) continue; const p = MAP.toWorld(x, y), v = q < 0.19, r = seeded(300 + x * 40 + y), s = 1 + 0.9 * r(); astCluster(v ? cv : cc, r, p.x + (r() - 0.5), R + 0.55, p.z + (r() - 0.5), V3(0, -1, 0), s, 7, 0.6); lamp(p.x, R - 0.6, p.z, v ? NEON.violet : NEON.cyan, 1.6 * s, 12); }
+  for (const n of AST.niches) { const r = seeded(200 + Math.floor(astRnd(MAP.gx(n.x), MAP.gy(n.z), 9) * 1e5)), dir = V3(n.nx, 0.25, n.nz).normalize(); astCluster(n.v ? cv : cc, r, n.x - n.nx * 1.1, n.y - 0.3, n.z - n.nz * 1.1, dir, 1.15, 11, 0.85, 1.13); lamp(n.x + n.nx * 0.3, n.y, n.z + n.nz * 0.3, n.v ? NEON.violet : NEON.cyan, 2.6, 12); }
+  for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) { if (astZone(x, y) !== 'cavern' || MAP.at(x, y) === '#') continue; const R = MAP.T.roof[y * MAP.w + x], q = astRnd(x, y, 21); if (R < 6 || q > 0.3) continue; const p = MAP.toWorld(x, y), v = q < 0.19, r = seeded(300 + x * 40 + y), s = 1 + 0.9 * r(); astCluster(v ? cv : cc, r, p.x + (r() - 0.5), R + 0.55, p.z + (r() - 0.5), V3(0, -1, 0), s, 7, 0.6); lamp(p.x, R - 0.6, p.z, v ? NEON.violet : NEON.cyan, 3.4 * s, 15); }
   if (cv.length) astMerge(cv, G.cv); if (cc.length) astMerge(cc, G.cc);
   for (const [x, y, z, c, s, reach] of glow) emitLight(V3(x - 0.3, y, z), V3(x + 0.3, y, z), null, c, 0.3 * s, SHINE.strip, reach);
   for (const [mat, g] of K.geometries()) astAdd(g, mat);
@@ -323,19 +335,20 @@ function astPack() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(new THREE.BufferAttribute(I, 1)); const m = astAdd(g, l[0].material); m.castShadow = l[0].castShadow; m.receiveShadow = l[0].receiveShadow; }
 }
 function astNiches() {   // where crystals grow out of the walls: spread out, the same in both halves except where a hall is lined with steel
-  const all = AST.niches = [], cand = []; astWalls(({ o, r, n, l, fx, fy }) => { const z = astZone(fx, fy), Z = o[2] + r[2] * l / 2, X = o[0] + r[0] * l / 2; if (l < 1.3 || !['tunnel', 'cavern', 'rim', 'pit'].includes(z)) return; if (MAP.T.sx[fy * MAP.w + fx] || MAP.T.sz[fy * MAP.w + fx]) return; const f = MAP.toWorld(fx, fy).y; cand.push({ x: X, y: f + 0.7 + 1.5 * astRnd(fx, fy, 31), z: Z, nx: n[0], nz: n[2], c: z === 'cavern', k: astRnd(fx, fy, 32), v: z === 'cavern' ? astRnd(fx, fy, 6) < 0.6 : Z < 0 }); });
+  const all = AST.niches = [], cand = []; astWalls(({ o, r, n, l, fx, fy }) => { const z = astZone(fx, fy), Z = o[2] + r[2] * l / 2, X = o[0] + r[0] * l / 2; if (l < 1.3 || !['tunnel', 'cavern', 'rim', 'pit'].includes(z)) return; if (MAP.T.sx[fy * MAP.w + fx] || MAP.T.sz[fy * MAP.w + fx]) return; const bx = Math.floor(MAP.gx(X - n[0] * 3.6)), by = Math.floor(MAP.gy(Z - n[2] * 3.6)), sx = Math.floor(MAP.gx(X - n[0] * 2)), sy = Math.floor(MAP.gy(Z - n[2] * 2)); if (MAP.at(bx, by) !== '#' || MAP.at(sx, sy) !== '#') return;   /* only in rock thick enough */
+    const f = MAP.toWorld(fx, fy).y; cand.push({ x: X, y: f + 0.7 + 1.5 * astRnd(fx, fy, 31), z: Z, nx: n[0], nz: n[2], c: z === 'cavern', k: astRnd(fx, fy, 32), v: z === 'cavern' ? astRnd(fx, fy, 6) < 0.6 : Z < 0 }); });
   for (const q of cand.sort((a, b) => a.k - b.k || a.z - b.z)) if (all.every(p => Math.hypot(p.x - q.x, p.z - q.z) > (q.c && p.c ? 5 : 11))) all.push(q);
 }
 
 // ---- lamps: tubes on the tunnel walls and over the pit, hanging lamps in the halls
 function astLamps() {
   const G = astMats(), m = modelMat(), K = new PartKit(), kept = [], cand = [], tube = { box: [], w: [] };
-  astWalls(({ o, r, n, l, fx, fy }) => { if (l < 1.25) return; const z = astZone(fx, fy); if (['refinery', 'cavern'].includes(z) && MAP.T.roof[fy * MAP.w + fx] > 6) { if (z === 'cavern') return; } const X = o[0] + r[0] * l / 2, Z = o[2] + r[2] * l / 2, f = MAP.floorAt(X + n[0] * 0.3, Z + n[2] * 0.3); cand.push({ X, Z, r, n, f, k: astRnd(fx, fy, 41) + (Math.abs(n[0]) + Math.abs(n[2]) > 1.1 ? 0.3 : 0), z, sky: MAP.T.roof[fy * MAP.w + fx] > 1e3 }); });
+  astWalls(({ o, r, n, l, fx, fy }) => { if (l < 1.35) return; const z = astZone(fx, fy); if (['refinery', 'cavern'].includes(z) && MAP.T.roof[fy * MAP.w + fx] > 6) { if (z === 'cavern') return; } const X = o[0] + r[0] * l / 2, Z = o[2] + r[2] * l / 2, f = MAP.floorAt(X + n[0] * 0.3, Z + n[2] * 0.3); cand.push({ X, Z, r, n, f, k: astRnd(fx, fy, 41) + (Math.abs(n[0]) + Math.abs(n[2]) > 1.1 ? 0.3 : 0), z, sky: MAP.T.roof[fy * MAP.w + fx] > 1e3 }); });
   for (const q of cand.sort((a, b) => a.k - b.k)) { if (kept.some(p => Math.hypot(p.X - q.X, p.Z - q.Z) < (q.sky ? 7 : 5.6)) || AST.niches.some(p => Math.hypot(p.x - q.X, p.z - q.Z) < 2)) continue; kept.push(q);
-    const c = astTint(q.X, q.Z), y = q.f + 3.05, w = 0.62; K.at([q.X, y, q.Z], q.r, q.n, 3, 5).box(m.dark, -w - 0.09, w + 0.09, -0.11, 0.11, -0.45, 0.005, 0.02).box(m.steel, -w - 0.09, -w, -0.09, 0.09, 0, 0.045, 0.01).box(m.steel, w, w + 0.09, -0.09, 0.09, 0, 0.045, 0.01).box(m.dark, -0.03, 0.03, -0.09, 0.09, 0, 0.045, 0.01); K.box(c === NEON.red ? G.pink : G.cyan, -w, w, -0.045, 0.045, 0, 0.032, 0.012);
+    const c = astTint(q.X, q.Z), y = q.f + 3.05, w = 0.5; K.at([q.X, y, q.Z], q.r, q.n, 3, 5).box(m.dark, -w - 0.09, w + 0.09, -0.11, 0.11, -0.45, 0.005, 0.02).box(m.steel, -w - 0.09, -w, -0.09, 0.09, 0, 0.045, 0.01).box(m.steel, w, w + 0.09, -0.09, 0.09, 0, 0.045, 0.01).box(m.dark, -0.03, 0.03, -0.09, 0.09, 0, 0.045, 0.01); K.box(c === NEON.red ? G.pink : G.cyan, -w, w, -0.045, 0.045, 0, 0.032, 0.012);
     const P = V3(q.X, y, q.Z), t = V3(...q.r).multiplyScalar(w), o = V3(...q.n).multiplyScalar(0.05); emitLight(P.clone().sub(t).add(o), P.clone().add(t).add(o), V3(...q.n), c, 0.34, SHINE.strip * 3.5, 16); }
   // Hanging lamps: a wide shade on a rod, over the middle of the halls and, small and flush, in the vaults
-  const shades = [], discs = [], rods = []; for (let y = 1; y < MAP.h - 1; y++) for (let x = 1; x < MAP.w - 1; x++) { const R = MAP.T.roof[y * MAP.w + x], z = astZone(x, y), s = y > 18, X = s ? 35 - x : x, Y = s ? 37 - y : y; if (MAP.at(x, y) === '#' || R > 1e3 || z === 'cavern') continue; if (R > 6 ? (X % 3 !== 1 || Y % 3 !== 0) : (X % 4 !== 2 || Y % 4 !== 1)) continue;
+  const shades = [], discs = [], rods = []; for (let y = 1; y < MAP.h - 1; y++) for (let x = 1; x < MAP.w - 1; x++) { const R = MAP.T.roof[y * MAP.w + x], z = astZone(x, y), s = y > 18, X = s ? 35 - x : x, Y = s ? 37 - y : y; if (MAP.at(x, y) === '#' || R > 1e3 || z === 'cavern') continue; if (R > 6 ? (X % 3 !== 1 || Y % 3 !== 0) : ((X + Y) % 4 !== 0 || X % 2 !== 0)) continue;
     const p = MAP.toWorld(x, y); if (R > 6) { const h = 6.15; shades.push([p.x, h + 0.16, p.z, 1, 1, 1]); discs.push([p.x, h + 0.015, p.z, 1, 1, 1]); rods.push([p.x, (h + 0.3 + R + 0.5) / 2, p.z, 0.05, R + 0.2 - h, 0.05]); emitLight(V3(p.x - 0.4, h, p.z), V3(p.x + 0.4, h, p.z), V3(0, -1, 0), new THREE.Color(1, 0.88, 0.76), 1.1, SHINE.lamp, 18); }
     else { K.at([p.x, R, p.z], [1, 0, 0], [0, 0, 1], 3, 3); const b = [[p.x, R + 0.06, p.z, 1.1, 0.2, 0.34]]; tube.box.push(...b); tube.w.push([p.x, R - 0.045, p.z, 0.96, 0.02, 0.2]); emitLight(V3(p.x - 0.5, R - 0.06, p.z), V3(p.x + 0.5, R - 0.06, p.z), V3(0, -1, 0), new THREE.Color(1, 0.88, 0.76), 0.6, SHINE.lamp, 13); } }
   const put = (g, mat, l) => { if (!l?.length) return; const q = instanced(g, mat, l, false); q.receiveShadow = false; q.userData.model = 'base'; };
@@ -369,38 +382,50 @@ function astMachines() {
     for (let v = a + 0.05; v < b; v += 0.22) { const e = 0.02, h0 = F(v - e), h1 = F(v + e); astBar(dk, [X(v - 0.035), h0 + 0.002, Z], [X(v + 0.035), h1 + 0.002, Z], 0.03, 1.7); } }
   for (const [l, mat] of [[st, m.steel], [dk, m.dark], [pt, G.paint], [wh, G.white], [pk, G.pink], [cy, G.cyan], [belt, G.belt], [cyRail, G.rail]]) if (l.length) astMerge(l, mat, { whole: l === wh || l === pk || l === cy }); cyRail.length = 0;
   // Landing pads: a painted ring with the pad's number, small lights in the deck
-  const mark = n => canvasTex(512, (g, s) => { g.clearRect(0, 0, s, s); g.strokeStyle = 'rgba(214,204,232,.62)'; g.lineWidth = 12; g.beginPath(); g.arc(s / 2, s / 2, 236, 0, 7); g.stroke(); g.lineWidth = 5; g.beginPath(); g.arc(s / 2, s / 2, 212, 0, 7); g.stroke(); g.setLineDash([22, 14]); g.lineWidth = 10; g.beginPath(); g.moveTo(s / 2, 60); g.lineTo(s / 2, 130); g.moveTo(s / 2, s - 60); g.lineTo(s / 2, s - 130); g.moveTo(60, s / 2); g.lineTo(130, s / 2); g.moveTo(s - 60, s / 2); g.lineTo(s - 130, s / 2); g.stroke(); g.setLineDash([]); g.fillStyle = 'rgba(214,204,232,.62)'; g.font = '700 150px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, s / 2, s / 2 + 8);
+  const mark = n => canvasTex(512, (g, s) => { g.clearRect(0, 0, s, s); g.strokeStyle = 'rgba(214,204,232,.42)'; g.lineWidth = 12; g.beginPath(); g.arc(s / 2, s / 2, 236, 0, 7); g.stroke(); g.lineWidth = 5; g.beginPath(); g.arc(s / 2, s / 2, 212, 0, 7); g.stroke(); g.setLineDash([22, 14]); g.lineWidth = 10; g.beginPath(); g.moveTo(s / 2, 60); g.lineTo(s / 2, 130); g.moveTo(s / 2, s - 60); g.lineTo(s / 2, s - 130); g.moveTo(60, s / 2); g.lineTo(130, s / 2); g.moveTo(s - 60, s / 2); g.lineTo(s - 130, s / 2); g.stroke(); g.setLineDash([]); g.fillStyle = 'rgba(214,204,232,.42)'; g.font = '700 150px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, s / 2, s / 2 + 8);
     g.globalCompositeOperation = 'destination-out'; const r = seeded(8); for (let i = 0; i < 900; i++) { g.globalAlpha = r() * 0.5; g.fillRect(r() * s, r() * s, 2 + r() * 12, 1 + r() * 3); } });
   for (const s of [1, -1]) { const x = 31.5 * s, z = -40.5 * s, q = new THREE.Mesh(new THREE.PlaneGeometry(11, 11), giLit(new THREE.MeshStandardMaterial({ map: mark(s > 0 ? '02' : '01'), transparent: true, depthWrite: false, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }))); q.rotation.set(-Math.PI / 2, 0, s > 0 ? Math.PI : 0); q.position.set(x, 0.012, z); q.receiveShadow = true; q.userData.model = 'base'; mapAdd(q);
     const c = s > 0 ? NEON.red : NEON.cyan, l = Array.from({ length: 16 }, (_, i) => { const a = i * Math.PI / 8 + 0.2; return [x + Math.cos(a) * 5.6, 0.008, z + Math.sin(a) * 5.6, 0.16, 0.024, 0.16, -a]; }).filter(q => MAP.walkable(...MAP.cellOf({ x: q[0], z: q[2] }))); const k = instanced(unitBox, s > 0 ? G.pink : G.cyan, l, false); k.userData.model = 'base'; for (const q of l) if (Math.abs(q[0]) > 0) emitLight(V3(q[0] - 0.1, 0.05, q[2]), V3(q[0] + 0.1, 0.05, q[2]), V3(0, 1, 0), c, 0.12, SHINE.strip, 4); }
 }
 const cyRail = [];
 function astSigns() {
-  for (const s of [1, -1]) { const t = s > 0 ? 1 : 0, w = 5.4, h = 1.7, g = teamSign(TEAM_NAME[t], t ? 'LANDING PAD 02' : 'LANDING PAD 01', TEAM_CSS[t], w, h, 0); g.position.set(24 * s, 6.1, -30.12 * s); g.rotation.y = s > 0 ? Math.PI : 0; mapAdd(g); emitLight(V3(24 * s - w / 2, 6.1, -30.2 * s), V3(24 * s + w / 2, 6.1, -30.2 * s), V3(0, 0, -s), t ? NEON.red : NEON.cyan, h, SHINE.banner, 16); }
+  for (const s of [1, -1]) { const t = s > 0 ? 1 : 0, w = 4.6, h = 1.45, g = teamSign(TEAM_NAME[t], t ? 'LANDING PAD 02' : 'LANDING PAD 01', TEAM_CSS[t], w, h, 0); g.position.set(24 * s, 6.1, -33.12 * s); g.rotation.y = s > 0 ? Math.PI : 0; mapAdd(g); emitLight(V3(24 * s - w / 2, 6.1, -33.2 * s), V3(24 * s + w / 2, 6.1, -33.2 * s), V3(0, 0, -s), t ? NEON.red : NEON.cyan, h, SHINE.banner, 16); }
 }
 
 // ---- outside: the asteroid's own ground, boulders and outposts on it, Zenith and its warship close by
 function astOutside(F) {
   astTerrain(F); const r = seeded(17), at = [], g = new THREE.IcosahedronGeometry(1, PHONE ? 2 : 3), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 0.62 + 0.55 * astNoise(x * 1.7 + 9, y * 1.7 + 9, z * 1.7 + 9) + 0.14 * astNoise(x * 5 + 9, y * 5 + 9, z * 5 + 9); P.setXYZ(i, x * k, y * k * 0.8, z * k); } g.computeVertexNormals();
-  for (let i = 0; i < (PHONE ? 60 : 150); i++) { const a = r() * 6.283, d = 62 + 190 * r() ** 1.5, x = Math.cos(a) * d, z = Math.sin(a) * d, s = 0.5 + 5 * r() ** 4; if (Math.abs(x) < 58 && Math.abs(z) < 61) continue; at.push([x, astGround(x, z, F) + s * 0.15, z, s, s * (0.7 + 0.5 * r()), s, r() * 6]); }
+  for (let i = 0; i < (PHONE ? 60 : 150); i++) { const a = r() * 6.283, d = 62 + 190 * r() ** 1.5, x = Math.cos(a) * d, z = Math.sin(a) * d, s = 0.4 + 3 * r() ** 4; if (Math.abs(x) < 58 && Math.abs(z) < 61) continue; at.push([x, astGround(x, z, F) + s * 0.15, z, s, s * (0.7 + 0.5 * r()), s, r() * 6]); }
   const b = instanced(g, astRock('far'), at, false); b.userData.model = 'base';
   // Outposts of the mine: domes, masts and lamps out on the surface
-  const dome = [], base = [], mast = [], warm = [], tips = [], m = modelMat(); for (const [x, z, s] of [[112, -40, 1], [-112, 40, 1], [96, -104, 1.4], [-96, 104, 1.4], [40, -130, 1.1], [-40, 130, 1.1], [-88, -74, 0.9], [88, 74, 0.9]]) {
+  const dome = [], base = [], mast = [], warm = [], tips = [], m = modelMat(); for (const [x, z, s] of [[112, -40, 1], [-112, 40, 1], [96, -104, 1.4], [-96, 104, 1.4], [40, -130, 1.1], [-40, 130, 1.1]]) {
     const y = astGround(x, z, F), k = Math.atan2(-x, -z); for (const [dx, dz, w] of [[0, 0, 5], [8, 3, 3.2], [-7, 4, 3.6]]) { const X = x + dx * s, Z = z + dz * s, Y = Math.max(y, astGround(X, Z, F)); base.push([X, Y + 0.4 * s, Z, w * s * 1.06, 2.4 * s, w * s * 1.06]); dome.push([X, Y + 1.5 * s, Z, w * s, w * s * 0.7, w * s]); warm.push([X, Y + 1.15 * s, Z, w * s * 1.075, 0.22 * s, w * s * 1.075]); }
     mast.push([x + 5 * s, y + 7 * s, z - 6 * s, 0.35 * s, 16 * s, 0.35 * s]); tips.push([x + 5 * s, y + 15 * s, z - 6 * s, 0.8 * s, 0.35 * s, 0.8 * s, k]); }
   const put = (g, mat, l) => { const q = instanced(g, mat, l, false); q.userData.model = 'base'; return q; }; put(new THREE.SphereGeometry(1, 22, 10, 0, 6.2832, 0, 1.5708), roofWhite(), dome); put(new THREE.CylinderGeometry(1, 1.06, 1, 22), m.steel, base); put(new THREE.CylinderGeometry(1, 1, 1, 22, 1, true), neonMat(new THREE.Color(1, 0.72, 0.42), 1.6), warm); put(unitBox, m.dark, mast); put(unitBox, astMats().white, tips);
   // Zenith, north-east over the pads' edge, with a warship at anchor
-  const v = zenithVista(); v.position.set(150, 62, -330); v.rotation.set(0.2, 0.55, -0.1); v.scale.setScalar(1.15); v.updateMatrixWorld(true);
+  const v = zenithVista(); v.position.set(120, 38, -330); v.rotation.set(0.42, 0.5, 0.06); v.scale.setScalar(1.15); v.updateMatrixWorld(true);
   const ship = (x, y, z, yaw, s) => { const q = new THREE.Group(); for (const c of space.ship.children) if (!c.material.transparent) q.add(new THREE.Mesh(c.geometry, c.material).copy(c)); q.position.set(x, y, z); q.rotation.y = yaw; q.scale.setScalar(s); mapAdd(q); }; ship(-20, 105, -420, 1.15, 0.75);
 }
+// Seen from Zenith: the asteroid far off, with the lamps of the mine on it. Uses no shared random numbers, so nothing else on Zenith moves.
+function farAsteroid() {
+  const was = Math.random; Math.random = seeded(5); try {
+    const G = new THREE.Group(), q = new THREE.IcosahedronGeometry(1, 24), P = q.attributes.position, d = V3(), r = seeded(23), pits = Array.from({ length: 26 }, () => [V3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(), 0.08 + 0.3 * r() * r()]);
+    const at = v => { let k = 0.7 + 0.42 * astNoise(v.x * 1.3 + 9, v.y * 1.3 + 9, v.z * 1.3 + 9) + 0.13 * astNoise(v.x * 4 + 9, v.y * 4 + 9, v.z * 4 + 9) + 0.05 * astNoise(v.x * 11 + 19, v.y * 11 + 19, v.z * 11 + 19); for (const [c, w] of pits) { const e = v.distanceTo(c) / w; if (e < 1.4) k += w * 0.22 * (e < 1 ? e * e - 0.75 : 0.25 * (1.4 - e) / 0.4); } return V3(v.x * k * 1.25, v.y * k * 0.85, v.z * k); };
+    for (let i = 0; i < P.count; i++) { const p = at(d.fromBufferAttribute(P, i).normalize()); P.setXYZ(i, p.x, p.y, p.z); } const g = mergeSame(q); g.computeVertexNormals();
+    G.add(new THREE.Mesh(g, astRock('far')));
+    const lamps = [[], [], []]; for (let i = 0; i < 46; i++) { const a = i < 34 ? V3(0.62 + (r() - 0.5) * 0.34, 0.45 + (r() - 0.5) * 0.3, -0.62 + (r() - 0.5) * 0.5) : V3(r() - 0.2, r() - 0.4, -r()); const p = at(a.normalize()).multiplyScalar(1.004); lamps[i % 5 === 0 ? 1 : i % 7 === 0 ? 2 : 0].push(p); }
+    [[1, 0.78, 0.5, 2.6], [1, 0.12, 0.35, 3], [0.1, 0.8, 1, 3]].forEach(([a, b, c, k], i) => { const m = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.0085), new THREE.MeshBasicMaterial({ color: new THREE.Color(a * k, b * k, c * k), fog: false }), lamps[i].length); lamps[i].forEach((p, j) => m.setMatrixAt(j, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z))); m.frustumCulled = false; G.add(m); });
+    G.position.set(-430, 70, 520); G.scale.setScalar(74); return G;
+  } finally { Math.random = was; }
+}
+function mergeSame(q) { const P = q.attributes.position, m = new Map(), v = [], ix = []; for (let i = 0; i < P.count; i++) { const k = P.getX(i).toFixed(4) + P.getY(i).toFixed(4) + P.getZ(i).toFixed(4); let j = m.get(k); if (j === undefined) { j = v.length / 3; m.set(k, j); v.push(P.getX(i), P.getY(i), P.getZ(i)); } ix.push(j); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix); return g; }
 THEMES.asteroid = {
   models(K, X) {
     astNiches(); astSteelwork(K, X);
-    const q = instanced(unitBox, modelMat().solid, roofSlabs()); q.receiveShadow = false; q.userData.model = 'solid';   // the roofs' shadows
   },
   pod: () => true,   // boulders, crystals, carts and tanks: astProps
   signs() {},
-  * scenery() { astStrip(); const F = astField(); yield; const skin = rockSkin(F); for (const g of skin) astAdd(g, astRock('wall')); yield; astFloors(); yield; astProps(); yield; astLamps(); astMachines(); astPack(); yield; astSigns(); astOutside(F); },
+  * scenery() { astStrip(); astShade(); const F = astField(); yield; const skin = rockSkin(F); for (const g of skin) astAdd(g, astRock('wall')); yield; astFloors(); yield; astProps(); yield; astLamps(); astMachines(); astPack(); yield; astSigns(); astOutside(F); },
   update() { if (!space.root || !MAP_DEF.space) return; for (const s of space.shuttles) s.g.visible = false; space.wreck.count = 0; },   // their loops would cut through the ground
   // Tunnels: close, dark walls that swallow the top. Outside there is only rock underfoot: next to nothing comes back.
   room: { level: 0.7, slap: 0.5, slapHz: 1700,
