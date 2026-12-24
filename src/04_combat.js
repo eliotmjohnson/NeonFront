@@ -276,9 +276,9 @@ class Grenade {
     this.band.material.color.copy(TEAM_COLOR[this.team]).multiplyScalar(on ? 12 : 2);
     if (this.age >= this.fuse || this.pos.y < -30) this.explode();
   }
-  // Floors at different heights, ledges, ramps and roofs.
+  // Floors at different heights, ledges, ramps and roofs. From under one roof to a lower one there's a wall in between, as for bullets (rayTerrain).
   terrain(next, r) {
-    const p = this.pos, F = (x, z) => (MAP.floorUnder(x, z) ? MAP.floorAt(x, z) : -1e9), hit = (x, z) => F(x, z) > p.y + 0.02 || (MAP.roofAt(x, z) < p.y + r && MAP.roofAt(x, z) + ROOF_T > p.y);
+    const p = this.pos, over = MAP.roofAt(p.x, p.z), F = (x, z) => (MAP.floorUnder(x, z) ? MAP.floorAt(x, z) : -1e9), hit = (x, z) => F(x, z) > p.y + 0.02 || (MAP.roofAt(x, z) < p.y + r && (MAP.roofAt(x, z) + ROOF_T > p.y || (over < 1e3 && p.y < over)));
     for (const a of ['x', 'z']) { const x = a === 'x' ? next.x + Math.sign(this.vel.x) * r : p.x, z = a === 'z' ? next.z + Math.sign(this.vel.z) * r : p.z; if (hit(x, z) && !hit(p.x, p.z)) { next[a] = p[a]; this.vel[a] *= -0.35; this.vel.y *= 0.7; this.vel[a === 'x' ? 'z' : 'x'] *= 0.7; } }
     const roof = MAP.roofAt(next.x, next.z); if (next.y > roof - r && p.y < roof && this.vel.y > 0) { next.y = roof - r; this.vel.y *= -0.35; }
     if (p.y > roof + ROOF_T && next.y < roof + ROOF_T + r) { next.y = roof + ROOF_T + r; this.vel.y *= -0.35; this.vel.x *= 0.65; this.vel.z *= 0.65; }
