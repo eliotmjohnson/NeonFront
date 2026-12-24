@@ -142,6 +142,7 @@ function officeWall(K, X, x, y, L, R, A, B, narrow) {
 }
 // Cover drawn from its own outline: round pods and curved desks (office), eight-sided pods and bevelled cases (space).
 function podParts(K, X, b, style) {
+  if (themeNow()?.pod) return themeNow().pod(K, X, b);
   const m = modelMat(), S = m.steel, D = m.dark, i = MODEL.in, h = b.maxy, up = (mat, P, v) => K.at([b.minx, 0, b.minz], [1, 0, 0], [0, 0, 1], 3, 3).put(mat, P.map(q => [q[0] - b.minx, v, q[1] - b.minz]), [0, 1, 0], [0]);
   if (style === 'office') {
     const O = officeMat(), lip = b.kind === 'm' ? 1.76 : 0.96, dark = lip - 0.09;

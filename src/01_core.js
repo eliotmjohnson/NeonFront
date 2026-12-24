@@ -600,7 +600,7 @@ function moveBody(e, dt) {
   if (slid) for (const b of BLOCKS) { if (b.maxy <= e.pos.y + STEP || b.miny >= e.pos.y + e.height || e.pos.x + r <= b.minx + 1e-3 || e.pos.x - r >= b.maxx - 1e-3 || e.pos.z + r <= b.minz + 1e-3 || e.pos.z - r >= b.maxz - 1e-3 || (b.cut && cutClear(b, e.pos.x, e.pos.z, r - 1e-3))) continue; e.pos.x = x0; e.pos.z = z0; e.vel.x = e.vel.z = 0; e.blocked = true; break; }
   const gh = groundHeight(e.pos.x, e.pos.z, r, e.pos.y);
   if (e.onGround && e.pos.y - gh > (MAP.T ? 0.001 : 0.06) && e.pos.y - gh < STEP && e.vel.y <= 0) { e.pos.y = gh; } // stick down small steps
-  if (e.onGround && gh > e.pos.y && gh - e.pos.y <= STEP) e.pos.y = gh; // step up
+  if ((e.onGround || MAP.T) && gh > e.pos.y && gh - e.pos.y <= STEP) e.pos.y = gh; // step up (on maps with height also in mid-jump, over the edge of a ledge)
   if (e.pos.y > gh + 0.001 || e.vel.y > 0) {
     e.vel.y -= 12.25 * dt;
     e.pos.y += e.vel.y * dt;

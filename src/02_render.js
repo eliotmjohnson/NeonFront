@@ -266,7 +266,9 @@ function buildArena(M = MAP, off = V3(), decor = false) {
   const deck = [], walls = [], towers = [], plats = [], cover = [], pylons = [];
   const channels = [], heads = [], lenses = [], nNorth = [], nSouth = [], nVoid = [], nSeams = [], rings = [], pads = [];
   const T = 0.04;
+  const plain = !decor && themeNow()?.plain;
   const strips = (x, y, z, h, isExposed) => {
+    if (plain) return;
     const B = M === MAP ? BLOCK_AT.get(y * M.w + x) : null, cut = (sx, sz) => B?.corners?.find(c => c.sx === sx && c.sz === sz)?.R || 0;
     const arr = y < M.h / 2 ? nNorth : nSouth, p = M.toWorld(x, y).add(off);
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -301,6 +303,7 @@ function buildArena(M = MAP, off = V3(), decor = false) {
     if (c === 'P') { plats.push([p.x, p.y + 1.25, p.z, CELL, 2.5, CELL]); strips(x, y, p.y + 2.44, 0.05, n => n !== 'P'); }
     if (c === 'm') { cover.push([p.x, p.y + 0.95, p.z, CELL * 0.8, 1.9, CELL * 0.8]); }
     if (c === 'c') { cover.push([p.x, p.y + 0.525, p.z, CELL * 0.85, 1.05, CELL * 0.55]); const B = M === MAP ? BLOCK_AT.get(y * M.w + x) : null, arr = y < M.h / 2 ? nNorth : nSouth;
+      if (plain) continue;
       if (B?.pod && !B.sloped) for (const { o, r, n, l } of blockSegs(B)) arr.push([o[0] + r[0] * l / 2 - n[0] * 0.03, 0.915, o[2] + r[2] * l / 2 - n[2] * 0.03, 0.022, 0.022, l + 0.01, Math.atan2(-n[2], n[0])]);   // a desk glows under its top
       else arr.push([p.x, p.y + (B?.barrier ? 0.975 : 1.07), p.z, B?.pod ? CELL * 0.85 - SLOPE * 2 - 0.2 : CELL * 0.86, 0.02, 0.022]); }
     if (c === 'L') {
@@ -317,7 +320,7 @@ function buildArena(M = MAP, off = V3(), decor = false) {
     }
   }
   const level = (x, y, X, Y) => !MAP.T || (MAP.toWorld(x, y).y === MAP.toWorld(X, Y).y && ![[x, y], [X, Y]].some(([a, b]) => MAP.T.sx[b * MAP.w + a] || MAP.T.sz[b * MAP.w + a]));
-  for (let line = 4; line < M.w; line += 4) for (let r = 0; r < M.h; r++) {
+  if (!plain) for (let line = 4; line < M.w; line += 4) for (let r = 0; r < M.h; r++) {
     if (M.walkable(line - 1, r) && M.walkable(line, r) && (M !== MAP || level(line - 1, r, line, r))) { const p = M.toWorld(line, r).add(off); nSeams.push([p.x - CELL / 2, p.y + 0.01, p.z, 0.03, 0.02, CELL]); if (!decor) emitLight(V3(p.x - 1.5, 0, p.z - 1.5), V3(p.x - 1.5, 0, p.z + 1.5), null, NEON.violet, 0.1, SHINE.seam, 0.9, true); }
     if (M.walkable(r, line - 1) && M.walkable(r, line) && (M !== MAP || level(r, line - 1, r, line))) { const p = M.toWorld(r, line).add(off); nSeams.push([p.x, p.y + 0.01, p.z - CELL / 2, CELL, 0.02, 0.03]); if (!decor) emitLight(V3(p.x - 1.5, 0, p.z - 1.5), V3(p.x + 1.5, 0, p.z - 1.5), null, NEON.violet, 0.1, SHINE.seam, 0.9, true); }
   }
@@ -643,6 +646,7 @@ const LOOKS = {
 };
 // Maps with a theme of their own (02u_*.js) put it here. Everything is optional:
 //   look: a LOOKS entry (LOOKS.<theme> is used without it; one with `planet: true` gets Zenith's planet light) · sun: where the light comes from (a unit V3)
+//   plain: true leaves out the standard glowing strips on walls, cover and floor · pod(K, X, b): draws cover marked b.pod in its shape()
 //   sky: true keeps the dusk sky of the city maps · models(K, X, M): walls, cover, ledges and roofs, in place of the standard ones (02m_models.js)
 //   scenery(): everything around the map, in place of the city · update(dt): moves things, every frame · signs(): in place of the standard team signs
 const themeNow = () => THEMES[MAP_DEF.theme] || null;
