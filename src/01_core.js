@@ -445,7 +445,7 @@ function rayWorld(o, d, maxDist = 300) {
 // A ray against floors at different heights, ledges, ramps and roofs: cell by cell. Returns the first hit nearer than `best`, or best.
 function rayTerrain(o, d, best) {
   const T = MAP.T, W = MAP.w, H = MAP.h, dy = d.y, X0 = -W / 2 * CELL, Z0 = -H / 2 * CELL;
-  let cx = Math.floor((o.x - X0) / CELL), cy = Math.floor((o.z - Z0) / CELL), ta = 0, from = Infinity;
+  let cx = Math.floor((o.x - X0) / CELL), cy = Math.floor((o.z - Z0) / CELL), ta = 0;
   const sx = d.x > 0 ? 1 : -1, sz = d.z > 0 ? 1 : -1, ex = Math.abs(d.x) < 1e-9 ? Infinity : CELL / Math.abs(d.x), ez = Math.abs(d.z) < 1e-9 ? Infinity : CELL / Math.abs(d.z);
   let tx = ex === Infinity ? Infinity : (X0 + (cx + (sx > 0 ? 1 : 0)) * CELL - o.x) / d.x, tz = ez === Infinity ? Infinity : (Z0 + (cy + (sz > 0 ? 1 : 0)) * CELL - o.z) / d.z;
   for (let n = 0; n < 400 && ta < best; n++) {
@@ -456,12 +456,11 @@ function rayTerrain(o, d, best) {
       const i = cy * W + cx, R = T.roof[i], flat = !T.sx[i] && !T.sz[i], ga = ya - (flat ? T.b[i] : planeAt(T, i, cx, cy, o.x + d.x * ta, o.z + d.z * ta)), gb = tb === Infinity ? (dy < 0 ? -1 : 1) : yb - (flat ? T.b[i] : planeAt(T, i, cx, cy, o.x + d.x * tb, o.z + d.z * tb));
       if (ga < -1e-6) { if (n) return ta; } else if (gb < 0) return tb === Infinity ? (T.b[i] - o.y) / dy : ta + (tb - ta) * Math.max(ga, 0) / (Math.max(ga, 0) - gb);
       if (R < 1e3) {
-        if (n && ya > R && (ya < R + ROOF_T || from < 1e3)) return ta;
+        if (n && ya > R && ya < R + ROOF_T) return ta;
         if (ya <= R && yb > R) return (R - o.y) / dy;
         if (ya >= R + ROOF_T && yb < R + ROOF_T) return (R + ROOF_T - o.y) / dy;
       }
-      from = R;
-    } else from = Infinity;
+    }
     if (tx < tz) { ta = tx; tx += ex; cx += sx; } else { ta = tz; tz += ez; cy += sz; }
     if (ta === Infinity) break;
   }
@@ -609,7 +608,7 @@ function moveBody(e, dt) {
   if (slid) for (const b of BLOCKS) { if (b.maxy <= e.pos.y + STEP || b.miny >= e.pos.y + e.height || e.pos.x + r <= b.minx + 1e-3 || e.pos.x - r >= b.maxx - 1e-3 || e.pos.z + r <= b.minz + 1e-3 || e.pos.z - r >= b.maxz - 1e-3 || (b.cut && cutClear(b, e.pos.x, e.pos.z, r - 1e-3))) continue; e.pos.x = x0; e.pos.z = z0; e.vel.x = e.vel.z = 0; e.blocked = true; break; }
   const gh = groundHeight(e.pos.x, e.pos.z, r, e.pos.y);
   if (e.onGround && e.pos.y - gh > (MAP.T ? 0.001 : 0.06) && e.pos.y - gh < STEP && e.vel.y <= 0) { e.pos.y = gh; } // stick down small steps
-  if (e.onGround && gh > e.pos.y && gh - e.pos.y <= STEP) e.pos.y = gh; // step up
+  if ((e.onGround || MAP.T) && gh > e.pos.y && gh - e.pos.y <= STEP) e.pos.y = gh; // step up (on maps with height also in mid-jump, over the edge of a ledge)
   if (e.pos.y > gh + 0.001 || e.vel.y > 0) {
     e.vel.y -= 12.25 * dt;
     e.pos.y += e.vel.y * dt;
