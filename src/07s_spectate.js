@@ -19,7 +19,7 @@ function specToggleView() { SPEC.third = !SPEC.third; SPEC.init = false; uiBlip?
 // reload animation (with sounds) when it reloads.
 const SV = { sway: { x: 0, y: 0 }, vel: V3(), sprintA: 0, kick: 0, bloom: 0, swap: 0, melee: 0, throwA: 0, holdA: 0, proneA: 0, bob: 0, bobPos: false,
   ads: 0, prone: false, crouch: false, sprint: false, slide: false, onGround: true, gn: null, flashT: -1, cur: -1, weapon: null, ra: null,
-  reloading: false, reloadStart: 0, reloadEnd: 0, mag: { mag: 0, reserve: 999 }, dead: false, nextFire: 0, bot: null, spin: 0, lastFire: -9,
+  reloading: false, reloadStart: 0, reloadEnd: 0, mag: { mag: 0, reserve: 999 }, dead: false, nextFire: 0, bot: null, spin: 0, side: 0, lastFire: -9,
   chargeA() { return this.bot ? this.bot.chargeA() : 0; } };
 SV.muzzlePos = out => Player.prototype.muzzlePos.call(SV, out);
 function specVMOn() { const b = specTarget(); return !!b && !b.dead && !SPEC.third; }
@@ -31,10 +31,11 @@ function driveSpecVM(b, dt) {
   // Bots' normal run is about player sprint speed, so only show the sprint pose when they're really flying and not fighting.
   SV.sprint = Math.hypot(b.vel.x, b.vel.z) > 6.8 && !b.target && SV.ads < 0.1 && !b.reloading;
   const dy = wrapAngle(b.yaw - SV.lastYaw); SV.lastYaw = b.yaw; SV.sway.x = clamp(SV.sway.x + dy * 5, -3, 3);
-  if (b.lastFire !== SV.lastFire && b.lastFire > 0) { SV.lastFire = b.lastFire; SV.kick = Math.min(SV.kick + b.weapon.punch, 2.4); SV.flashT = gameTime; }
+  if (b.lastFire !== SV.lastFire && b.lastFire > 0) { SV.lastFire = b.lastFire; SV.side = b.side; SV.kick = Math.min(SV.kick + b.weapon.punch, 2.4); SV.flashT = gameTime; }
   if (b.grenades < SV.lastGren) SV.throwA = 1; SV.lastGren = b.grenades;
   SV.spin = b.spin; SV.nextFire = b.nextFire; if (!SV.ra) SV.mag = { mag: b.mag.mag, reserve: 999 };
-  if (b.reloading && !SV.ra) { SV.mag = { mag: b.mag.mag, reserve: 999 }; SV.reloading = false; startPlayerReload(SV); }
+  if (b.weapon.heat) SV.mag = b.mag;
+  if (b.reloading && !SV.ra) { SV.mag = { mag: b.mag.mag, reserve: 999 }; SV.reloading = false; if (b.weapon.heat) SV.mag = b.mag; startPlayerReload(SV); }
   if (SV.ra) tickPlayerReload(SV, gameTime);
   if (SV.reloading && !SV.weapon.shells && gameTime >= SV.reloadEnd) SV.reloading = false;
   if (!b.reloading && SV.ra && SV.ra.kind === 'scatter' && SV.reloading) { SV.ra.n = SV.ra.loaded; }   // bot stopped loading early
@@ -43,7 +44,7 @@ function driveSpecVM(b, dt) {
 // The watched bot as the HUD sees it (health, ammo, reload bar, crosshair).
 const SPV = { b: null, boostUsed: false, gn: null, dmgInd: [],
   get health() { return this.b.health; }, get maxHealth() { return this.b.maxHealth; }, get weapon() { return this.b.weapon; }, get mag() { return this.b.mag; },
-  get grenades() { return this.b.grenades; }, get spin() { return this.b.spin; }, charging() { return this.b.charging(); }, chargeA() { return this.b.chargeA(); }, get reloading() { return this.b.reloading; }, reloadProgress() { return this.b.reloadProgress(); },
+  get grenades() { return this.b.grenades; }, get spin() { return this.b.spin; }, heatA() { return this.b.heatA(); }, charging() { return this.b.charging(); }, chargeA() { return this.b.chargeA(); }, get reloading() { return this.b.reloading; }, reloadProgress() { return this.b.reloadProgress(); },
   get dead() { return this.b.dead; }, get pos() { return this.b.pos; }, get yaw() { return this.b.yaw; }, get ads() { return this.b.adsA || 0; },
   get sprint() { return SV.sprint; }, get cur() { return this.b.cur; }, spreadDeg() { return this.b.spreadDeg(); }, get hitT() { return this.b.hitT ?? -100; }, get hitKill() { return !!this.b.hitKill; }, get hitHead() { return !!this.b.hitHead; }, get team() { return this.b.team; } };
 function specView() { const b = specTarget(); if (!b) return null; SPV.b = b; return SPV; }

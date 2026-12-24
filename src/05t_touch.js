@@ -163,7 +163,7 @@ function touchTick() {
 function applyTouchLook(p, dt) {
   if (!TOUCH.on) return;
   const aa = settings.aimAssist && !p.dead ? aimAssistFor(p) : null, slow = aa ? lerp(1, p.ads > 0.5 ? 0.5 : 0.68, aa.strength) : 1;
-  const k = TOUCH_LOOK * settings.touchSens * lerp(1, settings.touchAdsSens, p.ads) * zoomSlow(p) * slow, dx = TOUCH.dx, dy = TOUCH.dy; TOUCH.dx = TOUCH.dy = 0;
+  const k = TOUCH_LOOK * settings.touchSens * lerp(1, settings.touchAdsSens, p.weapon.dual ? 0 : p.ads) * zoomSlow(p) * slow, dx = TOUCH.dx, dy = TOUCH.dy; TOUCH.dx = TOUCH.dy = 0;
   p.yaw -= dx * k; p.pitch = clamp(p.pitch - dy * k * (settings.invert ? -1 : 1), -1.5, 1.5);
   p.sway.x = clamp(p.sway.x + dx * 0.004, -3, 3); p.sway.y = clamp(p.sway.y + dy * 0.004, -3, 3);
   if (aa) assistPull(p, aa, Math.hypot(TOUCH.lx, TOUCH.ly) > 0.2 || gameTime - TOUCH.looked < 0.12, TOUCH.adsT, dt);

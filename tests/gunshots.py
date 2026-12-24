@@ -22,6 +22,10 @@ window.__gun = (id, what) => {
 window.__tris = id => { let t = 0, n = 0; gunVM(id).group.traverse(o => { if (o.geometry) { t += o.geometry.attributes.position.count / 3; n++; } }); return [id, Math.round(t), n]; };
 window.__bots = (ids, ads, stance) => { let i = 0; for (const r of game.roster) { if (r.player) continue; const b = r.ent, id = ids[i]; if (!id) { b.model.group.visible = false; continue; } b.dead = false; b.spawn(V3(-31.6 + (i % 3) * 1.5, 0, 26), -Math.PI / 2 + 0.25); b.nextThink = 1e9; b.weapons[0] = botGun(id); setModelGun(b.model, id); b.adsA = ads; b.stance = stance; b.pC = stance === 'crouch' ? 1 : 0; b.pP = stance === 'prone' ? 1 : 0; b.syncModel(0.001); i++; }
   $('hud').classList.add('hidden'); hud.g.clearRect(0, 0, 9999, 9999); vmPass.enabled = false; camera.position.set(-30.1, 1.5, 28.7); camera.lookAt(-30.1, 1.2, 26); camera.fov = 50; camera.updateProjectionMatrix(); composer.render(); };
+window.__menu = id => { openLoadout(); lookGun(id); for (const b of document.querySelectorAll('.guncard')) if (b.dataset.gun === id) b.focus(); vmScene.visible = vmPass.enabled = true; showTick(0.02); hud.g.clearRect(0, 0, 9999, 9999); composer.render(); };
+/* One soldier close by, from in front and to the side. st: stance, plus 'run', 'reload' (venting) */
+window.__one = (id, ads, st, ang) => { for (const r of game.roster) if (r.ent.model) r.ent.model.group.visible = false; const b = game.roster[6].ent; b.dead = false; b.spawn(V3(-31.6, 0, 26), 0); b.nextThink = 1e9; b.weapons[0] = botGun(id); setModelGun(b.model, id); b.adsA = ads; b.stance = ['crouch', 'prone'].includes(st) ? st : 'stand'; b.pC = st === 'crouch' ? 1 : 0; b.pP = st === 'prone' ? 1 : 0; b.runA = 0; if (st === 'run') { b.vel.set(0, 0, -7); b.sprinting = true; } else { b.vel.set(0, 0, 0); b.sprinting = false; } if (WEAPONS[id].heat) b.mag.mag = 5; b.reloading = st === 'reload'; b.reloadStart = gameTime - 0.5; b.reloadEnd = gameTime + 0.5; for (let i = 0; i < 40; i++) b.syncModel(1 / 60);
+  $('hud').classList.add('hidden'); hud.g.clearRect(0, 0, 9999, 9999); vmPass.enabled = false; const p = b.pos, h = st === 'prone' ? 0.35 : 1.25; camera.position.set(p.x + Math.sin(ang) * 2, h + 0.15, p.z - Math.cos(ang) * 2); camera.lookAt(p.x, h - 0.1, p.z - (st === 'prone' ? 0.5 : 0.2)); camera.fov = 50; camera.updateProjectionMatrix(); composer.render(); };
 '''
 
 def page_html(hook):
@@ -31,7 +35,7 @@ def page_html(hook):
     html = src.replace('<!--SCRIPT-->', '<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script><script type="module">\n' + '\n'.join(imports) + '\n{\n' + body + '\nwindow.__ready = 1;\n}\n</script>')
     return re.sub(r'<link[^>]*fonts\.googleapis[^>]*>', '', html)
 
-ALL = ['rifle', 'kodiak', 'wasp', 'hornet', 'scatter', 'rebound', 'bastion', 'cyclone', 'longbow', 'lancer', 'sidearm', 'judge']
+ALL = ['rifle', 'kodiak', 'ember', 'wasp', 'hornet', 'gemini', 'scatter', 'rebound', 'bastion', 'cyclone', 'longbow', 'lancer', 'sidearm', 'judge']
 async def main():
     ids = [a for a in sys.argv[1:] if not a.startswith('--')] or ALL
     open(f'{ROOT}/tests/{PAGE}', 'w').write(page_html(HOOK)); srv = serve(); os.makedirs(OUT, exist_ok=True)
@@ -41,10 +45,11 @@ async def main():
         await pg.goto(f'http://localhost:{PORT}/{PAGE}'); await ready(pg)
         import base64
         if '--menu' in sys.argv:
-            await pg.set_viewport_size({'width': 1440, 'height': 860}); await pg.evaluate("document.getElementById('mload').click()"); await pg.wait_for_timeout(200); await pg.screenshot(path='loadout.png')
+            await pg.set_viewport_size({'width': 1440, 'height': 860}); await pg.wait_for_timeout(250)
+            for i in ids if ids != ALL else ['rifle']: await pg.evaluate(f"window.__menu('{i}')"); await pg.screenshot(path=f'loadout_{i}.png')
         elif '--bots' in sys.argv:
             await pg.set_viewport_size({'width': 1500, 'height': 620}); await pg.wait_for_timeout(250); await pg.evaluate('window.__init()')
-            for n in range(4): await pg.evaluate(f'window.__bots({ALL[n * 3:n * 3 + 3]}, {n % 2}, "stand")'); await pg.screenshot(path=f'guns_bots{n}.png')
+            for n in range((len(ALL) + 2) // 3): await pg.evaluate(f'window.__bots({ALL[n * 3:n * 3 + 3]}, {n % 2}, "stand")'); await pg.screenshot(path=f'guns_bots{n}.png')
         else:
             async def some(mine):   # one page per group of guns, side by side
                 pg = await b.new_page(viewport={'width': 960, 'height': 600}); pg.on('pageerror', lambda e: errs.append(str(e)))

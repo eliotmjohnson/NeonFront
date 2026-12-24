@@ -90,7 +90,7 @@ function pollPad(dt) {
   const curve = m > 0 ? Math.pow(m, 1.8) / m : 0;
   PAD.boostT = m > 0.92 ? Math.min(0.5, PAD.boostT + dt) : 0;
   const ads = player.ads || 0;
-  const rate = 3.1 * settings.padSens * lerp(1, 0.5 * (settings.padAdsSens ?? 1), ads) * (1 + 0.6 * smooth01(PAD.boostT / 0.5));
+  const rate = 3.1 * settings.padSens * lerp(1, 0.5 * (settings.padAdsSens ?? 1), player.weapon?.dual ? 0 : ads) * (1 + 0.6 * smooth01(PAD.boostT / 0.5));
   let lx = PAD.rx * curve * rate, ly = PAD.ry * curve * rate;
   const aa = settings.aimAssist && !player.dead ? aimAssistFor(player) : null;
   if (aa) {

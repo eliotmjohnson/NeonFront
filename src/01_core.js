@@ -69,6 +69,9 @@ if (PHONE) { delete QUALITY.ultra; delete QUALITY.high; Object.assign(QUALITY.me
 //   zones  damage by body part, for the snipers only (others: body, or `head` on the head)
 //   move / adsTime / swap: how fast you walk with it, raise the sights, and pull it out
 //   bounces: pellets come off walls this many times, keeping `keep` of their damage each time
+//   heat   no magazine: `mag` shots from cold fill the heat bar. Hotter is faster (`interval` -> `hot`); it cools `cool` s after the last shot,
+//          all the way in `coolT` s. The reload key lets the heat out in `reload` s; at the top it locks for `empty` s
+//   dual   one in each hand, firing in turn; no sights, so aiming only pulls them together
 //   ideal / reach: the distance a sensible player fights at, and how far they still take the fight (bots use these)
 const rgb = (r, g, b) => new THREE.Color(r, g, b);
 const WEAPONS = {
@@ -78,12 +81,18 @@ const WEAPONS = {
   kodiak: { cat: 'ar', name: 'KODIAK BATTLE RIFLE', short: 'KODIAK', dmg: 34, head: 1.4, interval: 0.155, mode: 'auto', mag: 25, reserve: 150, reload: 2.2, empty: 2.75, pellets: 1,
     hip: 2.8, ads: 0.2, range: 170, fall0: 38, fall1: 85, minScale: 0.76, kickP: 0.95, kickY: 0.36, punch: 1.05, adsFov: 58, move: 0.97, adsTime: 0.22, swap: 0.4, ideal: 21, reach: 36, burst: 40,
     tracer: rgb(1, 0.62, 0.12), width: 0.018, sound: 'kodiak', blurb: 'Slow and heavy. Three hits kill, but it kicks and every miss costs you.' },
+  ember: { cat: 'ar', name: 'EMBER HEAT RIFLE', short: 'EMBER', dmg: 22, head: 1.5, interval: 0.1, hot: 0.062, mode: 'auto', heat: true, cool: 0.5, coolT: 3.4, mag: 28, reserve: 999, reload: 1.1, empty: 2.2, pellets: 1,
+    hip: 2.4, ads: 0.28, range: 140, fall0: 32, fall1: 80, minScale: 0.74, kickP: 0.36, kickY: 0.2, punch: 0.68, adsFov: 62, move: 1, adsTime: 0.18, swap: 0.35, ideal: 17, reach: 30, burst: 45,
+    tracer: rgb(1, 0.17, 0.03), width: 0.016, sound: 'ember', blurb: 'No magazine: it runs on heat. The hotter it gets, the faster it fires, until it locks. Reload to vent.' },
   wasp: { cat: 'smg', name: 'WASP-7 SMG', short: 'WASP-7', dmg: 18, head: 1.35, interval: 0.055, mode: 'auto', mag: 34, reserve: 238, reload: 1.6, empty: 2, pellets: 1,
     hip: 1.9, ads: 0.6, range: 90, fall0: 11, fall1: 26, minScale: 0.5, kickP: 0.3, kickY: 0.26, punch: 0.5, adsFov: 72, move: 1.06, adsTime: 0.12, swap: 0.28, ideal: 9, reach: 20, burst: 22,
     tracer: rgb(1, 0.85, 0.1), width: 0.011, sound: 'wasp', blurb: 'Shreds up close, tickles past 15 metres.' },
   hornet: { cat: 'smg', name: 'HORNET SMG', short: 'HORNET', dmg: 26, head: 1.35, interval: 0.095, mode: 'auto', mag: 30, reserve: 210, reload: 1.75, empty: 2.2, pellets: 1,
     hip: 2, ads: 0.4, range: 110, fall0: 18, fall1: 42, minScale: 0.58, kickP: 0.42, kickY: 0.2, punch: 0.65, adsFov: 68, move: 1.04, adsTime: 0.14, swap: 0.3, ideal: 13, reach: 26, burst: 30,
     tracer: rgb(0.55, 1, 0.15), width: 0.013, sound: 'hornet', blurb: 'The steady SMG: hits harder and reaches further.' },
+  gemini: { cat: 'smg', name: 'GEMINI TWIN SMG', short: 'GEMINI', dmg: 18, head: 1.3, interval: 0.045, mode: 'auto', dual: true, mag: 48, reserve: 288, reload: 2.6, empty: 2.9, pellets: 1,
+    hip: 2.4, ads: 1.2, range: 70, fall0: 12, fall1: 28, minScale: 0.5, kickP: 0.18, kickY: 0.22, punch: 0.45, adsFov: 90, move: 1.08, adsTime: 0.13, swap: 0.36, ideal: 6, reach: 15, open: 26, burst: 20,
+    tracer: rgb(0.45, 0.3, 1), width: 0.011, sound: 'gemini', blurb: 'One in each hand, firing in turn. No sights: aiming pulls them together. Get close.' },
   scatter: { cat: 'shotgun', name: 'ARC-12 SCATTER', short: 'ARC-12', dmg: 16, head: 1.25, interval: 0.7, mode: 'semi', mag: 6, reserve: 36, reload: 2.4, pellets: 9, shells: true,
     hip: 3.6, ads: 2.1, range: 50, fall0: 11, fall1: 30, minScale: 0.42, kickP: 2.4, kickY: 0.6, punch: 1.6, adsFov: 74, move: 1.04, adsTime: 0.17, swap: 0.35, ideal: 7, reach: 14, open: 16, aimAt: 0.75, pump: true,
     tracer: rgb(1, 0.42, 0.08), width: 0.011, sound: 'shotgun', blurb: 'Pump-action. One shot up close.' },

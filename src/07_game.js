@@ -198,13 +198,13 @@ const hud = {
       this.set('hpnum', String(Math.ceil(p.health)));
       $('hpfill').style.width = `${hp * 100}%`; $('hpfill').style.background = hp > 0.5 ? '#22d3ff' : hp > 0.25 ? '#ffc83d' : '#ff3b4e';
       this.set('boost', p.boostUsed ? 'BOOST SPENT' : 'BOOST READY'); this.set('boost', p.boostUsed ? '#8f9bb3' : '#22d3ff', 'color');
-      const w = p.weapon, a = p.mag, low = a.mag <= Math.max(1, w.mag / 4);
-      this.set('wname', w.name); this.set('mag', String(a.mag)); this.set('mag', low ? '#ffc83d' : '#ffffff', 'color'); this.set('res', settings.infAmmo ? '/ ∞' : `/ ${a.reserve}`);
-      const big = w.mag > 40;
-      if (big) this.set('pips', `<u style="width:${(a.mag / w.mag * 100).toFixed(1)}%"></u>`, 'html'); else this.set('pips', Array.from({ length: w.mag }, (_, i) => `<i class="${i < a.mag ? '' : 'e'}"></i>`).join(''), 'html'); this.set('pips', low ? '#ffc83d' : '#ffffff', 'color');
+      const w = p.weapon, a = p.mag, low = a.mag <= Math.max(1, w.mag / 4), heat = w.heat ? p.heatA() : -1, hc = heat < 0 ? '' : a.over ? (T * 5 % 1 < 0.5 ? '#ff3b4e' : '#ff9a5a') : heat > 0.75 ? '#ff5a2a' : heat > 0.45 ? '#ff9f3d' : '#ffffff';
+      this.set('wname', w.name); this.set('mag', heat < 0 ? String(a.mag) : `${Math.round(heat * 100)}`); this.set('mag', hc || (low ? '#ffc83d' : '#ffffff'), 'color'); this.set('res', heat >= 0 ? (a.over ? '% LOCKED' : '% HEAT') : settings.infAmmo ? '/ ∞' : `/ ${a.reserve}`);
+      const big = w.mag > 40 || heat >= 0; if ($('pips').classList.contains('heat') !== heat >= 0) $('pips').classList.toggle('heat', heat >= 0);
+      if (heat >= 0) this.set('pips', `<u style="width:${(heat * 100).toFixed(1)}%"></u>`, 'html'); else if (big) this.set('pips', `<u style="width:${(a.mag / w.mag * 100).toFixed(1)}%"></u>`, 'html'); else this.set('pips', Array.from({ length: w.mag }, (_, i) => `<i class="${i < a.mag ? '' : 'e'}"></i>`).join(''), 'html'); this.set('pips', hc || (low ? '#ffc83d' : '#ffffff'), 'color');
       this.set('equip', `Frag ×${p.grenades}`);
       const other = !game.spectate && p.weapons && p.weapons[1 - p.cur]; if ($('pips').classList.contains('bar') !== big) $('pips').classList.toggle('bar', big);
-      this.set('slots', other ? `${other.short} · ${p.ammo[1 - p.cur].mag}` : ''); this.set('wname', '#' + w.trim.getHexString(), 'color');
+      this.set('slots', other ? `${other.short} · ${other.heat ? `${Math.round((1 - p.ammo[1 - p.cur].mag / other.mag) * 100)}%` : p.ammo[1 - p.cur].mag}` : ''); this.set('wname', '#' + w.trim.getHexString(), 'color');
       const reward = game.rewards[0];
       this.show('reward', !!reward);
       if (reward) { this.set('reward', `${KEYH('streak')} ${reward === 'recon' ? 'RECON DRONE' : 'ORBITAL STRIKE'}`, 'html'); this.set('reward', reward === 'recon' ? '#22d3ff' : '#ff7a1a', 'color'); $('reward').style.opacity = 0.6 + 0.4 * Math.sin(T * 6); }
@@ -212,8 +212,8 @@ const hud = {
       this.set('prog', nx ? `Streak ${game.streak} / ${nx} · next: ${nx === 3 ? 'Recon Drone' : 'Orbital Strike'}` : `Streak ${game.streak}`);
       this.show('reload', p.reloading); if (p.reloading) $('reload').firstChild.style.width = `${p.reloadProgress() * 100}%`;
       const cook = p.gn && p.gn.cookT !== undefined && p.gn.held ? p.gn.cookT : -1;
-      const prompt = cook >= 0 ? `COOKING ${Math.max(0, GREN_FUSE - cook).toFixed(1)}` : p.reloading ? '' : a.mag === 0 && a.reserve === 0 ? 'NO AMMO · SWAP WEAPON' : low ? `${KEYH('reload')} RELOAD` : scopeOn(p) && !game.spectate ? (p.winded ? 'OUT OF BREATH' : p.steady ? '' : `${KEYH('steady')} HOLD BREATH`) : '';
-      this.set('prompt', prompt, 'html'); this.set('prompt', scopeOn(p) ? 'calc(50% + 31vh)' : '', 'top'); this.set('prompt', cook >= 0 ? (GREN_FUSE - cook < 0.8 ? '#ff3b4e' : '#ffc83d') : a.mag === 0 && a.reserve === 0 ? '#ff3b4e' : '#ffc83d', 'color');
+      const prompt = cook >= 0 ? `COOKING ${Math.max(0, GREN_FUSE - cook).toFixed(1)}` : p.reloading ? (a.over ? 'OVERHEATED' : '') : a.mag === 0 && a.reserve === 0 ? 'NO AMMO · SWAP WEAPON' : low ? `${KEYH('reload')} ${heat >= 0 ? 'VENT' : 'RELOAD'}` : scopeOn(p) && !game.spectate ? (p.winded ? 'OUT OF BREATH' : p.steady ? '' : `${KEYH('steady')} HOLD BREATH`) : '';
+      this.set('prompt', prompt, 'html'); this.set('prompt', scopeOn(p) ? 'calc(50% + 31vh)' : a.over ? 'calc(50% + 54px)' : '', 'top'); this.set('prompt', cook >= 0 ? (GREN_FUSE - cook < 0.8 ? '#ff3b4e' : '#ffc83d') : a.over || a.mag === 0 && a.reserve === 0 ? '#ff3b4e' : '#ffc83d', 'color');
     } else { this.set('prompt', '', 'html'); this.show('reload', false); }
 
     const kp = T - game.lastKill, ap = T - (game.assistT ?? -100);
@@ -298,7 +298,7 @@ const hud = {
       // Gap = where the edge of the bullet cone lands on screen. Uses the vertical FOV and screen height (exact);
       // multiplying the vertical angle by the aspect ratio overstated the view and drew the gap ~30% too tight.
       const spreadPx = Math.tan(THREE.MathUtils.degToRad(cp.spreadDeg())) / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * cy;
-      const alpha = (1 - cp.ads) * (cp.sprint ? 0.15 : 0.9);
+      const alpha = (cp.weapon.dual ? 1 : 1 - cp.ads) * (cp.sprint ? 0.15 : 0.9);
       if (!game.over && alpha > 0.02) {
         const gap = spreadPx + 5, len = 10;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -309,10 +309,10 @@ const hud = {
         g.fillStyle = `rgba(255,255,255,${alpha})`; g.fillRect(cx - 1, cy - 1, 2, 2);
       } else if (cp.weapon.pellets > 1 && !game.over) { g.fillStyle = 'rgba(255,200,61,.9)'; g.fillRect(cx - 2, cy - 2, 4, 4); }
       // Spin-up and charge: an arc round the crosshair that fills up.
-      const w = cp.weapon, fill = w.mode === 'spin' ? cp.spin || 0 : w.mode === 'charge' && cp.charging && cp.charging() ? cp.chargeA() : 0;
+      const w = cp.weapon, fill = w.mode === 'spin' ? cp.spin || 0 : w.mode === 'charge' && cp.charging && cp.charging() ? cp.chargeA() : w.heat && cp.heatA() > 0.5 ? cp.heatA() : 0;
       if (fill > 0.02 && !game.over) {
         g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(cx, cy, 30, Math.PI * 0.75, Math.PI * 2.25); g.stroke();
-        g.strokeStyle = fill >= 1 ? '#fff' : '#' + w.trim.getHexString(); g.beginPath(); g.arc(cx, cy, 30, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * fill)); g.stroke();
+        g.strokeStyle = w.heat ? (cp.mag.over || fill > 0.85 ? '#ff3b4e' : '#ff9f3d') : fill >= 1 ? '#fff' : '#' + w.trim.getHexString(); g.beginPath(); g.arc(cx, cy, 30, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * fill)); g.stroke();
       }
       // Hitmarker
       const hs = T - cp.hitT;
@@ -603,7 +603,7 @@ $('msettings').addEventListener('click', openMenuSettings);
 const LOAD = { from: 'menu' };
 // The bars on each card, 0..1, worked out from the gun's real numbers.
 function gunBars(w) {
-  const shot = w.dmg * w.pellets, hits = Math.ceil(100 / shot - 1e-6), ttk = (hits - 1) * w.interval, k = v => clamp(v, 0.05, 1);
+  const shot = w.dmg * w.pellets, hits = Math.ceil(100 / shot - 1e-6), ttk = (hits - 1) * (w.hot ? (w.interval + w.hot) / 2 : w.interval), k = v => clamp(v, 0.05, 1);
   return [['Damage', k(shot / 110)], ['Kill speed', k(1 - ttk / 0.72 - (w.mode === 'spin' ? 0.15 : 0) - (w.mode === 'bolt' ? 0.05 : 0))], ['Range', k((w.fall0 + w.fall1) / 150)],
     ['Control', k(1 - (w.kickP + w.kickY) / (w.mode === 'auto' || w.mode === 'spin' ? 1.7 : 4.2))], ['Mobility', k((w.move - 0.9) / 0.17 * 0.6 + (0.4 - w.adsTime) / 0.3 * 0.4)]];
 }
@@ -627,15 +627,15 @@ function showStop() { GUN_SHOW.value = 0; vmScene.environmentIntensity = 1; show
 function lookGun(id) {
   if (game.state !== 'loadout') return;
   if (SHOW.id !== id) {
-    showBack(); const g = gunVM(id); SHOW.id = id; SHOW.g = g; SHOW.pivot.add(g.group); g.group.visible = true;
+    showBack(); const g = gunVM(id); SHOW.id = id; SHOW.g = g; SHOW.pivot.add(g.group); g.group.visible = true; if (g.pair) g.pair.forEach((q, i) => { q.mag.visible = true; q.slide.position.z = q.slideZ; q.o.position.set(i ? 0.05 : -0.05, i ? -0.05 : 0.05, i ? 0.085 : -0.085); q.o.rotation.set(0.1, i ? 0.1 : -0.1, 0); });   // one behind the other, so you see both
     if (!g.box) { SHOW.pivot.rotation.set(0, 0, 0); SHOW.pivot.scale.setScalar(1); SHOW.pivot.position.set(0, 0, 0); SHOW.root.updateMatrixWorld(true); g.group.position.set(0, 0, 0); const b = new THREE.Box3().setFromObject(g.group).applyMatrix4(SHOW.root.matrixWorld.clone().invert()); g.box = { c: b.getCenter(V3()), l: b.max.z - b.min.z }; }
   }
   const w = WEAPONS[id], mine = WEAPONS[settings[w.slot]], same = mine === w, A = gunBars(w), B = gunBars(mine);
   for (const c of document.querySelectorAll('.guncard')) c.classList.toggle('look', c.dataset.gun === id);
   const cap = t => t.split(' ').map(q => /\d/.test(q) || ['SMG', 'LMG', 'DMR'].includes(q) ? q : q[0] + q.slice(1).toLowerCase()).join(' ');
   $('gunhead').innerHTML = `<h3>${hud.esc(cap(w.name))}</h3><p>${hud.esc(w.blurb)}</p>`;
-  const shot = q => q.dmg * q.pellets, F = [['Damage a shot', shot, 1, v => Math.round(v)], ['Shots a minute', q => 60 / q.interval, 1, v => Math.round(v)], ['Rounds', q => q.mag, 1, v => v], ['Reload', q => q.reload, -1, v => `${(+v).toFixed(1)} s`], ['Time to aim', q => q.adsTime, -1, v => `${(+v).toFixed(2)} s`], ['Full damage to', q => q.fall0, 1, v => `${v} m`]];
-  $('gunstat').innerHTML = `<p class="cmp">${same ? 'You carry this one.' : `Compared with your ${hud.esc(mine.short)}. The blue mark is the ${hud.esc(mine.short)}.`}</p><div class="bars">${A.map(([n, v], i) => `<span>${n}</span><u><s style="width:${(v * 100).toFixed(0)}%"></s>${same ? '' : `<i style="left:${(B[i][1] * 100).toFixed(0)}%"></i>`}</u>`).join('')}</div><table>${F.map(([n, f, up, fmt]) => { const a = f(w), b = f(mine), d = Math.abs(a - b) < 1e-6 ? 0 : (a - b) * up; return `<tr><td>${n}</td><td class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d ? (a > b ? '▲ ' : '▼ ') : ''}${fmt(a)}</td><td>${same ? '' : fmt(b)}</td></tr>`; }).join('')}</table>`;
+  const shot = q => q.dmg * q.pellets, F = [['Damage a shot', shot, 1, v => Math.round(v)], ['Shots a minute', q => 60 / (q.hot || q.interval), 1, (v, q) => q.hot ? `${Math.round(60 / q.interval)}–${Math.round(v)}` : Math.round(v)], [w.heat ? 'Shots to lock' : 'Rounds', q => q.mag, 1, (v, q) => q.dual ? `2 × ${v / 2}` : v], [w.heat ? 'Vent' : 'Reload', q => q.reload, -1, v => `${(+v).toFixed(1)} s`], ['Time to aim', q => q.adsTime, -1, v => `${(+v).toFixed(2)} s`], ['Full damage to', q => q.fall0, 1, v => `${v} m`]];
+  $('gunstat').innerHTML = `<p class="cmp">${same ? 'You carry this one.' : `Compared with your ${hud.esc(mine.short)}. The blue mark is the ${hud.esc(mine.short)}.`}</p><div class="bars">${A.map(([n, v], i) => `<span>${n}</span><u><s style="width:${(v * 100).toFixed(0)}%"></s>${same ? '' : `<i style="left:${(B[i][1] * 100).toFixed(0)}%"></i>`}</u>`).join('')}</div><table>${F.map(([n, f, up, fmt]) => { const a = f(w), b = f(mine), d = Math.abs(a - b) < 1e-6 ? 0 : (a - b) * up; return `<tr><td>${n}</td><td class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d ? (a > b ? '▲ ' : '▼ ') : ''}${fmt(a, w)}</td><td>${same ? '' : fmt(b, mine)}</td></tr>`; }).join('')}</table>`;
 }
 // The gun is centred as you see it, at every moment of its turn: between the middle of its outline and the middle of its visual weight.
 // By outline alone a thin barrel counts as much as the heavy body, and the gun looks pushed to one side. On a phone it's also as large as the space allows.
@@ -677,7 +677,7 @@ function showFit(g, L, R, T, B, H) {   // the largest size at which the whole gu
   return SHOW.fit = k;
 }
 function showTick(dt) {
-  const g = SHOW.g; if (!g) return; SHOW.t += dt;
+  const g = SHOW.g; if (!g) return; SHOW.t += dt; if (g.hot) heatLook(g, 0.55 + 0.25 * Math.sin(SHOW.t * 1.3));
   // Build the guns you haven't looked at yet, one at a time, so that choosing one never makes the picture stall.
   if (SHOW.t > SHOW.next) { const id = Object.keys(WEAPONS).find(k => !VM.guns[k]?.ready); SHOW.next = id ? SHOW.t + 0.12 : Infinity; if (id) gunVM(id).group.visible = false; }
   const H = Math.tan(vmCamera.fov * Math.PI / 360), d = 1, w = 2 * H * vmCamera.aspect * d, side = $('gunhead').getBoundingClientRect(), stat = $('gunstat').getBoundingClientRect();
@@ -688,12 +688,13 @@ function showTick(dt) {
   SHOW.pivot.scale.setScalar(k); SHOW.pivot.rotation.set(0.1, Math.PI / 2 + 0.22 + slow, 0, 'XYZ');
   SHOW.pivot.position.set(at.x, at.y, -d).sub(g.box.c.clone().multiplyScalar(k).applyEuler(SHOW.pivot.rotation));
 }
+const gunCount = w => w.heat ? 'Heat' : w.dual ? `2 × ${w.mag / 2}` : `${w.mag} rounds`;
 function pickGun(id) {
   const w = WEAPONS[id]; if (settings[w.slot] === id) { lookGun(id); return; } settings[w.slot] = id; saveSettings(); syncLoadout(id);
   if (LOAD.from !== 'menu' && !game.spectate && !game.live && !player.dead) { player.give(loadoutGuns()); player.onSwitch(); }   // still in the countdown: take it now
 }
 function syncLoadout(show = SHOW.id) {
-  const [a, b] = loadoutGuns(); for (const c of document.querySelectorAll('.guncard')) { const on = c.dataset.gun === a.id || c.dataset.gun === b.id; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); c.lastElementChild.textContent = on ? 'Carrying' : `${WEAPONS[c.dataset.gun].mag} rounds`; }
+  const [a, b] = loadoutGuns(); for (const c of document.querySelectorAll('.guncard')) { const on = c.dataset.gun === a.id || c.dataset.gun === b.id; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); c.lastElementChild.textContent = on ? 'Carrying' : gunCount(WEAPONS[c.dataset.gun]); }
   $('mload').innerHTML = `Loadout <small>${a.short} + ${b.short}</small>`; $('lsum').textContent = `Carrying ${a.short} and ${b.short}`;
   if (show) lookGun(show);
 }

@@ -4,7 +4,7 @@
     python3 tools/dev.py                  then open http://localhost:8800/sounds
     python3 tools/sounds.py FILE.html     or save it as one file
 """
-import os, subprocess, sys
+import glob, os, subprocess, sys
 from build import ROOT, THREE
 
 OLD = '7e8b824'   # the last commit with the old sounds
@@ -13,12 +13,13 @@ def git(path): return subprocess.run(['git', '-C', ROOT, 'show', f'{OLD}:{path}'
 def src(name): return open(os.path.join(ROOT, 'src', name)).read()
 
 def build():
+    maps = '\n'.join(open(f).read() for f in sorted(glob.glob(os.path.join(ROOT, 'src/00m_*.js'))))   # the core reads the extra maps
     core = src('01_core.js').replace("import * as THREE from 'three';", ''); core = '\n'.join(l for l in core.split('\n') if not l.startswith('import '))
     a = git('src/03_audio.js'); a = a[a.index('const SAMPLE_GAIN'):a.index('function initAudio')]
     old = 'const OLD = (() => {\n' + git('src/00_sfx.js') + a + '\nreturn { SOUNDS, SFX_DATA, SAMPLE_GAIN, PEAKS, SR };\n})();\n'
     audio = src('03_audio.js'); audio = audio[:audio.index('// =====================================================================  menu music')]
     stubs = "const camera = new THREE.PerspectiveCamera(), player = { team: 0 }, game = { state: 'play' }, viewTeam = () => 0;\n" + ('' if 'let gameTime' in core else 'let gameTime = 0;\n')
-    js = '\n'.join([core, stubs, src('00_sfx.js'), audio, old, open(os.path.join(ROOT, 'tools/sfx_alts.js')).read(), open(os.path.join(ROOT, 'tools/sounds.js')).read()])
+    js = '\n'.join([maps, core, stubs, src('00_sfx.js'), audio, old, open(os.path.join(ROOT, 'tools/sfx_alts.js')).read(), open(os.path.join(ROOT, 'tools/sounds.js')).read()])
     return open(os.path.join(ROOT, 'tools/sounds.html')).read().replace('<!--SCRIPT-->', '<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@%s/build/three.module.js"}}</script>\n<script type="module">\nimport * as THREE from \'three\';\n{\n%s\n}\n</script>' % (THREE, js))
 
 if __name__ == '__main__': open(sys.argv[1], 'w').write(build()); print('wrote', sys.argv[1])

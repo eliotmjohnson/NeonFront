@@ -135,7 +135,7 @@ class Bot extends Combatant {
     const sh = tr * tr, f = gameTime * 22, q = this.P ? this.P.q.phase : 0;
     return dirFrom(this.yaw + D2R(2.6) * sh * smoothNoise(f, 7.9 + q), this.pitch + D2R(3.2) * sh * smoothNoise(f, 1.3 + q), out);
   }
-  muzzlePos(out = V3()) { this.model.group.updateMatrixWorld(true); return this.model.root.localToWorld(out.copy(this.model.muzzle)); }
+  muzzlePos(out = V3()) { this.model.group.updateMatrixWorld(true); return this.model.root.localToWorld(this.model.dual ? twinMuzzle(this.model, this.side, out) : out.copy(this.model.muzzle)); }
   // Your gun's spread: hip vs sights, moving, in the air, crouched, prone, and bloom from firing.
   spreadDeg() {
     const w = this.weapon, a = this.adsA; let s = lerp(w.hip, w.ads, a);
@@ -286,7 +286,7 @@ class Bot extends Combatant {
     // Jumping the void: good movers treat it as a shortcut, weak ones take the walkway when there is one.
     const jk = lerp(4, 0.8, this.ab.tech);
     // Short guns also keep off wide open ground, where every other gun beats them.
-    const shy = tac && this.weapons[0].ideal < 10 ? { shotgun: 1.6, smg: 0.3 }[this.weapons[0].cat] : 0, grid = tac ? shy ? dangerGrid(this.team).map((v, i) => v + EXPOSED[i] * shy) : dangerGrid(this.team) : null;
+    const shy = tac && this.weapons[0].ideal < 10 ? closeOnly(this.weapons[0]) ? 1.6 : 0.3 : 0, grid = tac ? shy ? dangerGrid(this.team).map((v, i) => v + EXPOSED[i] * shy) : dangerGrid(this.team) : null;
     const cells = findPath(sx, sy, gx, gy, grid, tac ? tact * (this.state === 'obj' ? (shy > 1 ? 0.6 : 0.3) : 1) : 0, jk) || (tac ? findPath(sx, sy, gx, gy, null, 0, jk) : null);
     if (!cells) return;
     const pts = cells.slice(1).map(([x, y], i) => {
@@ -490,7 +490,7 @@ class Bot extends Combatant {
     this.gunHands(T, dt);
     this.trigger(T, dt);
     // Reload during lulls (when: 06b_brain.js decides; an empty mag always).
-    if (!this.reloading && this.mag.mag < this.weapon.mag && (this.mag.mag === 0 || (!this.target && this.wantReload))) this.startReload();
+    if (!this.reloading && this.mag.mag < this.weapon.mag && (this.mag.mag === 0 || (!this.target && this.wantReload))) { if (this.weapon.heat) botAct('vent', this.mag.mag === 0 ? 'locked' : this.state === 'cover' ? 'in-cover' : 'lull'); this.startReload(); }
     this.syncModel(dt);
   }
   // Your speeds and acceleration: sprint 8.2 (forward only, not aiming, not right after firing), walk 5.2, aiming 3.2,
@@ -531,7 +531,7 @@ class Bot extends Combatant {
     const T = gameTime, sl = T < this.slideUntil, a = this.adsA || 0, sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
     this.airA = approach(this.airA || 0, this.onGround || sl ? 0 : 1, dt * 8); this.slA = approach(this.slA || 0, sl ? 1 : 0, dt * 9); this.runA = approach(this.runA || 0, this.sprinting && !sl ? 1 : 0, dt * 7);
     poseSoldier(m, { sp: this.onGround ? sp : 0, vx: this.vel.x * cs - this.vel.z * sn, vz: -this.vel.x * sn - this.vel.z * cs, crouch: this.pC, prone: this.pP, slide: this.slA, air: this.airA, ads: a * a * (3 - 2 * a), run: this.runA,
-      pitch: this.pitch, rl: this.reloading ? this.reloadProgress() : 0, kick: Math.max(0, 1 - (T - this.flashT) / 0.1), hurt: Math.max(0, 1 - (T - (this.hurtAt ?? -9)) / 0.25) }, dt);
+      pitch: this.pitch, side: this.side, heat: this.heatA(), rl: this.reloading ? this.reloadProgress() : 0, kick: Math.max(0, 1 - (T - this.flashT) / 0.1), hurt: Math.max(0, 1 - (T - (this.hurtAt ?? -9)) / 0.25) }, dt);
     const pos = Math.sin(this.walk) >= 0;
     // Footsteps: you hear enemies when they're close (heavier, louder when sprinting), without them taking over;
     // teammates and your own are almost silent.
@@ -540,6 +540,7 @@ class Bot extends Combatant {
       else playAt('step', this.pos, 1 + clamp(sp / 8, 0, 1) * 0.5, rand(0.8, 0.9), STEP_RANGE, { threat: true });
     }
     this.stepPos = pos;
+    if (this.venting() && T >= (this.steamAt || 0) && !(game.spectate && specVMOn() && specTarget() === this)) { this.steamAt = T + 0.07; puff(this.muzzlePos().addScaledVector(this.aimDir(V3()), -0.22), 0.1, 0.62, 0.55, 0.3, null, 0.8); }   // steam pours out
     if (gameTime - this.flashT < 0.04 && !(game.spectate && specVMOn() && specTarget() === this)) glowAt(this.muzzlePos(), TEAM_COLOR[this.team], 0.3, 0.04, 5);
   }
   remove() { if (this.model) { scene.remove(this.model.group); this.model = null; } }

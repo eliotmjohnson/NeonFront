@@ -60,6 +60,9 @@ function computeMapSense() {
   for (const c of cand) { if (POWER.length >= 24) break; if (POWER.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= 3)) POWER.push(c); }
 }
 
+// Guns that only work close up (shotguns, the twin Gemini): covered routes, the pistol for anyone far off, and running in when that's the only way.
+function closeOnly(w) { return w.pellets > 1 || !!w.dual; }
+
 Object.assign(Bot.prototype, {
   // ---------------------------------------------------------------- the brain tick
   think() {
@@ -80,6 +83,8 @@ Object.assign(Bot.prototype, {
       }
     }
     this.wantReload = !nt && this.mag.mag < this.weapon.mag * (this.ab.sense > 0.5 ? 0.6 : 0.75) * (this.weapon.mag > 60 ? 0.6 : 1) && (this.ab.sense < 0.4 || !this.myKnown(2).some(k => k.p.distanceTo(this.pos) < 22) || this.state === 'cover');
+    // The Ember cools by itself: only worth venting (they can hear it) when it's really hot, and good players get out of sight first.
+    if (this.weapon.heat && this.wantReload && this.mag.mag > this.weapon.mag * lerp(0.7, 0.45, this.ab.sense)) this.wantReload = false;
     if (nt) {
       this.lastKnown.copy(nt.pos); this.lastKnownT = T; this.shareIntel(nt.pos); noteEnemy(this.team, nt); this.know(nt, nt.pos);
       const shooting = T - (nt.lastFire ?? -9) < 1 && this.lastAttacker === nt && T - this.lastDamage < 2;
@@ -389,8 +394,8 @@ Object.assign(Bot.prototype, {
     // Wrong gun for this distance? A rushed sniper pulls the pistol, so does a shotgun looking at someone far away; back to the
     // shotgun once they're close.
     const main = this.weapons[0], E0 = this.eng;
-    if (E0 && this.cur === 0 && !E0.gunCheck && ((main.cat === 'sniper' && d < (main.mode === 'bolt' ? 9 : 5)) || (main.cat === 'shotgun' && d > main.reach * 1.25 && E0.outChecked))) { E0.gunCheck = true; if (chance(lerp(0.2, 0.9, A.sense))) this.swapTo(1, main.cat === 'sniper' ? 'rushed' : 'too-far'); }
-    else if (this.cur === 1 && main.cat === 'shotgun' && d < 8 && this.ammo[0].mag) this.swapTo(0, 'close-enough');
+    if (E0 && this.cur === 0 && !E0.gunCheck && ((main.cat === 'sniper' && d < (main.mode === 'bolt' ? 9 : 5)) || (closeOnly(main) && d > main.reach * 1.25 && E0.outChecked))) { E0.gunCheck = true; if (chance(lerp(0.2, 0.9, A.sense))) this.swapTo(1, main.cat === 'sniper' ? 'rushed' : 'too-far'); }
+    else if (this.cur === 1 && closeOnly(main) && d < (main.dual ? 12 : 8) && this.ammo[0].mag) this.swapTo(0, 'close-enough');
     // Getting out: badly hurt and still taking hits, or reloading with them far enough away. Smarter players do it
     // earlier; reckless ones stay in and trade.
     const taking = T - this.lastDamage < 1.2, low = this.health < lerp(25, 55, A.sense) * (1.25 - aggroNow(this) * 0.9);
@@ -404,7 +409,7 @@ Object.assign(Bot.prototype, {
       if (bail) botAct('back-off', 'losing');
     }
     const w = this.weapon, short = w.ideal < 10, out = d > w.reach * 1.25, eyed = nt.target === this || taking; let waitFor = false;   // eyed: they're on to me
-    if (E && !bail && out && short && !E.outChecked && eyed) { E.outChecked = true; bail = chance(A.sense * (w.pellets > 1 ? 1.3 : 0.7)); waitFor = bail; if (bail) botAct('back-off', 'out-ranged'); }   // an SMG or shotgun in someone else's long fight: break it off and come back closer
+    if (E && !bail && out && short && !E.outChecked && eyed) { E.outChecked = true; bail = chance(A.sense * (closeOnly(w) ? 1.3 : 0.7)); waitFor = bail; if (bail) botAct('back-off', 'out-ranged'); }   // an SMG or shotgun in someone else's long fight: break it off and come back closer
     if ((bail || (low && taking) || (this.reloading && d > 10 && A.sense > 0.45)) && T >= this.nextCoverTry) {
       this.nextCoverTry = T + 2.5;
       const c = this.findCover(nt.pos);
@@ -422,7 +427,7 @@ Object.assign(Bot.prototype, {
     // aiming at them across open ground.
     const theirs = this.myKnown(3).filter(k => k.p.distanceTo(nt.pos) < 9).length, ours = this.mates().filter(m => !m.dead && m.pos.distanceTo(this.pos) < 14).length + 1;
     const badPush = A.sense > 0.45 && (theirs > ours || nt.target === this);
-    if (d > w.reach && (aggroNow(this) > 0.5 || short) && (!badPush || (w.pellets > 1 && d < 17)) && T >= this.nextRepath) { this.pathTo(nt.pos); this.nextRepath = T + 1; this.fightPos = null; }
+    if (d > w.reach && (aggroNow(this) > 0.5 || short) && (!badPush || (closeOnly(w) && d < 17)) && T >= this.nextRepath) { this.pathTo(nt.pos); this.nextRepath = T + 1; this.fightPos = null; }
     else if (d > Math.min(9, w.ideal * 0.7) && T >= this.nextPos) {
       this.nextPos = T + rand(2.5, 4);
       this.fightPos = chance(A.sense * 0.9) ? this.findFightPos(nt) : null;
@@ -450,7 +455,7 @@ Object.assign(Bot.prototype, {
     if (next || this.myKnown(2).some(k => k.p.distanceTo(this.pos) < 25)) return;
     if (this.mag.mag < this.weapon.mag * 0.7 && chance(this.ab.sense * 0.8 * (1 - aggroNow(this) * 0.7))) {
       const c = this.findCover(this.lastSeen ? this.lastSeen.p : this.lastKnown);
-      if (c) { this.cover = c; this.pathTo(c); this.state = 'cover'; this.coverStart = T; this.coverUntil = T + 2.5; botAct('cover', 'reload-after-kill'); }
+      if (c) { this.cover = c; this.pathTo(c); this.state = 'cover'; this.coverStart = T; this.coverUntil = T + 2.5; if (this.weapon.heat) this.lieInWait = T + 1.6; botAct('cover', 'reload-after-kill'); }
     }
   },
   // Lost sight of the enemy we were fighting: hold the angle for the re-peek, or push after them? Holding is likelier
@@ -569,7 +574,7 @@ Object.assign(Bot.prototype, {
     const w0 = this.weapon, short = w0.ideal < 10;
     if ((d > w0.reach || this.fightPos) && this.pathIdx < this.path.length && !this.path[this.pathIdx].gap) {
       // Nobody has noticed the short gun yet: run at them while that lasts. A shotgun that's nearly there runs either way.
-      const seen = e.target === this || T - this.lastDamage < 1.2, rush = short && d > w0.reach && (seen ? w0.pellets > 1 && d < 17 : d < 26); if (rush && E && !E.rush) { E.rush = true; botAct('rush', seen ? 'only-way-is-closer' : 'unseen'); }
+      const seen = e.target === this || T - this.lastDamage < 1.2, rush = short && d > w0.reach && (seen ? closeOnly(w0) && d < 17 : d < 26); if (rush && E && !E.rush) { E.rush = true; botAct('rush', seen ? 'only-way-is-closer' : 'unseen'); }
       return this.followPath(rush ? 'sprint' : 5.2, false);
     }
     if (this.plan && this.plan.kind === 'hill' && !this.hpAnchor && this.pathIdx < this.path.length && !this.path[this.pathIdx].gap) return this.followPath(5.2, false);

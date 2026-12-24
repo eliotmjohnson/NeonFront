@@ -39,7 +39,7 @@ async def main():
             for i, im in enumerate(ims): o.paste(im, (480 * (i % 4), 560 * (i // 4)))
             o.save(f'{OUT}/soldiers_{name}.jpg', quality=88)
         for _ in range(3): await pg.evaluate("window.__one('idle', 0, 2, 'rifle', false)"); await pg.wait_for_timeout(150)
-        G = ['rifle', 'kodiak', 'wasp', 'hornet', 'scatter', 'bastion', 'longbow', 'lancer', 'sidearm', 'judge', 'cyclone', 'rebound']
+        G = ['rifle', 'kodiak', 'wasp', 'hornet', 'scatter', 'bastion', 'longbow', 'lancer', 'sidearm', 'judge', 'cyclone', 'rebound', 'ember', 'gemini']
         await sheet('moves', [('idle', 0, 2.4, 'rifle'), ('walk', 1, 2.2, 'kodiak'), ('jog', 0, 2, 'hornet'), ('sprint', 1, 2, 'rifle'), ('strafeR', 0, 2.6, 'rifle'), ('back', 1, 2.2, 'bastion'), ('ads', 0, 2.2, 'rifle'), ('adsUp', 1, 2, 'longbow')])
         await sheet('stances', [('adsDown', 0, 2, 'rifle'), ('crouch', 1, 2.2, 'rifle'), ('crouchAds', 0, 2, 'lancer'), ('crouchWalk', 1, 2.2, 'wasp'), ('prone', 0, 2, 'longbow'), ('prone', 1, 0.8, 'rifle'), ('slide', 0, 2, 'scatter'), ('jump', 1, 2.2, 'rifle')])
         await sheet('close', [('idle', 0, 2.5, 'rifle'), ('idle', 1, 3.6, 'kodiak'), ('ads', 1, 2.3, 'sidearm'), ('reload', 0, 2.6, 'rifle')], True)

@@ -108,6 +108,7 @@ done(){if(over)return;over=true;clearInterval(poll);to(1,.25);setTimeout(()=>{$(
 #res{font-size:22px;color:var(--muted);margin-left:6px}
 #pips{display:flex;gap:2px;justify-content:flex-end;margin-top:6px;height:10px}
 #pips.bar{width:200px;margin-left:auto;justify-content:flex-start;background:#ffffff1f;height:6px}#pips u{display:block;height:100%;background:currentColor}
+#pips.heat{background:linear-gradient(90deg,#ffffff1f 74%,#ff3b4e66 75%)}#pips.heat u{transition:width .08s linear}
 #pips i{width:4px;background:currentColor;opacity:.9}#pips i.e{opacity:.18}
 #slots{font-size:12px;color:var(--muted);margin-top:6px}
 #prompt{left:50%;top:calc(50% + 46px);transform:translateX(-50%);font-size:15px;font-weight:600;white-space:nowrap}
@@ -286,7 +287,7 @@ body.intro #hud,body.intro #overlay{display:none}
 #loadout .side{grid-row:1/3;background:var(--slab);border-right:1px solid var(--line);overflow-y:auto;padding:22px 24px 16px 32px;scroll-padding:16px}
 #loadout h2{margin:0;font-size:32px;line-height:1.1}#lnote{margin:4px 0 14px;color:var(--dim);font-size:14px}
 #guns section{display:grid;grid-template-columns:112px 1fr;gap:8px;align-items:center;padding:7px 0;border-top:1px solid #ffffff14}
-#guns h3{margin:0;font-size:14px;font-weight:500;color:var(--dim)}#guns .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#guns h3{margin:0;font-size:14px;font-weight:500;color:var(--dim)}#guns .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}#guns .pair:has(>:nth-child(3)){grid-template-columns:repeat(3,1fr)}
 .guncard{appearance:none;text-align:left;border:1px solid var(--line);border-radius:3px;background:var(--slab2);padding:8px 12px;min-height:58px;display:grid;align-content:center}
 .guncard:hover,.guncard.look{background:#26313a}.guncard b{font-size:16px;line-height:1.2}.guncard small{font-size:13px;color:var(--dim)}
 .guncard.on{border-color:var(--ion);background:#1c3239;box-shadow:inset 4px 0 0 var(--ion)}.guncard.on small{color:var(--ion)}
@@ -390,10 +391,11 @@ button,label,.dd{touch-action:manipulation}.scr,.scr .right,.scr .side{overscrol
 #tcpill{display:none;position:absolute;left:50%;bottom:calc(12px + min(env(safe-area-inset-bottom),12px));transform:translateX(-50%);min-width:150px;text-align:center;padding:10px 22px;border:1px solid #ffffff55;border-radius:22px;background:#0d1114cc;font-weight:600}
 #touch:not(.m-live) .tcb:not(#tc-pause),#touch:not(.m-live) #tcstick,#touch.m-intro *{display:none}#touch.m-dead #tcpill,#touch.m-spec #tcpill{display:block}#touch.m-spec #tcpill{left:auto;right:calc(16px + env(safe-area-inset-right));transform:none}
 body.nofs #fs,body.nofs #pfs{display:none}
+@media (hover:none) and (pointer:coarse) and (min-width:561px){#guns .pair:has(>:nth-child(3)){gap:5px}#guns .pair:has(>:nth-child(3)) .guncard{padding:4px 2px 4px 6px;white-space:nowrap;min-width:0}#guns .pair:has(>:nth-child(3)) b{font-size:min(14.5px,1.55vw)}#guns .pair:has(>:nth-child(3)) small{font-size:min(12px,1.4vw)}}
 /* The match display on a touch screen: health and ammo in the middle between the thumbs, everything else smaller. */
 body.touch .hintline,body.touch #vitals .lbl,body.touch #boost,body.touch #prog,body.touch #reward,body.touch #equip,body.touch #slots,body.touch #pips,body.touch #dload{display:none!important}
 body.touch #vitals{left:calc(50% - 196px);bottom:calc(20px + min(env(safe-area-inset-bottom),12px));width:104px}body.touch #hpbar{height:6px}body.touch #hpnum{right:auto;left:0;top:-24px;font-size:17px}
-body.touch #ammo{right:auto;left:calc(50% - 58px);width:116px;bottom:calc(6px + min(env(safe-area-inset-bottom),12px));text-align:center}body.touch #wname{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.touch #mag{font-size:30px}body.touch #res{font-size:14px;margin-left:4px}
+body.touch #pips.heat{display:flex!important;width:96px;height:4px;margin:2px auto 0}body.touch #ammo{right:auto;left:calc(50% - 58px);width:116px;bottom:calc(6px + min(env(safe-area-inset-bottom),12px));text-align:center}body.touch #wname{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body.touch #mag{font-size:30px}body.touch #res{font-size:14px;margin-left:4px}
 body.touch #score{top:max(6px,env(safe-area-inset-top));min-width:190px;padding:3px 12px 6px;gap:12px}body.touch #score b{font-size:21px}body.touch #timer{font-size:14px}
 body.touch #hpbox{top:calc(max(6px,env(safe-area-inset-top)) + 54px);min-width:200px;padding:3px 10px 6px;gap:8px}body.touch #hpbox b{font-size:13px}body.touch #hpbox small{font-size:9px}body.touch #hptime{font-size:14px}body.touch #hpicon{width:18px;height:20px}
 body.touch #feed{right:calc(52px + max(env(safe-area-inset-right),8px));top:max(8px,env(safe-area-inset-top));font-size:11px;gap:3px}body.touch #feed div{padding:1px 7px}body.touch #feed div:nth-child(n+4){display:none}
