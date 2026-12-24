@@ -691,7 +691,7 @@ function* applyMapLook() {
   scene.environment = vmScene.environment = envFor(L.env); scene.environmentIntensity = L.envK;
   hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2];
   sun.color.set(L.sun[0]); sun.intensity = L.sun[1]; sun.position.copy(sunNow()).multiplyScalar(120); fitShadow();
-  rim.intensity = L.rim; bloom.strength = L.bloom; scene.fog.density = L.fog;
+  SOLDIER_K.value = L.soldier || 0; rim.intensity = L.rim; bloom.strength = L.bloom; scene.fog.density = L.fog;
   [MAT.deck.metalness, MAT.deck.roughness] = L.deck; for (const k in BASE_METAL) MAT[k].metalness = BASE_METAL[k] * L.metal;
   stripU.uStripN.value.copy(NEON.red).multiplyScalar(1.6); stripU.uStripS.value.copy(NEON.cyan).multiplyScalar(1.6); rim.visible = L.rim > 0; yield* bakeLight(); lightQuality();
   for (const o of world.skies || []) o.visible = duskSky();

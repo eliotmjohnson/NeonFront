@@ -461,6 +461,9 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; the full suite before shipping.
 
 ## Things to remember
+- **Trapped bots** (2026-12-23): in the cut-off corner of a wall or boulder a bot stands in a solid cell, and its route began at whichever open cell came first, sometimes behind the wall: it pushed and hopped for up to a minute, about once
+  per 20 matches. `startCell` takes the nearest open cell it can walk to. `tests/traps.py <maps>` searches a whole map for such places in half a minute; run it on every new or changed map.
+- Undercity: soldiers get a faint light edge (`LOOKS.undercity.soldier`), else they vanished against dark walls. Measured by drawing a view with and without an enemy: darkest tenth of places 11.7 -> 15.9 (Skydock 16.2).
 - A frame cost page that sets `game.state` by hand leaves the first-person hands frozen across the screen: `vmPass.enabled = false`, and look at a picture of what was timed. Widest views with 11 soldiers, no gun, High
   (2026-12-23): Undercity 14.3 ms, Skydock 13.6, Spire 13.3, Dreadnought 12.0, Asteroid 11.6, Tether 10.2, Zenith 9.3.
 - Anything done per body per frame must not go through all `BLOCKS`: `blocksNear(x, z)` gives the few that can touch (same order, same answers; cut bot cost by ~40% on every map). `NEAR_BLOCKS` is emptied when blocks change.
@@ -520,7 +523,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - The project is a git repo (since 2026-12-20); commit before big rewrites. Old pre-git copy: `../NeonFront-backup-2026-12-20-preneural`.
 
 ## Planned next
-- New maps, still to check: longer bot matches (`botstats`, `jitter`, `soak`), first-shooter rate on Undercity (57% of 47 fights), long fights on Dreadnought, Gemini balance, Low / Medium / Ultra and phone layout.
+- New maps checked 2026-12-23: 40 full matches, no errors. Open: fights on Dreadnought are rather long range; Gemini 0.66-0.86 K/D (weak beyond 22 m on purpose). Judge both by Eliot's playtest.
 - Live since 2026-12-23, at his word: graphics overhaul and reshaped maps, then phone support, the androids and reshaped guns, the loading screen and the loadout changes.
 - Eliot plays a match with the final sounds and levels: does the grenade beep warn him in time, is his own gun too dominant?
 - Not live yet: four maps, Ember, Gemini (branch `new-maps`). Eliot plays them, picks the two guns' sounds on the sound board, then says whether it goes live.

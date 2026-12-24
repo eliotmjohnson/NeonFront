@@ -1,7 +1,7 @@
 // =====================================================================  Undercity: how it looks (layout: 00m_undercity.js)
 // Buildings are the solid blocks up to 9 m, drawn 20-45 m high: shop fronts at street level, two floors of real windows, painted floors above.
 // Everything that glows is a "card": one picture atlas, one draw call. The wet ground mirrors the cards (ucMirror), the rain takes its colour from the baked light.
-LOOKS.undercity = { env: 'city', at: [-15, 3, 1.5], envK: 1.15, hemi: [0x6a5cff, 0x1a1428, 0.9], sun: [0xc2c8ff, 2.8], rim: 0, bloom: 0.55, fog: 0.0062, deck: [1, 0.42], metal: 1, lamp: 0, bounce: [0, 0], skyK: 3.4, fill: [0.195, 0.18, 0.235] };
+LOOKS.undercity = { env: 'city', at: [-15, 3, 1.5], envK: 1.15, hemi: [0x6a5cff, 0x1a1428, 0.9], sun: [0xc2c8ff, 2.8], rim: 0, soldier: 0.35, bloom: 0.55, fog: 0.0062, deck: [1, 0.42], metal: 1, lamp: 0, bounce: [0, 0], skyK: 3.4, fill: [0.195, 0.18, 0.235] };
 PALETTE.undercity = { wall: 0x747a98, tower: 0x5c637f, plat: 0x727b9c, cover: 0x666e8c };
 GLOSS.undercity = 0;
 GRADES.undercity = { exposure: 1.34, contrast: 1.04, sat: 1.0, shadow: [0.97, 0.97, 1.06], light: [1, 1, 1], vig: 0.16, grain: 0.014, shafts: 0 };

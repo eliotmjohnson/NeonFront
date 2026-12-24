@@ -216,7 +216,7 @@ class GunBuilder {
 
 // =====================================================================  armour, shared by the soldiers and your own arms
 // One material for all of it: paint and lamps are vertex colours. Colours are linear and lie under a grey texture, so they look high.
-const ARMOR_MAT = giLit(used(new THREE.MeshStandardMaterial({ map: GUN_MAT.plate.map, normalMap: GUN_MAT.plate.normalMap, roughnessMap: GUN_MAT.plate.roughnessMap, metalness: 0.55, roughness: 0.9, envMapIntensity: 1, vertexColors: true }), { edge: 0.9 }), { off: 0.1 });
+const ARMOR_MAT = giLit(used(new THREE.MeshStandardMaterial({ map: GUN_MAT.plate.map, normalMap: GUN_MAT.plate.normalMap, roughnessMap: GUN_MAT.plate.roughnessMap, metalness: 0.55, roughness: 0.9, envMapIntensity: 1, vertexColors: true }), { edge: 0.9 }), { soldier: true, off: 0.1 });
 const ARMOR_FP = giLit(used(ARMOR_MAT.clone(), { edge: 0.9, lamp: 1.6 }), { gun: true, off: 0 });
 const armorTints = team => ({ dark: [0.05, 0.053, 0.066], armor: [0.31, 0.34, 0.45], plate: [0.82, 0.87, 1.05], steel: [0.5, 0.53, 0.6], paint: team ? [0.85, 0.045, 0.075] : [0.03, 0.46, 0.72], lamp: team ? [1, 0.05, 0.09] : [0.05, 0.72, 1] });
 // Forearm plating, elbow at 0, wrist 29 cm down (up/down axis).

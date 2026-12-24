@@ -273,12 +273,24 @@ class Bot extends Combatant {
     }
     return true;
   }
+  // The open cell a route starts from. In the cut-off corner of a wall or boulder the bot stands in a solid cell: take the open cell nearest to where it
+  // really is and can walk to, not the first one round that cell (which may be on the far side of the wall: it pushed against it for a minute).
+  startCell() {
+    const [x, y] = MAP.cellOf(this.pos); if (MAP.walkable(x, y)) return [x, y];
+    let best = null, bd = 1e9;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const X = x + dx, Y = y + dy; if (!MAP.walkable(X, Y)) continue;
+      const x0 = (X - MAP.w / 2) * CELL, z0 = (Y - MAP.h / 2) * CELL, d = Math.hypot(this.pos.x - clamp(this.pos.x, x0, x0 + CELL), this.pos.z - clamp(this.pos.z, z0, z0 + CELL)) + (this.walkLine(this.pos, MAP.toWorld(X, Y)) ? 0 : 1.5);
+      if (d < bd) { bd = d; best = [X, Y]; }
+    }
+    return best || nearestWalkable(x, y);
+  }
   pathTo(goal) {
     if (this.gap && this.gap.jumped) return;   // mid-jump over the void: land first
     this.gap = null;
     const oldPath = this.path.slice(this.pathIdx), oldEnd = oldPath[oldPath.length - 1];
     this.pathGoal.copy(goal); this.path = []; this.pathIdx = 0;
-    const [sx, sy] = nearestWalkable(...MAP.cellOf(this.pos)), [gx, gy] = nearestWalkable(...MAP.cellOf(goal));
+    const [sx, sy] = this.startCell(), [gx, gy] = nearestWalkable(...MAP.cellOf(goal));
     // Tactical paths (game sense): route around cells known enemies can see, unless running for cover. Weak players
     // walk straight through open sightlines (one of the classic mistakes).
     const tact = this.ab.sense < 0.2 ? 0 : this.ab.sense * 5, tac = tact > 0 && this.state !== 'cover' && T_safe(this);
@@ -295,6 +307,7 @@ class Bot extends Combatant {
       if (n > 0) p.gap = { from: MAP.toWorld(px, py), n, box: mid === '~' ? null : mid };   // a jump over n cells of void lands here
       return p;
     });
+    if (!MAP.walkable(...MAP.cellOf(this.pos))) pts.unshift(MAP.toWorld(sx, sy, this.pos.y - MAP.floorAt(this.pos.x, this.pos.z)));   // first out of the corner
     // String-pull: skip waypoints we can walk straight past.
     let anchor = this.pos.clone(), i = 0;
     while (i < pts.length) {

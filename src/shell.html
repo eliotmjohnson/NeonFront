@@ -426,6 +426,7 @@ body.touch #spec{left:max(12px,env(safe-area-inset-left));bottom:14px;min-width:
 }
 /* Held upright: it still works, stacked and scrolling. */
 @media(max-width:560px) and (hover:none) and (pointer:coarse){
+  .many .mapbtn{padding:6px 5px}.many .mapbtn b{font-size:11.5px;letter-spacing:-.02em}
   .strip{grid-template-columns:1fr}.strip>section,.strip>section:first-child,.strip>section:last-child{padding:10px 16px!important}.mapbtn canvas{height:44px}#menu .place{padding:0 16px 14px}#menu .place h2{font-size:30px}#menu .top{padding:max(14px,env(safe-area-inset-top)) 16px 10px;flex-wrap:wrap}
   #pause{grid-template:auto 1fr auto/1fr}#pause .left{padding:14px 16px 8px}#pause h2{font-size:26px;margin-bottom:8px}#jumps{display:none}#pause .right{padding:6px 14px 14px}.pset label{grid-template-columns:1fr 46px 120px}.scr>.bar,.scr.bar{flex-wrap:wrap;padding:10px 14px}
   #loadout{grid-template:1fr 150px auto auto/1fr}#loadout .side{grid-row:auto;padding:14px 16px}#guns section{grid-template-columns:1fr}#gunstat{display:block;margin:0 14px 10px;justify-self:stretch}#gunstat .bars{grid-template-columns:auto 1fr}#gunstat table{display:none}#gunhead{padding:8px 16px 0}#gunhead p{display:none}#gunhead{align-self:start}
