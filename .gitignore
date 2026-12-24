@@ -13,3 +13,7 @@ tools/sfx-src/
 
 # temporary copies made by agents
 .claude/worktrees/
+
+# Eliot's recorded matches (tools/dev.py --record) and the bots' practice data: never commit
+recordings/
+tools/brain/data/
