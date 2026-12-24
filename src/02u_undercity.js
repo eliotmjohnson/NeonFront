@@ -185,7 +185,7 @@ function ucFront(K, X, s) {
     if (L) end(A, A + 0.22, 3.72, 8.84); if (R) end(B - 0.22, B, 3.72, 8.84);
     if (w > 1.6) for (const f of [3.72, 6.42]) { const wins = b.wide || w < 2.4 ? [[mid, 1.7]] : [[mid - 0.68, 0.9], [mid + 0.68, 0.9]]; wins.forEach(([u, ww], k) => { const h = 1.45, v = f + 0.62 + h / 2, z = ucRnd(x * 5 + n[0] + k, y * 5 + n[2] + f, 6); ucList.wins.push({ at: at(u, v, 0), n, w: ww, h }); const c = at(u, v, -0.035);
         if (z < 0.42) ucCard('win', Math.floor(z * 331), c, r, n, ww - 0.1, h - 0.1, { k: 0.45 + 0.75 * ucRnd(x + k, y, 7), mirror: z < 0.3 }); else ucList.glass.push({ c, r, n, w: ww - 0.1, h: h - 0.1, u: [0, 0, 1, 1], k: 1, tint: [1, 1, 1] });
-        if (z > 0.72 && f > 5) ucList.ac.push([...at(u + 0.1, f + 0.32, 0.24), 1, 1, 1, Math.atan2(n[0], n[2])]); else if (z > 0.5 && z < 0.62 && f > 5) ucBalcony(K, m, u - ww / 2 - 0.15, u + ww / 2 + 0.15, f + 0.02); }); }
+        if (f > 5 && !ucFree(c, n)) return; if (z > 0.72 && f > 5) ucList.ac.push([...at(u + 0.1, f + 0.32, 0.24), 1, 1, 1, Math.atan2(n[0], n[2])]); else if (z > 0.5 && z < 0.62 && f > 5) ucBalcony(K, m, u - ww / 2 - 0.15, u + ww / 2 + 0.15, f + 0.02); }); }
     const U = m.upper[b.con], t = b.top; K.uw = 12; K.vh = 10.8; K.flat(U, A, B, 9, t, -0.01).box(m.dark, A, B, t - 0.5, t, -0.05, 0.14, 0.02); K.uw = K.vh = 3;
     if (q2 < 0.16 && w > 2.4) K.pipe(m.steel, 'v', 5.2, Math.min(t - 1, 24), A + 0.42, 0.1, 0.07, 8).pipe(m.dark, 'v', 5.2, Math.min(t - 1, 24), A + 0.64, 0.08, 0.05, 7);
     if (q2 > 0.5 && w > 2) ucTube(at(A + 0.02, 8.7, 0.06), at(B - 0.02, 8.7, 0.06), neon, { n, k: 2.6, light: 16, reach: 11 });
@@ -222,9 +222,12 @@ function ucFront(K, X, s) {
     else { K.box(m.dark, a, c, 2.9, 3.0, -i, 0.03, 0.01).pipe(m.steel, 'u', a, c, 3.2, 0.0, 0.03, 8); if (q2 > 0.85) ucTube(at(a, 3.4, 0.03), at(c, 3.4, 0.03), neon, { n, light: 14 }); }
   }
   // a sign standing out from the wall, out of reach
-  if (q2 > 0.3 && q2 < 0.62 && w > 2.2) ucBlade(K, m, at, A + 0.12 + ucRnd(x, y, 9) * 0.3, Math.floor(q2 * 977), 5.05 + ucRnd(x, y, 8) * 1.2);
+  if (q2 > 0.3 && q2 < 0.62 && w > 2.2 && ucFree(at(A + 0.27, 5, 0), n)) ucBlade(K, m, at, A + 0.12 + ucRnd(x, y, 9) * 0.3, Math.floor(q2 * 977), 5.05 + ucRnd(x, y, 8) * 1.2);
   else if (q2 > 0.93) { const v = 11 + ucRnd(x, y, 8) * 6; ucCard(q > 0.5 ? 'shop' : 'icon', Math.floor(q * 71), at(mid, v, 0.16), r, n, 2.8, 2.8, { k: 1.2, light: 1.2, reach: 14 }); K.box(m.dark, mid - 1.5, mid + 1.5, v - 1.5, v + 1.5, 0, 0.13, 0.03); }
 }
+// Where the two team signs hang: [team, column, row, the way it faces]. Nothing may stand out from the wall in front of one.
+const ucSignAt = () => [[0, 4.5, MAP.h - 1, -1], [1, MAP.w - 5.5, 0, 1]];
+function ucFree(p, n) { return !ucSignAt().some(([, x, y, d]) => { const s = MAP.toWorld(x, y); return n[2] === d && Math.abs(p[2] - s.z) < 3 && Math.abs(p[0] - s.x) < 3.7; }); }
 function ucBalcony(K, m, a, b, v) { K.box(m.dark, a, b, v, v + 0.1, 0, 0.7, 0.01).top(m.dark, a, b, 0, 0.7, v + 0.1).top(m.dark, a, b, 0, 0.7, v, -1); for (let u = a + 0.03; u <= b; u += 0.16) K.box(m.steel, u - 0.008, u + 0.008, v + 0.1, v + 0.95, 0.66, 0.68, 0); K.box(m.steel, a, b, v + 0.95, v + 1.0, 0.64, 0.7, 0.008); for (const u of [a, b - 0.03]) K.box(m.steel, u, u + 0.03, v + 0.1, v + 1, 0, 0.68, 0); }
 function ucBlade(K, m, at, u, i, v) {   // an upright sign on two brackets, lit on both sides
   const { r, n } = K, h = 3, w = 0.75, d = 0.22 + w / 2, nn = [-r[0], 0, -r[2]], big = K; K.box(m.dark, u - 0.06, u + 0.06, v, v + h, 0.2, 0.24 + w, 0.02); for (const k of [0.4, h - 0.4]) K.box(m.steel, u - 0.03, u + 0.03, v + k, v + k + 0.06, 0, 0.22, 0);
@@ -437,7 +440,7 @@ function ucScenery() {
   ucHang(MAP, ucList.town); ucPlants(); ucFinish(); ucSteam(MAP); ucRain(); ucFish();
 }
 function ucSigns() {
-  for (const [team, x, y, d] of [[0, 4.5, MAP.h - 1, -1], [1, MAP.w - 5.5, 0, 1]]) { const p = MAP.toWorld(x, y), z = p.z + d * 1.72, s = teamSign(TEAM_NAME[team], team ? 'NORTH DISTRICT' : 'SOUTH DISTRICT', TEAM_CSS[team], 4.8, 1.2, 0); s.position.set(p.x, 6.4, z); s.rotation.y = d > 0 ? 0 : Math.PI; mapAdd(s); emitLight(V3(p.x - 2.2, 6.4, z + d * 0.2), V3(p.x + 2.2, 6.4, z + d * 0.2), V3(0, 0, d), team ? NEON.red : NEON.cyan, 1.4, SHINE.banner, 16); }
+  for (const [team, x, y, d] of ucSignAt()) { const p = MAP.toWorld(x, y), z = p.z + d * 1.72, s = teamSign(TEAM_NAME[team], team ? 'NORTH DISTRICT' : 'SOUTH DISTRICT', TEAM_CSS[team], 4.8, 1.2, 0); s.position.set(p.x, 6.4, z); s.rotation.y = d > 0 ? 0 : Math.PI; mapAdd(s); emitLight(V3(p.x - 2.2, 6.4, z + d * 0.2), V3(p.x + 2.2, 6.4, z + d * 0.2), V3(0, 0, d), team ? NEON.red : NEON.cyan, 1.4, SHINE.banner, 16); }
 }
 THEMES.undercity = {
   look: 'undercity', plain: true, sun: V3(0.24, 0.93, 0.28).normalize(), sky: false, models: ucModels, pod(K, X, b) { const was = MODEL.chunk; MODEL.chunk = 48; try { ucPod(K, X, b); } finally { MODEL.chunk = was; } }, signs: ucSigns, scenery: ucScenery,
