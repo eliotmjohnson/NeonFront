@@ -244,7 +244,12 @@ function ucInside(K, X, s) {
 // ---- ledges: the canal's stone banks, the platforms' tiled fronts
 function ucLedges(K, X) {
   const m = ucMat(), i = MODEL.in;
-  eachLedge((r, n, o, lo, hi) => {
+  eachLedge((r, n, o, lo, hi, x, y) => {
+    const T = MAP.T, H = (X, Y, u) => planeAt(T, Y * MAP.w + X, X, Y, o[0] + r[0] * u, o[2] + r[2] * u), hA = H(x, y, 0), hB = H(x, y, CELL), lA = H(x + n[0], y + n[2], 0), lB = H(x + n[0], y + n[2], CELL);
+    if (Math.abs(hA - hB) > 0.01 || Math.abs(lA - lB) > 0.01) {   // beside a ramp: the wall and its edge follow the slope
+      K.at([o[0], 0, o[2]], r, n, 3, 3); const m2 = lo < -0.5 ? m.con[3] : m.tile[2], band = (mat, d0, d1, z) => K.put(mat, [[0, Math.max(lA, hA - d1), z], [CELL, Math.max(lB, hB - d1), z], [CELL, Math.max(lB, hB - d0), z], [0, Math.max(lA, hA - d0), z]], [0, 0, 1]);
+      band(m2, 0, 9, 0.004); band(m.steel, 0, 0.12, 0.012); return;
+    }
     K.at([o[0], 0, o[2]], r, n, 3, 3); X.at([o[0], 0, o[2]], r, n, 3, 3); const at = (u, v, d) => [o[0] + r[0] * u + n[0] * d, v, o[2] + r[2] * u + n[2] * d], quay = lo < -0.5;
     K.flat(quay ? m.con[3] : m.tile[2], 0, CELL, lo, hi, 0.004);
     if (quay) { K.box(m.con[3], 0, CELL, hi - 0.2, hi, 0, 0.04, 0.02).box(m.dark, 0, CELL, lo, lo + 0.14, 0, 0.03, 0.01); for (const u of [0.02, 1.52]) K.box(m.con[3], u, u + 0.22, lo, hi - 0.2, 0, 0.03, 0.02); }
@@ -296,7 +301,7 @@ function ucRoofs(K, X, M, town) {
         K.at(o, r, n, 3, 3); for (let u = 0; u < 5; u++) K.put(c, [[u * 0.6, lo + 0.17, 0], [u * 0.6 + 0.6, lo + 0.17, 0], [u * 0.6 + 0.6, lo - 0.06, 0], [u * 0.6 + 0.3, lo - 0.16, 0], [u * 0.6, lo - 0.06, 0]], [0, 0, 1]); K.box(m.steel, 0, CELL, lo + 0.13, lo + 0.18, -0.03, 0.01, 0);
         ucTube(P(0.05, lo + 0.22, -0.01), P(2.95, lo + 0.22, -0.01), hue, { n, k: 2.4, light: 9, d: 0.03 }); }
       for (const [a, b] of [[-0.75, -0.6], [0.75, 0.6]]) ucList.lamps.push([cx + a, lo - 0.05, cz + b, 0.13, 0.1, 0.13, UC_WARM]); emitLight(V3(cx - 0.8, lo - 0.1, cz), V3(cx + 0.8, lo - 0.1, cz), V3(0, -1, 0), UC_WARM, 0.25, stall ? 44 : 40, 10);
-      if (stall) for (const [a, b] of cr) K.at([cx + a * 0.72, 0, cz + b * 0.72], [1, 0, 0], [0, 0, 1], 3, 3).pipe(m.steel, 'v', 1.9, lo + 0.1, 0, 0, 0.022, 7).at([cx + a * 0.72, 0, cz + b * 0.72], [-1, 0, 0], [0, 0, -1], 3, 3).pipe(m.steel, 'v', 1.9, lo + 0.1, 0, 0, 0.022, 7); }
+      if (stall) for (const [a, b] of cr) K.at([cx + a * 0.6, 0, cz + b * 0.6], [1, 0, 0], [0, 0, 1], 3, 3).pipe(m.steel, 'v', 1.9, lo + 0.1, 0, 0, 0.022, 7).at([cx + a * 0.6, 0, cz + b * 0.6], [-1, 0, 0], [0, 0, -1], 3, 3).pipe(m.steel, 'v', 1.9, lo + 0.1, 0, 0, 0.022, 7); }
   }
 }
 // ---- cover: market stalls, advertising columns, vending blocks, shop counters, planters, the kiosk in the middle of the market
