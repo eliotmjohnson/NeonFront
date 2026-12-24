@@ -101,8 +101,8 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 
 ## Weapons (2026-12-22): 6 categories, 14 guns (Ember and Gemini added 2026-12-23), loadout = primary + pistol
 Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild; LMGs differ in firing style; snipers bolt-action + marksman.
-- AR VX-9 `rifle`, Kodiak, Ember · SMG Wasp-7, Hornet, Gemini · shotgun ARC-12 `scatter`, Rebound (pellets bounce twice) · LMG Bastion, Cyclone (0.65 s
-  spin-up, aiming keeps it spinning) · sniper Longbow (full-screen scope, sway, hold breath with Shift / L-stick), Lancer (scope on the gun) ·
+- AR VX-9 `rifle`, Kodiak, Ember · SMG Wasp-7, Hornet, Gemini · shotgun ARC-12 `scatter`, Rebound (pellets bounce twice) · LMG Bastion, Cyclone (0.95 s
+  spin-up; no sight since 2026-12-24, Eliot: `braced`, aiming tightens the spread 3 -> 1.3 deg with only a slight zoom and keeps it spinning) · sniper Longbow (full-screen scope, sway, hold breath with Shift / L-stick), Lancer (scope on the gun) ·
   pistol P-20 `sidearm`, Judge (tap, or hold 0.7 s for a 120 damage shot that costs 2 rounds and hums). All numbers and modes: `WEAPONS` in `01_core.js`.
 - Hit zones (`zoneAt`: head, chest, torso, arm, leg; by where the shot passes closest to the body's middle) only matter for guns with `zones`:
   Longbow kills on any torso or head hit, not arms or legs; Lancer only on upper chest or head. Both weaken with range (Longbow one-shots to
@@ -124,8 +124,7 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
   bolt and step behind cover; rushed snipers and out-ranged shotguns swap to the pistol (`swap:*`); Cyclone pre-spins and Judge pre-charges at a
   corner; Rebound banks shots only at its own known contacts (`bank:*`). Single-shot guns fire a human moment after the crosshair is on
   (`clickAt`), wherever it has got to by then: without it snipers hit 85-94%.
-- Balance at equal rank 0.5 (K/D over full matches): most guns 0.8-1.4, Longbow 0.85, Lancer 0.95, Cyclone ~1.05 (was 1.3-1.5; now 20 damage, slower fire
-  and spin-up), ARC-12 and Rebound ~0.7 (were ~0.5; at rank 0.85 0.65-0.7, was 0.23-0.53).
+- Balance at equal rank 0.5 (K/D over full matches): most guns 0.8-1.4, Longbow 0.85, Lancer 0.95, Cyclone ~0.9 (20 damage; no sight and a longer spin-up since 2026-12-24), ARC-12 and Rebound ~0.7 (were ~0.5; at rank 0.85 0.65-0.7, was 0.23-0.53).
 - **Shotgun fix (2026-12-22)**: the pellets spread too wide (aiming 3.6 -> 2.1 deg, hip 5 -> 3.6; Rebound 2.3 -> 1.5) and faded too early. With perfect aim the ARC-12 now
   kills in one to ~12 m (was 7) and in two to ~18 m (was 11); the Rebound in two to ~20 m (was 13). Up to 15 m shotgun bots now break even or win; nearly half their deaths come from
   beyond 22 m while crossing the open. A stronger pull to covered routes (`EXPOSED` 1.6 -> 3.2) changed nothing measurable, so it was undone.
@@ -462,6 +461,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; the full suite before shipping.
 
 ## Things to remember
+- A test that crashes prints no FAIL: `holes.py` had an indentation error for several suite runs and only an odd extra line in the output showed it. Look for `Error` and for each test's own ALL PASS line.
 - **Flicker and twinkling** (Eliot, 2026-12-23: ramp sides, "twinkly textures" in the showcase shots). `tests/twinkle.py --overlap` finds surfaces in the same place, `tests/twinkle.py --save` pixels that jump back and forth, `tests/holes.py`
   (in the suite) places you can see through. Causes found: near plane too close (0.05 told depths apart to only 4 mm at 60 m; now `setNear`: 0.12 playing, 0.3 intro, 0.4-1 menu); surfaces exactly level (`layer(material, n)` gives a fixed order:
   floor -4, walls 0, trim 3-5, light 7; use it for new materials); side faces wound the wrong way (visible only from inside); light strips thinner than a pixel (`neonMat` keeps repeated ones at 1.5 pixels and dims them);
@@ -538,7 +538,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - New maps checked 2026-12-23: 40 full matches, no errors. Open: fights on Dreadnought are rather long range; Gemini 0.66-0.86 K/D (weak beyond 22 m on purpose). Judge both by Eliot's playtest.
 - Live since 2026-12-23, at his word: graphics overhaul and reshaped maps, then phone support, the androids and reshaped guns, the loading screen and the loadout changes.
 - Eliot plays a match with the final sounds and levels: does the grenade beep warn him in time, is his own gun too dominant?
-- Not live yet: four maps, Ember, Gemini (branch `new-maps`). Eliot is playing them (first round of fixes done 2026-12-23), then says whether it goes live.
+- Live since 2026-12-24, at his word: the four new maps, Ember, Gemini, the Cyclone without a sight, and the fixes from his playtest.
 - Eliot plays the 14 guns and the bots that carry them, above all the reworked shotguns (is one-shot to ~12 m too much against a person?).
 - Eliot plays the new brain at several difficulties; tune from what feels off.
 - Bot-vs-bot hit rate ~44% (above online ~20-35%), but bots move more predictably than people; judge from Eliot's

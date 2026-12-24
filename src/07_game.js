@@ -298,7 +298,7 @@ const hud = {
       // Gap = where the edge of the bullet cone lands on screen. Uses the vertical FOV and screen height (exact);
       // multiplying the vertical angle by the aspect ratio overstated the view and drew the gap ~30% too tight.
       const spreadPx = Math.tan(THREE.MathUtils.degToRad(cp.spreadDeg())) / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * cy;
-      const alpha = (cp.weapon.dual ? 1 : 1 - cp.ads) * (cp.sprint ? 0.15 : 0.9);
+      const alpha = (cp.weapon.dual || cp.weapon.braced ? 1 : 1 - cp.ads) * (cp.sprint ? 0.15 : 0.9);
       if (!game.over && alpha > 0.02) {
         const gap = spreadPx + 5, len = 10;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -311,8 +311,8 @@ const hud = {
       // Spin-up and charge: an arc round the crosshair that fills up.
       const w = cp.weapon, fill = w.mode === 'spin' ? cp.spin || 0 : w.mode === 'charge' && cp.charging && cp.charging() ? cp.chargeA() : w.heat && cp.heatA() > 0.5 ? cp.heatA() : 0;
       if (fill > 0.02 && !game.over) {
-        g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(cx, cy, 30, Math.PI * 0.75, Math.PI * 2.25); g.stroke();
-        g.strokeStyle = w.heat ? (cp.mag.over || fill > 0.85 ? '#ff3b4e' : '#ff9f3d') : fill >= 1 ? '#fff' : '#' + w.trim.getHexString(); g.beginPath(); g.arc(cx, cy, 30, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * fill)); g.stroke();
+        g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(cx, cy, w.braced ? 42 : 30, Math.PI * 0.75, Math.PI * 2.25); g.stroke();
+        g.strokeStyle = w.heat ? (cp.mag.over || fill > 0.85 ? '#ff3b4e' : '#ff9f3d') : fill >= 1 ? '#fff' : '#' + w.trim.getHexString(); g.beginPath(); g.arc(cx, cy, w.braced ? 42 : 30, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * fill)); g.stroke();
       }
       // Hitmarker
       const hs = T - cp.hitT;

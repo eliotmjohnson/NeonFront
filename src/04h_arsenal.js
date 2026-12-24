@@ -5,7 +5,7 @@
 // r = u = 0, and nothing in front of the sights may stick up above u -1.5. Built the first time a gun is shown.
 //   rest: where the left hand holds it · grab: where it takes the magazine · handle: where it racks · rh: right hand
 //   core: glows with the gun's heat · fins: flaps that open to vent (right, left) · gauge: heat bar facing you · dual: one for each hand
-//   adsZ / hip: how far away it's held (aiming / from the hip) · spin, slide, bolt, lid, glow: moving or glowing parts
+//   adsZ / hip: how far away it's held (aiming / from the hip) · adsAt: where a gun without sights is held while aiming · spin, slide, bolt, lid, glow: moving or glowing parts
 const GUN_BUILD = {
   // The VX-9: the standard rifle. Light upper over a dark lower, holo sight, energy magazine.
   rifle(K, M, ac) {
@@ -223,14 +223,14 @@ const GUN_BUILD = {
       for (let i = 0; i < 4; i++) b.box(M.dark, [-9 + i * 1.9, s * 3.22, -6.2], [1, 0.1, 1.4], { ...flat, pitch: 20 });
     }
     b.tube(M.metal, [-17, 0, -7], [[0, 0], [0, 2.4], [0.8, 2.9], [3.6, 2.9], [3.6, 0]], 'f', 18).box(M.poly, [-17.6, 0, -9.6], [6, 3.6, 5], soft).box(M.dark, [-20.8, 0, -8.4], [0.9, 4.4, 8], { bevel: 0.3, wear: 1 });
-    K.rail(b, -11, 5, -2.75); K.grip(b, 3.2); holoSight(b, K, M, -4, 5.2);
+    K.rail(b, -11, 5, -2.75); K.grip(b, 3.2);   // no sight: it's fired braced, not aimed (Eliot)
     const spin = K.G();
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, r = Math.cos(a) * 2.35, u = Math.sin(a) * 2.35; spin.tube(M.metal, [0, r, u], [[0, 0.85], [24, 0.85], [24, 0.55], [21, 0.55]], 'f', 12).tube(M.dark, [23, r, u], [[0, 0.57], [0.02, 0]], 'f', 10); }
     spin.tube(M.metal, [0, 0, 0], [[0, 0], [0, 0.9], [23, 0.9], [23.4, 0.6], [23.4, 0]], 'f', 12);
     for (const f of [4.5, 13, 21]) spin.tube(M.plate, [f, 0, 0], [[0, 0], [0, 3.05], [0.3, 3.3], [1.2, 3.3], [1.5, 3.05], [1.5, 0]], 'f', 24);
     const mag = K.G().tube(M.metal, [-4.4, 0, 0], [[0, 0], [0, 4.2], [0.6, 4.8], [8.2, 4.8], [8.8, 4.2], [8.8, 0]], 'f', 26).tube(M.plate, [-2.6, 0, 0], [[0, 4.8], [0, 5], [1.2, 5], [1.2, 4.8]], 'f', 26).tube(M.plate, [1.4, 0, 0], [[0, 4.8], [0, 5], [1.2, 5], [1.2, 4.8]], 'f', 26).tube(ac, [-0.9, 0, 0], [[0, 4.83], [1.7, 4.83]], 'f', 26);
     mag.box(M.metal, [0, 0, 4.6], [6, 3.4, 2], { bevel: 0.5 });
-    return { b, mag, magAt: [2.6, 0, -16.4], tilt: 0, spin, spinAt: [14.6, 0, U], muzzle: [39.5, -7.4], rest: [-0.012, -0.152, -0.19, 12, 0, -10], grab: [-0.03, -0.2, -0.03], glow, hip: [0.012, -0.004, -0.02], adsZ: -0.29 };
+    return { b, mag, magAt: [2.6, 0, -16.4], tilt: 0, spin, spinAt: [14.6, 0, U], muzzle: [39.5, -7.4], rest: [-0.012, -0.152, -0.19, 12, 0, -10], grab: [-0.03, -0.2, -0.03], glow, hip: [0.012, -0.004, -0.02], adsAt: [0.075, -0.07, -0.27] };
   },
   // Bolt-action: very long fluted barrel with a boxy brake, big scope, thumbhole stock, bolt handle on the right.
   longbow(K, M, ac) {
@@ -339,7 +339,7 @@ function gunVM(id) {
   const at = ([f, r, u]) => V3(r / 100, u / 100, -f / 100), part = (b, p) => { const o = b.into(new THREE.Group()); if (p) o.position.copy(at(p)); return o; };
   if (!g) {
     const D = GUN_BUILD[id](VM.kit, GUN_MAT, VM.kit.neon(WEAPONS[id].tracer));
-    g = VM.guns[id] = { group: part(D.b), muzzle: V3(0, D.muzzle[1] / 100, -D.muzzle[0] / 100), rest: D.rest, grab: D.grab, rh: D.rh, adsZ: D.adsZ, hip: D.hip, glow: D.glow, pulse: D.pulse };
+    g = VM.guns[id] = { group: part(D.b), muzzle: V3(0, D.muzzle[1] / 100, -D.muzzle[0] / 100), rest: D.rest, grab: D.grab, rh: D.rh, adsZ: D.adsZ, adsAt: D.adsAt, hip: D.hip, glow: D.glow, pulse: D.pulse };
     for (const k of ['mag', 'charge', 'fore', 'lid', 'spin', 'slide', 'bolt', 'core', 'gauge']) if (D[k]) { g[k] = part(D[k], D[k + 'At']); g.group.add(g[k]); }
     if (D.fins) g.fins = D.fins.map((F, i) => { const [f, r, u] = D.finAt, o = part(F, [f, i ? -r : r, u]); g.group.add(o); return o; });
     if (D.hot) { g.hot = D.hot; heatLook(g, 0); }

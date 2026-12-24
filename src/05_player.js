@@ -321,7 +321,7 @@ class Player extends Combatant {
     const RA = reloadPose(this, T), nonAds = 1 - this.ads * 0.75;
     const mel = Math.sin(this.melee * Math.PI), thr = Math.sin(this.throwA * Math.PI);
     const G = VM.gun, p = V3().lerpVectors(HIP, ADS, this.ads);
-    if (G.adsZ) p.z += (G.adsZ - ADS.z) * this.ads; if (G.hip) { const k = 1 - this.ads; p.x += G.hip[0] * k; p.y += G.hip[1] * k; p.z += G.hip[2] * k; }
+    if (G.adsAt) p.set(...G.adsAt).lerp(HIP, 1 - this.ads); if (G.adsZ) p.z += (G.adsZ - ADS.z) * this.ads; if (G.hip) { const k = 1 - this.ads; p.x += G.hip[0] * k; p.y += G.hip[1] * k; p.z += G.hip[2] * k; }
     p.x += Math.sin(this.bob) * 0.009 * bobAmt - this.sway.x * 0.006 * nonAds - 0.04 * this.sprintA - 0.08 * mel;
     p.y += -Math.abs(Math.cos(this.bob)) * 0.007 * bobAmt + this.kick * 0.004 * (1 - this.ads) + this.sway.y * 0.006 * nonAds
       - 0.03 * this.sprintA - 0.14 * this.swap - 0.18 * thr - 0.2 * this.holdA - (this.slide ? 0.02 : 0);

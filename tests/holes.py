@@ -28,7 +28,7 @@ async def main():
             async with sem:
                 pg = await b.new_page(viewport={'width': 960, 'height': 600}); pg.on('pageerror', lambda e: print('ERR', m, e)); await pg.goto(f'http://localhost:{PORT}/{PAGE}#map={m}'); await ready(pg); r = await pg.evaluate('__holes(130)'); share = r['holes'] / r['rays'] * 1e4
                 ok = share < (5 if m == 'asteroid' else 1);   # rough rock stands back up to 20 cm, which a shallow look sees; open slits measured 10
-                 bad += not ok; print('PASS' if ok else 'FAIL', f"{m}: {r['holes']} of {r['rays']} looks go through a floor, ledge or ramp ({share:.2f} per 10,000), in {r['cells']} cells", r['worst'])
+                bad += not ok; print('PASS' if ok else 'FAIL', f"{m}: {r['holes']} of {r['rays']} looks go through a floor, ledge or ramp ({share:.2f} per 10,000), in {r['cells']} cells", r['worst'])
                 if '--save' in sys.argv:
                     for i in range(4):
                         u = await pg.evaluate(f'__look({i})')
