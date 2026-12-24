@@ -1,15 +1,55 @@
 // =====================================================================  Tether: the ground anchor of the space elevator that hangs from Zenith Station
-// A round platform on top of a megatower. From the middle out: the core (the cable's socket) on an island in the open shaft, two bridges north and south, two
-// east and west; the anchor ring (1.25 m up) with four clamp towers; loading halls west and east, container yards north and south; the outer ring along the rim.
-// Looks are in 02u_tether.js.
+// A round platform on top of a megatower. From the middle out: the core (the cable's socket) on an island in the open shaft, with four bridges; the anchor ring
+// (1.25 m up) with four clamp towers; loading halls west and east, container yards north and south; the outer ring along the rim, low where you look out over the city.
+// Looks: 02u_tether.js.
+// What each solid cell is: rim (low = a parapet you see over), wall, cargo (a straight stack of containers, 1-3 cells) or tower.
+function tetherPart(x, y) {
+  const D = MAP_FILES.tether, W = 40, R = D.rows, at = (a, b) => R[b]?.[a] ?? '~', c = at(x, y);
+  if (!D.parts) {
+    D.parts = new Map(); const rim = (a, b) => at(a, b) === '#' && Math.hypot(a - 19.5, b - 19.5) > 18.4;
+    for (let b = 0; b < W; b++) for (let a = 0; a < W; a++) {
+      const k = at(a, b); if (!'#P'.includes(k) || D.parts.has(b * W + a)) continue;
+      if (rim(a, b)) { const [X, Y] = b < 20 ? [a, b] : [39 - a, 39 - b]; D.parts.set(b * W + a, { kind: 'rim', low: Math.abs(Y - 19.5) < 6 || (X >= 13 && X <= 18) || (X > 29 && Y > 3 && Y < 11) }); continue; }
+      const all = [[a, b]], seen = new Set([b * W + a]); for (let i = 0; i < all.length; i++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const [p, q] = [all[i][0] + dx, all[i][1] + dy], n = q * W + p; if (at(p, q) === k && !rim(p, q) && !seen.has(n)) { seen.add(n); all.push([p, q]); } }
+      const xs = all.map(q => q[0]), ys = all.map(q => q[1]), box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], line = all.length <= 3 && (box[0] === box[2] || box[1] === box[3]), roofed = D.roof[b][a] !== '.';
+      const part = { kind: k === 'P' ? (D.floor[b][a] === '1' ? 'winch' : 'cargo') : line && !roofed && all.length > 1 ? 'cargo' : 'wall', box, tiers: k === 'P' ? 1 : 2 }; for (const n of seen) D.parts.set(n, part);
+    }
+  }
+  return D.parts.get(y * W + x) || { kind: 'HL'.includes(c) ? 'tower' : '' };
+}
 MAP_FILES.tether = {
   name: 'Tether', title: 'TETHER · GROUND ANCHOR OF ZENITH STATION',
-  blurb: 'Where the space elevator is tied to the ground: a ring of cargo yards and loading halls around an open shaft.',
+  blurb: 'Where the space elevator is tied to the ground: cargo yards and loading halls around an open shaft.',
   theme: 'tether', ceiling: Infinity, indoor: false, laneX: 34, voidR: 1, roofH: { 2: 6 },
   start: { gx: [8.5, 7.2, 9.7, 10.55], gy: 32.4, back: [[8.1, 33.5], [9.4, 33.5]] }, pen: [[5, 31, 11, 31], [11, 34, 11, 36]],
   banners: { y: 7, w: 10, h: 2.5, xs: [-18, 18] }, orbit: [78, 30],
   crane: [[17, 35.5, 26], [13.5, 26.5, 11]],
   hills: [{ name: 'Anchor Core', r: [17, 17, 22, 22] }, { name: 'West Hall', r: [6, 15, 10, 23] }, { name: 'East Hall', r: [29, 16, 33, 24] }, { name: 'South Yard', r: [16, 30, 25, 34] }, { name: 'North Yard', r: [14, 5, 23, 9] }],
+  // Walls follow the circles (their steps are cut at 45 degrees), the core and its columns are round, containers stay containers.
+  shape(b, { x, y, p, pick, next, alone, open, cutCorners }) {
+    const t = tetherPart(x, y), k = b.kind;
+    // How big a corner may be cut: none where the floor beside it is higher (it would leave a pit), little where it's lower (it stands on a plinth).
+    const f = (i, j) => MAP.T.b[j * MAP.w + i] - p.y, big = (sx, sz) => (Math.max(f(x + sx, y), f(x, y + sz)) > 0.05 ? 0 : Math.min(f(x + sx, y), f(x, y + sz)) < -0.05 ? 1.2 : 3), can = (sx, sz) => open(x + sx, y) && open(x, y + sz) && big(sx, sz) > 0;
+    if (k === 'H') { const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, c]) => next(a, c)).length, core = x > 18 && x < 21 && y > 18 && y < 21; if (core) b.slim = 1.3; cutCorners(b, core ? [3, 6] : [1.5, n ? 4 : 6], can); return true; }
+    if (t.kind === 'cargo') { b.bare = true; return true; }
+    if (t.kind === 'winch') { b.bare = true; cutCorners(b, [0.6, 1], (sx, sz) => open(x + sx, y) && open(x, y + sz)); return true; }
+    if (k === '#') {
+      if (t.low) b.maxy = p.y + 1.15;
+      const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, c]) => open(x + a, y + c)).length;
+      // A step in a curved wall: its whole corner goes. Ends of walls are round.
+      const step = [1, -1].some(i => [1, -1].some(j => can(i, j) && big(i, j) < 3));
+      if (sides === 2 && !step && [1, -1].some(i => [1, -1].some(j => can(i, j)))) b.slim = 0.72;
+      cutCorners(b, sides >= 3 ? [1.4, 4] : sides === 2 && !step ? [2.98, 1] : [1.2, 1], can); return true;
+    }
+    if (k === 'm' && alone && pick < 3) {   // a cable reel lying on its side
+      b.pod = b.reel = b.tank = true; b.cut = Array.from({ length: 16 }, (_, i) => { const a = (i + 0.5) / 16 * Math.PI * 2, nx = Math.cos(a), nz = Math.sin(a); return [nx, 0, nz, nx * p.x + nz * p.z + 1.2 * Math.cos(Math.PI / 16)]; }); return true;
+    }
+    if (k === 'c' && pick < 2) {   // a concrete barrier, narrower towards the top
+      const h = 1.05, base = 0.36, top = 0.16, l = Math.hypot(h, base - top); b.barrier = b.sloped = true; b.minz = p.z - base; b.maxz = p.z + base;
+      b.cut = [1, -1].map(s => [0, (base - top) / l, s * h / l, (s * p.z * h + base * h + (base - top) * p.y) / l]); return true;
+    }
+    return true;
+  },
   rows: [
     '~~~~~~~~~~~~~~~~########~~~~~~~~~~~~~~~~',
     '~~~~~~~~~~~~~##############~~~~~~~~~~~~~',
@@ -18,8 +58,8 @@ MAP_FILES.tether = {
     '~~~~~~~~##..c...#........c....##~~~~~~~~',
     '~~~~~~###......................###~~~~~~',
     '~~~~~##...#...m......#..m...#..b.##~~~~~',
-    '~~~~~#....#....##....#......#b.bb.#~~~~~',
-    '~~~~##..c.#....##..c.#..PP..#..b.b##~~~~',
+    '~~~~~#....#....HH....#......#b.bb.#~~~~~',
+    '~~~~##..c.#....HH..c.#..PP..#..b.b##~~~~',
     '~~~##...#........m.............b...##~~~',
     '~~~#....m.##.c...HHHH....c.###......#~~~',
     '~~##......#####..HHHH..###....m..c..##~~',
@@ -42,8 +82,8 @@ MAP_FILES.tether = {
     '~~##..c..m....###..HHHH..#####......##~~',
     '~~~#......###.c....HHHH...c.##.m....#~~~',
     '~~~##...a.............m........#...##~~~',
-    '~~~~##a.a..#..PP..#.c..##....#.c..##~~~~',
-    '~~~~~#.aa.a#......#....##....#....#~~~~~',
+    '~~~~##a.a..#..PP..#.c..HH....#.c..##~~~~',
+    '~~~~~#.aa.a#......#....HH....#....#~~~~~',
     '~~~~~##.a..#...m..#......m...#...##~~~~~',
     '~~~~~~###......................###~~~~~~',
     '~~~~~~~~##....c........#...c..##~~~~~~~~',
@@ -64,24 +104,24 @@ MAP_FILES.tether = {
     '........................................',
     '........................................',
     '........................................',
-    '...............vv....vv.................',
-    '...............1111111111...............',
-    '..............111111111111..............',
-    '.............111111111111111............',
-    '.............111111111111111............',
-    '...........>1111111111111111............',
-    '...........>1111111111111111............',
-    '...........11111111111111111<...........',
-    '...........11111111111111111<...........',
+    '..............1vv....vv11...............',
+    '.............11111111111111.............',
+    '............1111111111111111............',
+    '............1111111111111111............',
+    '............1111111111111111............',
     '...........>11111111111111111...........',
     '...........>11111111111111111...........',
-    '............1111111111111111<...........',
-    '............1111111111111111<...........',
-    '............111111111111111.............',
-    '............111111111111111.............',
-    '..............111111111111..............',
-    '...............1111111111...............',
-    '.................^^....^^...............',
+    '..........111111111111111111<...........',
+    '..........111111111111111111<...........',
+    '...........>111111111111111111..........',
+    '...........>111111111111111111..........',
+    '...........11111111111111111<...........',
+    '...........11111111111111111<...........',
+    '............1111111111111111............',
+    '............1111111111111111............',
+    '............1111111111111111............',
+    '.............11111111111111.............',
+    '...............11^^....^^1..............',
     '........................................',
     '........................................',
     '........................................',

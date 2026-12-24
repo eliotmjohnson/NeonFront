@@ -153,6 +153,7 @@ function* bakeGI(L, albedo, sunDir, skySun, probe) {
   if (FT) { for (let i = 0; i < W * H; i++) fd.set([MAP.rows[(i / W) | 0][i % W] === '~' ? MAP.low - 4 : FT.b[i], FT.sx[i], FT.sz[i], Math.min(FT.roof[i], 1e4)], i * 4); for (const b of BLOCKS) { md[(b.cy * W + b.cx) * 4 + 2] = b.maxy; U.uTop.value = Math.max(U.uTop.value, b.maxy + 0.1, FT.top + 0.1); } }
   GI.u.tFlr.value?.dispose(); { const t = GI.u.tFlr.value = new THREE.DataTexture(fd, W, H, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; }
   for (const b of BLOCKS) if (b.barrier) md[(b.cy * W + b.cx) * 4 + 1] = (b.maxz - b.minz) / 2;
+  for (const b of BLOCKS) if (b.slim) md[(b.cy * W + b.cx) * 4] = md[(b.cy * W + b.cx) * 4 + 1] = b.slim;   // set by a map's shape(): a block that loses so much that its new face lies deep inside the old box, where it would stay black
   U.tMap.value?.dispose(); const tm = U.tMap.value = new THREE.DataTexture(md, W, H, THREE.RGBAFormat, THREE.FloatType); tm.needsUpdate = true;
   U.uDim.value.set(W, H, MAP_DEF.indoor ? MAP.ceiling : 0); U.uN.value.set(NX, NZ, NY); U.uSunD.value.copy(sunDir); U.uSkySun.value.copy(skySun);
   U.uSunC.value.set(L.sun[0]).multiplyScalar(L.sun[1]); U.uSkyK.value = L.skyK ?? 1; U.uVoid.value.setRGB(...(L.void || [0.05, 0.02, 0.09])); U.uFill.value.setRGB(...(L.fill || [0, 0, 0])); U.uPlanet.value.set(...(L.planet || [0, 0, 0, 0])); U.uPlanetC.value.setRGB(...(L.planetC || [0, 0, 0]));

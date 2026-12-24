@@ -268,6 +268,7 @@ function buildArena(M = MAP, off = V3(), decor = false) {
   const T = 0.04;
   const strips = (x, y, z, h, isExposed) => {
     const B = M === MAP ? BLOCK_AT.get(y * M.w + x) : null, cut = (sx, sz) => B?.corners?.find(c => c.sx === sx && c.sz === sz)?.R || 0;
+    if (B && (B.bare || B.maxy < z)) return;   // a map's shape() can leave a block without strips, or make it lower than they are
     const arr = y < M.h / 2 ? nNorth : nSouth, p = M.toWorld(x, y).add(off);
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (!isExposed(M.at(x + dx, y + dy)) || x + dx < 0 || y + dy < 0 || x + dx >= M.w || y + dy >= M.h) continue;
@@ -644,6 +645,7 @@ const LOOKS = {
 // Maps with a theme of their own (02u_*.js) put it here. Everything is optional:
 //   look: a LOOKS entry (LOOKS.<theme> is used without it; one with `planet: true` gets Zenith's planet light) · sun: where the light comes from (a unit V3)
 //   sky: true keeps the dusk sky of the city maps · models(K, X, M): walls, cover, ledges and roofs, in place of the standard ones (02m_models.js)
+//   pod(K, X, b, theme): draws cover its shape() marked b.pod, in place of podParts
 //   scenery(): everything around the map, in place of the city · update(dt): moves things, every frame · signs(): in place of the standard team signs
 const themeNow = () => THEMES[MAP_DEF.theme] || null;
 const lookNow = () => LOOKS[themeNow()?.look || MAP_DEF.theme] || LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'];
