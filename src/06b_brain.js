@@ -108,7 +108,7 @@ Object.assign(Bot.prototype, {
   // ---------------------------------------------------------------- planning
   makePlan(why) {
     const T = gameTime, S = this.style, A = this.ab, hp = isHP() && HP.hills.length > 0;
-    const opts = [], add = (kind, w) => { if (w > 0) opts.push({ kind, w: w * (0.7 + Math.random() * 0.6) }); };
+    const opts = [], lean = this.P.planLean, add = (kind, w) => { if (w > 0) opts.push({ kind, w: w * (0.7 + Math.random() * 0.6) * (lean && lean[kind] !== undefined ? lean[kind] : 1) }); };   // planLean, leaveAt: only set by tests/brainduel.py
     if (hp) { add('hill', 0.45 + S.obj * 1.2); if (A.sense > 0.25) add('anchor', S.camp * 0.8 + S.hold * 0.2); }
     // The gun shapes the plan: short guns go looking for close fights, long ones for sightlines.
     const G = { smg: { push: 1.2, flank: 1.3, power: 0.3, perch: 0.6 }, shotgun: { push: 1.1, flank: 1.4, power: 0.15, perch: 0.3 }, lmg: { push: 0.6, flank: 0.4, power: 1.5, perch: 0.9 }, sniper: { push: 0.35, flank: 0.5, power: 2.1, perch: 1.5 } }[this.weapons[0].cat] || { push: 1, flank: 1, power: 1, perch: 1 };
@@ -395,6 +395,8 @@ Object.assign(Bot.prototype, {
     const main = this.weapons[0], E0 = this.eng;
     if (E0 && this.cur === 0 && !E0.gunCheck && ((main.cat === 'sniper' && d < (main.mode === 'bolt' ? 9 : 5)) || (closeOnly(main) && d > main.reach * 1.25 && E0.outChecked))) { E0.gunCheck = true; if (chance(lerp(0.2, 0.9, A.sense))) this.swapTo(1, main.cat === 'sniper' ? 'rushed' : 'too-far'); }
     else if (this.cur === 1 && closeOnly(main) && d < (main.dual ? 12 : 8) && this.ammo[0].mag) this.swapTo(0, 'close-enough');
+    if (this.fightSense(T, nt, d)) return;   // the learned second opinion (06f_fightsense.js)
+    const stay = this.eng && this.eng.sense && this.eng.sense.arm === 1;
     // Getting out: badly hurt and still taking hits, or reloading with them far enough away. Smarter players do it
     // earlier; reckless ones stay in and trade.
     const taking = T - this.lastDamage < 1.2, low = this.health < lerp(25, 55, A.sense) * (1.25 - aggroNow(this) * 0.9);
@@ -403,13 +405,13 @@ Object.assign(Bot.prototype, {
     // first, or is winning, commits and holds the trigger until the kill.
     const E = this.eng;
     let bail = false;
-    if (E && E.theyFirst && !E.bailChecked && d > 7 && taking && (E.hp0 - this.health) > E.dealt + 30) {
+    if (E && !stay && E.theyFirst && !E.bailChecked && d > 7 && taking && (E.hp0 - this.health) > E.dealt + 30) {
       E.bailChecked = true; bail = chance(A.sense * (1.2 - aggroNow(this)) * 0.8);
       if (bail) botAct('back-off', 'losing');
     }
     const w = this.weapon, short = w.ideal < 10, out = d > w.reach * 1.25, eyed = nt.target === this || taking; let waitFor = false;   // eyed: they're on to me
     if (E && !bail && out && short && !E.outChecked && eyed) { E.outChecked = true; bail = chance(A.sense * (closeOnly(w) ? 1.3 : 0.7)); waitFor = bail; if (bail) botAct('back-off', 'out-ranged'); }   // an SMG or shotgun in someone else's long fight: break it off and come back closer
-    if ((bail || (low && taking) || (this.reloading && d > 10 && A.sense > 0.45)) && T >= this.nextCoverTry) {
+    if (!stay && (bail || (low && taking) || (this.reloading && d > 10 && A.sense > 0.45)) && T >= this.nextCoverTry) {
       this.nextCoverTry = T + 2.5;
       const c = this.findCover(nt.pos);
       if (c) { this.cover = c; this.pathTo(c); this.state = 'cover'; this.coverStart = T; this.coverUntil = T + 4; this.lieInWait = waitFor ? T + rand(1.8, 3.4) : 0;   // out of range: let them come to me, round the corner
@@ -434,7 +436,7 @@ Object.assign(Bot.prototype, {
     }
   },
   targetGone(T, killed) {
-    const was = this.target, wasFiring = this.firing; this.target = null; this.eng = null; this.firing = false; this.burstLeft = 0; this.fightPos = null;
+    const was = this.target, wasFiring = this.firing; this.target = null; this.engWas = this.eng; this.eng = null; this.firing = false; this.burstLeft = 0; this.fightPos = null;
     // Someone firing at a target that ducks out of sight keeps shooting where it was until they notice (dead
     // targets: the kill is obvious sooner).
     this.sprayUntil = wasFiring && was ? T + Math.max(0.08, this.ab.react * (killed || was.dead ? 0.35 : 0.7)) : 0;
@@ -462,6 +464,7 @@ Object.assign(Bot.prototype, {
   // players chase too far), when a teammate is close or when they were running away.
   decideSearch(T) {
     const L = this.lastSeen, S = this.style, A = this.ab; if (!L || T - L.t > 1.5) return;
+    if (this.searchSense(T)) return;
     let p = S.hold - (aggroNow(this) - S.aggro);
     if (this.health < 60) p += 0.3;
     if (L.shooting) p += 0.15;

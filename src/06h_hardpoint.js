@@ -160,7 +160,7 @@ function hpObjective(bot) {
   if (nx && cur && bot.ab.sense > 0.3) {   // weaker players don't rotate early; they move when the hill does
     const lead = game.scores[bot.team] - game.scores[1 - bot.team];
     const enemyHolds = HP.owner === 1 - bot.team;
-    if (bot.rotating === nx || !onCur || HP.left < (lead > 20 ? 2 : 4) || (enemyHolds && HP.left < 8)) { hill = nx; bot.rotating = nx; }   // rotate early
+    if (bot.rotating === nx || !onCur || HP.left < (bot.P.leaveAt ?? (lead > 20 ? 2 : 4)) || (enemyHolds && HP.left < 8)) { hill = nx; bot.rotating = nx; }   // rotate early
   }
   if (hill !== nx) bot.rotating = null;
   // Don't trickle into a held hill one at a time: outside an enemy-held hill with no teammate nearby, wait a few
