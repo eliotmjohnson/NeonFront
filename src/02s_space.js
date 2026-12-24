@@ -311,7 +311,7 @@ function updateSpace(dt) {
   else if (u < S.warp + S.cruise) z = lerp(S.from, S.to, (u - S.warp) / S.cruise);
   else if (u < S.warp * 2 + S.cruise) { const k = (u - S.warp - S.cruise) / S.warp; z = S.to + 2300 * k * k * k; stretch = 1 + 5 * k * k; }
   else { vis = false; z = 0; }
-  const yaw = 0.42; space.ship.visible = vis; space.ship.rotation.set(0, yaw + Math.PI, Math.sin(t * 0.07) * 0.02); space.ship.scale.set(1, 1, stretch);
+  const yaw = 0.42; space.ship.visible = vis && !themeNow()?.aboard; space.ship.rotation.set(0, yaw + Math.PI, Math.sin(t * 0.07) * 0.02); space.ship.scale.set(1, 1, stretch);
   space.ship.position.set(Math.sin(yaw) * z, S.y + Math.sin(t * 0.11) * 1.5, Math.cos(yaw) * z);
   space.escorts.forEach((e, i) => { e.position.y += Math.sin(t * 0.09 + i * 2) * 0.4 * dt; });
   // Fighter squads: a fast pass on a gentle curve, then a pause, then another from a new direction.

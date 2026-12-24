@@ -103,7 +103,7 @@ MAP_FILES.dreadnought = {
     '2222222223333333332222222222',
     '2222222223333333332222222222',
     '2222222223333333332222222222',
-    '2251155555335533555115511522',
+    '5551155555335533555115511555',
     '...5555555555555555555555...',
     '...5555555555555555555555...',
     '......5555555555555555555...',
@@ -116,7 +116,7 @@ MAP_FILES.dreadnought = {
     '...5555555555555555555......',
     '...5555555555555555555555...',
     '...5555555555555555555555...',
-    '2251155115553355335555511522',
+    '5551155115553355335555511555',
     '2222222222333333333222222222',
     '2222222222333333333222222222',
     '2222222222333333333222222222',
@@ -130,4 +130,32 @@ MAP_FILES.dreadnought = {
     '2222222222222233333333333111',
     '2222222222222333333333333111',
   ],
+};
+// Parked fighters: the cell of the cockpit, and which way (x) the nose points.
+const DN_SHIP = [[20, 16, 1], [7, 21, -1]];
+MAP_FILES.dreadnought.corners = { H: [1.0, 1], P: [0.55, 1], '#': [0.9, 1], end: [1.1, 1], m: [0.703, 1] };
+// Half turn of a cell; every shape is decided for the north one and turned.
+const dnTwin = (x, y) => (y * 28 + x < 14 * 38 ? [x, y, 1] : [27 - x, 37 - y, -1]);
+MAP_FILES.dreadnought.shape = (b, { Q, x, y, p, alone, open, cutCorners }) => {
+  const k = b.kind, T = MAP.T, i = y * MAP.w + x, S = Math.SQRT1_2;
+  for (const [cx, cy, d] of DN_SHIP) if (Math.abs(x - cx) <= 1 && Math.abs(y - cy) <= 1 && (k === 'P' || k === 'm')) {   // a fighter in its cradle: cockpit, engine, nose and two swept wings
+    const f = (x - cx) * d, z = p.z, X = p.x; Object.assign(b, { minx: X - 1.5, maxx: X + 1.5, minz: z - 1.5, maxz: z + 1.5, craft: true, pod: true });
+    if (k === 'P') { const e = 0.6; b.cut = [1, -1].map(s => [0, S, s * S, (s * z + 1.5 + b.maxy - e) * S]); if (f === -1) { const l = Math.hypot(0.5, 1); b.cut.push([-d * 0.5 / l, 1 / l, 0, (-d * 0.5 * (X - d * 1.5) + p.y + 2.15) / l]); } return true; }
+    if (f === 1) { b.maxy = p.y + 1.75; cutCorners(b, [1.25, 1], sx => sx === d); const l = Math.hypot(0.2, 1); b.cut.push([d * 0.2 / l, 1 / l, 0, (d * 0.2 * (X - d * 1.5) + p.y + 1.85) / l]); return true; }
+    b.maxy = p.y + 1.3; const o = Math.sign(y - cy); cutCorners(b, [1.5, 1], (sx, sz) => sx === d && sz === o); return true;
+  }
+  // Walls and pillars: corners cut at 45 degrees like ship armour, but only where floor and roof are the same all round (a cut corner is open space).
+  if (k === '#' || k === 'H' || k === 'P') {
+    const same = (a, c) => { const j = (y + c) * MAP.w + x + a; return T.roof[j] === T.roof[i] && T.b[j] === T.b[i] && !T.sx[j] && !T.sz[j]; };
+    const ends = k === '#' && [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, c]) => open(x + a, y + c)).length >= 3;
+    cutCorners(b, ends ? Q.end : Q[k], (sx, sz) => x + sx >= 0 && x + sx < MAP.w && y + sz >= 0 && y + sz < MAP.h && open(x + sx, y) && open(x, y + sz) && (k === 'P' || (same(sx, 0) && same(0, sz) && same(sx, sz)))); return true;
+  }
+  const [tx, ty, turn] = dnTwin(x, y);
+  if (k === 'c' && ty < 7 && tx > 3 && tx < 14) {   // the bridge and the reactor room
+    b.pod = true; if (ty === 4) { b.table = true; return true; }
+    const n = [0, 0.94, turn * 0.342]; b.con = turn; b.sloped = true; b.cut = [[...n, n[1] * (b.maxy - 0.36) + n[2] * (p.z + turn * 0.825)]]; return true;   // a console: the screen side slopes down towards whoever stands at it
+  }
+  if (k === 'c' && ty > 8 && tx > 9 && tx < 16) { const e = SLOPE; b.pod = b.sloped = true; b.cut = [[1, 0, b.maxx], [-1, 0, -b.minx], [0, 1, b.maxz], [0, -1, -b.minz]].map(([nx, nz, d]) => [nx * S, S, nz * S, (d + b.maxy - e) * S]); return true; }   // armoured cases on the control decks
+  if (k === 'm' && (ty > 12 || (ty < 7 && tx < 14)) && alone) { b.pod = true; cutCorners(b, Q.m, () => true); return true; }   // eight-sided cells
+  return true;
 };
