@@ -83,8 +83,7 @@ Object.assign(Bot.prototype, {
       }
     }
     this.wantReload = !nt && this.mag.mag < this.weapon.mag * (this.ab.sense > 0.5 ? 0.6 : 0.75) * (this.weapon.mag > 60 ? 0.6 : 1) && (this.ab.sense < 0.4 || !this.myKnown(2).some(k => k.p.distanceTo(this.pos) < 22) || this.state === 'cover');
-    // The Ember cools by itself: only worth venting (they can hear it) when it's really hot, and good players get out of sight first.
-    if (this.weapon.heat && this.wantReload && this.mag.mag > this.weapon.mag * lerp(0.7, 0.45, this.ab.sense)) this.wantReload = false;
+    if (this.weapon.heat) this.wantReload = false;   // the Ember has no reload: it cools whenever they aren't firing
     if (nt) {
       this.lastKnown.copy(nt.pos); this.lastKnownT = T; this.shareIntel(nt.pos); noteEnemy(this.team, nt); this.know(nt, nt.pos);
       const shooting = T - (nt.lastFire ?? -9) < 1 && this.lastAttacker === nt && T - this.lastDamage < 2;

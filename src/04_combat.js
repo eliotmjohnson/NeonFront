@@ -69,7 +69,7 @@ class Combatant {
 
   startReload() {
     if (this.dead || this.reloading) return;
-    const a = this.mag; if (a.mag >= this.weapon.mag || a.reserve <= 0) return;
+    const a = this.mag; if (a.mag >= this.weapon.mag || a.reserve <= 0 || (this.weapon.heat && a.mag > 0)) return;   // the Ember has no reload, it only locks
     this.reloading = true; this.reloadStart = gameTime; this.reloadEnd = gameTime + this.weapon.reload;
     if (this.weapon.heat) { this.startVent(); return; }
     this.isPlayer ? play2D('reload') : playAt('reload', this.pos, 1, rand(0.96, 1.04), 30, { threat: this.team !== viewTeam() });
@@ -81,20 +81,20 @@ class Combatant {
     this.onSwitch?.();
   }
 
-  // Guns that run on heat: `mag` counts down as the heat goes up, in fractions while it cools. At 0 it's overheated: `over` is when it may
-  // fire again, whatever you do meanwhile (put away, it cools off by itself). Venting early lets the heat out bit by bit, so you can stop halfway.
+  // Guns that run on heat: `mag` counts down as the heat goes up, in fractions while it cools. There's no reload (Eliot): it cools by itself as soon as you
+  // stop firing. At 0 it's overheated and locks: `over` is when it may fire again, whatever you do meanwhile (put away, it cools off by itself).
   tickHeat() {
     const T = gameTime, dt = clamp(T - (this.heatT ?? T), 0, 0.1); this.heatT = T;
     for (let i = 0; i < this.weapons.length; i++) {
       const w = this.weapons[i], a = this.ammo[i]; if (!w.heat) continue;
       if (a.over) { if (T >= a.over && !(i === this.cur && this.reloading)) { a.over = 0; a.mag = w.mag; } continue; }
-      if (a.mag > 0 && T > (a.coolAt || 0)) a.mag = Math.min(w.mag, a.mag + dt * w.mag / (i === this.cur && this.reloading ? w.reload * 0.85 : w.coolT));
+      if (a.mag > 0 && T > (a.coolAt || 0)) a.mag = Math.min(w.mag, a.mag + dt * w.mag / w.coolT);
     }
   }
-  startVent() {   // reloadStart is set; overheated or by choice
-    const w = this.weapon, a = this.mag; if (a.mag <= 0 && !a.over) a.over = gameTime + w.empty;
-    this.reloadEnd = a.over ? Math.max(a.over, gameTime + 0.35) : gameTime + w.reload; a.coolAt = gameTime + 0.1;
-    const s = a.over ? 'overheat' : 'vent'; this.isPlayer ? play2D(s) : playAt(s, this.muzzlePos(), 1, rand(0.96, 1.04), 40, { threat: this.team !== viewTeam() });
+  startVent() {   // it has locked itself (reloadStart is set)
+    const w = this.weapon, a = this.mag; if (!a.over) a.over = gameTime + w.empty;
+    this.reloadEnd = Math.max(a.over, gameTime + 0.35);
+    this.isPlayer ? play2D('overheat') : playAt('overheat', this.muzzlePos(), 1, rand(0.96, 1.04), 40, { threat: this.team !== viewTeam() });
   }
   heatA() { const w = this.weapon, a = this.mag; return !w || !w.heat ? 0 : a.over ? clamp((a.over - gameTime) / w.empty, 0, 1) : clamp(1 - a.mag / w.mag, 0, 1); }
   venting() { return this.reloading && !!this.weapon.heat; }

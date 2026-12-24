@@ -18,7 +18,17 @@ def build():
     a = git('src/03_audio.js'); a = a[a.index('const SAMPLE_GAIN'):a.index('function initAudio')]
     old = 'const OLD = (() => {\n' + git('src/00_sfx.js') + a + '\nreturn { SOUNDS, SFX_DATA, SAMPLE_GAIN, PEAKS, SR };\n})();\n'
     audio = src('03_audio.js'); audio = audio[:audio.index('// =====================================================================  menu music')]
-    stubs = "const camera = new THREE.PerspectiveCamera(), player = { team: 0 }, game = { state: 'play' }, viewTeam = () => 0;\n" + ('' if 'let gameTime' in core else 'let gameTime = 0;\n')
+    # the maps with files of their own keep their echo in their looks (THEMES.<id>.room): only that part is needed here
+    rooms = []
+    for f in sorted(glob.glob(os.path.join(ROOT, 'src/02u_*.js'))):
+        t = open(f).read(); i = t.find('  room: {')
+        if i < 0: continue
+        j = k = t.index('{', i); n = 0
+        while True:
+            n += (t[k] == '{') - (t[k] == '}'); k += 1
+            if n == 0: break
+        rooms.append(f"THEMES.{os.path.basename(f)[4:-3]} = {{ room: {t[j:k]} }};")
+    stubs = '\n'.join(rooms) + "\nconst themeNow = () => THEMES[MAP_DEF.theme] || null;\n" + "const camera = new THREE.PerspectiveCamera(), player = { team: 0 }, game = { state: 'play' }, viewTeam = () => 0;\n" + ('' if 'let gameTime' in core else 'let gameTime = 0;\n')
     js = '\n'.join([maps, core, stubs, src('00_sfx.js'), audio, old, open(os.path.join(ROOT, 'tools/sfx_alts.js')).read(), open(os.path.join(ROOT, 'tools/sounds.js')).read()])
     return open(os.path.join(ROOT, 'tools/sounds.html')).read().replace('<!--SCRIPT-->', '<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@%s/build/three.module.js"}}</script>\n<script type="module">\nimport * as THREE from \'three\';\n{\n%s\n}\n</script>' % (THREE, js))
 

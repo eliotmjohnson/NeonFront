@@ -79,7 +79,7 @@ function ucMat() {
     tile: [0xdfe9ee, 0xeed6e2, 0xdcd6f0].map(c => std({ ...tile, metalness: 1, roughness: 0.42, color: c }, { paint: 'wall', scan: 'floor' })),
     tin: [0x9c9cc4, 0x6fa6b8, 0xb87a9c, 0x7c7690].map(c => std({ ...tin, metalness: 1, roughness: 0.75, color: c }, { paint: 'plat', turn: 'mirror' })),
     upper: [0xc0c2d2, 0xb6aec4, 0xa8bac6, 0xc6bac0].map(c => std({ map: up.map, emissiveMap: up.lit, emissive: 0xffffff, emissiveIntensity: 0.9, metalness: 0, roughness: 0.75, color: c }, { paint: 'wall', scan: 'floor' })),
-    glass: std({ color: 0x141826, metalness: 0.55, roughness: 0.1, envMapIntensity: 1.3 }), cloth: [0xff6fae, 0x62d6ff, 0xa98aff].map(c => std({ map: cloth, color: c, metalness: 0, roughness: 0.8, side: THREE.DoubleSide })), leaf: std({ color: 0x27452f, metalness: 0, roughness: 0.7, side: THREE.DoubleSide }), soil: std({ color: 0x17130f, metalness: 0, roughness: 1 }), ceil: std({ color: 0x767890, metalness: 0.2, roughness: 0.7 }) };
+    glass: std({ color: 0x141826, metalness: 0.55, roughness: 0.1, envMapIntensity: 1.3 }), cloth: [0xff6fae, 0x62d6ff, 0xa98aff].map(c => std({ map: cloth, color: c, metalness: 0, roughness: 0.8, side: THREE.DoubleSide })), leaf: std({ color: 0x27452f, metalness: 0, roughness: 0.7, side: THREE.DoubleSide }), soil: std({ color: 0x17130f, metalness: 0, roughness: 1 }), ceil: layer(std({ color: 0x767890, metalness: 0.2, roughness: 0.7 }), -3) };
   out.street = giLit(worn(new THREE.MeshStandardMaterial({ ...street, metalness: 1, roughness: 0.95 }), { paint: 'deck', turn: 'any', scan: 'floor' }), { world: true, floor: true }); ucFloor(out.street);
   out.atlas = ucAtlas(); return ucMat.m = out;
 }
@@ -391,8 +391,9 @@ function ucSteam(M) {
 }
 // Rain: one draw call. Drops live in a box that travels with the camera; each asks the map whether there's open sky over it and how high the ground is.
 // The last third are splashes, small rings that open and fade on the ground.
+const UC_DROPS = { ultra: 2400, high: 1900, medium: 1300, low: 800 };   // it should be felt, not watched (Eliot): few, faint, and none right in front of your eyes
 function ucRain() {
-  const n = PHONE ? 900 : { ultra: 4200, high: 3200, medium: 2200, low: 1200 }[settings.quality] || 2200, r = seeded(5), a = new Float32Array(4200 * 4), g = new THREE.InstancedBufferGeometry(); for (let i = 0; i < a.length; i += 4) { a[i] = r(); a[i + 1] = r(); a[i + 2] = r(); a[i + 3] = (i / 4) % 3 === 2 ? 1 + r() : r() * 0.99; }
+  const n = PHONE ? 600 : UC_DROPS[settings.quality] || 1300, r = seeded(5), a = new Float32Array(4200 * 4), g = new THREE.InstancedBufferGeometry(); for (let i = 0; i < a.length; i += 4) { a[i] = r(); a[i + 1] = r(); a[i + 2] = r(); a[i + 3] = (i / 4) % 3 === 2 ? 1 + r() : r() * 0.99; }
   g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aS', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n;
   const mat = ucRain.m ||= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: UC_T, uDim: { value: new THREE.Vector2() }, ...GI.u },
     vertexShader: `attribute vec4 aS; uniform float uT; uniform vec2 uDim; uniform highp sampler2D tFlr; varying float vA, vK; varying vec2 vU; varying vec3 vL; ${GI_GLSL}
@@ -403,10 +404,10 @@ function ucRain() {
           vec3 B = vec3(22.0, 13.0, 22.0); float s = 11.0 + aS.w * 3.0; p = aS.xyz * B; p.y -= uT * s; p.x += uT * 0.7; p = mod(p - E + B * 0.5, B) + E - B * 0.5; vec4 f = cell(p.xz);
           if ((f.w < 1e3 && p.y < f.w + 0.6) || p.y < f.x) return;
           vec4 mv = viewMatrix * vec4(p, 1.0); float d = -mv.z; if (d < 0.6) return; vec3 ax = normalize(mat3(viewMatrix) * vec3(-0.06, 1.0, 0.0)), sd = normalize(cross(ax, normalize(mv.xyz))); float px = 1.7 * d / (projectionMatrix[1][1] * 900.0), w = max(0.0035, px);
-          mv.xyz += ax * vU.y * (0.34 + 0.2 * aS.w) + sd * vU.x * w; gl_Position = projectionMatrix * mv; vA = 0.34 * min(1.0, 0.007 / w) * smoothstep(0.6, 1.6, d) * smoothstep(11.0, 7.0, d);
+          mv.xyz += ax * vU.y * (0.34 + 0.2 * aS.w) + sd * vU.x * w; gl_Position = projectionMatrix * mv; vA = 0.19 * min(1.0, 0.006 / w) * smoothstep(1.4, 4.0, d) * smoothstep(11.0, 7.0, d);
         } else {
           float k = uT * 2.6 + aS.w * 9.0, i = floor(k), a = fract(k); vec2 h = fract(aS.xz + i * vec2(0.618, 0.755)) * 18.0; h = mod(h - E.xz + 9.0, 18.0) + E.xz - 9.0; vec4 f = cell(h); if (f.w < 1e3 || abs(f.y) + abs(f.z) > 0.01) return;
-          p = vec3(h.x, f.x + 0.02, h.y); vec4 mv = viewMatrix * vec4(p, 1.0); if (-mv.z < 0.5) return; float R = 0.012 + 0.03 * a; mv.xy += vec2(vU.x * 2.0 * R, vU.y * 0.05 * sin(a * 3.1416)); gl_Position = projectionMatrix * mv; vA = 0.3 * (1.0 - a) * smoothstep(8.0, 3.0, -mv.z);
+          p = vec3(h.x, f.x + 0.02, h.y); vec4 mv = viewMatrix * vec4(p, 1.0); if (-mv.z < 0.5) return; float R = 0.012 + 0.03 * a; mv.xy += vec2(vU.x * 2.0 * R, vU.y * 0.05 * sin(a * 3.1416)); gl_Position = projectionMatrix * mv; vA = 0.2 * (1.0 - a) * smoothstep(8.0, 3.0, -mv.z);
         }
         vec4 r, g, b; giAt(p, r, g, b); vL = min(vec3(r.x, g.x, b.x) * 1.3 + vec3(0.10, 0.11, 0.17), vec3(1.4));
       }`,
@@ -438,7 +439,7 @@ function ucSigns() {
 }
 THEMES.undercity = {
   look: 'undercity', plain: true, sun: V3(0.24, 0.93, 0.28).normalize(), sky: false, models: ucModels, pod(K, X, b) { const was = MODEL.chunk; MODEL.chunk = 48; try { ucPod(K, X, b); } finally { MODEL.chunk = was; } }, signs: ucSigns, scenery: ucScenery,
-  update(dt) { UC_T.value = (UC_T.value + dt) % 3600; if (ucFish.mesh) ucFish.mesh.rotation.y += dt * 0.35; if (ucRain.mesh && ucRain.q !== settings.quality && !PHONE) { ucRain.q = settings.quality; ucRain.mesh.geometry.instanceCount = { ultra: 4200, high: 3200, medium: 2200, low: 1200 }[settings.quality] || 2200; } },
+  update(dt) { UC_T.value = (UC_T.value + dt) % 3600; if (ucFish.mesh) ucFish.mesh.rotation.y += dt * 0.35; if (ucRain.mesh && ucRain.q !== settings.quality && !PHONE) { ucRain.q = settings.quality; ucRain.mesh.geometry.instanceCount = UC_DROPS[settings.quality] || 1300; } },
   // Hard walls close on both sides: quick, hard slaps in the street, then a short roll up between the houses; shops are small and tight.
   room: { level: 0.75, slap: 1.1, slapHz: 3600,
     tight: { len: 0.34, low: 0.3, high: 0.26, pre: 0.002, seed: 71, early: [[0.004, 1.2], [0.008, 1.1], [0.013, 0.8], [0.02, 0.5]] },

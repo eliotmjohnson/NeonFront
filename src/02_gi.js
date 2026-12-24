@@ -206,6 +206,8 @@ function giLit(mat, { world = false, gun = false, floor = false, strip = null, s
       mat4 gM = uGIm * modelMatrix; vGP = (gM * gP).xyz; vGN = mat3(gM) * gN; }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       ${world ? '' : 'varying vec3 vGP; varying vec3 vGN; uniform mat4 uGIm;'} uniform vec4 uGIp0, uGIp1, uGIp2; uniform vec3 uStripN, uStripS; uniform sampler2D tFloorL; uniform vec2 uFloorS; ${gun ? 'uniform float uShow;' : ''} ${soldier ? 'uniform float uSold;' : ''} ${GI_GLSL}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec3 nX = dFdx(normal), nY = dFdy(normal); roughnessFactor = sqrt(min(1.0, roughnessFactor * roughnessFactor + min(0.2, 0.35 * (dot(nX, nX) + dot(nY, nY))))); }   // bumps too fine to see blur the shine, or it sparkles`)
       .replace('#include <lights_fragment_maps>', `{
         vec3 gG = normalize(${N}), gW = inverseTransformDirection(geometryNormal, viewMatrix), gV = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
         ${gun ? 'gW = mat3(uGIm) * gW; gV = mat3(uGIm) * gV;' : ''}

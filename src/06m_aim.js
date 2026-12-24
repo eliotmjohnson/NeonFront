@@ -185,11 +185,13 @@ Object.assign(Bot.prototype, {
     if (!e || !E || E.e !== e || e.dead || T < E.react || E.mode === 'react') { this.burstLeft = 0; this.firing = false; return; }
     const d = e.pos.distanceTo(this.pos);
     if (d < 1.7 && E.knife) { const R = this.tryMelee(); if (R && R.hit) this.noteHit(R, false); return; }
-    // The Ember nearly at its limit: disciplined players let go in time and vent, or draw the pistol up close, unless one more burst wins it.
-    // The rest hold on until it locks. Decided once per fight, by the heat they see and the hits they've landed.
+    // The Ember nearly at its limit: disciplined players let go in time, for the pistol up close or a second or so of cooling, unless one more burst wins it.
+    // The rest hold on until it locks. Decided by the heat they see and the hits they've landed, once each time it gets that hot.
+    if (w.heat && this.mag.mag > w.mag * 0.4) E.hot = undefined;
     if (w.heat && !this.reloading && this.mag.mag > 0 && this.mag.mag <= lerp(2, 5, A.discipline) && 100 - E.dealt > w.dmg * 2 && E.hot === undefined) {
-      E.hot = chance(A.discipline * 1.05); if (E.hot) { if (d < 14 && chance(A.sense) && this.swapTo(1, 'too-hot')) return; this.startReload(); botAct('vent', 'before-it-locks'); this.firing = false; return; }
+      E.hot = chance(A.discipline * 1.05); if (E.hot) { if (d < 14 && chance(A.sense) && this.swapTo(1, 'too-hot')) return; this.coolTo = w.mag * lerp(0.35, 0.6, A.sense); botAct('cool', 'before-it-locks'); }
     }
+    if (w.heat && E.hot && this.coolTo && this.mag.mag > 0) { if (this.mag.mag < this.coolTo) { this.firing = false; return; } this.coolTo = 0; E.hot = undefined; }
     // Dry in the middle of a fight: the pistol is faster than any reload. Weaker players just reload.
     if (this.mag.mag === 0 && this.cur === 0 && d < 20 && !E.dryCheck) { E.dryCheck = true; if (chance(lerp(0.15, 0.95, A.sense)) && this.swapTo(1, 'empty-in-fight')) return; }
     if (this.mag.mag === 0) { if (!this.reloading) this.startReload(); this.firing = false; return; }

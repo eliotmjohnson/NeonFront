@@ -90,7 +90,7 @@ function pollPad(dt) {
   const curve = m > 0 ? Math.pow(m, 1.8) / m : 0;
   PAD.boostT = m > 0.92 ? Math.min(0.5, PAD.boostT + dt) : 0;
   const ads = player.ads || 0;
-  const rate = 3.1 * settings.padSens * lerp(1, 0.5 * (settings.padAdsSens ?? 1), player.weapon?.dual ? 0 : ads) * (1 + 0.6 * smooth01(PAD.boostT / 0.5));
+  const rate = 3.1 * settings.padSens * lerp(1, 0.5 * (settings.padAdsSens ?? 1), ads) * (1 + 0.6 * smooth01(PAD.boostT / 0.5));
   let lx = PAD.rx * curve * rate, ly = PAD.ry * curve * rate;
   const aa = settings.aimAssist && !player.dead ? aimAssistFor(player) : null;
   if (aa) {
@@ -163,6 +163,7 @@ addEventListener('keydown', e => {
   else { navMove(dir === 'l' ? -1 : dir === 'r' ? 1 : 0, dir === 'u' ? -1 : dir === 'd' ? 1 : 0); uiBlip(NAV.el !== prev ? 'move' : 'bump'); }
 });
 function clearNavFocus() { if (NAV.el) setNavFocus(null); NAV.screen = ''; }
+const navRow = el => (el.id === 'lback' ? el.closest('.bar') : navBox(el));   // the loadout's Done counts as wide as its bar: down from any gun gets there
 function navMove(dx, dy) {
   const items = navItems(); if (!items.length) return;
   if (!NAV.el || !items.includes(NAV.el)) return setNavFocus(items[0]);
@@ -174,11 +175,11 @@ function navMove(dx, dy) {
     if (first >= 0 && (dy < 0 ? i === first : !inSet(NAV.el))) { const to = dy < 0 ? items.find(e => !inSet(e)) : items[first]; if (to) setNavFocus(to); return; }
     if (nxt && (inSet(NAV.el) || inSet(nxt))) return setNavFocus(nxt);
   }
-  const a = navBox(NAV.el).getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  const a = navRow(NAV.el).getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
   let best = null, bs = Infinity, far = null, fs = Infinity;   // far: where you come out when there's nothing further this way (menus always go round)
   for (const el of items) {
     if (el === NAV.el || navBox(el) === navBox(NAV.el)) continue;
-    const b = navBox(el).getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
+    const b = navRow(el).getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
     // Across: how far the leading edges are apart, so a column of left-aligned items lines up.
     const along = (bx - ax) * dx + (by - ay) * dy, across = dx ? Math.abs(b.top - a.top) : Math.abs(b.left - a.left);
     // Prefer things lined up with the current item (overlapping on the cross axis), then the closest.

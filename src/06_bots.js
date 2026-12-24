@@ -503,7 +503,7 @@ class Bot extends Combatant {
     this.gunHands(T, dt);
     this.trigger(T, dt);
     // Reload during lulls (when: 06b_brain.js decides; an empty mag always).
-    if (!this.reloading && this.mag.mag < this.weapon.mag && (this.mag.mag === 0 || (!this.target && this.wantReload))) { if (this.weapon.heat) botAct('vent', this.mag.mag === 0 ? 'locked' : this.state === 'cover' ? 'in-cover' : 'lull'); this.startReload(); }
+    if (!this.reloading && this.mag.mag < this.weapon.mag && (this.mag.mag === 0 || (!this.target && this.wantReload))) { if (this.weapon.heat) botAct('vent', 'locked'); this.startReload(); }
     this.syncModel(dt);
   }
   // Your speeds and acceleration: sprint 8.2 (forward only, not aiming, not right after firing), walk 5.2, aiming 3.2,

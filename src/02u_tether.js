@@ -8,7 +8,7 @@ GLOSS.tether = 0.7; GRADES.tether = { ...GRADES.skydock }; CORNERS.tether = { H:
 function tetherMat() {
   return tetherMat.m ||= (() => {
     const own = (color, metalness, roughness, scan) => giLit(worn(new THREE.MeshStandardMaterial({ color, metalness, roughness }), { scan }), { world: true }), still = (color, metalness, roughness) => giLit(new THREE.MeshStandardMaterial({ color, metalness, roughness, normalMap: MODEL_MAPS.s_steel_n, normalScale: new THREE.Vector2(0.4, 0.4) }), { off: 0.2 });
-    return { con: own(0x6c6b84, 0, 0.82, 'floor'), plate: own(0x4d5376, 0.55, 0.5, 'steel'), pale: own(0x8a8da8, 0.6, 0.42, 'steel'), dark: own(0x23242f, 0.5, 0.55, 'steel'), warn: own(0xb0641e, 0.3, 0.55, 'steel'),
+    return { con: own(0x6c6b84, 0, 0.82, 'floor'), plate: layer(own(0x4d5376, 0.55, 0.5, 'steel'), 2), pale: layer(own(0x8a8da8, 0.6, 0.42, 'steel'), 4), dark: layer(own(0x23242f, 0.5, 0.55, 'steel'), 3), warn: own(0xb0641e, 0.3, 0.55, 'steel'),
       box: [0, 1, 2, 3, 4].map(i => giLit(worn(new THREE.MeshStandardMaterial({ ...SURF.cover, metalness: 1, roughness: 1 }), { paint: 'tether' + i }), { world: true })),
       far: own(0x555b80, 0.5, 0.52, 'steel'), farDark: own(0x2a2b38, 0.5, 0.58, 'steel'), farPale: own(0x8f92ac, 0.65, 0.42, 'steel'), farWarn: own(0xb5641c, 0.3, 0.55, 'steel'), car: still(0x4a4f6c, 0.6, 0.45), carPale: still(0x8d90a8, 0.7, 0.4), coil: still(0x34343f, 0.35, 0.6), rope: still(0x565a70, 0.7, 0.45),
       cyan: neonMat(NEON.cyan, 3.2), violet: neonMat(NEON.violet, 4), pink: neonMat(NEON.red, 2.6), amber: neonMat(NEON.orange, 3), lamp: neonMat(new THREE.Color(0.86, 0.84, 1), 4.2), office: neonMat(new THREE.Color(1, 0.62, 0.42), 1.5), officeB: neonMat(new THREE.Color(0.35, 0.75, 1), 1.2) };
@@ -59,7 +59,7 @@ function anchorWall(K, X, A, B, h, L, R, q) {
 function parapet(K, X, A, B, L, south) {
   const m = tetherMat(), i = MODEL.in, h = 1.15; if (B - A < 0.05) return; const n = Math.max(1, Math.round((B - A) / 1.5)), w = (B - A) / n;
   K.flat(m.dark, A - 0.02, B + 0.02, 0, h, -i).box(m.dark, A, B, 0, 0.14, -i, 0.04, 0.02); for (let k = 0; k < n; k++) K.box(m.con, A + k * w + 0.008, A + (k + 1) * w - 0.008, 0.155, 0.86, -i, 0, 0.02);
-  K.flat(m.dark, A, B, 0.875, 0.985, -0.02).box(m.plate, A, B, 0.99, h, -i, 0.045, 0.02).box(L, A + 0.12, B - 0.12, 0.915, 0.945, -0.02, 0.004, 0);
+  K.flat(m.dark, A, B, 0.875, 0.985, -0.02).box(m.plate, A, B, 0.99, h - 0.004, -i, 0.045, 0.02).box(L, A + 0.12, B - 0.12, 0.915, 0.945, -0.02, 0.004, 0);
   const { o, r, n: N } = K, at = u => V3(o[0] + r[0] * u + N[0] * 0.03, o[1] + 0.93, o[2] + r[2] * u + N[2] * 0.03); emitLight(at(A), at(B), V3(...N), south ? NEON.cyan : NEON.red, 0.05, SHINE.strip, 8);
 }
 // ---- cargo containers: 3 m wide, 2.5 m high, as long as the stack; one or two high, every one in its own colour
@@ -266,7 +266,7 @@ function tetherScenery() {
   const B = new TetherBin(); B.turned(m.farDark, [[8.2, -4], [8.2, -4.6], [5, -7], [3.4, -12], [3.4, -DEEP]], 0, 0, 0, 24); for (let y = -16; y > -DEEP; y -= 12) B.turned(m.cyan, [[3.45, y], [3.6, y + 0.2], [3.6, y + 0.5], [3.45, y + 0.7]], 0, 0, 0, 24);
   for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4, c = Math.cos(a), s = Math.sin(a); B.beam(m.far, [c * 6, -5, s * 6], [c * 17.4, -15, s * 17.4], 1.8, 1.6); B.bar(m.farPale, [c * 4, -9, s * 4], [c * 17, -22, s * 17], 0.45, 12); }
   B.turned(m.farDark, [[17.6, -4.02], [54, -4.02], [54, -1.2], [61.3, -1.2], [61.5, -1.4], [61.5, -4.3], [62.4, -4.6], [62.4, -7.5], [58, -11], [56, -20], [50, -26]], 0, 0, 0, 72); B.turned(m.violet, [[62.45, -5.7], [62.55, -5.6], [62.55, -5.35], [62.45, -5.25]], 0, 0, 0, 72); for (let k = 0; k < 24; k++) { const a = k / 24 * 6.2832, c = Math.cos(a), s = Math.sin(a); B.beam(m.far, [c * 61, -5.5, s * 61], [c * 50.5, -30, s * 50.5], 1.6, 2.2); }
-  for (const q of B.meshes()) out(q); { const t = new THREE.InstancedMesh(new THREE.CylinderGeometry(50, 54, 236, 40, 1, true), cityMat, 1); t.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, -143, 0)); t.frustumCulled = false; out(t); }
+  for (const q of B.meshes()) out(q); { const t = new THREE.InstancedMesh((g => { g.computeVertexNormals(); return g; })(new THREE.CylinderGeometry(50, 54, 236, 40, 1, true).toNonIndexed()), cityMat, 1); t.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, -143, 0)); t.frustumCulled = false; out(t); }
 }
 function tetherUpdate(dt) {
   tetherAt.t += dt; if (tetherAt.time) tetherAt.time.value = tetherAt.t % 1000; const o = tetherUpdate.o ||= new THREE.Object3D();

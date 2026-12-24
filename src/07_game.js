@@ -212,7 +212,7 @@ const hud = {
       this.set('prog', nx ? `Streak ${game.streak} / ${nx} · next: ${nx === 3 ? 'Recon Drone' : 'Orbital Strike'}` : `Streak ${game.streak}`);
       this.show('reload', p.reloading); if (p.reloading) $('reload').firstChild.style.width = `${p.reloadProgress() * 100}%`;
       const cook = p.gn && p.gn.cookT !== undefined && p.gn.held ? p.gn.cookT : -1;
-      const prompt = cook >= 0 ? `COOKING ${Math.max(0, GREN_FUSE - cook).toFixed(1)}` : p.reloading ? (a.over ? 'OVERHEATED' : '') : a.mag === 0 && a.reserve === 0 ? 'NO AMMO · SWAP WEAPON' : low ? `${KEYH('reload')} ${heat >= 0 ? 'VENT' : 'RELOAD'}` : scopeOn(p) && !game.spectate ? (p.winded ? 'OUT OF BREATH' : p.steady ? '' : `${KEYH('steady')} HOLD BREATH`) : '';
+      const prompt = cook >= 0 ? `COOKING ${Math.max(0, GREN_FUSE - cook).toFixed(1)}` : p.reloading ? (a.over ? 'OVERHEATED' : '') : a.mag === 0 && a.reserve === 0 ? 'NO AMMO · SWAP WEAPON' : low && heat < 0 ? `${KEYH('reload')} RELOAD` : scopeOn(p) && !game.spectate ? (p.winded ? 'OUT OF BREATH' : p.steady ? '' : `${KEYH('steady')} HOLD BREATH`) : '';
       this.set('prompt', prompt, 'html'); this.set('prompt', scopeOn(p) ? 'calc(50% + 31vh)' : a.over ? 'calc(50% + 54px)' : '', 'top'); this.set('prompt', cook >= 0 ? (GREN_FUSE - cook < 0.8 ? '#ff3b4e' : '#ffc83d') : a.over || a.mag === 0 && a.reserve === 0 ? '#ff3b4e' : '#ffc83d', 'color');
     } else { this.set('prompt', '', 'html'); this.show('reload', false); }
 
@@ -627,14 +627,14 @@ function showStop() { GUN_SHOW.value = 0; vmScene.environmentIntensity = 1; show
 function lookGun(id) {
   if (game.state !== 'loadout') return;
   if (SHOW.id !== id) {
-    showBack(); const g = gunVM(id); SHOW.id = id; SHOW.g = g; SHOW.pivot.add(g.group); g.group.visible = true; if (g.pair) g.pair.forEach((q, i) => { q.mag.visible = true; q.slide.position.z = q.slideZ; q.o.position.set(i ? 0.05 : -0.05, i ? -0.05 : 0.05, i ? 0.085 : -0.085); q.o.rotation.set(0.1, i ? 0.1 : -0.1, 0); });   // one behind the other, so you see both
+    showBack(); const g = gunVM(id); SHOW.id = id; SHOW.g = g; SHOW.pivot.add(g.group); g.group.visible = true; if (g.pair) g.pair.forEach((q, i) => { q.mag.visible = true; q.slide.position.z = q.slideZ; q.o.position.set(i ? -0.06 : 0.06, i ? -0.05 : 0.05, i ? 0.16 : -0.16); q.o.rotation.set(0.1, 0, 0); });   // one ahead of the other, so you see both whole
     if (!g.box) { SHOW.pivot.rotation.set(0, 0, 0); SHOW.pivot.scale.setScalar(1); SHOW.pivot.position.set(0, 0, 0); SHOW.root.updateMatrixWorld(true); g.group.position.set(0, 0, 0); const b = new THREE.Box3().setFromObject(g.group).applyMatrix4(SHOW.root.matrixWorld.clone().invert()); g.box = { c: b.getCenter(V3()), l: b.max.z - b.min.z }; }
   }
   const w = WEAPONS[id], mine = WEAPONS[settings[w.slot]], same = mine === w, A = gunBars(w), B = gunBars(mine);
   for (const c of document.querySelectorAll('.guncard')) c.classList.toggle('look', c.dataset.gun === id);
   const cap = t => t.split(' ').map(q => /\d/.test(q) || ['SMG', 'LMG', 'DMR'].includes(q) ? q : q[0] + q.slice(1).toLowerCase()).join(' ');
   $('gunhead').innerHTML = `<h3>${hud.esc(cap(w.name))}</h3><p>${hud.esc(w.blurb)}</p>`;
-  const shot = q => q.dmg * q.pellets, F = [['Damage a shot', shot, 1, v => Math.round(v)], ['Shots a minute', q => 60 / (q.hot || q.interval), 1, (v, q) => q.hot ? `${Math.round(60 / q.interval)}–${Math.round(v)}` : Math.round(v)], [w.heat ? 'Shots to lock' : 'Rounds', q => q.mag, 1, (v, q) => q.dual ? `2 × ${v / 2}` : v], [w.heat ? 'Vent' : 'Reload', q => q.reload, -1, v => `${(+v).toFixed(1)} s`], ['Time to aim', q => q.adsTime, -1, v => `${(+v).toFixed(2)} s`], ['Full damage to', q => q.fall0, 1, v => `${v} m`]];
+  const shot = q => q.dmg * q.pellets, F = [['Damage a shot', shot, 1, v => Math.round(v)], ['Shots a minute', q => 60 / (q.hot || q.interval), 1, (v, q) => q.hot ? `${Math.round(60 / q.interval)}–${Math.round(v)}` : Math.round(v)], [w.heat ? 'Shots to lock' : 'Rounds', q => q.mag, 1, (v, q) => q.dual ? `2 × ${v / 2}` : v], [w.heat ? 'Cools in' : 'Reload', q => q.heat ? q.cool + q.coolT : q.reload, -1, v => `${(+v).toFixed(1)} s`], ['Time to aim', q => q.adsTime, -1, v => `${(+v).toFixed(2)} s`], ['Full damage to', q => q.fall0, 1, v => `${v} m`]];
   $('gunstat').innerHTML = `<p class="cmp">${same ? 'You carry this one.' : `Compared with your ${hud.esc(mine.short)}. The blue mark is the ${hud.esc(mine.short)}.`}</p><div class="bars">${A.map(([n, v], i) => `<span>${n}</span><u><s style="width:${(v * 100).toFixed(0)}%"></s>${same ? '' : `<i style="left:${(B[i][1] * 100).toFixed(0)}%"></i>`}</u>`).join('')}</div><table>${F.map(([n, f, up, fmt]) => { const a = f(w), b = f(mine), d = Math.abs(a - b) < 1e-6 ? 0 : (a - b) * up; return `<tr><td>${n}</td><td class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d ? (a > b ? '▲ ' : '▼ ') : ''}${fmt(a, w)}</td><td>${same ? '' : fmt(b, mine)}</td></tr>`; }).join('')}</table>`;
 }
 // The gun is centred as you see it, at every moment of its turn: between the middle of its outline and the middle of its visual weight.
@@ -905,6 +905,7 @@ function frame(ts) {
     }
     camera.fov = vfov(95); camera.updateProjectionMatrix();
   }
+  setNear(game.state === 'play' || game.state === 'paused' ? (game.phase === 'intro' ? 0.3 : 0.12) : game.state === 'loadout' && LOAD.from !== 'menu' ? 0.12 : MAP_DEF.tour ? 0.4 : 1);
   menuView();
   hpVisuals(gameTime);
   const frozen = game.state === 'paused' || (game.state === 'loadout' && LOAD.from !== 'menu');

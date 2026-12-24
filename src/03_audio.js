@@ -15,7 +15,7 @@ const MIX = {
   hit: -11, headhit: -8.5, frag: -6.5, fraghead: -6.5, intro: -13, hurt: -21, shield: -21, heart: -21, ring: -40,
   beep: -29, count: -19, streak: -21, kill: -16,
   step: -19, land: -26, slide: -29, boost: -27, jump: -26, pad: -19, melee: -19, throw: -26, breath: -30,
-  magout: -27, magin: -25, magdrop: -29, bolt: -20, pump: -23, shell: -27, reload: -28, swap: -28, empty: -26, vent: -23, overheat: -20,
+  magout: -27, magin: -25, magdrop: -29, bolt: -20, pump: -23, shell: -27, reload: -28, swap: -28, empty: -26, overheat: -20,
   impact: -35, whiz: -23, ricochet: -25, whir: -26, hum: -24,
 };
 // On top of MIX, in dB: whose sound it is. (MIX sets one gun against another; this sets yours against everyone else's.)

@@ -9,7 +9,7 @@ stage.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x1b0c33, 0.0042);
-const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 3000);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.12, 3000);   // near plane: depths are told apart to about distance squared / (near x 17 million); at 0.05 panels 4 mm apart flickered from 60 m
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
@@ -84,12 +84,14 @@ function trackPerf(rawDt, busy) {
   }
   if (old !== perf.scale) { perf.slow = perf.fast = 0; perf.cooldownUntil = T + 8; resize(); }
 }
+// The further away the near plane, the finer depth is measured: the wide showcase views see furthest and have nothing close by.
+const setNear = n => { if (camera.near !== n) { camera.near = n; camera.updateProjectionMatrix(); } };
 function resize() {
   const w = innerWidth, h = innerHeight, q = QUALITY[settings.quality];
   const budget = Math.sqrt(q.mp * 1e6 / Math.max(1, w * h));   // pixel-ratio cap from the megapixel budget
   const pr = Math.max(0.5, Math.min(devicePixelRatio || 1, q.pr, budget) * perf.scale);
   renderer.setPixelRatio(pr);
-  renderer.setSize(w, h, false);
+  renderer.setSize(w, h, false); PIX.value = 1 / Math.max(1, h * pr);
   composer.setPixelRatio(pr);
   composer.setSize(w, h);
   camera.aspect = vmCamera.aspect = w / h; hurtPass.uniforms.uAspect.value = w / h;
@@ -145,9 +147,29 @@ const MAT = {
 function lampCells() { const out = []; for (let y = 1; y < MAP.h - 1; y += 2) for (let x = 1; x < MAP.w - 1; x += 3) if (MAP.walkable(x, y)) out.push([x, y]); return out; }
 for (const [k, h] of [['deck'], ['wall', [4.4]], ['tower', [3.2, 8.82]], ['plat', [2.44]], ['cover']]) giLit(MAT[k], { world: true, floor: k === 'deck', strip: h });
 for (const k of ['fixture', 'ceiling', 'chrome']) giLit(MAT[k]);
+layer(MAT.deck, -4); layer(MAT.chrome, 2);
 // How strongly glowing things light what's around them (their own brightness is GLOW: to a camera a lamp is far brighter than it looks).
 const SHINE = { strip: 32, edge: 14, seam: 3, ring: 22, pad: 1.4, banner: 1.4, lamp: 85 };
-function neonMat(color, k) { return new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(k) }); }
+// Surfaces that lie in the same place flicker unless one of them always wins. `layer(material, n)`: drawn as if n tiny steps nearer (below 0: further away), far too little to see.
+// The order everywhere: floor blocks -4, walls and plates 0, trim 3-5, light strips 7.
+function layer(mat, n) { mat.polygonOffset = true; mat.polygonOffsetUnits = -n; return mat; }
+// Light strips far away are thinner than a pixel and break up into dancing dashes: repeated ones never get thinner than 1.5 pixels, and as much dimmer as they got thicker.
+const PIX = { value: 1 / 900 };   // one over the picture's height in pixels
+function neonMat(color, k) {
+  const m = layer(new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(k) }), 7);
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uPix = PIX;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uPix; varying float vThin;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vThin = 1.0;
+      #ifdef USE_INSTANCING
+        vec3 tS = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+        float tP = 3.0 * uPix / projectionMatrix[1][1] * max(0.0, -(modelViewMatrix * instanceMatrix * vec4(position, 1.0)).z);
+        vec3 tK = tS / max(tS, vec3(tP)); transformed /= max(tK, vec3(1e-3)); vThin = max(min(tK.x, tK.y), min(max(tK.x, tK.y), tK.z));
+      #endif`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vThin;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vThin;');
+  };
+  m.customProgramCacheKey = () => 'neon'; return m;
+}
 const NEON = { cyan: new THREE.Color(0.05, 0.8, 1), red: new THREE.Color(1, 0.08, 0.3), orange: new THREE.Color(1, 0.38, 0.04), green: new THREE.Color(0.2, 1, 0.45), violet: new THREE.Color(0.55, 0.2, 1) };
 
 // =====================================================================  lights
@@ -240,7 +262,9 @@ function rampMeshes(mat) {
   const face = (a, b, c, d, N, uv) => { for (const [q, w] of [[a, 0], [b, 1], [c, 2], [a, 0], [c, 2], [d, 3]]) { p.push(...q); n.push(...N); u.push(...uv[w]); } }, U = [[0, 1], [0, 0], [1, 0], [1, 1]];
   for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) { const i = y * MAP.w + x; if ((!T.sx[i] && !T.sz[i]) || !MAP.hasFloor(x, y)) continue;
     const c = MAP.toWorld(x, y), h = CELL / 2, q = (sx, sz) => [c.x + sx * h, planeAt(T, i, x, y, c.x + sx * h, c.z + sz * h), c.z + sz * h], low = MAP.low - 0.5, dn = v => [v[0], low, v[2]], N = V3(-T.sx[i], 1, -T.sz[i]).normalize().toArray(), A = q(-1, -1), B = q(-1, 1), C = q(1, 1), D = q(1, -1);
-    face(A, B, C, D, N, U); for (const [a, b, m] of [[B, A, [-1, 0, 0]], [D, C, [1, 0, 0]], [A, D, [0, 0, -1]], [C, B, [0, 0, 1]]]) face(a, dn(a), dn(b), b, m, U); }
+    face(A, B, C, D, N, U);
+    // The sides stand 3 cm in, so a theme's own panels in front of them never flicker. A metre of side is a metre of the picture.
+    for (const [a, b, m] of [[A, B, [-1, 0, 0]], [C, D, [1, 0, 0]], [D, A, [0, 0, -1]], [B, C, [0, 0, 1]]]) { const s = v => [v[0] - m[0] * 0.03, v[1], v[2] - m[2] * 0.03], t = (v, k) => [k, (v - low) / CELL]; face(s(a), dn(s(a)), dn(s(b)), s(b), m, [t(a[1], 0), t(low, 0), t(low, 1), t(b[1], 1)]); } }
   if (!p.length) return out;
   const g = new THREE.BufferGeometry(); for (const [k, v, s] of [['position', p, 3], ['normal', n, 3], ['uv', u, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, s)); g.setIndex([...Array(p.length / 3).keys()]);
   const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.userData.model = 'base'; return [m];
@@ -286,7 +310,10 @@ function buildArena(M = MAP, off = V3(), decor = false) {
   for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) {
     const c = M.at(x, y), p = M.toWorld(x, y).add(off);
     if (!M.hasFloor(x, y)) continue;
-    if (M === MAP && MAP.T) { const i = y * M.w + x, down = MAP.high - MAP.low + 4; if (!MAP.T.sx[i] && !MAP.T.sz[i]) deck.push([p.x, p.y - down / 2, p.z, CELL, down, CELL]); }
+    if (M === MAP && MAP.T) { const i = y * M.w + x, down = MAP.high - MAP.low + 4; if (!MAP.T.sx[i] && !MAP.T.sz[i]) {   // a thin slab on a block that stands 5 cm back where the floor drops, behind the panels of the step
+        deck.push([p.x, p.y - 0.05, p.z, CELL, 0.1, CELL]); const b = (dx, dy) => { const X = x + dx, Y = y + dy, j = Y * M.w + X; return M.at(X, Y) !== '#' && (!M.hasFloor(X, Y) || MAP.T.b[j] < MAP.T.b[i] - 0.01 || MAP.T.sx[j] || MAP.T.sz[j]) ? 0.05 : 0; }, l = b(-1, 0), e = b(1, 0), n = b(0, -1), t = b(0, 1);
+        deck.push([p.x + (l - e) / 2, p.y - 0.1 - down / 2, p.z + (n - t) / 2, CELL - l - e, down, CELL - n - t]);
+      } }
     else deck.push([p.x, p.y - 2, p.z, CELL, 4, CELL]);
     if (c === '#') { walls.push([p.x, p.y + 2.5, p.z, CELL, 5, CELL]); strips(x, y, p.y + 4.4, 0.05, n => n !== '#' && n !== 'W'); }
     if (c === 'W') {   // floor-to-ceiling glass: a thin pane in the middle of the cell, framed at each cell edge
@@ -358,28 +385,29 @@ const cityMat = new THREE.ShaderMaterial({
   fog: true,
   uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uBase: { value: new THREE.Color(0.012, 0.012, 0.022) }, uWin: { value: new THREE.Color(1.6, 0.95, 0.55) }, uWin2: { value: new THREE.Color(0.4, 1.1, 2.0) } }]),
   vertexShader: `
-    varying vec3 vWP; varying vec3 vN;
+    varying vec3 vWP; flat varying vec3 vN;
     #include <fog_pars_vertex>
     void main(){
       vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
-      vWP = wp.xyz; vN = mat3(modelMatrix * instanceMatrix) * normal;
+      vWP = wp.xyz; mat3 cM = mat3(modelMatrix * instanceMatrix); vN = cM * (normal / vec3(dot(cM[0], cM[0]), dot(cM[1], cM[1]), dot(cM[2], cM[2])));
       vec4 mvPosition = viewMatrix * wp;
       gl_Position = projectionMatrix * mvPosition;
       #include <fog_vertex>
     }`,
   fragmentShader: `
     uniform vec3 uBase; uniform vec3 uWin; uniform vec3 uWin2;
-    varying vec3 vWP; varying vec3 vN;
+    varying vec3 vWP; flat varying vec3 vN;
     #include <fog_pars_fragment>
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     void main(){
-      vec3 n = normalize(cross(dFdx(vWP), dFdy(vWP)));
+      vec3 n = normalize(vN);   // the wall's own direction, one per face: worked out from the picture it shook, and every window edge with it
       vec3 col = uBase * (0.6 + 0.4 * max(n.y, 0.0));
       if (abs(n.y) < 0.5) {
         vec2 uv = vec2(dot(vWP.xz, normalize(vec2(n.z, -n.x))), vWP.y);   // along the face, whichever way it's turned
         vec2 g = uv / vec2(1.5, 3.3), wd = fwidth(g); float far = clamp(max(wd.x, wd.y) * 1.6 - 0.3, 0.0, 1.0);
         vec2 cell = floor(g), f = fract(g);
-        float win = step(0.16, f.x) * step(f.x, 0.84) * step(0.22, f.y) * step(f.y, 0.72);
+        vec2 e = max(wd, vec2(1e-4)) * 0.75, a = smoothstep(vec2(0.16, 0.22) - e, vec2(0.16, 0.22) + e, f) * (1.0 - smoothstep(vec2(0.84, 0.72) - e, vec2(0.84, 0.72) + e, f));   // edges one pixel soft, or they jump
+        float win = a.x * a.y;
         float h = hash(cell + floor(vWP.xz * 0.013) * 17.0);
         float flr = hash(vec2(cell.y, floor(vWP.x * 0.013 + vWP.z * 0.017))), grp = hash(vec2(floor(cell.x / 5.0), cell.y)), lit = step(0.62, h * 0.45 + grp * 0.35 + flr * 0.35);
         vec3 wc = h > 0.93 ? uWin2 : uWin;

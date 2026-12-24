@@ -109,7 +109,7 @@ class Player extends Combatant {
     if (this.dead) { this.updateCamera(dt); return; }
 
     // Look
-    const sens = 0.0022 * settings.sens * lerp(1, settings.adsSens, this.weapon.dual ? 0 : this.ads) * zoomSlow(this);
+    const sens = 0.0022 * settings.sens * lerp(1, settings.adsSens, this.ads) * zoomSlow(this);
     this.yaw -= input.mdx * sens;
     this.pitch = clamp(this.pitch - input.mdy * sens * (settings.invert ? -1 : 1), -1.5, 1.5);
     this.sway.x = clamp(this.sway.x + input.mdx * 0.002, -3, 3); this.sway.y = clamp(this.sway.y + input.mdy * 0.002, -3, 3);

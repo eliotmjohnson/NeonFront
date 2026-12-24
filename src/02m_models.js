@@ -70,7 +70,7 @@ class PartKit {
     return [...this.b].flatMap(([mat, set]) => [...set.values()].map(d => { const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', d.p, 3], ['normal', d.n, 3], ['uv', d.u, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n)); g.setIndex(d.i); return [mat, g]; }));
   }
 }
-function modelMat() { if (modelMat.m) return modelMat.m; modelMats(); for (const k of ['gap', 'steel', 'dark']) giLit(modelMat.m[k]); return modelMat.m; }
+function modelMat() { if (modelMat.m) return modelMat.m; modelMats(); for (const [k, n] of [['dark', 3], ['steel', 4], ['gap', 5]]) layer(giLit(modelMat.m[k]), n); return modelMat.m; }
 function modelMats() {   // the two plain ones the kit needs besides MAT; made once, nothing new to light
   return modelMat.m ||= { gap: new THREE.MeshStandardMaterial({ color: 0x0b0b0c, metalness: 0.1, roughness: 0.95, envMapIntensity: 0.2 }), steel: new THREE.MeshStandardMaterial({ color: 0x6d6f70, metalness: 0.75, roughness: 0.5 }), dark: new THREE.MeshStandardMaterial({ color: 0x2a2b2c, metalness: 0.35, roughness: 0.6 }),
     solid: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }) };
@@ -179,7 +179,7 @@ function crateParts(w, h, d, tall, fine) {
       if (!tall) for (let u = 0.3; u < a - 0.2; u += 0.3) K.bolt(S, u, lid + h * 0.08, 0.004, 0.011);
       continue;
     }
-    K.flat(W, 0, a, 0, h, -i).box(W, 0, a, lid + 0.012, h, -i, 0.004).box(W, p, a - p, foot, foot + 0.09, -i, 0.004).box(W, 0, p, foot, lid, -i, 0.004).box(W, a - p, a, foot, lid, -i, 0.004).box(D, 0.16, a - 0.16, 0.02, foot - 0.01, -i, -0.012);
+    K.flat(W, 0, a, 0, h, -i).box(W, 0, a, lid + 0.012, h - 0.004, -i, 0.004).box(W, p, a - p, foot, foot + 0.09, -i, 0.004).box(W, 0, p, foot, lid, -i, 0.004).box(W, a - p, a, foot, lid, -i, 0.004).box(D, 0.16, a - 0.16, 0.02, foot - 0.01, -i, -0.012);
     for (const u of [0, a - 0.17]) for (const v of [0, h - 0.13]) { K.box(D, u, u + 0.17, v, v + 0.13, -i, e, 0.01); K.flat(m.gap, u + 0.055, u + 0.115, v + 0.035, v + 0.095, e + 0.001); }   // corner castings with their lifting holes
     const v0 = foot + 0.1, v1 = lid - 0.01;
     if (tall && door) {   // two doors with locking bars

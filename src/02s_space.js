@@ -245,7 +245,7 @@ function buildSpaceRoot() {
   const st = space.station = new THREE.Group(); root.add(st); let into = st;
 
   // The space elevator: a glowing cable from the reactor down to the planet, with climber cars on it.
-  const DROP = PLANET_ALT + 60, steel = new THREE.MeshStandardMaterial({ color: 0x59616f, metalness: 0.8, roughness: 0.4, envMapIntensity: 0.5, fog: false });
+  const DROP = PLANET_ALT + 60, steel = layer(new THREE.MeshStandardMaterial({ color: 0x59616f, metalness: 0.8, roughness: 0.4, envMapIntensity: 0.5, fog: false }), 4);
   const bell = new THREE.Mesh(new THREE.CylinderGeometry(13, 4, 26, 8, 1), steel); bell.position.y = -17; bell.rotation.y = Math.PI / 8; st.add(bell);
   const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.35, DROP, 10, 1, true), glowMat(NEON.cyan, 1.3)); cable.position.y = -28 - DROP / 2; st.add(cable);
   for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3, rail = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.12, DROP, 6, 1, true), steel); rail.position.set(Math.cos(a) * 3.4, -28 - DROP / 2, Math.sin(a) * 3.4); st.add(rail); }

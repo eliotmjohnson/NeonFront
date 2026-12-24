@@ -107,11 +107,12 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
 - Hit zones (`zoneAt`: head, chest, torso, arm, leg; by where the shot passes closest to the body's middle) only matter for guns with `zones`:
   Longbow kills on any torso or head hit, not arms or legs; Lancer only on upper chest or head. Both weaken with range (Longbow one-shots to
   ~90 m, Lancer's chest shot to ~40 m). The VX-9 is unchanged on purpose (so was the ARC-12, until Eliot found shotguns only worked point-blank).
-- **Ember** (`heat: true`; Eliot: an AR that overheats): no magazine. `mag` counts down as heat: 28 shots in a row lock it for 2.2 s (`over`), reload vents early in 1.1 s; hotter = faster fire. `tickHeat`, `startVent`,
-  `venting`, `heatLook`. Everyone near hears it vent, so bots may react to it (wall-hack test knows). Bots vent in cover and stop short of overheating, better with rank.
-- **Gemini** (`dual: true`; Eliot: dual wield): left and right in turn (`side`, `G.pair`, `twinMuzzle`); aiming only tightens the spread, no zoom. 18 damage, fades from 12 m, loses clearly beyond 22 m on purpose
+- **Ember** (`heat: true`; Eliot: an AR that overheats): no magazine and **no reload at all** (Eliot, 2026-12-23: you always wait for it to cool). `mag` counts down as heat: 28 shots in a row lock it for 2.7 s (`over`); it cools by itself
+  0.4 s after the last shot, 2.3 s from hot to cold; hotter = faster fire. `tickHeat`, `startVent` (only when it locks itself), `venting`, `heatLook`. Everyone near hears it lock, so bots may react to it (wall-hack test knows). Bots let go before it
+  locks, better with rank (`cool:before-it-locks`), or swap to the pistol up close (`swap:too-hot`). No reload button on phones while you hold it.
+- **Gemini** (`dual: true`; Eliot: dual wield): left and right in turn (`side`, `G.pair`, `twinMuzzle`); aiming only tightens the spread, no zoom, but it does switch to your aiming sensitivity like every gun (Eliot, 2026-12-23). 18 damage, fades from 12 m, loses clearly beyond 22 m on purpose
   (`closeOnly(w)`). Its hit tick comes 22 ms after the shot (others 45), to fit between shots.
-- Three guns in a loadout row need the narrow phone rules in `shell.html`. K/D at rank 0.5: Ember ~1.0, Gemini ~0.83. Their sounds are not picked yet: three ideas each in `ALTS`, idea A is in the game.
+- Three guns in a loadout row need the narrow phone rules in `shell.html`. K/D at rank 0.5: Ember ~1.0, Gemini ~0.83. Sounds picked by Eliot (2026-12-23): Plasma burner, Twin zip.
 - Each gun has its own move speed (0.92-1.06), aim time, swap time, reload times. Loadout screen (`openLoadout`, `LOAD`): menu, pause, or L / d-pad left
   while down; saved in `settings.primary/pistol`; used from the next spawn (at once during the countdown).
 - **New guns must look like the old ones** (Eliot, said twice): same `GunBuilder` parts and `GUN_MAT`, rails, screws, neon strips, ~2,300-7,400
@@ -461,6 +462,16 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; the full suite before shipping.
 
 ## Things to remember
+- **Flicker and twinkling** (Eliot, 2026-12-23: ramp sides, "twinkly textures" in the showcase shots). `tests/twinkle.py --overlap` finds surfaces in the same place, `tests/twinkle.py --save` pixels that jump back and forth, `tests/holes.py`
+  (in the suite) places you can see through. Causes found: near plane too close (0.05 told depths apart to only 4 mm at 60 m; now `setNear`: 0.12 playing, 0.3 intro, 0.4-1 menu); surfaces exactly level (`layer(material, n)` gives a fixed order:
+  floor -4, walls 0, trim 3-5, light 7; use it for new materials); side faces wound the wrong way (visible only from inside); light strips thinner than a pixel (`neonMat` keeps repeated ones at 1.5 pixels and dims them);
+  the skyline's window edges shook because the wall's direction was worked out from the picture (use the real normal, `flat varying`); bumps too fine to see sparkle (`giLit` makes them rougher). Rough rock that stands back needs to run on into inner corners.
+- A check that finds nothing at all is suspect: the overlap check first reported 0 everywhere because its shader didn't compile. Plant a fault first (`--plant`).
+- Raised floor blocks (`02_render.js`) are a thin slab on a body 5 cm back at the edges, so a theme's ledge panels aren't buried in them.
+- Controller menus: `tests/padreach.py` proves every button on every menu can be reached. Done in the loadout stood left of the guns, so "down" went round to the top; it now counts as wide as its bar (`navRow`).
+- The sound board builds without the looks files: `tools/sounds.py` picks each new map's `room` out of its `02u_` file. It died silently on the new maps, because the game's saved map is shared with it.
+- Undercity's rain is faint on purpose (Eliot, 2026-12-23: he likes it, but not distracting): `UC_DROPS`, and no drops within ~2 m of your eyes.
+- The Gemini's body is shallower than the other guns': the shared `grip` hangs its trigger and guard at -10.5, so it has its own housing there. In the loadout the two lie apart so both are seen whole (`lookGun`).
 - **Trapped bots** (2026-12-23): in the cut-off corner of a wall or boulder a bot stands in a solid cell, and its route began at whichever open cell came first, sometimes behind the wall: it pushed and hopped for up to a minute, about once
   per 20 matches. `startCell` takes the nearest open cell it can walk to. `tests/traps.py <maps>` searches a whole map for such places in half a minute; run it on every new or changed map.
 - Undercity: soldiers get a faint light edge (`LOOKS.undercity.soldier`), else they vanished against dark walls. Measured by drawing a view with and without an enemy: darkest tenth of places 11.7 -> 15.9 (Skydock 16.2).
@@ -526,7 +537,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - New maps checked 2026-12-23: 40 full matches, no errors. Open: fights on Dreadnought are rather long range; Gemini 0.66-0.86 K/D (weak beyond 22 m on purpose). Judge both by Eliot's playtest.
 - Live since 2026-12-23, at his word: graphics overhaul and reshaped maps, then phone support, the androids and reshaped guns, the loading screen and the loadout changes.
 - Eliot plays a match with the final sounds and levels: does the grenade beep warn him in time, is his own gun too dominant?
-- Not live yet: four maps, Ember, Gemini (branch `new-maps`). Eliot plays them, picks the two guns' sounds on the sound board, then says whether it goes live.
+- Not live yet: four maps, Ember, Gemini (branch `new-maps`). Eliot is playing them (first round of fixes done 2026-12-23), then says whether it goes live.
 - Eliot plays the 14 guns and the bots that carry them, above all the reworked shotguns (is one-shot to ~12 m too much against a person?).
 - Eliot plays the new brain at several difficulties; tune from what feels off.
 - Bot-vs-bot hit rate ~44% (above online ~20-35%), but bots move more predictably than people; judge from Eliot's

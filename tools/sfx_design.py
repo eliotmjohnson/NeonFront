@@ -265,6 +265,8 @@ H, L_ = (30, 34, 23, 11, 2), (18, 33, 29, 16, 4)
 def breath_(s, a, b, up): t = np.linspace(0, 1, n(s)); x = noise(s); e = (t ** up * (1 - t) ** (1.6 - up))[:, None]; return norm((bp(x, 350, 900) * .8 + bp(x, a, a * 1.35) * 1 + bp(x, b, b * 1.25) * .6) * e)
 # Picked by Eliot on the sound board (2026-12-22), in the game as he heard them: don't change these.
 CHOSEN = {
+    'ember': lambda i: ember([(A, 0, .93), (A, 1, .95)], (M, 0, .94), lambda i: mix((0, fm(.24, 1900 + 70 * i, 120, 1.41, 5, 5, .045), .6), (0, crackle(.22, 1800, .045, 1200, 7000), .35), (.004, bp(noise(.2), 260, 1500) * env(n(.2), .05), .5)), i, drive=2.2, out=1.35),   # Plasma burner (2026-12-23)
+    'gemini': lambda i: twin([('P_32P.wav', 0, 1.02), ('P_30P.wav', 1, 1.02), ('P_30P.wav', 2, 1.05)], ('P_16P.wav', 0, 1), lambda i: mix((0, fm(.09, 3300 + 240 * i, 420, 2.01, 3, 5, .017), .55), (0, crackle(.05, 1500, .01, 3500, 12000), .15)), i, drive=3.6, out=2.7),   # Twin zip (2026-12-23)
     'shotgun': lambda i: gun([('H_21P.wav', 0, 1), ('H_21P.wav', 1, 1), ('N_30P.wav', 0, 1)], ('O_17P.wav', 0, 1), lambda i: mix((0, load('laserLarge_003.ogg', .7 + .04 * i, 0, .35) * env(n(.35), .06), .7), (0, crackle(.35, 2600, .05, 1500, 9000), .7), (0, fm(.25, 2400, 60, 1.41, 7, 6, .05), .45)), .7, i, low=(130, 40, .07), sublev=1.2, tau=.07, tail=.12, midlev=.3, click=.6, tone=(26, 32, 25, 14, 3), dry=True),   # Arc blast
     'hurt': lambda i: foley((0, shot(('wood_hit_04.ogg', 'sfx100v2_hit_02.ogg', 'wood_hit_07.ogg')[i], 0, .7, .2), 1), (0, pop(190, 60, .05, .2), 1.3), (0, bp(noise(.05), 400, 2200) * env(n(.05), .012), .7), drive=1.8, r=.06, tone=(26, 40, 24, 9, 1)),   # Body thud
     'beep': lambda i: foley((0, fm(.13, 740, 740, 1.0, .9, 1, .035), 1), (0, tick_(2500, .001), .3), r=.05, tone=(1, 12, 74, 11, 2)),   # Low pulse
@@ -341,22 +343,11 @@ def clank(f, rate, ring, tau, low, i, s=.13): return mix((0, tick_(2500, .002), 
 def steam(k, rate, s): return norm(decay(load(f'steam hisses - Marker #{k}.wav', rate, 0, s), s * .3, .03))
 def scrape(k, rate, at, s, tau): return norm(decay(fade(load(f'scrape-{k}.wav', rate, at, s), .006, .08), tau, s * .35))
 def gear(g=.3): return mix((0, decay(c('keys_03.ogg', .02, .3, .75), .08), g))
-# The Ember and the Gemini (2026-12-23), three ideas each, open until Eliot picks. Same recipe as the guns he likes: a real shot, thick and dry, peaks 12-15 dB over the average.
-def arc(f, r, s, tau): return load(f, r, 0, s) * env(n(s), tau)
+# The Ember and the Gemini (2026-12-23), picked by Eliot. Same recipe as the guns he likes: a real shot, thick and dry, peaks 12-15 dB over the average.
 def ember(near, mid, energy, i, **k): return gun(near, mid, energy, .5, i, **{**dict(low=(150, 48, .045), sublev=1.1, tau=.065, tail=.18, midlev=.35, mech=(clk, .03, .16), drive=2.9, click=.35, out=1.75, tone=(22, 36, 27, 12, 3), dry=True), **k})
 def twin(near, mid, energy, i, **k): return gun(near, mid, energy, .28, i, **{**dict(low=(210, 78, .026), sublev=.85, tau=.036, tail=.12, midlev=.25, mech=(clk, .02, .2), drive=2.8, click=.4, out=1.9, tone=(13, 35, 32, 16, 4), dry=True), **k})
-ALTS = {
-    'ember': [
-        ('Plasma burner', lambda i: ember([(A, 0, .93), (A, 1, .95)], (M, 0, .94), lambda i: mix((0, fm(.24, 1900 + 70 * i, 120, 1.41, 5, 5, .045), .6), (0, crackle(.22, 1800, .045, 1200, 7000), .35), (.004, bp(noise(.2), 260, 1500) * env(n(.2), .05), .5)), i, drive=2.2, out=1.35)),
-        ('Furnace', lambda i: ember([('C_28P.wav', 0, 1.0), ('C_28P.wav', 2, 1.0), ('U_14P.wav', 1, .98)], ('U_19P.wav', 0, 1), lambda i: mix((0, fm(.26, 900, 80, .5, 4.5, 5, .055), .6), (0, lp(steam(2, .8, .22), 4200) * env(n(.22), .04), .7), (.004, modes(.2, [350, 562, 940], .04), .14)), i, low=(130, 42, .06), sublev=1.2, tone=(27, 36, 24, 11, 2), mech=(bolt, .045, .14))),
-        ('Arc torch', lambda i: ember([('G_31P.wav', 0, .9), ('G_31P.wav', 1, .9), ('G_33P.wav', 0, .92)], ('G_20P.wav', 0, .9), lambda i: mix((0, arc('laserLarge_001.ogg', .8 + .04 * i, .3, .05), .7), (0, crackle(.26, 3200, .05, 1500, 9000), .6), (0, fm(.2, 2600, 90, 1.5, 6, 6, .04), .4)), i, tone=(20, 34, 28, 15, 3)))],
-    'gemini': [
-        ('Twin zip', lambda i: twin([('P_32P.wav', 0, 1.02), ('P_30P.wav', 1, 1.02), ('P_30P.wav', 2, 1.05)], ('P_16P.wav', 0, 1), lambda i: mix((0, fm(.09, 3300 + 240 * i, 420, 2.01, 3, 5, .017), .55), (0, crackle(.05, 1500, .01, 3500, 12000), .15)), i, drive=3.6, out=2.7)),
-        ('Heavy needles', lambda i: twin([('X_39P.wav', 0, 1.08), ('X_39P.wav', 1, 1.08), ('F_47P.wav', 0, 1.04)], ('X_31P.wav', 0, 1.05), lambda i: mix((0, fm(.1, 1700, 230, 1.99, 4, 5, .02), .5), (.003, modes(.1, [820, 1290, 2110], .02), .16)), i, low=(185, 64, .032), sublev=1.05, tone=(18, 36, 28, 14, 4))),
-        ('Pulse pair', lambda i: twin([('G_33P.wav', 0, 1.12), ('G_31P.wav', 0, 1.12), ('G_31P.wav', 1, 1.14)], ('G_20P.wav', 0, 1.1), lambda i: mix((0, arc('laserSmall_002.ogg', .75 + .05 * i, .12, .025), .6), (0, bp(sweep(.08, 240, 190, 1, 'saw'), 300, 3000) * env(n(.08), .022), .4)), i, tone=(15, 36, 31, 14, 4)))],
-}
-# Letting the heat out: the flaps snap open, real steam pours out, the flaps close. Locked: the heat drum slams shut first, a low falling warning, then twice as much steam.
-def vent(): return done(sat(mix((0, shot('sfx100v2_door_05.ogg', 0, 1.15, .2), .8), (0, pop(190, 70, .03, .14), .9), (.03, fade(load('steam hisses - Marker #1.wav', .85, 0, .85), .03, .4), 1), (.05, bp(noise(.8), 300, 900) * env(n(.8), .25), .5), (.92, shot('sfx100v2_switch_02.ogg', 0, .85, .15), .7)), 1.6), 1.2, .08, (6, 28, 40, 21, 5))
+ALTS = {}
+# The Ember locks itself: the heat drum slams shut, a low falling warning, then a lot of steam.
 def overheat(): return done(sat(mix((0, shot('slam_04.ogg', 0, .9, .3), 1), (0, pop(150, 48, .06, .25), 1.2), (0, crackle(.5, 900, .12, 1500, 8000), .4), *[(.09 + .17 * k, fm(.15, f, f * .94, 1, 1.2, 1, .07), .5) for k, f in enumerate((520, 390))], (.12, fade(load('steam hisses - Marker #4.wav', .72, 0, 1.75), .05, .9), 1), (2.02, shot('sfx100v2_door_05.ogg', 0, 1.0, .22), .7)), 1.6), 1.2, .08, (9, 31, 37, 19, 4))
 def foley_raw(name, r): return decay(shot(name, 0, r, .22), .06)
 PICK = {}                                                      # e.g. {'hit': 1} puts B in the game
@@ -370,7 +361,7 @@ one = lambda f: (lambda i: f())
 S |= {'explode': (explode, 3, True, .4), 'lance': (lance, 2, True, .45), 'farboom': (farboom, 2, False, .6),
       'step': (step, 8, False, .5), 'impact': (impact, 5, False, .5), 'whiz': (whiz, 4, False, .5), 'whir': (one(whir), 1, False, .4), 'hum': (one(hum), 1, False, .4),}
 S |= {k: (one(f), 1, False, .5) for k, f in dict(pad=pad, land=land, shield=shield, heart=heart, melee=melee, swap=swap, bolt=boltsnd,
-      shell=shell, reload=reload_, empty=empty, vent=vent, overheat=overheat, kill=kill, streak=streak, ring=ring).items()}
+      shell=shell, reload=reload_, empty=empty, overheat=overheat, kill=kill, streak=streak, ring=ring).items()}
 
 WIDE = {'intro', 'shotgun', 'rebound', 'longbow', 'lancer', 'frag', 'fraghead', 'hurt', 'orbital', 'boost', 'ember', 'gemini'}     # stereo
 S |= {k: ((lambda i, k=k: make(k, i)), TAKES.get(k, 1), k in WIDE, .55 if k == 'intro' else .35 if k in WIDE else .4) for k in (*CHOSEN, *ALTS)}

@@ -157,13 +157,14 @@ function touchTick() {
   for (const b of TOUCH.btns) $('tc-' + b.id).classList.toggle('on', b.id === 'aim' ? input.ads : tcHolding(b.id));
   tcStick.classList.toggle('on', tcHolding('move')); tcStick.classList.toggle('run', TOUCH.sprint);
   $('tc-streak').classList.toggle('hidden', !tcShown('streak')); $('tc-frag').classList.toggle('none', !player.grenades);
-  if (mode === 'live') $('tc-reload').classList.toggle('low', !player.reloading && player.mag.mag <= Math.max(1, player.weapon.mag / 4));
+  if (mode === 'live') $('tc-reload').style.visibility = player.weapon.heat ? 'hidden' : '';   // the Ember has no reload
+  if (mode === 'live') $('tc-reload').classList.toggle('low', !player.weapon.heat && !player.reloading && player.mag.mag <= Math.max(1, player.weapon.mag / 4));
 }
 // Looking: a drag turns you by the same angle for the same distance, always (no speed-up), slower in the sights, plus the controller's aim assist.
 function applyTouchLook(p, dt) {
   if (!TOUCH.on) return;
   const aa = settings.aimAssist && !p.dead ? aimAssistFor(p) : null, slow = aa ? lerp(1, p.ads > 0.5 ? 0.5 : 0.68, aa.strength) : 1;
-  const k = TOUCH_LOOK * settings.touchSens * lerp(1, settings.touchAdsSens, p.weapon.dual ? 0 : p.ads) * zoomSlow(p) * slow, dx = TOUCH.dx, dy = TOUCH.dy; TOUCH.dx = TOUCH.dy = 0;
+  const k = TOUCH_LOOK * settings.touchSens * lerp(1, settings.touchAdsSens, p.ads) * zoomSlow(p) * slow, dx = TOUCH.dx, dy = TOUCH.dy; TOUCH.dx = TOUCH.dy = 0;
   p.yaw -= dx * k; p.pitch = clamp(p.pitch - dy * k * (settings.invert ? -1 : 1), -1.5, 1.5);
   p.sway.x = clamp(p.sway.x + dx * 0.004, -3, 3); p.sway.y = clamp(p.sway.y + dy * 0.004, -3, 3);
   if (aa) assistPull(p, aa, Math.hypot(TOUCH.lx, TOUCH.ly) > 0.2 || gameTime - TOUCH.looked < 0.12, TOUCH.adsT, dt);

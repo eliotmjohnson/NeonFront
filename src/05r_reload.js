@@ -47,12 +47,7 @@ const RELOADS = {
       [1.48, [-0.05, -0.05, 0.13, 0.0, 40, 30]], [1.55, [-0.06, -0.065, 0.12, 0.0, 30, 20]], [1.8, [-0.04, -0.09, -0.08, 4.5, 0, -10]], [2.2, HAND_REST[0]]],
     ev: [[0.12, 'magout'], [0.5, 'magdrop'], [1.0, 'magin'], [1.38, 'bolt']],
   },
-  // The Ember lets its heat out: the left hand pulls the lever, the flaps swing open and steam pours out. ventHot: it has locked itself.
-  vent: {
-    dur: 1.4, ready: 1.1, chargeKeys: [[0, [0]], [0.24, [0]], [0.36, [0.055]], [0.92, [0.055]], [0.98, [0]]], fins: [[0, [0]], [0.3, [0]], [0.38, [1.12]], [0.44, [1]], [0.96, [1]], [1.05, [0]]], steam: [0.32, 0.92],
-    g: [[0, Z6], [0.22, [0.01, -0.01, 0.012, 2, -5, -16]], [0.36, [0.014, -0.012, 0.034, 5, -8, -24]], [0.5, [-0.02, -0.004, -0.02, 7, -27, -14]], [0.86, [-0.02, -0.004, -0.016, 7.6, -25, -13]], [1.04, [0.006, -0.006, 0.01, 0, -3, -8]], [1.4, Z6]],
-    path: g => pullLever(g, [0.22, 0.36, 0.5, 0.84, 1.08]), ev: [[0.22, 'bolt'], [0.98, 'magin']],
-  },
+  // The Ember lets its heat out: the left hand pulls the lever, the flaps swing open and steam pours out. (ventHot: it has locked itself.)
   ventHot: {
     dur: 2.6, ready: 2.2, chargeKeys: [[0, [0]], [0.62, [0]], [0.76, [0.055]], [1.86, [0.055]], [1.96, [0]]], fins: [[0, [0]], [0.05, [1.2]], [0.13, [0.95]], [0.2, [1.02]], [1.95, [1]], [2.06, [0]]], steam: [0.03, 1.8], shake: 0.5,
     g: [[0, Z6], [0.08, [0, 0.004, 0.03, 5, -3, 4]], [0.3, [0.012, -0.01, 0.02, 3, -7, -20]], [0.6, [0.012, -0.012, 0.02, 3, -7, -20]], [0.76, [0.014, -0.012, 0.038, 6, -9, -26]], [0.98, [-0.022, -0.004, -0.02, 7, -28, -14]], [1.8, [-0.02, -0.004, -0.016, 8, -24, -13]], [2.05, [0.006, -0.006, 0.01, 0, -3, -8]], [2.6, Z6]],
@@ -119,12 +114,12 @@ function shotPose(p, T) {
 
 function startPlayerReload(p) {
   if (p.dead || p.reloading || (p.ra && !p.ra.cancelT)) return;
-  const a = p.mag; if (a.mag >= p.weapon.mag || a.reserve <= 0) return;
+  const a = p.mag; if (a.mag >= p.weapon.mag || a.reserve <= 0 || (p.weapon.heat && a.mag > 0)) return;
   const T = gameTime;
   p.chargeT = -1;
   if (p.weapon.heat) {   // venting: the lock itself is timed by the gun (Combatant.startVent)
     p.reloading = true; p.reloadStart = T; if (p.bot) p.reloadEnd = p.bot.reloadEnd; else p.startVent();   // watching a bot: its own vent is what you hear
-    const kind = a.over || a.mag <= 0 ? 'ventHot' : 'vent', R = RELOADS[kind];
+    const kind = 'ventHot', R = RELOADS[kind];
     p.ra = { kind, t0: T, rate: R.ready / Math.max(0.3, p.reloadEnd - T), dur: R.dur, h: handPath(kind, VM.gun), evIdx: 0 }; return;
   }
   if (!p.weapon.shells) {
