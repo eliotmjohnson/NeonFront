@@ -198,11 +198,11 @@ function dnHangar(K, X, big) {
   // Lamp banks: flat housings between the frames.
   for (let k = -3; k < 3; k++) for (const z of [-7.5, 0, 7.5]) { const x = k * 12 + 6; row(rib, x, 11.25, z, 4.6, 0.5, 1.5); for (const s of [-1, 1]) { row(light, x + s * 1.1, 10.985, z, 1.9, 0.03, 1.0); for (const t of [-1, 1]) row(pale, x + s * 1.1, 10.97, z + t * 0.56, 2.1, 0.12, 0.09); }
     emitLight(V3(x - 2, 10.93, z), V3(x + 2, 10.93, z), V3(0, -1, 0), new THREE.Color(0.84, 0.82, 1), 1.5, 88, 24); }
-  // The crane: two girders on rails along the end walls, a trolley and its hook, over the pit.
+  // The crane: two girders on rails along the end walls, a trolley and its hook, over the fighter by the east mouth.
   for (const s of [-1, 1]) { row(rib, 0, 9.0, s * 17.2, 76, 0.42, 0.4); row(pale, 0, 9.24, s * 17.2, 76, 0.07, 0.12); }
-  for (const x of [-1.1, 1.1]) { row(pale, x - 4, 9.55, 0, 0.42, 0.6, 34.6); row(dark, x - 4, 9.9, 0, 0.6, 0.1, 34.6); for (let z = -15; z <= 15; z += 3) row(dark, x - 4, 9.55, z, 0.46, 0.62, 0.1); }
-  for (const s of [-1, 1]) { row(rib, -4, 9.5, s * 17.1, 3.4, 0.8, 0.9); row(dark, -4, 9.95, s * 17.1, 2.4, 0.2, 0.5); }
-  row(rib, -4, 9.75, 3.2, 3.2, 0.9, 2.2); row(pale, -4, 9.1, 3.2, 1.3, 0.5, 1.3); row(glow, -4, 9.32, 4.32, 1.6, 0.06, 0.04); row(dark, -4.3, 8, 3.2, 0.05, 1.9, 0.05); row(dark, -3.7, 8, 3.2, 0.05, 1.9, 0.05); row(pale, -4, 6.95, 3.2, 0.9, 0.5, 0.45); row(dark, -4, 6.5, 3.2, 0.16, 0.6, 0.16);
+  for (const x of [-1.1, 1.1]) { row(pale, x + 18, 9.55, 0, 0.42, 0.6, 34.6); row(dark, x + 18, 9.9, 0, 0.6, 0.1, 34.6); for (let z = -15; z <= 15; z += 3) row(dark, x + 18, 9.55, z, 0.46, 0.62, 0.1); }
+  for (const s of [-1, 1]) { row(rib, 18, 9.5, s * 17.1, 3.4, 0.8, 0.9); row(dark, 18, 9.95, s * 17.1, 2.4, 0.2, 0.5); }
+  row(rib, 18, 9.75, 3.2, 3.2, 0.9, 2.2); row(pale, 18, 9.1, 3.2, 1.3, 0.5, 1.3); row(glow, 18, 9.32, 4.32, 1.6, 0.06, 0.04); row(dark, 17.7, 8, 3.2, 0.05, 1.9, 0.05); row(dark, 18.3, 8, 3.2, 0.05, 1.9, 0.05); row(pale, 18, 6.95, 3.2, 0.9, 0.5, 0.45); row(dark, 18, 6.5, 3.2, 0.16, 0.6, 0.16);
   // The mouths: a deep lintel and a ceiling over the drop, a thin field that keeps the air in.
   for (const s of [-1, 1]) {
     row(rib, s * 37.6, 12.3, 0, 9.4, 0.6, 38); row(rib, s * 41.6, 11.2, 0, 1.6, 2.0, 37.4); row(pale, s * 40.7, 11.2, 0, 0.2, 1.5, 37); row(rib, s * 34, 11.6, 0, 0.8, 0.8, 36);
