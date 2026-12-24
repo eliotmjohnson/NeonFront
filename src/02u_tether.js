@@ -49,7 +49,7 @@ function anchorWall(K, X, A, B, h, L, R, q) {
   for (let k = 0; k < n; k++) { const u = A + (k + 0.5) * w; K.box(T, u - 0.03, u + 0.03, 2.6, 2.86, -i, 0.04, 0.006); }
   const v0 = 2.96, v1 = 4.29;
   if (len < 1.2 || q < 0.45) for (let k = 0; k < n; k++) { const a = A + k * w + 0.01, b = A + (k + 1) * w - 0.01; K.box(S, a, b, v0, v1, -i, 0.004, 0.014); for (const u of [a + 0.07, b - 0.07]) for (const v of [v0 + 0.08, v1 - 0.08]) X.bolt(T, u, v, 0.004); }
-  else if (q < 0.75) K.sheet(S, A + 0.02, B - 0.02, v0, v1, -i, 0, 0.3);
+  else if (q < 0.75) K.sheet(S, A + 0.02, B - 0.02, v0, v1, -i + 0.008, 0, 0.3);
   else { const c = (A + B) / 2; K.box(S, A, c - 0.62, v0, v1, -i, 0.004, 0.014).box(S, c + 0.62, B, v0, v1, -i, 0.004, 0.014).frame(D, c - 0.6, c + 0.6, v0, v1, 0.07, -i, 0.03).louvre(S, c - 0.52, c + 0.52, v0 + 0.08, v1 - 0.08, -i, 0.006, 8); }
   K.box(S, A, B, 4.29, 4.33, -i, 0.03, 0.01).flat(D, A, B, 4.33, 4.47, 0).box(S, A, B, 4.47, 4.51, -i, 0.03, 0.01);
   if (h > 5.2) K.box(S, A, B, 4.53, h - 0.12, -i, 0.004, 0.014); else K.box(C, A, B, 4.53, h - 0.14, -i, 0, 0.02); K.box(D, A, B, h - 0.12, h, -i, 0.045, 0.02);
@@ -75,7 +75,7 @@ function containers(K, X, M, marks) {
           const h = l / 2; plain(() => K.box(W, 0.17, h - 0.008, v + 0.19, v + 2.34, -i, -0.008, 0.012).box(W, h + 0.008, l - 0.17, v + 0.19, v + 2.34, -i, -0.008, 0.012));
           for (const e of [-1, 1]) for (const g of [0.32, 0.86]) { const u = h + e * g; K.pipe(m.pale, 'v', v + 0.2, v + 2.33, u, 0.006, 0.02, 6); for (const w of [0.3, 1.2, 2.1]) K.box(D, u - 0.045, u + 0.045, v + w, v + w + 0.07, -0.01, 0.03, 0.005); K.box(m.pale, u - 0.03, u + 0.2, v + 1.05, v + 1.09, 0.004, 0.034, 0.004); }
           marks.push([o, r, n, h + 0.5, v + 1.72, 0.62, seed, 0.001]);
-        } else { plain(() => K.sheet(W, 0.15, l - 0.15, v + 0.17, v + 2.36, -i, -0.006, 0.27)); marks.push([o, r, n, l > 4 ? l - 1.5 : l / 2, v + 1.8, 0.95, seed + k + s, 0.001]); } });
+        } else { plain(() => K.sheet(W, 0.15, l - 0.15, v + 0.17, v + 2.36, -i + 0.008, -0.006, 0.27)); marks.push([o, r, n, l > 4 ? l - 1.5 : l / 2, v + 1.8, 0.95, seed + k + s, 0.001]); } });
       if (k === t.tiers - 1) { const h = v + 2.485; K.at([x0, p.y, z0], [1, 0, 0], [0, 0, 1], 3, 3); K.vMap = [0.64, 0.068]; K.put(W, [[0, h, 0], [x1 - x0, h, 0], [x1 - x0, h, z1 - z0], [0, h, z1 - z0]], [0, 1, 0]); K.vMap = null;
         const L = long ? x1 - x0 : z1 - z0; for (let u = 0.4; u < L - 0.3; u += 0.55) { const P = long ? [[u, 0.25], [u + 0.2, 0.25], [u + 0.2, z1 - z0 - 0.25], [u, z1 - z0 - 0.25]] : [[0.25, u], [x1 - x0 - 0.25, u], [x1 - x0 - 0.25, u + 0.2], [0.25, u + 0.2]]; K.put(W, P.map(e => [e[0], h + 0.012, e[1]]), [0, 1, 0]); } } } }
 }
@@ -102,16 +102,17 @@ function machineSide(K, X, A, B, L, R, q, kind) {
   } else {
     each((a, b) => { K.box(C, a, b, 0.32, 3, -i, 0, 0.025); });
     const win = kind === 'house' && len > 1.2;
-    if (win) { K.flat(q < 0.5 ? m.office : m.officeB, A + 0.1, B - 0.1, 5.35, 6.75, -i + 0.012).box(D, A, B, 5.2, 5.34, -i, 0.045, 0.01).box(D, A, B, 6.76, 6.9, -i, 0.045, 0.01); for (let u = A; u < B - 0.05; u += 0.5) K.box(D, u, u + 0.055, 5.34, 6.76, -i, 0.03, 0.006); K.box(D, A, B, 6.02, 6.06, -i, 0.012, 0.004); each((a, b) => K.box(S, a, b, 3.4, 5.18, -i, 0.004, 0.016)); K.sheet(S, A + 0.02, B - 0.02, 6.92, 8.7, -i, 0.004, 0.3); }
+    if (win) { K.flat(q < 0.5 ? m.office : m.officeB, A + 0.1, B - 0.1, 5.35, 6.75, -i + 0.012).box(D, A, B, 5.2, 5.34, -i, 0.045, 0.01).box(D, A, B, 6.76, 6.9, -i, 0.045, 0.01); for (let u = A; u < B - 0.05; u += 0.5) K.box(D, u, u + 0.055, 5.34, 6.76, -i, 0.03, 0.006); K.box(D, A, B, 6.02, 6.06, -i, 0.012, 0.004); each((a, b) => K.box(S, a, b, 3.4, 5.18, -i, 0.004, 0.016)); K.sheet(S, A + 0.02, B - 0.02, 6.92, 8.7, -i + 0.008, 0.004, 0.3); }
     else { each((a, b, k) => { K.box(S, a, b, 3.4, 5.9, -i, 0.004, 0.016); if (len > 1.2 && (k + (q * 7 | 0)) % 2) K.frame(D, a + 0.15, b - 0.15, 6.1, 8.4, 0.06, -i, 0.03).louvre(S, a + 0.21, b - 0.21, 6.16, 8.34, -i, 0.008, 12); else K.box(S, a, b, 5.92, 8.7, -i, 0.004, 0.016); }); }
   }
-  for (const [on, a, b] of [[L, A, A + 0.24], [R, B - 0.24, B]]) if (on && len > 1) K.box(S, a, b, 0.3, 3.02, -i, 0.04, 0.02).box(S, a, b, 3.38, 8.72, -i, 0.04, 0.02);
+  for (const [on, a, b] of [[L, A, A + 0.24], [R, B - 0.24, B]]) if (on && len > 1) K.box(S, a, b, 0.3, 3.02, -i, 0.033, 0.02).box(S, a, b, 3.38, 8.72, -i, 0.033, 0.02);
 }
 // A facet of something round: the core (light in every other one) or a column (a hydraulic ram).
 function ramFacet(K, l, k, core, lines) {
   const m = tetherMat(), S = m.plate, D = m.dark, T = m.pale, i = MODEL.in;
   K.flat(D, -0.01, l + 0.01, 0, 9, -i).box(D, 0, l, 0, 0.35, -i, 0.045, 0).flat(D, 0, l, 3.13, 3.27, 0).box(S, 0, l, 2.98, 3.12, -i, 0.045, 0).box(S, 0, l, 3.28, 3.42, -i, 0.045, 0).box(D, 0, l, 8.93, 9, -i, 0.045, 0).flat(D, 0, l, 8.72, 8.92, 0);
   if (!core) { K.box(S, 0, l, 0.37, 1.1, -i, 0.035, 0).box(m.warn, 0, l, 1.12, 1.26, -i, 0.04, 0).box(T, 0, l, 1.28, 2.96, -i, -0.03, 0).box(T, 0, l, 3.44, 6.2, -i, -0.03, 0).box(S, 0, l, 6.2, 6.5, -i, 0.04, 0).box(S, 0, l, 6.52, 8.7, -i, 0.01, 0); return; }
+  K.box(m.violet, 0, l, 3.17, 3.23, -i, 0.02, 0).box(m.violet, 0, l, 8.79, 8.85, -i, 0.02, 0);
   const lit = k % 2 === 0, a = l * 0.2, b = l * 0.8;
   for (const [v0, v1] of [[0.4, 2.94], [3.46, 5.7], [6.1, 8.7]]) { if (lit) { K.box(S, 0, a, v0, v1, -i, 0.004, 0).box(S, b, l, v0, v1, -i, 0.004, 0).flat(m.cyan, l / 2 - 0.07, l / 2 + 0.07, v0 + 0.18, v1 - 0.18, -i + 0.008); lines.push([l / 2, v0 + 0.18, v1 - 0.18]); } else { K.box(S, 0, l, v0, v1, -i, 0.03, 0.012); for (const u of [l * 0.3, l * 0.7]) K.box(T, u - 0.05, u + 0.05, v0 + 0.1, v1 - 0.1, 0.02, 0.042, 0.006); } }
   K.box(D, 0, l, 5.74, 6.06, -i, 0.045, 0);
@@ -155,7 +156,7 @@ function tetherModels(K, X, M) {
     K.at([b.minx, 0, b.minz], [1, 0, 0], [0, 0, 1], 3, 3).put(b.kind === 'H' || b.maxy - b.miny > 2 ? m.plate : m.con, blockPoly(b).map(q => [q[0] - b.minx, b.maxy, q[1] - b.minz]), [0, 1, 0], [0]);
   }
   containers(K, X, M, marks); winches(K, X, M); reels(); markMesh(marks); glow(north, m.pink); glow(south, m.cyan);
-  tetherLedges(K, X); tetherHulls(K, M); tetherHalls(M); tetherTops(M); tetherFloor(M);
+  tetherLedges(K, X); tetherHulls(K, M); const far = new TetherBin(); tetherHalls(M, far); tetherTops(M, far); mapAdd(...far.meshes()); tetherFloor(M);
 }
 // ---- the step up to the anchor ring: steel plates, a nosing, a line of light
 function tetherLedges(K, X) {
@@ -168,12 +169,12 @@ function tetherLedges(K, X) {
 function tetherHulls(K, M) {
   const m = tetherMat(), D = m.dark, S = m.plate; for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) if (M.hasFloor(x, y)) for (const [dx, dy] of DIRS4) { if (M.hasFloor(x + dx, y + dy)) continue;
     const r = [dy, 0, -dx], n = [dx, 0, dy], p = M.toWorld(x, y), h = p.y + 4, inner = Math.hypot(x - 19.5, y - 19.5) < 9; K.at([p.x + (n[0] - r[0]) * 1.5, -4, p.z + (n[2] - r[2]) * 1.5], r, n, 3, 5);
-    K.box(D, 0, CELL, h - 0.28, h - 0.04, -0.01, 0.035, 0.015).box(m.con, 0.01, 1.49, h - 1.5, h - 0.3, -0.01, 0.02).box(m.con, 1.51, CELL - 0.01, h - 1.5, h - 0.3, -0.01, 0.02).box(S, 0, CELL, h - 1.8, h - 1.54, -0.01, 0.045, 0.03).box(D, 0, CELL, 0, h - 1.82, -0.02, 0.0);
+    K.box(D, 0, CELL, h - 0.28, h - 0.04, -0.01, 0.035, 0.015).box(m.con, 0.01, 1.49, h - 1.5, h - 0.3, -0.01, 0.02).box(m.con, 1.51, CELL - 0.01, h - 1.5, h - 0.3, -0.01, 0.02).box(S, 0, CELL, h - 1.8, h - 1.54, -0.01, 0.045, 0.03).box(D, 0, CELL, 0, h - 1.82, -0.02, 0.012);
     if (inner) { K.box(m.cyan, 0, CELL, h - 1.92, h - 1.84, -0.01, 0.03, 0); for (const u of [0.1, 1.45]) K.box(S, u, u + 0.14, 0, h - 1.94, -0.01, 0.12, 0.03); } else for (const u of [0.02, 1.4]) K.box(S, u, u + 0.2, 0, h - 1.82, -0.01, 0.2, 0.04); }
 }
 // ---- the loading halls: a ceiling of beams, sunk panels and lamps; a ribbed barrel roof with a strip of glass on top
-function tetherHalls(M) {
-  const m = tetherMat(), T = MAP.T, H = 6, up = H + ROOF_T, slab = [], beams = [], lamps = [], trim = [], B = new TetherBin(), R = new TetherBin(), roofed = (x, y) => x >= 0 && y >= 0 && x < M.w && y < M.h && T.roof[y * M.w + x] < 1e3;
+function tetherHalls(M, B) {
+  const m = tetherMat(), T = MAP.T, H = 6, up = H + ROOF_T, slab = [], beams = [], lamps = [], trim = [], R = B, roofed = (x, y) => x >= 0 && y >= 0 && x < M.w && y < M.h && T.roof[y * M.w + x] < 1e3;
   for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) if (roofed(x, y)) { const p = M.toWorld(x, y), east = x > 20;
     slab.push([p.x, H + 0.45, p.z, CELL, 0.3, CELL]); for (const s of [-1.5, 1.5]) beams.push([p.x, H + 0.16, p.z + s, CELL, 0.32, s < 0 && !roofed(x, y - 1) || s > 0 && !roofed(x, y + 1) ? 0.05 : 0.22]); beams.push([p.x - 1.5, H + 0.18, p.z, 0.1, 0.28, CELL]);
     beams.push([p.x, H + 0.24, p.z, CELL, 0.12, 0.08]);
@@ -188,15 +189,14 @@ function tetherHalls(M) {
     for (let k = 0; k < N; k++) { const [x0, y0] = pt(k / N), [x1, y1] = pt((k + 1) / N), d = Math.hypot(x1 - x0, y1 - y0), n = [-(y1 - y0) / d, (x1 - x0) / d, 0], glass = k >= 7 && k <= 10;
       K.put(glass ? m.farDark : m.pale, [[x0, y0, 0], [x1, y1, 0], [x1, y1, l], [x0, y0, l]], n); for (const [z, e] of [[0, -1], [l, 1]]) K.put(m.plate, [[x0, 0, z], [x0, y0, z], [x1, y1, z], [x1, 0, z]], [0, 0, e]);
       const off = 0.14, w = 0.34, a = [x0 + n[0] * off, y0 + n[1] * off], b = [x1 + n[0] * off, y1 + n[1] * off]; for (let j = 0; j <= 14; j++) { const z = 0.2 + j * (l - 0.4 - w) / 14; K.put(m.plate, [[...a, z], [...b, z], [...b, z + w], [...a, z + w]], n); for (const [q, e] of [[z, -1], [z + w, 1]]) K.put(m.dark, [[x0, y0, q], [x1, y1, q], [...b, q], [...a, q]], [0, 0, e]); } }
-    for (const [mat, g] of K.geometries()) { const q = new THREE.Mesh(g, mat); q.receiveShadow = true; q.castShadow = mat === m.pale || mat === m.plate; q.userData.model = 'base'; q.userData.roof = true; mapAdd(q); }
+    for (const [mat, g] of K.geometries()) B.add(mat, g, new THREE.Matrix4());
     for (let j = 0; j < 14; j++) { const z = -L / 2 + 0.3 + 0.55 + j * (l - 0.4) / 14 + 1.1; R.box(m.violet, cx, up + rise + 0.03, z, 0.12, 0.04, 2.1); for (const u of [-1.5, 1.5]) R.box(m.officeB, cx + u, up + rise - 0.09, z, 0.9, 0.03, 2); }
     for (const [z, k] of [[-9, 0], [3, 1], [12, 2]]) { const x = cx - s * 5.6, b = up + 2.7; R.turned(m.farPale, [[0.7, 0], [0.7, 0.6], [1.05, 0.62], [1.08, 0.72], [0.75, 1.15], [0, 1.3]], x, b, z, 20); } }
-  mapAdd(...B.meshes(), ...R.meshes());
 }
 // ---- everything above 9 m: the crown round the cable, clamp arms, sheaves on the winch houses, cranes, guy ropes. Out of reach.
 const tetherAt = { mats: [], cars: [], t: 0 };
-function tetherTops(M) {
-  const m = tetherMat(), F = m.far, D = m.farDark, P = m.farPale, B = new TetherBin(), base = 10.25, torus = (mat, R, r, y, seg = 56, arc = 8) => { const g = new THREE.TorusGeometry(R, r, arc, seg); g.rotateX(Math.PI / 2); B.add(mat, g, new THREE.Matrix4().makeTranslation(0, y, 0)); };
+function tetherTops(M, B) {
+  const m = tetherMat(), F = m.far, D = m.farDark, P = m.farPale, base = 10.25, torus = (mat, R, r, y, seg = 56, arc = 8) => { const g = new THREE.TorusGeometry(R, r, arc, seg); g.rotateX(Math.PI / 2); B.add(mat, g, new THREE.Matrix4().makeTranslation(0, y, 0)); };
   // Core: stepped collar the cable comes out of.
   B.turned(F, [[3.02, base], [3.02, base + 0.25], [2.5, base + 0.5], [2.5, base + 1.1], [2.75, base + 1.2], [2.75, base + 1.5], [1.9, base + 2.1], [1.9, base + 3], [1.35, base + 3.4], [1.3, base + 5]], 0, 0, 0, 40); torus(m.cyan, 2.53, 0.07, base + 0.82);
   // Crown: a round girder on the four columns, tied to the cable.
@@ -221,11 +221,10 @@ function tetherTops(M) {
     const h = u(17); B.box(D, h, top + 0.2, z, 1.8, 0.5, 1.6); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B.bar(m.rope, [h + a * 0.4, top, z + b * 0.4], [h + a * 1.2, 15.4, z + b * 2.6], 0.03, 4); B.box(m.farWarn, h, 15.3, z, 2.7, 0.25, 6); { const g = m.box[2]; B.box(m.far, h, 13.9, z, 2.9, 2.5, 6); for (let k = -11; k <= 11; k++) for (const e of [-1, 1]) B.box(F, h + e * 1.46, 13.9, z + k * 0.26, 0.06, 2.2, 0.13); }
     for (const q of [30.6, -11.6]) B.box(m.pink, u(q), top + 1.9, z, 0.25, 0.25, 0.25); }
   // Floodlights on arms, high on the crane feet and winch houses: the yards lie in the shade of the evening sun.
-  const flood = (x, z, nx, nz) => { const X = x + nx * 1.6, Z = z + nz * 1.6; B.bar(P, [x, 9.5, z], [X, 10.1, Z], 0.07, 6); B.box(D, X, 10.05, Z, 1.5, 0.22, 0.62, Math.atan2(nx, nz)); B.box(m.lamp, X, 9.92, Z, 1.36, 0.05, 0.5, Math.atan2(nx, nz)); emitLight(V3(X - nz * 0.6, 9.85, Z + nx * 0.6), V3(X + nz * 0.6, 9.85, Z - nx * 0.6), V3(nx * 0.5, -0.866, nz * 0.5), new THREE.Color(0.95, 0.78, 0.92), 0.6, 760, 32); };
-  for (const s of [-1, 1]) { flood(s * 14.6, s * 36, s, 0); flood(s * 9.4, s * 36, -s, 0); flood(s * 12, s * 38.6, 0, s); flood(s * -2.6, s * 27, -s, 0); flood(s * 3, s * 29.6, 0, s); for (const e of [-1, 1]) { flood(e * 14.6, s * 13.5, e, 0); flood(e * 34.5, s * 20.4, 0, s); } }
+  const flood = (x, z, nx, nz, k = 700) => { const X = x + nx * 2.1, Z = z + nz * 2.1; B.bar(P, [x, 9.5, z], [X, 10.1, Z], 0.07, 6); B.box(D, X, 10.05, Z, 1.5, 0.22, 0.62, Math.atan2(nx, nz)); B.box(m.lamp, X, 9.92, Z, 1.36, 0.05, 0.5, Math.atan2(nx, nz)); emitLight(V3(X - nz * 0.6, 9.85, Z + nx * 0.6), V3(X + nz * 0.6, 9.85, Z - nx * 0.6), V3(nx * 0.5, -0.866, nz * 0.5), new THREE.Color(0.95, 0.78, 0.92), 0.6, k, 32); };
+  for (const s of [-1, 1]) { flood(s * 14.6, s * 36, s, 0); flood(s * 9.4, s * 36, -s, 0); flood(s * 12, s * 38.6, 0, s); flood(s * -2.6, s * 27, -s, 0); flood(s * 3, s * 29.6, 0, s); for (const e of [-1, 1]) { flood(e * 14.6, s * 13.5, e, 0, 380); flood(e * 34.5, s * 20.4, 0, s, 420); } }
   // Guy ropes from the tall parts of the rim to the cable.
   for (const [cx, cy] of [[9, 3], [4, 8], [26, 1], [37, 13]]) for (const s of [1, -1]) { const p = M.toWorld(cx, cy, 5), a = [p.x * s, 5, p.z * s]; B.box(D, a[0], 5.35, a[2], 1.7, 0.7, 1.7, Math.atan2(a[0], a[2])); B.bar(F, [a[0], 5.4, a[2]], [a[0] * 0.965, 8.4, a[2] * 0.965], 0.34, 10); B.bar(m.rope, a, [a[0] * 0.02, 120, a[2] * 0.02], 0.15, 6); B.box(m.amber, a[0] * 0.965, 8.5, a[2] * 0.965, 0.3, 0.14, 0.3); }
-  mapAdd(...B.meshes());
 }
 // ---- lines on the floor: rails for the cargo carriers, painted rings and warnings, all following the circles
 function tetherFloor(M) {

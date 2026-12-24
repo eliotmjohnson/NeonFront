@@ -30,7 +30,7 @@ MAP_FILES.tether = {
     const t = tetherPart(x, y), k = b.kind;
     // How big a corner may be cut: none where the floor beside it is higher (it would leave a pit), little where it's lower (it stands on a plinth).
     const f = (i, j) => MAP.T.b[j * MAP.w + i] - p.y, big = (sx, sz) => (Math.max(f(x + sx, y), f(x, y + sz)) > 0.05 ? 0 : Math.min(f(x + sx, y), f(x, y + sz)) < -0.05 ? 1.2 : 3), can = (sx, sz) => open(x + sx, y) && open(x, y + sz) && big(sx, sz) > 0;
-    if (k === 'H') { const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, c]) => next(a, c)).length, core = x > 18 && x < 21 && y > 18 && y < 21; if (core) b.slim = 1.3; cutCorners(b, core ? [3, 6] : [1.5, n ? 4 : 6], can); return true; }
+    if (k === 'H') { const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, c]) => next(a, c)).length, core = x > 18 && x < 21 && y > 18 && y < 21; if (core) { b.slim = 1.3; b.bare = true; } cutCorners(b, core ? [3, 6] : [1.5, n ? 4 : 6], can); return true; }
     if (t.kind === 'cargo') { b.bare = true; return true; }
     if (t.kind === 'winch') { b.bare = true; cutCorners(b, [0.6, 1], (sx, sz) => open(x + sx, y) && open(x, y + sz)); return true; }
     if (k === '#') {
