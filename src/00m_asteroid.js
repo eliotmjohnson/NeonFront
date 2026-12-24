@@ -47,7 +47,7 @@ MAP_FILES.asteroid = {
     // How far the wall stands back at a grid corner (gx, gy), seen from the side it faces; nothing where the floor changes or walls meet.
     const back = (gx, gy, dx, dy) => { const at = dx ? [[gx - (dx > 0), gy - 1], [gx - (dx > 0), gy]] : [[gx - 1, gy - (dy > 0)], [gx, gy - (dy > 0)]];
       for (const [a, c] of at) if (!same(a + dx, c + dy) || (solid(a, c) && fl(a, c) !== own)) return 0;
-      return astRnd(gx, gy, Math.abs(dx) + 5 + (gy * 2 > H ? 1 : -1) * (dx + dy) * 2, W, H) * (at.some(([a, c]) => amp.includes(astZone(a + dx, c + dy)) || amp.includes(astZone(35 - a - dx, 37 - c - dy))) ? 0.4 : 0.75); };
+      return astRnd(gx, gy, Math.abs(dx) + 5 + ((gy * 2 === H ? gx * 2 > W : gy * 2 > H) ? 1 : -1) * (dx + dy) * 2, W, H) * (at.some(([a, c]) => amp.includes(astZone(a + dx, c + dy)) || amp.includes(astZone(35 - a - dx, 37 - c - dy))) ? 0.4 : 0.75); };
     const cut = [];
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (solid(x + dx, y + dy) || !MAP.hasFloor(x + dx, y + dy)) continue;
