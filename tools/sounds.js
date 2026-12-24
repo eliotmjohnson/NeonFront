@@ -1,10 +1,10 @@
 // The sound board's page code (tools/sounds.py puts it after the game's own core and audio code).
 let ver = 'new', where = 'own', yaw = 0, src = V3(), oldBus = null, meter = null, peak = 0; const oldBuf = {}, me = camera.position, marks = {};
-const LABEL = { rifle: 'VX-9', kodiak: 'Kodiak', wasp: 'Wasp-7', hornet: 'Hornet', shotgun: 'ARC-12', rebound: 'Rebound', bastion: 'Bastion', cyclone: 'Cyclone', longbow: 'Longbow', lancer: 'Lancer', sidearm: 'P-20', judge: 'Judge', judgebig: 'Judge, charged' };
+const LABEL = { rifle: 'VX-9', kodiak: 'Kodiak', ember: 'Ember', wasp: 'Wasp-7', hornet: 'Hornet', gemini: 'Gemini', shotgun: 'ARC-12', rebound: 'Rebound', bastion: 'Bastion', cyclone: 'Cyclone', longbow: 'Longbow', lancer: 'Lancer', sidearm: 'P-20', judge: 'Judge', judgebig: 'Judge, charged' };
 const GROUPS = { 'Hits and warnings': { hit: 'Hit', headhit: 'Headshot', frag: 'Kill', fraghead: 'Headshot kill', hurt: 'You are hit', heart: 'Heartbeat', beep: 'Grenade beep', shield: 'Spawn shield', whiz: 'Bullet past your head', impact: 'Bullet on metal', ricochet: 'Ricochet' },
   'Explosions': { explode: 'Grenade', orbital: 'Orbital warning', lance: 'Orbital blast' }, 'Movement': { step: 'Footstep', land: 'Landing', slide: 'Slide', jump: 'Jump', boost: 'Thruster', pad: 'Jump pad', melee: 'Knife', throw: 'Throw' },
-  'Handling': { magout: 'Magazine out', magin: 'Magazine in', magdrop: 'Magazine drops', bolt: 'Bolt', pump: 'Pump', shell: 'Shell in', swap: 'Swap gun', empty: 'Empty click', whir: 'Cyclone spin-up', hum: 'Judge charging', breath: 'Hold breath' }, 'Match': { intro: 'Match opening', streak: 'Reward', kill: 'Match end' } };
-const OLDNAME = { slide: ['boost', 0.7], count: ['beep', 0.85], lance: ['explode', 0.82], kill: ['kill', 0.6] }, NOOLD = new Set(['intro', 'jump', 'whiz', 'impact', 'ricochet', 'shield']);
+  'Handling': { magout: 'Magazine out', magin: 'Magazine in', magdrop: 'Magazine drops', bolt: 'Bolt', pump: 'Pump', shell: 'Shell in', swap: 'Swap gun', empty: 'Empty click', vent: 'Ember venting', overheat: 'Ember overheats', whir: 'Cyclone spin-up', hum: 'Judge charging', breath: 'Hold breath' }, 'Match': { intro: 'Match opening', streak: 'Reward', kill: 'Match end' } };
+const OLDNAME = { slide: ['boost', 0.7], count: ['beep', 0.85], lance: ['explode', 0.82], kill: ['kill', 0.6] }, NOOLD = new Set(['intro', 'jump', 'whiz', 'impact', 'ricochet', 'shield', 'ember', 'gemini', 'vent', 'overheat']);
 const FOE = { team: 1, rosterIndex: 8 }, ME = { team: 0, rosterIndex: 0 }, byId = i => document.getElementById(i);
 // The old game's chain, as it was: volume, one compressor, plain left / right.
 async function buildOld(ctx) {

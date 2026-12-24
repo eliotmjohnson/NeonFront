@@ -10,12 +10,12 @@ const audio = { ctx: null, master: null, vol: null, bus: {}, smp: {}, voices: []
 const dB = v => 10 ** (v / 20);
 // How loud each sound is, in dB (loudest 125 ms, full scale = 0). In the world: at `ref` metres.
 const MIX = {
-  rifle: -17, kodiak: -15.5, wasp: -19, hornet: -17.5, shotgun: -13, rebound: -14, bastion: -15.5, cyclone: -18, longbow: -1.5, lancer: -14, sidearm: -18, judge: -14, judgebig: -11,
+  rifle: -17, kodiak: -15.5, ember: -17, gemini: -19.5, wasp: -19, hornet: -17.5, shotgun: -13, rebound: -14, bastion: -15.5, cyclone: -18, longbow: -1.5, lancer: -14, sidearm: -18, judge: -14, judgebig: -11,
   explode: 0.5, lance: -11, farboom: -14, orbital: -13,
   hit: -11, headhit: -8.5, frag: -6.5, fraghead: -6.5, intro: -13, hurt: -21, shield: -21, heart: -21, ring: -40,
   beep: -29, count: -19, streak: -21, kill: -16,
   step: -19, land: -26, slide: -29, boost: -27, jump: -26, pad: -19, melee: -19, throw: -26, breath: -30,
-  magout: -27, magin: -25, magdrop: -29, bolt: -20, pump: -23, shell: -27, reload: -28, swap: -28, empty: -26,
+  magout: -27, magin: -25, magdrop: -29, bolt: -20, pump: -23, shell: -27, reload: -28, swap: -28, empty: -26, vent: -23, overheat: -20,
   impact: -35, whiz: -23, ricochet: -25, whir: -26, hum: -24,
 };
 // On top of MIX, in dB: whose sound it is. (MIX sets one gun against another; this sets yours against everyone else's.)
