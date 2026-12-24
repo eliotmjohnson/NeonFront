@@ -403,9 +403,20 @@ function astOutside(F) {
     const y = astGround(x, z, F), k = Math.atan2(-x, -z); for (const [dx, dz, w] of [[0, 0, 5], [8, 3, 3.2], [-7, 4, 3.6]]) { const X = x + dx * s, Z = z + dz * s, Y = Math.max(y, astGround(X, Z, F)); base.push([X, Y + 0.4 * s, Z, w * s * 1.06, 2.4 * s, w * s * 1.06]); dome.push([X, Y + 1.5 * s, Z, w * s, w * s * 0.7, w * s]); warm.push([X, Y + 1.15 * s, Z, w * s * 1.075, 0.22 * s, w * s * 1.075]); }
     mast.push([x + 5 * s, y + 7 * s, z - 6 * s, 0.35 * s, 16 * s, 0.35 * s]); tips.push([x + 5 * s, y + 15 * s, z - 6 * s, 0.8 * s, 0.35 * s, 0.8 * s, k]); }
   const put = (g, mat, l) => { const q = instanced(g, mat, l, false); q.userData.model = 'base'; return q; }; put(new THREE.SphereGeometry(1, 22, 10, 0, 6.2832, 0, 1.5708), roofWhite(), dome); put(new THREE.CylinderGeometry(1, 1.06, 1, 22), m.steel, base); put(new THREE.CylinderGeometry(1, 1, 1, 22, 1, true), neonMat(new THREE.Color(1, 0.72, 0.42), 1.6), warm); put(unitBox, m.dark, mast); put(unitBox, astMats().white, tips);
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(98, 48, 32), new THREE.MeshStandardMaterial({ map: astMoonTex(), roughness: 1, metalness: 0, fog: false, envMapIntensity: 0 })); moon.position.set(1150, 640, 1300); mapAdd(moon);   // a shell with craters round the plain moon all maps in space share
   // Zenith, north-east over the pads' edge, with a warship at anchor
   const v = zenithVista(); v.position.set(120, 38, -330); v.rotation.set(0.42, 0.5, 0.06); v.scale.setScalar(1.15); v.updateMatrixWorld(true);
   const ship = (x, y, z, yaw, s) => { const q = new THREE.Group(); for (const c of space.ship.children) if (!c.material.transparent) q.add(new THREE.Mesh(c.geometry, c.material).copy(c)); q.position.set(x, y, z); q.rotation.y = yaw; q.scale.setScalar(s); mapAdd(q); }; ship(-20, 105, -420, 1.15, 0.75);
+}
+function astMoonTex() {
+  return astMoonTex.t ||= (() => {
+    const w = 384, h = 192, d = new Uint8Array(w * h * 4), r = seeded(41), C = Array.from({ length: 70 }, () => { const y = r() * 2 - 1, a = r() * 6.283, q = Math.sqrt(1 - y * y); return [q * Math.cos(a), y, q * Math.sin(a), 0.04 + 0.2 * r() ** 4]; });
+    for (let j = 0, i = 0; j < h; j++) for (let k = 0; k < w; k++, i += 4) { const t = (j + 0.5) / h * Math.PI - Math.PI / 2, a = k / w * 6.2832, x = Math.cos(t) * Math.cos(a), y = Math.sin(t), z = Math.cos(t) * Math.sin(a);
+      const sea = astNoise(x * 1.6 + 9, y * 1.6 + 9, z * 1.6 + 9), fine = astNoise(x * 7 + 20, y * 7 + 20, z * 7 + 20); let v = 0.44 - 0.2 * astEase(clamp((sea - 0.42) * 5, 0, 1)) + 0.14 * (fine - 0.5);
+      for (const c of C) { const e = Math.hypot(x - c[0], y - c[1], z - c[2]) / c[3]; if (e < 1.35) v += e < 0.85 ? -0.09 : 0.1 * (1 - Math.abs(e - 1) / 0.35); }
+      v = clamp(v, 0.08, 0.7) * 255; d[i] = v * 0.98; d[i + 1] = v * 0.94; d[i + 2] = v * 1.06; d[i + 3] = 255; }
+    const t = new THREE.DataTexture(d, w, h); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+  })();
 }
 // Seen from Zenith: the asteroid far off, with the lamps of the mine on it. Uses no shared random numbers, so nothing else on Zenith moves.
 function farAsteroid() {
