@@ -436,7 +436,7 @@ function rayWorld(o, d, maxDist = 300) {
 // A ray against floors at different heights, ledges, ramps and roofs: cell by cell. Returns the first hit nearer than `best`, or best.
 function rayTerrain(o, d, best) {
   const T = MAP.T, W = MAP.w, H = MAP.h, dy = d.y, X0 = -W / 2 * CELL, Z0 = -H / 2 * CELL;
-  let cx = Math.floor((o.x - X0) / CELL), cy = Math.floor((o.z - Z0) / CELL), ta = 0, from = Infinity;
+  let cx = Math.floor((o.x - X0) / CELL), cy = Math.floor((o.z - Z0) / CELL), ta = 0;
   const sx = d.x > 0 ? 1 : -1, sz = d.z > 0 ? 1 : -1, ex = Math.abs(d.x) < 1e-9 ? Infinity : CELL / Math.abs(d.x), ez = Math.abs(d.z) < 1e-9 ? Infinity : CELL / Math.abs(d.z);
   let tx = ex === Infinity ? Infinity : (X0 + (cx + (sx > 0 ? 1 : 0)) * CELL - o.x) / d.x, tz = ez === Infinity ? Infinity : (Z0 + (cy + (sz > 0 ? 1 : 0)) * CELL - o.z) / d.z;
   for (let n = 0; n < 400 && ta < best; n++) {
@@ -447,12 +447,11 @@ function rayTerrain(o, d, best) {
       const i = cy * W + cx, R = T.roof[i], flat = !T.sx[i] && !T.sz[i], ga = ya - (flat ? T.b[i] : planeAt(T, i, cx, cy, o.x + d.x * ta, o.z + d.z * ta)), gb = tb === Infinity ? (dy < 0 ? -1 : 1) : yb - (flat ? T.b[i] : planeAt(T, i, cx, cy, o.x + d.x * tb, o.z + d.z * tb));
       if (ga < -1e-6) { if (n) return ta; } else if (gb < 0) return tb === Infinity ? (T.b[i] - o.y) / dy : ta + (tb - ta) * Math.max(ga, 0) / (Math.max(ga, 0) - gb);
       if (R < 1e3) {
-        if (n && ya > R && (ya < R + ROOF_T || from < 1e3)) return ta;
+        if (n && ya > R && ya < R + ROOF_T) return ta;
         if (ya <= R && yb > R) return (R - o.y) / dy;
         if (ya >= R + ROOF_T && yb < R + ROOF_T) return (R + ROOF_T - o.y) / dy;
       }
-      from = R;
-    } else from = Infinity;
+    }
     if (tx < tz) { ta = tx; tx += ex; cx += sx; } else { ta = tz; tz += ez; cy += sz; }
     if (ta === Infinity) break;
   }

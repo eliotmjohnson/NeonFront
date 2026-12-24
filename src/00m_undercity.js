@@ -6,7 +6,7 @@ MAP_FILES.undercity = {
   name: 'Undercity', title: 'UNDERCITY · BELOW SKYDOCK 9', blurb: 'The streets at the bottom of the megacity: a night market in the rain, metro platforms and a sunken canal.',
   theme: 'undercity', ceiling: Infinity, indoor: false, laneX: 20,
   start: { gx: [4.6, 3.2, 6, 7.2], gy: 28.9, back: [[3.9, 30.1], [5.3, 30.1]] }, pen: [[1, 28, 8, 28]],
-  crane: [[11.2, 26.9, 7.6], [8.6, 26.7, 3.6]],
+  crane: [[11.2, 27.5, 7.6], [8.6, 27.4, 3.6]],
   // Menu background: a slow walk through the streets.
   tour: [[7, 26.5], [5.3, 22.4], [2.7, 18.6], [5.5, 15.6], [8, 11], [7.2, 5.4], [11, 5], [15.4, 5.6], [15.4, 11.2], [17, 13.8], [21.2, 11.4], [21.2, 8], [25.5, 9], [28.4, 12.2], [29.2, 14.2], [27.2, 16.2], [23, 16.6], [18.2, 17.1], [15.6, 18.8], [12, 19.2], [11.2, 20.9], [10.4, 23], [9.5, 26.2]],
   roofH: { 2: 3.85, 3: 6.4 },

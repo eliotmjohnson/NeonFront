@@ -4,7 +4,7 @@
 LOOKS.undercity = { env: 'city', at: [-15, 3, 1.5], envK: 1.15, hemi: [0x6a5cff, 0x1a1428, 0.9], sun: [0xc2c8ff, 2.8], rim: 0, bloom: 0.55, fog: 0.0062, deck: [1, 0.42], metal: 1, lamp: 0, bounce: [0, 0], skyK: 3.4, fill: [0.195, 0.18, 0.235] };
 PALETTE.undercity = { wall: 0x747a98, tower: 0x5c637f, plat: 0x727b9c, cover: 0x666e8c };
 GLOSS.undercity = 0;
-GRADES.undercity = { exposure: 1.2, contrast: 1.04, sat: 1.0, shadow: [0.97, 0.97, 1.06], light: [1, 1, 1], vig: 0.16, grain: 0.014, shafts: 0 };
+GRADES.undercity = { exposure: 1.34, contrast: 1.04, sat: 1.0, shadow: [0.97, 0.97, 1.06], light: [1, 1, 1], vig: 0.16, grain: 0.014, shafts: 0 };
 const UC_PINK = new THREE.Color(1, 0.1, 0.42), UC_CYAN = NEON.cyan, UC_VIOLET = NEON.violet, UC_WARM = new THREE.Color(1, 0.62, 0.36), UC_T = { value: 0 };
 const ucRnd = (x, y, k = 0) => cellRnd(x + 0.5, y + 0.5, k + 20);
 
@@ -238,7 +238,7 @@ function ucInside(K, X, s) {
   const m = ucMat(), { r, n } = K, { x, y, A, B, b } = s, i = MODEL.in, q = ucRnd(x * 2 + n[0], y * 2 + n[2], 11), W = B - A, at = (u, v, d) => [K.o[0] + r[0] * u + n[0] * d, v, K.o[2] + r[2] * u + n[2] * d], T = m.tile[(b.con + 1) % 3], mid = (A + B) / 2;
   K.flat(T, A - s.eA, B + s.eB, 0, 3.5, -i).box(m.dark, A, B, 0, 0.2, -i, 0.03, 0.01).box(m.dark, A, B, 3.3, 3.5, -i, 0.03, 0.01); if (W < 2) return void K.box(T, A, B, 0.2, 3.3, -i, 0, 0);
   if (q < 0.5) { K.frame(m.dark, A + 0.1, B - 0.1, 0.5, 2.9, 0.07, -i, 0.035); const u = UC_AT.shop[Math.floor(q * 90) % 4], h = 2.26, w = W - 0.34, k = h / w; ucList.cards.push({ c: at(mid, 1.7, -0.03), r, n, w, h, u: [u[0], u[1] + u[3] * (1 - k) / 2, u[2], u[3] * k], k: 0.8, tint: [1, 1, 1], flick: 0 }); for (const f of [0.95, 1.4, 1.85, 2.3]) K.box(m.dark, A + 0.17, B - 0.17, f, f + 0.03, -0.03, 0.03, 0); emitLight(V3(...at(A + 0.3, 1.8, 0.05)), V3(...at(B - 0.3, 1.8, 0.05)), V3(...n), [UC_PINK, UC_CYAN, UC_WARM, UC_VIOLET][Math.floor(q * 90) % 4], 1, 2, 9); }
-  else { K.box(T, A + 0.01, B - 0.01, 0.22, 2.2, -i, 0, 0.004).box(m.steel, A, B, 2.2, 2.26, -i, 0.03, 0.006); if (q < 0.75) { K.box(m.dark, mid - 1.1, mid + 1.1, 2.4, 3.0, -i, 0.03, 0.015); ucCard('fascia', Math.floor(q * 333), at(mid, 2.7, 0.034), r, n, 2.1, 0.5, { k: 1.3, light: 5, color: b.accent, mirror: false }); } else for (const v of [2.55, 2.75, 2.9]) K.pipe(v > 2.6 ? m.steel : m.dark, 'u', A, B, v, -0.01, 0.03, 8); }
+  else { K.box(T, A + 0.01, B - 0.01, 0.22, 2.2, -i, 0, 0.004).box(m.steel, A, B, 2.2, 2.26, -i, 0.03, 0.006); if (q < 0.75) { K.box(m.dark, mid - 1.1, mid + 1.1, 2.4, 3.0, -i, 0.03, 0.015); ucCard('fascia', x * 5 + y * 7 + Math.floor(q * 9), at(mid, 2.7, 0.034), r, n, 2.1, 0.5, { k: 1.3, light: 5, color: b.accent, mirror: false }); } else for (const v of [2.55, 2.75, 2.9]) K.pipe(v > 2.6 ? m.steel : m.dark, 'u', A, B, v, -0.01, 0.03, 8); }
 }
 
 // ---- ledges: the canal's stone banks, the platforms' tiled fronts
@@ -286,7 +286,7 @@ function ucRoofs(K, X, M, town) {
   for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) { const p = MAP.toWorld(x, y), k = D.roof[y][x];
     if (k === '1' && M.walkable(x, y)) { const b = town.of(x, y), warm = [UC_WARM, new THREE.Color(0.75, 0.85, 1), UC_PINK.clone().lerp(new THREE.Color(1, 1, 1), 0.35)][Math.floor(b.seed) % 3];
       K.at([p.x - 1.5, 0, p.z - 1.5], [1, 0, 0], [0, 0, 1], 3, 3).top(m.ceil, 0, CELL, 0, CELL, 3.5, -1); for (const s of [-1.5, 0]) { ucBeam(K, m.dark, p.x + s, 3.47, p.z, 0.05, 0.06, 3); ucBeam(K, m.dark, p.x, 3.475, p.z + s, 3, 0.05, 0.05); }
-      if ((x + y) % 2 === 0) { ucList.lamps.push([p.x, 3.47, p.z, 1.5, 0.05, 0.16, warm]); emitLight(V3(p.x - 0.7, 3.4, p.z), V3(p.x + 0.7, 3.4, p.z), V3(0, -1, 0), warm, 0.3, 30, 9); } }
+      if ((x + y) % 2 === 0) { ucList.lamps.push([p.x, 3.47, p.z, 1.5, 0.05, 0.16, warm]); emitLight(V3(p.x - 0.7, 3.4, p.z), V3(p.x + 0.7, 3.4, p.z), V3(0, -1, 0), warm, 0.3, 62, 11); } }
     if (k === '2') { const stall = M.at(x, y) === 'm', wall = DIRS4.find(([a, b]) => town.solid(x + a, y + b)), c = m.cloth[stall ? (x + y) % 3 : (x * 2 + y) % 6 < 3 ? 0 : 1], lo = 3.87, hi = 4.4, cx = p.x, cz = p.z, hue = stall ? [UC_PINK, UC_CYAN, UC_VIOLET][(x + y) % 3] : UC_WARM;
       K.at([cx, 0, cz], [1, 0, 0], [0, 0, 1], 3, 3); const e = 1.49, cr = [[-e, -e], [e, -e], [e, e], [-e, e]];
       if (stall) for (let j = 0; j < 4; j++) { const [a, b] = cr[j], [q, d] = cr[(j + 1) % 4], N = [(a + q) / 2 * 0.35 / e, 0.94, (b + d) / 2 * 0.35 / e]; K.put(c, [[a, lo + 0.16, b], [q, lo + 0.16, d], [q * 0.3, hi, d * 0.3], [a * 0.3, hi, b * 0.3]], N); }
@@ -295,7 +295,7 @@ function ucRoofs(K, X, M, town) {
       for (const [dx, dy] of DIRS4) { if (town.solid(x + dx, y + dy) || is(x + dx, y + dy, '2')) continue; const r = [dy, 0, -dx], n = [dx, 0, dy], o = [cx + (n[0] - r[0]) * 1.5, 0, cz + (n[2] - r[2]) * 1.5], P = (u, v, d) => [o[0] + r[0] * u + n[0] * d, v, o[2] + r[2] * u + n[2] * d];
         K.at(o, r, n, 3, 3); for (let u = 0; u < 5; u++) K.put(c, [[u * 0.6, lo + 0.17, 0], [u * 0.6 + 0.6, lo + 0.17, 0], [u * 0.6 + 0.6, lo - 0.06, 0], [u * 0.6 + 0.3, lo - 0.16, 0], [u * 0.6, lo - 0.06, 0]], [0, 0, 1]); K.box(m.steel, 0, CELL, lo + 0.13, lo + 0.18, -0.03, 0.01, 0);
         ucTube(P(0.05, lo + 0.22, -0.01), P(2.95, lo + 0.22, -0.01), hue, { n, k: 2.4, light: 9, d: 0.03 }); }
-      for (const [a, b] of [[-0.75, -0.6], [0.75, 0.6]]) ucList.lamps.push([cx + a, lo - 0.05, cz + b, 0.13, 0.1, 0.13, UC_WARM]); emitLight(V3(cx - 0.8, lo - 0.1, cz), V3(cx + 0.8, lo - 0.1, cz), V3(0, -1, 0), UC_WARM, 0.25, stall ? 34 : 26, 9);
+      for (const [a, b] of [[-0.75, -0.6], [0.75, 0.6]]) ucList.lamps.push([cx + a, lo - 0.05, cz + b, 0.13, 0.1, 0.13, UC_WARM]); emitLight(V3(cx - 0.8, lo - 0.1, cz), V3(cx + 0.8, lo - 0.1, cz), V3(0, -1, 0), UC_WARM, 0.25, stall ? 44 : 40, 10);
       if (stall) for (const [a, b] of cr) K.at([cx + a * 0.72, 0, cz + b * 0.72], [1, 0, 0], [0, 0, 1], 3, 3).pipe(m.steel, 'v', 1.9, lo + 0.1, 0, 0, 0.022, 7).at([cx + a * 0.72, 0, cz + b * 0.72], [-1, 0, 0], [0, 0, -1], 3, 3).pipe(m.steel, 'v', 1.9, lo + 0.1, 0, 0, 0.022, 7); }
   }
 }
