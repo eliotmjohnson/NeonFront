@@ -220,6 +220,9 @@ function tetherTops(M) {
     B.lattice(F, [u(1), top + 1, z], [u(31), top + 1, z], 1.3, 0.09, thin); B.lattice(F, [u(-1), top + 1, z], [u(-12), top + 1, z], 1.3, 0.09, thin); B.box(D, u(-10.6), top - 0.6, z, 3, 3.2, 2); B.lattice(F, [x, top + 0.5, z], [x, top + 7, z], 1.2, 0.1, thin); for (const q of [27, 16, -10]) B.bar(m.rope, [x, top + 7, z], [u(q), top + 1.7, z], 0.05, 5);
     const h = u(17); B.box(D, h, top + 0.2, z, 1.8, 0.5, 1.6); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B.bar(m.rope, [h + a * 0.4, top, z + b * 0.4], [h + a * 1.2, 15.4, z + b * 2.6], 0.03, 4); B.box(m.farWarn, h, 15.3, z, 2.7, 0.25, 6); { const g = m.box[2]; B.box(m.far, h, 13.9, z, 2.9, 2.5, 6); for (let k = -11; k <= 11; k++) for (const e of [-1, 1]) B.box(F, h + e * 1.46, 13.9, z + k * 0.26, 0.06, 2.2, 0.13); }
     for (const q of [30.6, -11.6]) B.box(m.pink, u(q), top + 1.9, z, 0.25, 0.25, 0.25); }
+  // Floodlights on arms, high on the crane feet and winch houses: the yards lie in the shade of the evening sun.
+  const flood = (x, z, nx, nz) => { const X = x + nx * 1.6, Z = z + nz * 1.6; B.bar(P, [x, 9.5, z], [X, 10.1, Z], 0.07, 6); B.box(D, X, 10.05, Z, 1.5, 0.22, 0.62, Math.atan2(nx, nz)); B.box(m.lamp, X, 9.92, Z, 1.36, 0.05, 0.5, Math.atan2(nx, nz)); emitLight(V3(X - nz * 0.6, 9.85, Z + nx * 0.6), V3(X + nz * 0.6, 9.85, Z - nx * 0.6), V3(nx * 0.5, -0.866, nz * 0.5), new THREE.Color(0.95, 0.78, 0.92), 0.6, 760, 32); };
+  for (const s of [-1, 1]) { flood(s * 14.6, s * 36, s, 0); flood(s * 9.4, s * 36, -s, 0); flood(s * 12, s * 38.6, 0, s); flood(s * -2.6, s * 27, -s, 0); flood(s * 3, s * 29.6, 0, s); for (const e of [-1, 1]) { flood(e * 14.6, s * 13.5, e, 0); flood(e * 34.5, s * 20.4, 0, s); } }
   // Guy ropes from the tall parts of the rim to the cable.
   for (const [cx, cy] of [[9, 3], [4, 8], [26, 1], [37, 13]]) for (const s of [1, -1]) { const p = M.toWorld(cx, cy, 5), a = [p.x * s, 5, p.z * s]; B.box(D, a[0], 5.35, a[2], 1.7, 0.7, 1.7, Math.atan2(a[0], a[2])); B.bar(F, [a[0], 5.4, a[2]], [a[0] * 0.965, 8.4, a[2] * 0.965], 0.34, 10); B.bar(m.rope, a, [a[0] * 0.02, 120, a[2] * 0.02], 0.15, 6); B.box(m.amber, a[0] * 0.965, 8.5, a[2] * 0.965, 0.3, 0.14, 0.3); }
   mapAdd(...B.meshes());
@@ -271,7 +274,7 @@ function tetherUpdate(dt) {
   tetherAt.cars.forEach(q => { for (let k = 0; k < 4; k++) { const y = 46 + (tetherAt.t * 9 + k * 190) % 760; o.position.set(0, y, 0); o.rotation.y = k; o.updateMatrix(); q.setMatrixAt(k, o.matrix); } q.instanceMatrix.needsUpdate = true; });
 }
 function tetherSigns() {
-  for (const team of [1, 0]) for (const deg of [15, -38]) { const a = deg / 57.2958, s = team ? 1 : -1, x = Math.sin(a) * 57 * s, z = -Math.cos(a) * 57 * s, q = teamSign(TEAM_NAME[team], team ? 'NORTH ANCHOR' : 'SOUTH ANCHOR', TEAM_CSS[team], 10.5, 2.7, 1.3);
+  for (const team of [1, 0]) for (const deg of [6, -38]) { const a = deg / 57.2958, s = team ? 1 : -1, x = Math.sin(a) * 57 * s, z = -Math.cos(a) * 57 * s, q = teamSign(TEAM_NAME[team], team ? 'NORTH ANCHOR' : 'SOUTH ANCHOR', TEAM_CSS[team], 10.5, 2.7, 1.3);
     q.position.set(x, 7.7, z); q.rotation.y = Math.atan2(-x, -z); mapAdd(q); const n = V3(-x, 0, -z).normalize(), t = V3(n.z, 0, -n.x).multiplyScalar(5), c = V3(x, 7.7, z).addScaledVector(n, 0.3); emitLight(c.clone().sub(t), c.clone().add(t), n, team ? NEON.red : NEON.cyan, 2.7, SHINE.banner, 16); }
 }
 THEMES.tether = {
