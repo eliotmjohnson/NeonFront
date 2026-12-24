@@ -218,7 +218,7 @@ function poseTwins(p, P, dt) {
   if ((p.flashT ?? -9) > 0 && p.flashT !== G.twinT) { G.twinT = p.flashT; const q = G.pair[side]; q.shotT = p.flashT; q.kick = Math.min(1.6, q.kick + 1); }
   G.pair.forEach((q, i) => {
     const s = i ? -1 : 1, A = P.pair ? P.pair[i] : Z6, sw = Math.sin((p.bob || 0) + i * 2.4) * 0.006 * clamp(Math.hypot(p.vel.x, p.vel.z) / 5.2, 0, 1.4) * (1 - 0.8 * a); q.kick = damp(q.kick, 0, 17, dt);
-    q.o.position.set(s * (lerp(0.165, 0.074, a) + 0.03 * run) + A[0], lerp(0, -0.062, a) + sw + 0.012 * run + 0.004 * q.kick + A[1], lerp(0, -0.02, a) + 0.03 * q.kick + A[2]);
+    q.o.position.set(s * (lerp(vmCamera.aspect < 1 ? 0.085 : 0.165, vmCamera.aspect < 1 ? 0.06 : 0.074, a) + 0.03 * run) + A[0], lerp(0, -0.062, a) + sw + 0.012 * run + 0.004 * q.kick + A[1], lerp(0, -0.02, a) + 0.03 * q.kick + A[2]);
     q.o.rotation.set(D2R(1.5 * (1 - a) + 3.4 * q.kick * (1 - 0.45 * a) + 5 * run + A[3]), D2R(s * lerp(3.2, 1.2, a) + s * 17 * run + A[4]), D2R(s * lerp(-7, 13, a) + A[5]), 'YXZ');
     if (P.mags) { const on = P.mags[i]; if (q.mag.visible && !on && !p.ra.cancelT) { q.o.updateMatrix(); q.drop.visible = true; q.drop.quaternion.copy(q.o.quaternion); if (i) { q.drop.quaternion.y *= -1; q.drop.quaternion.z *= -1; } q.drop.position.copy(q.magP).applyMatrix4(q.o.matrix); if (i) q.drop.position.x *= -1; q.v.set(rand(-0.05, 0.1), -0.7, rand(0, 0.12)); q.w = rand(-5, -2); } q.mag.visible = on; } else q.mag.visible = true;
     if (q.drop.visible) { q.v.y -= 3.2 * dt; q.drop.position.addScaledVector(q.v, dt); q.drop.rotation.x += q.w * dt; if (q.drop.position.y < -0.6) q.drop.visible = false; }

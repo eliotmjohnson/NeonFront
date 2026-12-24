@@ -391,6 +391,7 @@ button,label,.dd{touch-action:manipulation}.scr,.scr .right,.scr .side{overscrol
 #tcpill{display:none;position:absolute;left:50%;bottom:calc(12px + min(env(safe-area-inset-bottom),12px));transform:translateX(-50%);min-width:150px;text-align:center;padding:10px 22px;border:1px solid #ffffff55;border-radius:22px;background:#0d1114cc;font-weight:600}
 #touch:not(.m-live) .tcb:not(#tc-pause),#touch:not(.m-live) #tcstick,#touch.m-intro *{display:none}#touch.m-dead #tcpill,#touch.m-spec #tcpill{display:block}#touch.m-spec #tcpill{left:auto;right:calc(16px + env(safe-area-inset-right));transform:none}
 body.nofs #fs,body.nofs #pfs{display:none}
+@media (hover:none) and (pointer:coarse) and (min-width:561px){#guns .pair:has(>:nth-child(3)){gap:5px}#guns .pair:has(>:nth-child(3)) .guncard{padding:4px 2px 4px 6px;white-space:nowrap;min-width:0}#guns .pair:has(>:nth-child(3)) b{font-size:min(14.5px,1.55vw)}#guns .pair:has(>:nth-child(3)) small{font-size:min(12px,1.4vw)}}
 /* The match display on a touch screen: health and ammo in the middle between the thumbs, everything else smaller. */
 body.touch .hintline,body.touch #vitals .lbl,body.touch #boost,body.touch #prog,body.touch #reward,body.touch #equip,body.touch #slots,body.touch #pips,body.touch #dload{display:none!important}
 body.touch #vitals{left:calc(50% - 196px);bottom:calc(20px + min(env(safe-area-inset-bottom),12px));width:104px}body.touch #hpbar{height:6px}body.touch #hpnum{right:auto;left:0;top:-24px;font-size:17px}

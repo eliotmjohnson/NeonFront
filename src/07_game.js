@@ -634,7 +634,7 @@ function lookGun(id) {
   for (const c of document.querySelectorAll('.guncard')) c.classList.toggle('look', c.dataset.gun === id);
   const cap = t => t.split(' ').map(q => /\d/.test(q) || ['SMG', 'LMG', 'DMR'].includes(q) ? q : q[0] + q.slice(1).toLowerCase()).join(' ');
   $('gunhead').innerHTML = `<h3>${hud.esc(cap(w.name))}</h3><p>${hud.esc(w.blurb)}</p>`;
-  const shot = q => q.dmg * q.pellets, F = [['Damage a shot', shot, 1, v => Math.round(v)], ['Shots a minute', q => 60 / (q.hot || q.interval), 1, (v, q) => q.hot ? `${Math.round(60 / q.interval)} to ${Math.round(v)}` : Math.round(v)], [w.heat ? 'Shots until locked' : 'Rounds', q => q.mag, 1, (v, q) => q.dual ? `2 × ${v / 2}` : v], [w.heat ? 'Vent' : 'Reload', q => q.reload, -1, v => `${(+v).toFixed(1)} s`], ['Time to aim', q => q.adsTime, -1, v => `${(+v).toFixed(2)} s`], ['Full damage to', q => q.fall0, 1, v => `${v} m`]];
+  const shot = q => q.dmg * q.pellets, F = [['Damage a shot', shot, 1, v => Math.round(v)], ['Shots a minute', q => 60 / (q.hot || q.interval), 1, (v, q) => q.hot ? `${Math.round(60 / q.interval)}–${Math.round(v)}` : Math.round(v)], [w.heat ? 'Shots to lock' : 'Rounds', q => q.mag, 1, (v, q) => q.dual ? `2 × ${v / 2}` : v], [w.heat ? 'Vent' : 'Reload', q => q.reload, -1, v => `${(+v).toFixed(1)} s`], ['Time to aim', q => q.adsTime, -1, v => `${(+v).toFixed(2)} s`], ['Full damage to', q => q.fall0, 1, v => `${v} m`]];
   $('gunstat').innerHTML = `<p class="cmp">${same ? 'You carry this one.' : `Compared with your ${hud.esc(mine.short)}. The blue mark is the ${hud.esc(mine.short)}.`}</p><div class="bars">${A.map(([n, v], i) => `<span>${n}</span><u><s style="width:${(v * 100).toFixed(0)}%"></s>${same ? '' : `<i style="left:${(B[i][1] * 100).toFixed(0)}%"></i>`}</u>`).join('')}</div><table>${F.map(([n, f, up, fmt]) => { const a = f(w), b = f(mine), d = Math.abs(a - b) < 1e-6 ? 0 : (a - b) * up; return `<tr><td>${n}</td><td class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d ? (a > b ? '▲ ' : '▼ ') : ''}${fmt(a, w)}</td><td>${same ? '' : fmt(b, mine)}</td></tr>`; }).join('')}</table>`;
 }
 // The gun is centred as you see it, at every moment of its turn: between the middle of its outline and the middle of its visual weight.
@@ -688,7 +688,7 @@ function showTick(dt) {
   SHOW.pivot.scale.setScalar(k); SHOW.pivot.rotation.set(0.1, Math.PI / 2 + 0.22 + slow, 0, 'XYZ');
   SHOW.pivot.position.set(at.x, at.y, -d).sub(g.box.c.clone().multiplyScalar(k).applyEuler(SHOW.pivot.rotation));
 }
-const gunCount = w => w.heat ? 'No magazine' : w.dual ? `2 × ${w.mag / 2} rounds` : `${w.mag} rounds`;
+const gunCount = w => w.heat ? 'Heat' : w.dual ? `2 × ${w.mag / 2}` : `${w.mag} rounds`;
 function pickGun(id) {
   const w = WEAPONS[id]; if (settings[w.slot] === id) { lookGun(id); return; } settings[w.slot] = id; saveSettings(); syncLoadout(id);
   if (LOAD.from !== 'menu' && !game.spectate && !game.live && !player.dead) { player.give(loadoutGuns()); player.onSwitch(); }   // still in the countdown: take it now

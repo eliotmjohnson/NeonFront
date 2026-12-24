@@ -89,7 +89,7 @@ class Player extends Combatant {
     this.yaw += ky;
     this.kick = Math.min(this.kick + w.punch * (R.charged ? 1.6 : 1), 2.4); this.bloom = Math.min(this.bloom + 0.35, 3);
     this.flashT = gameTime; this.sprintBlock = gameTime + 0.25;
-    if (R.hit) { this.hitT = gameTime; this.hitKill = R.kill; this.hitHead = R.head; if (!R.kill) play2D(R.head ? 'headhit' : 'hit', 1, rand(0.98, 1.03), 0.045); }   // a moment after the bang, in the gap between shots, or your own gun buries it (kills have their own sound: notifyKilled)
+    if (R.hit) { this.hitT = gameTime; this.hitKill = R.kill; this.hitHead = R.head; if (!R.kill) play2D(R.head ? 'headhit' : 'hit', 1, rand(0.98, 1.03), this.weapon.dual ? 0.022 : 0.045); }   // a moment after the bang, in the gap between shots, or your own gun buries it (kills have their own sound: notifyKilled)
     if (this.mag.mag <= 0) this.startReload();
   }
   onDamaged(amount, source, dir) {
