@@ -266,7 +266,7 @@ function standardModels(K, X, M, theme) {
 function buildModels(M = MAP) {
   POWER_AT.length = 0; const K = new PartKit(), X = new PartKit(), theme = mapStyle();
   if (themeNow()?.models) themeNow().models(K, X, M); else standardModels(K, X, M, theme);
-  pylonParts(K, X, M); for (const b of BLOCKS) if (b.pod) (themeNow()?.pod || podParts)(K, X, b, theme);
+  pylonParts(K, X, M); for (const b of BLOCKS) if (b.pod && (!themeNow()?.pod || themeNow().pod(K, X, b, theme) === false)) podParts(K, X, b, theme);
   const add = (mat, g, fine) => { const q = new THREE.Mesh(g, mat); q.receiveShadow = true; q.userData.model = fine ? 'fine' : 'base'; mapAdd(q); return q; };
   for (const [mat, g] of K.geometries()) add(mat, g);
   const fine = []; let extra = X;

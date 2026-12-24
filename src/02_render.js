@@ -650,9 +650,9 @@ const LOOKS = {
 //   look: a LOOKS entry (LOOKS.<theme> is used without it; one with `planet: true` gets Zenith's planet light) · sun: where the light comes from (a unit V3)
 //   plain: true leaves out the standard glowing strips on walls, cover and floor
 //   sky: true keeps the dusk sky of the city maps · models(K, X, M): walls, cover, ledges and roofs, in place of the standard ones (02m_models.js)
-//   pod(K, X, b, theme): draws cover its shape() marked b.pod, in place of podParts
+//   pod(K, X, b, theme): draws cover its shape() marked b.pod, in place of podParts (return false to leave one to those)
 //   trim: false leaves out the light strips on walls, towers and platforms · aboard: the passing warship of the space maps stays away
-//   scenery(): everything around the map, in place of the city · update(dt): moves things, every frame · signs(): in place of the standard team signs
+//   scenery(): everything around the map, in place of the city (may be a generator, `yield` = the loading screen may draw) · update(dt): moves things, every frame · signs(): in place of the standard team signs
 const themeNow = () => THEMES[MAP_DEF.theme] || null;
 const lookNow = () => LOOKS[themeNow()?.look || MAP_DEF.theme] || LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'];
 const sunNow = () => themeNow()?.sun || (MAP_DEF.space ? SPACE_SUN : SUN_DIR), duskSky = () => themeNow()?.sky ?? !MAP_DEF.space;
@@ -723,5 +723,5 @@ function* worldSteps() {
   clearModels(); world.props = null;
   for (const o of [...world.mapRoot.children]) { world.mapRoot.remove(o); if (o.isInstancedMesh) o.dispose?.(); }
   world.pylons = []; world.pads = []; world.cars = []; world.padMesh = null; world.city = world.caps = world.traffic = null;
-  GI.emit.length = 0; bakeCorners(); buildArena(); const Th = themeNow(); if (MAP_DEF.space) buildSpace(); else if (!Th?.scenery) buildCity(); Th?.scenery?.(); yield; yield* applyMapLook(); if (PHONE) tunePhone(); captureEnv();
+  GI.emit.length = 0; bakeCorners(); buildArena(); const Th = themeNow(); if (MAP_DEF.space) buildSpace(); else if (!Th?.scenery) buildCity(); const more = Th?.scenery?.(); if (more?.next) yield* more; yield; yield* applyMapLook(); if (PHONE) tunePhone(); captureEnv();
 }

@@ -291,7 +291,7 @@ function SKY_FADE() {
   gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#000000'); g.fillStyle = gr; g.fillRect(0, 0, 4, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-function buildSpace() { if (!space.root) buildSpaceRoot(); space.root.add(space.station); space.station.visible = !MAP_DEF.theme; mapAdd(space.root); spaceQuality(); updateSpace(0); }
+function buildSpace() { if (!space.root) buildSpaceRoot(); space.root.add(space.station); space.station.visible = !MAP_DEF.theme; mapAdd(space.root); if (MAP_ID === 'zenith') mapAdd(space.mine ||= farAsteroid()); spaceQuality(); updateSpace(0); }
 function spaceQuality() {
   if (!space.root) return; const k = settings.quality === 'low' ? 0.4 : settings.quality === 'medium' ? 0.7 : 1;
   space.rocks.count = Math.round(space.rockMax * k); space.wreck.count = Math.round(space.wreckMax * k);
