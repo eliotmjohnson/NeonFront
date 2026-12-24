@@ -350,10 +350,10 @@ const CORNERS = {   // [R, n] by kind of block; end: a wall that ends here
   office: { H: [1.4, 5], P: [1.1, 4], '#': [1.2, 5], end: [1.4, 6], m: [1.2, 5], mm: [0.9, 4], c: [0.7, 4] },
   space: { H: [1.1, 1], P: [1, 1], '#': [1, 1], end: [1.4, 2], m: [0.703, 1] },
 };
-const BLOCK_AT = new Map();
+const BLOCK_AT = new Map(), NEAR_BLOCKS = new Map();   // per cell: its block; the blocks round it (blocksNear)
 const cornerPts = (b, c) => { const cx = (c.sx > 0 ? b.maxx : b.minx) - c.sx * c.R, cz = (c.sz > 0 ? b.maxz : b.minz) - c.sz * c.R; return Array.from({ length: c.n + 1 }, (_, i) => { const a = i / c.n * Math.PI / 2; return [cx + c.sx * c.R * Math.cos(a), cz + c.sz * c.R * Math.sin(a)]; }); };
 function shapeBlocks() {
-  BLOCK_AT.clear(); for (const b of BLOCKS) BLOCK_AT.set(b.cy * MAP.w + b.cx, b);
+  NEAR_BLOCKS.clear(); BLOCK_AT.clear(); for (const b of BLOCKS) BLOCK_AT.set(b.cy * MAP.w + b.cx, b);
   const style = mapStyle(), Q = MAP_DEF.corners || CORNERS[style] || CORNERS.dock, open = (x, y) => !'#WHP'.includes(MAP.at(x, y));
   const cutCorners = (b, [R, n], ok) => {
     b.corners = []; for (const sx of [1, -1]) for (const sz of [1, -1]) if (ok(sx, sz)) b.corners.push({ sx, sz, R, n });
@@ -447,7 +447,7 @@ function rayTerrain(o, d, best) {
   const T = MAP.T, W = MAP.w, H = MAP.h, dy = d.y, X0 = -W / 2 * CELL, Z0 = -H / 2 * CELL;
   let cx = Math.floor((o.x - X0) / CELL), cy = Math.floor((o.z - Z0) / CELL), ta = 0;
   const sx = d.x > 0 ? 1 : -1, sz = d.z > 0 ? 1 : -1, ex = Math.abs(d.x) < 1e-9 ? Infinity : CELL / Math.abs(d.x), ez = Math.abs(d.z) < 1e-9 ? Infinity : CELL / Math.abs(d.z);
-  let tx = ex === Infinity ? Infinity : (X0 + (cx + (sx > 0 ? 1 : 0)) * CELL - o.x) / d.x, tz = ez === Infinity ? Infinity : (Z0 + (cy + (sz > 0 ? 1 : 0)) * CELL - o.z) / d.z;
+  let tx = ex === Infinity ? Infinity : (X0 + (cx + (sx > 0 ? 1 : 0)) * CELL - o.x) / d.x, tz = ez === Infinity ? Infinity : (Z0 + (cy + (sz > 0 ? 1 : 0)) * CELL - o.z) / d.z, from = Infinity;
   for (let n = 0; n < 400 && ta < best; n++) {
     const ya = o.y + dy * ta; if (dy >= 0 && ya > T.top) break;
     if ((cx < 0 && sx < 0) || (cy < 0 && sz < 0) || (cx >= W && sx > 0) || (cy >= H && sz > 0)) break;
@@ -456,11 +456,12 @@ function rayTerrain(o, d, best) {
       const i = cy * W + cx, R = T.roof[i], flat = !T.sx[i] && !T.sz[i], ga = ya - (flat ? T.b[i] : planeAt(T, i, cx, cy, o.x + d.x * ta, o.z + d.z * ta)), gb = tb === Infinity ? (dy < 0 ? -1 : 1) : yb - (flat ? T.b[i] : planeAt(T, i, cx, cy, o.x + d.x * tb, o.z + d.z * tb));
       if (ga < -1e-6) { if (n) return ta; } else if (gb < 0) return tb === Infinity ? (T.b[i] - o.y) / dy : ta + (tb - ta) * Math.max(ga, 0) / (Math.max(ga, 0) - gb);
       if (R < 1e3) {
-        if (n && ya > R && ya < R + ROOF_T) return ta;
+        if (n && ya > R && (ya < R + ROOF_T || (from < 1e3 && ya < from))) return ta;   // the roof's edge, or from under a high roof the wall above a lower one
         if (ya <= R && yb > R) return (R - o.y) / dy;
         if (ya >= R + ROOF_T && yb < R + ROOF_T) return (R + ROOF_T - o.y) / dy;
       }
-    }
+      from = R;
+    } else from = Infinity;
     if (tx < tz) { ta = tx; tx += ex; cx += sx; } else { ta = tz; tz += ez; cy += sz; }
     if (ta === Infinity) break;
   }
@@ -551,9 +552,16 @@ function randomWalkable() {
 
 // Shared character physics: axis-separated box collision against blocks, step-up, deck and void.
 const STEP = 0.45;
+// The blocks that can touch a body whose middle is in this cell or crosses into the next one, in the order of BLOCKS. Same answers as going through all
+// of them, for a fraction of the work.
+function blocksNear(x, z) {
+  const cx = Math.floor(MAP.gx(x)), cy = Math.floor(MAP.gy(z)), k = cy * 4096 + cx; let l = NEAR_BLOCKS.get(k);
+  if (!l) { const x0 = (cx - 1 - MAP.w / 2) * CELL, z0 = (cy - 1 - MAP.h / 2) * CELL, S = 3 * CELL; l = BLOCKS.filter(b => b.maxx > x0 && b.minx < x0 + S && b.maxz > z0 && b.minz < z0 + S); NEAR_BLOCKS.set(k, l); }
+  return l;
+}
 function groundHeight(x, z, r, feet) {
   let h = MAP.T ? terrainGround(x, z, r, feet) : feet >= -STEP && MAP.floorUnder(x, z) ? 0 : -1e9;
-  for (const b of BLOCKS) {
+  for (const b of blocksNear(x, z)) {
     if (x + r <= b.minx || x - r >= b.maxx || z + r <= b.minz || z - r >= b.maxz) continue;
     if (b.maxy <= feet + STEP && b.maxy > h && !(b.cut && cutClear(b, x, z, r))) h = b.maxy;
   }
@@ -591,7 +599,7 @@ function moveBody(e, dt) {
     e.pos[axis] += step;
     if (sunk && MAP.floorUnder(e.pos.x, e.pos.z)) { e.pos[axis] -= step; e.vel[axis] = 0; e.blocked = true; continue; }   // missed the ledge: you hit the side of the hull, not the inside of it
     if (MAP.T) terrainStop(e, axis, step);
-    for (const b of BLOCKS) {
+    for (const b of blocksNear(e.pos.x, e.pos.z)) {
       if (b.maxy <= e.pos.y + STEP || b.miny >= e.pos.y + e.height) continue;
       if (e.pos.x + r <= b.minx || e.pos.x - r >= b.maxx || e.pos.z + r <= b.minz || e.pos.z - r >= b.maxz) continue;
       if (b.cut) {   // came in over a cut-off corner: slide along it
@@ -605,7 +613,7 @@ function moveBody(e, dt) {
     }
   }
   // Sliding along a cut corner can press a body into something next to it (a tank close to a wall): then it stays where it was.
-  if (slid) for (const b of BLOCKS) { if (b.maxy <= e.pos.y + STEP || b.miny >= e.pos.y + e.height || e.pos.x + r <= b.minx + 1e-3 || e.pos.x - r >= b.maxx - 1e-3 || e.pos.z + r <= b.minz + 1e-3 || e.pos.z - r >= b.maxz - 1e-3 || (b.cut && cutClear(b, e.pos.x, e.pos.z, r - 1e-3))) continue; e.pos.x = x0; e.pos.z = z0; e.vel.x = e.vel.z = 0; e.blocked = true; break; }
+  if (slid) for (const b of blocksNear(e.pos.x, e.pos.z)) { if (b.maxy <= e.pos.y + STEP || b.miny >= e.pos.y + e.height || e.pos.x + r <= b.minx + 1e-3 || e.pos.x - r >= b.maxx - 1e-3 || e.pos.z + r <= b.minz + 1e-3 || e.pos.z - r >= b.maxz - 1e-3 || (b.cut && cutClear(b, e.pos.x, e.pos.z, r - 1e-3))) continue; e.pos.x = x0; e.pos.z = z0; e.vel.x = e.vel.z = 0; e.blocked = true; break; }
   const gh = groundHeight(e.pos.x, e.pos.z, r, e.pos.y);
   if (e.onGround && e.pos.y - gh > (MAP.T ? 0.001 : 0.06) && e.pos.y - gh < STEP && e.vel.y <= 0) { e.pos.y = gh; } // stick down small steps
   if ((e.onGround || MAP.T) && gh > e.pos.y && gh - e.pos.y <= STEP) e.pos.y = gh; // step up (on maps with height also in mid-jump, over the edge of a ledge)

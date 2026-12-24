@@ -269,6 +269,7 @@ function buildArena(M = MAP, off = V3(), decor = false) {
   const plain = !decor && themeNow()?.plain;
   const strips = (x, y, z, h, isExposed) => {
     if (plain) return;
+    if (M === MAP && themeNow()?.trim === false) return;   // a theme with wall lights of its own
     const B = M === MAP ? BLOCK_AT.get(y * M.w + x) : null, cut = (sx, sz) => B?.corners?.find(c => c.sx === sx && c.sz === sz)?.R || 0;
     if (B && (B.bare || B.maxy < z)) return;   // a map's shape() can leave a block without strips, or make it lower than they are
     const arr = y < M.h / 2 ? nNorth : nSouth, p = M.toWorld(x, y).add(off);
@@ -305,7 +306,7 @@ function buildArena(M = MAP, off = V3(), decor = false) {
     if (c === 'm') { cover.push([p.x, p.y + 0.95, p.z, CELL * 0.8, 1.9, CELL * 0.8]); }
     if (c === 'c') { cover.push([p.x, p.y + 0.525, p.z, CELL * 0.85, 1.05, CELL * 0.55]); const B = M === MAP ? BLOCK_AT.get(y * M.w + x) : null, arr = y < M.h / 2 ? nNorth : nSouth;
       if (plain) continue;
-      if (B?.pod && !B.sloped) for (const { o, r, n, l } of blockSegs(B)) arr.push([o[0] + r[0] * l / 2 - n[0] * 0.03, 0.915, o[2] + r[2] * l / 2 - n[2] * 0.03, 0.022, 0.022, l + 0.01, Math.atan2(-n[2], n[0])]);   // a desk glows under its top
+      if (B?.pod && themeNow()?.trim === false) { /* the theme lights its own */ } else if (B?.pod && !B.sloped) for (const { o, r, n, l } of blockSegs(B)) arr.push([o[0] + r[0] * l / 2 - n[0] * 0.03, 0.915, o[2] + r[2] * l / 2 - n[2] * 0.03, 0.022, 0.022, l + 0.01, Math.atan2(-n[2], n[0])]);   // a desk glows under its top
       else arr.push([p.x, p.y + (B?.barrier ? 0.975 : 1.07), p.z, B?.pod ? CELL * 0.85 - SLOPE * 2 - 0.2 : CELL * 0.86, 0.02, 0.022]); }
     if (c === 'L') {
       pylons.push([p.x, p.y + 3.25, p.z, 0.46, 6.5, 0.46]);
@@ -650,6 +651,7 @@ const LOOKS = {
 //   plain: true leaves out the standard glowing strips on walls, cover and floor
 //   sky: true keeps the dusk sky of the city maps · models(K, X, M): walls, cover, ledges and roofs, in place of the standard ones (02m_models.js)
 //   pod(K, X, b, theme): draws cover its shape() marked b.pod, in place of podParts
+//   trim: false leaves out the light strips on walls, towers and platforms · aboard: the passing warship of the space maps stays away
 //   scenery(): everything around the map, in place of the city · update(dt): moves things, every frame · signs(): in place of the standard team signs
 const themeNow = () => THEMES[MAP_DEF.theme] || null;
 const lookNow = () => LOOKS[themeNow()?.look || MAP_DEF.theme] || LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'];

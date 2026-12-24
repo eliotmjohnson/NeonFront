@@ -272,7 +272,7 @@ class Grenade {
     this.age += dt;
     this.vel.y -= 12.25 * dt;
     const next = V3().copy(this.pos).addScaledVector(this.vel, dt), r = 0.075;
-    for (const b of BLOCKS) {
+    for (const b of blocksNear(next.x, next.z)) {
       if (next.x + r < b.minx || next.x - r > b.maxx || next.z + r < b.minz || next.z - r > b.maxz || next.y - r > b.maxy || next.y + r < b.miny) continue;
       const pen = [[next.x + r - b.minx, 'x', -1], [b.maxx - (next.x - r), 'x', 1], [next.z + r - b.minz, 'z', -1], [b.maxz - (next.z - r), 'z', 1], [b.maxy - (next.y - r), 'y', 1]];
       if (b.cut) {   // cut-off corners and slopes: bounce off the plane it came through
@@ -280,6 +280,7 @@ class Grenade {
         if (far > 0) continue;
         if (-far < Math.min(...pen.map(q => q[0]))) { const n = V3(by[0], by[1], by[2]), v = this.vel.dot(n); next.addScaledVector(n, -far); if (v < 0) this.vel.addScaledVector(n, -v).multiplyScalar(0.7).addScaledVector(n, -0.35 * v); continue; }
       }
+      if (MAP.T && '#WH'.includes(b.kind)) { const ok = pen.filter(([, axis, sign]) => axis === 'y' || !'#WH'.includes(MAP.at(b.cx + (axis === 'x' ? sign : 0), b.cy + (axis === 'z' ? sign : 0)))); if (ok.length) pen.splice(0, 5, ...ok); }   // never out through the seam to the next wall
       pen.sort((p, q) => p[0] - q[0]);
       const [d, axis, sign] = pen[0];
       next[axis] += d * sign; this.vel[axis] *= -0.35; for (const o of ['x', 'y', 'z']) if (o !== axis) this.vel[o] *= 0.7;
@@ -296,9 +297,9 @@ class Grenade {
     this.band.material.color.copy(TEAM_COLOR[this.team]).multiplyScalar(on ? 12 : 2);
     if (this.age >= this.fuse || this.pos.y < -30) this.explode();
   }
-  // Floors at different heights, ledges, ramps and roofs.
+  // Floors at different heights, ledges, ramps and roofs. From under one roof to a lower one there's a wall in between, as for bullets (rayTerrain).
   terrain(next, r) {
-    const p = this.pos, F = (x, z) => (MAP.floorUnder(x, z) ? MAP.floorAt(x, z) : -1e9), hit = (x, z) => F(x, z) > p.y + 0.02 || (MAP.roofAt(x, z) < p.y + r && MAP.roofAt(x, z) + ROOF_T > p.y);
+    const p = this.pos, over = MAP.roofAt(p.x, p.z), F = (x, z) => (MAP.floorUnder(x, z) ? MAP.floorAt(x, z) : -1e9), hit = (x, z) => F(x, z) > p.y + 0.02 || (MAP.roofAt(x, z) < p.y + r && (MAP.roofAt(x, z) + ROOF_T > p.y || (over < 1e3 && p.y < over)));
     for (const a of ['x', 'z']) { const x = a === 'x' ? next.x + Math.sign(this.vel.x) * r : p.x, z = a === 'z' ? next.z + Math.sign(this.vel.z) * r : p.z; if (hit(x, z) && !hit(p.x, p.z)) { next[a] = p[a]; this.vel[a] *= -0.35; this.vel.y *= 0.7; this.vel[a === 'x' ? 'z' : 'x'] *= 0.7; } }
     const roof = MAP.roofAt(next.x, next.z); if (next.y > roof - r && p.y < roof && this.vel.y > 0) { next.y = roof - r; this.vel.y *= -0.35; }
     if (p.y > roof + ROOF_T && next.y < roof + ROOF_T + r) { next.y = roof + ROOF_T + r; this.vel.y *= -0.35; this.vel.x *= 0.65; this.vel.z *= 0.65; }
