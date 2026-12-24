@@ -18,11 +18,15 @@ window.__match = secs => { window.__seed(99); gameTime = 0; settings.difficulty 
 window.__view = (cx, cy, yaw, pitch, h) => { game.state = 'play'; game.phase = 'live'; intro.hide(); for (const q of ['menu', 'hud', 'spec']) { const el = $(q); if (el) el.style.display = 'none'; } for (const e of ENTITIES) if (e.model) e.model.group.visible = false;
   const p = gridToWorld(cx, cy); camera.position.set(p.x, h, p.z); camera.rotation.set(pitch / 57.3, yaw / 57.3, 0); camera.fov = 75; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); vmPass.enabled = false; composer.render(); };
 '''
+# The scenery (city, stars) is scattered with random numbers: start them afresh right before it, so that new code earlier on doesn't move the towers.
+def SEEDED(h):
+    for k in ('await inSteps(worldSteps());', 'buildSky();\nif (!PHONE)'): assert h.count(k) == 1; h = h.replace(k, 'window.__seed(7); ' + k)
+    return h
 VIEWS = {'skydock': [(2.5, 21.5, -25, -4, 1.65), (14, 21, 25, -6, 1.65), (14, 40, 0, -35, 40)], 'spire': [(3, 22, -8, -4, 1.65), (13, 18, 40, -5, 1.65), (2, 14, 90, -2, 1.65)], 'zenith': [(10.5, 34.6, 0, -4, 1.65), (16.5, 21.5, 20, -6, 1.65), (17, 55, 0, -35, 45)]}
 
 async def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--save', action='store_true'); ap.add_argument('--secs', type=int, default=60); a = ap.parse_args(); d = f'{OUT}/same'; os.makedirs(d, exist_ok=True); bad = []
-    open(f'{ROOT}/tests/{PAGE}', 'w').write(page_html(HOOK)); srv = serve()
+    open(f'{ROOT}/tests/{PAGE}', 'w').write(SEEDED(page_html(HOOK))); srv = serve()
     async with async_playwright() as p:
         b = await p.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS)
         async def one(m, mode):
