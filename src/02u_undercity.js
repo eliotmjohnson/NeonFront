@@ -10,17 +10,19 @@ const ucRnd = (x, y, k = 0) => cellRnd(x + 0.5, y + 0.5, k + 20);
 
 // ---- pictures: signs in an invented script and invented names, shop windows, vending machines, lit flats
 const UC_AT = {};   // name: [[u, v, width, height] ...] in the atlas
+const UC_SCRIPT = ['04004043 2226', '00064643 .22', '20024024 0646', '0343 2006 .44', '00400313 1646 .43', '402006 2646', '0040 2023 03264326', '06004024 .46', '01214106 .26', 'o22 0646 2446', '00034340 2346', '4004 0444 2446', '0040 1016 3036 .23', '02204246 0206', '0046 4024 .06', '00064640 .23', '0343 0006 .41 .45', '20260646 .02 .42', '400003430616', '0020204246 0406', 'o24 0040 2022', '064200 .44', '0040064603', '10130316 4046'];
 function ucAtlas() {
   const S = 2048, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), rnd = seeded(303), P = ['#ff2f86', '#22d3ff', '#9a5bff', '#ff5fb8', '#5af0ff', '#c89bff'], slot = (k, x, y, w, h, fn) => { (UC_AT[k] ||= []).push([x / S, 1 - (y + h) / S, w / S, h / S]); g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); fn(w, h); g.restore(); };
   g.fillStyle = '#000'; g.fillRect(0, 0, S, S); g.lineCap = g.lineJoin = 'round';
-  // A letter of a script nobody writes: a few strokes on a small grid.
-  const glyph = (x, y, s, id) => { const rnd = seeded(id * 7919 + 13); for (let j = 0; j < 9; j++) rnd(); const L = (a, b, d, e) => { g.moveTo(x + a * s, y + b * s); g.lineTo(x + d * s, y + e * s); }, k = Math.floor(rnd() * 6); g.beginPath();
-    if (k < 2) { L(0.1, 0.12, 0.9, 0.12); L(0.5, 0.12, 0.5, 0.9); L(0.14, 0.5, 0.86, 0.5); } else if (k === 2) { g.rect(x + 0.14 * s, y + 0.12 * s, 0.72 * s, 0.5 * s); L(0.5, 0.62, 0.2, 0.92); L(0.5, 0.62, 0.84, 0.92); } else if (k === 3) { L(0.2, 0.1, 0.2, 0.9); L(0.2, 0.35, 0.85, 0.2); L(0.2, 0.65, 0.85, 0.5); L(0.85, 0.2, 0.85, 0.9); }
-    else if (k === 4) { g.moveTo(x + 0.85 * s, y + 0.12 * s); g.arc(x + 0.5 * s, y + 0.42 * s, 0.33 * s, -0.7, 3.6); L(0.12, 0.88, 0.88, 0.88); } else { L(0.12, 0.2, 0.5, 0.05); L(0.5, 0.05, 0.88, 0.2); L(0.25, 0.45, 0.75, 0.45); L(0.5, 0.3, 0.5, 0.92); L(0.15, 0.92, 0.85, 0.92); }
-    if (rnd() < 0.5) { const a = 0.2 + rnd() * 0.6; L(a, 0.72, a + 0.01, 0.76); } g.stroke(); };
+  // The city's own script (Eliot: no English here, it's eerier). One letter per code: strokes on a grid 4 wide and 6 high, '.' a dot, 'o' a ring. The same letters come back in every word, so it reads as a language.
+  const glyph = (x, y, s, id, w = s) => { const X = v => x + w * (0.1 + 0.2 * v), Y = v => y + s * (0.08 + 0.14 * v), lw = g.lineWidth; g.beginPath();
+    for (const p of UC_SCRIPT[id % UC_SCRIPT.length].split(' ')) if (p[0] === '.') { g.moveTo(X(+p[1]) - lw * 0.1, Y(+p[2])); g.lineTo(X(+p[1]) + lw * 0.1, Y(+p[2])); } else if (p[0] === 'o') { g.moveTo(X(+p[1]) + s * 0.12, Y(+p[2])); g.arc(X(+p[1]), Y(+p[2]), s * 0.12, 0, 7); } else for (let k = 0; k < p.length; k += 2) g[k ? 'lineTo' : 'moveTo'](X(+p[k]), Y(+p[k + 1]));
+    g.stroke(); };
   const glow = (col, w, fn) => { g.strokeStyle = g.fillStyle = col; g.shadowColor = col; for (const [b, a] of [[w * 3.4, 0.5], [w * 1.4, 0.8]]) { g.shadowBlur = b; g.globalAlpha = a; g.lineWidth = w; fn(); } g.shadowBlur = 0; g.globalAlpha = 1; g.strokeStyle = g.fillStyle = '#fff'; g.globalAlpha = 0.75; g.lineWidth = w * 0.38; fn(); g.globalAlpha = 1; };
   const box = (w, h, col, a = 0.16) => { g.fillStyle = '#07060d'; g.fillRect(0, 0, w, h); const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, col); q.addColorStop(1, '#0a0716'); g.globalAlpha = a; g.fillStyle = q; g.fillRect(0, 0, w, h); g.globalAlpha = 1; };
-  const word = (t, x, y, px, col, solid) => { g.font = `700 ${px}px "Chakra Petch", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; if (solid) { g.fillStyle = col; g.fillText(t, x, y); } else { g.shadowColor = g.fillStyle = col; for (const b of [26, 10]) { g.shadowBlur = b; g.fillText(t, x, y); } g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.72)'; g.fillText(t, x, y); } };
+  const word = (t, x, y, px, col, solid) => {   // t: any letters, each stands for one of the script's
+    px = Math.min(px, 370 / t.length / 0.74); const w = px * 0.62, step = px * 0.74, x0 = x - ((t.length - 1) * step + w) / 2, draw = () => [...t].forEach((c, k) => { if (c !== ' ') glyph(x0 + k * step, y - px / 2, px, c.charCodeAt(0) * 5, w); });
+    if (solid) { g.strokeStyle = col; g.lineWidth = px * 0.13; draw(); } else glow(col, px * 0.13, draw); };
   const W = ['NOMI NOODLE', 'KORA MARKET', 'ZUNO REPAIR', 'VEKTRA', 'HALO PAWN', 'OTOMA BAR', 'LOWLINE 7', 'SYNTH TEA', 'MIRU CLINIC', 'DEEP 88', 'RAIN HOTEL', 'KUMO DATA'];
   W.forEach((t, i) => slot('fascia', (i % 4) * 512, Math.floor(i / 4) * 128, 512, 128, (w, h) => { const col = P[i % 6], solid = i % 3 === 1; box(w, h, col, solid ? 0.95 : 0.2);
     if (solid) { g.strokeStyle = '#12081c'; g.lineWidth = 9; glyph(26, 30, 66, i); word(t, 300, 68, 50, '#12081c', true); } else { glow(col, 9, () => glyph(26, 30, 66, i)); word(t, 300, 68, 48, col); g.strokeStyle = col; g.globalAlpha = 0.8; g.lineWidth = 4; g.strokeRect(9, 9, w - 18, h - 18); g.globalAlpha = 1; } }));
