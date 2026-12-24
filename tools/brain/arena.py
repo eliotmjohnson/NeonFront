@@ -21,7 +21,7 @@ window.__match = o => {
       const P = o.six[i]; r.ent.P = { ...P, q: { ...P.q }, mood: 0, kills: 0, deaths: 0 };
     }
     r.ent.P.oldFight = o.old === 2 || o.old === r.team;
-    if (!r.ent.P.oldFight) Object.assign(r.ent.P, o.probe || {});
+    if (!r.ent.P.oldFight) Object.assign(r.ent.P, o.probe || {}); else Object.assign(r.ent.P, o.base || {});
   }
   if (o.mirror) for (const r of game.roster) if (!r.inactive) r.ent.spawn(r.ent.pos.clone(), r.ent.yaw);
   const S = [], open = [], byEnt = new Map(game.roster.map(r => [r.ent, r])), snap = r => [r.k, r.d, game.scores[r.team], game.scores[1 - r.team], game.roster.reduce((a, q) => a + (q.team === r.team ? q.k : 0), 0), game.roster.reduce((a, q) => a + (q.team !== r.team ? q.k : 0), 0)];

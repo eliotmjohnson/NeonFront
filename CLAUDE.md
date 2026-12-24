@@ -20,6 +20,8 @@ important changes or a lesson is learned, add it here (especially to "Things to 
 - `#map=spire&mode=hp` (maps: skydock, spire, zenith, asteroid, dreadnought, tether, undercity) in the URL picks the map and mode. three.js comes from the CDN, so the game needs internet.
 - No machine learning any more (removed 2026-12-21 at Eliot's request: he didn't want to train bots, and had the
   backup patch and recordings deleted). The old neural Trained tier survives only in git history (`d269a88`).
+  Tried again 2026-12-24 (Eliot agreed), only for "fight on or back off": a small model trained on 175,000 random tries won 48-49% against the rules, so it is **parked**:
+  `06f_fightsense.js` does nothing without a model in `src/06e_fightnet.js`; trainer in `tools/brain/`. Never use ML for aim (Eliot: the worst part of the first version).
 
 ## Bot brain (rebuilt 2026-12-21): a lobby of human-like players
 Goal (Eliot): bots that play like real people in an online lobby. Human error, not bot perfection, but consistent;
@@ -98,6 +100,9 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
   `dangerGrid` tactical paths (weight = game sense), `findCover`, `findFightPos`, perches, Hardpoint objective logic
   (`hpObjective`; anchors come from the bot's plan via `bot.hpAnchor`).
 - Spectate shows each bot's playstyle, rank and current plan.
+- **Leaning to the hill** (`HILL_PULL` 1.3, 2026-12-24): in Hardpoint what decides matches is how many play the hill, not kills. At 1.6 a team won 62%, but flankers stopped flanking (66% of plans -> 16%);
+  1.3 wins 56% (of 560 matches) and keeps a third of their flanks. Sending players only when the hill was short of them did worse (37% against 1.6). What hardly mattered: when to leave a hill, more anchors, pushing, flanking or
+  roaming in TDM, staying in or leaving a fight.
 
 ## Weapons (2026-12-22): 6 categories, 14 guns (Ember and Gemini added 2026-12-23), loadout = primary + pistol
 Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild; LMGs differ in firing style; snipers bolt-action + marksman.
@@ -320,6 +325,8 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - Tests render on the GPU (Metal) via `CHROME_ARGS` in `tests/_harness.py`; software rendering (SwiftShader) made the
   suite CPU-bound (89 s+, spectate alone 34-81 s). `NF_SOFTGL=1` switches back to software.
 - Key tests:
+  - `tests/brainduel.py`: **does a change to the bots win matches?** New against old, the same six players on both sides, full matches (280 take ~8 min). `--control` must read ~50%. `--probe '{"planLean": {"push": 3}}'` gives one team
+    a blunt habit, to see if a choice matters before building anything. 70 matches are off by up to 12 points (66% became 53% with 406), 280 by 6: confirm a winner with fresh matches. Not in the suite.
   - `tests/wallhack.sh`: bots must never know enemy positions without a legal reason (sight, gunfire/minimap
     ping, footsteps, being shot, recon). Must always pass. Scenarios (`intel.py`) run the bot's own loop: a silent
     enemy behind stays unnoticed; walking or firing is heard, then spotted after turning.
@@ -407,6 +414,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `06_bots.js` | Bot body and core: team knowledge (TEAM_INTEL, pings, dangerGrid), map data, `Bot` (spawn, gun, damage, cover, paths, perches, update loop, your movement speeds) |
 | `06a_persona.js` | Lobby: ranks, playstyles, abilities, mood |
 | `06b_brain.js` | Decisions: plans per life, interrupts, fights, search, moves with triggers, crosshair placement, map sense |
+| `06f_fightsense.js` | Parked fight model (see "No machine learning"): off without `06e_fightnet.js` |
 | `06h_hardpoint.js` | Hardpoint mode rules, visuals, bot objective logic |
 | `06m_aim.js` | The hand: reaction, flick, tracking, recoil control, trigger |
 | `06p_perceive.js` | Noticing, hearing, target choice |
@@ -461,6 +469,9 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; the full suite before shipping.
 
 ## Things to remember
+- A change that wins can still make the bots worse to play against: count each playstyle's plans before and after, not only wins.
+- The suite right after other heavy runs gives timeouts (weapons, audio, audiolive, opening): `JOBS=3 tests/suite.sh` on a quiet Mac took no longer and passed.
+- One wall-hack run failed on hunts onto hidden enemies (Dreadnought HP, 5 hunts); 9 repeats each of the new and old bots gave 0-2. Repeat that match before believing it; the strict counts must be 0 every time.
 - A test that crashes prints no FAIL: `holes.py` had an indentation error for several suite runs and only an odd extra line in the output showed it. Look for `Error` and for each test's own ALL PASS line.
 - **Flicker and twinkling** (Eliot, 2026-12-23: ramp sides, "twinkly textures" in the showcase shots). `tests/twinkle.py --overlap` finds surfaces in the same place, `tests/twinkle.py --save` pixels that jump back and forth, `tests/holes.py`
   (in the suite) places you can see through. Causes found: near plane too close (0.05 told depths apart to only 4 mm at 60 m; now `setNear`: 0.12 playing, 0.3 intro, 0.4-1 menu); surfaces exactly level (`layer(material, n)` gives a fixed order:

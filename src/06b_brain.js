@@ -63,6 +63,11 @@ function computeMapSense() {
 // Guns that only work close up (shotguns, the twin Gemini): covered routes, the pistol for anyone far off, and running in when that's the only way.
 function closeOnly(w) { return w.pellets > 1 || !!w.dual; }
 
+// How much more a Hardpoint player leans to the hill than their playstyle alone says. 1.6 won 62% of 280 matches against 1, but flankers stopped
+// flanking (66% of their plans -> 16%); leaving flankers and lurkers at 1 kept them, and won nothing (50%).
+// 1.3 won 56% of 560 and flankers still flank on a third of their plans. P.hillPull: only set by tests/brainduel.py.
+const HILL_PULL = 1.3;
+
 Object.assign(Bot.prototype, {
   // ---------------------------------------------------------------- the brain tick
   think() {
@@ -109,7 +114,7 @@ Object.assign(Bot.prototype, {
   makePlan(why) {
     const T = gameTime, S = this.style, A = this.ab, hp = isHP() && HP.hills.length > 0;
     const opts = [], lean = this.P.planLean, add = (kind, w) => { if (w > 0) opts.push({ kind, w: w * (0.7 + Math.random() * 0.6) * (lean && lean[kind] !== undefined ? lean[kind] : 1) }); };   // planLean, leaveAt: only set by tests/brainduel.py
-    if (hp) { add('hill', 0.45 + S.obj * 1.2); if (A.sense > 0.25) add('anchor', S.camp * 0.8 + S.hold * 0.2); }
+    if (hp) { add('hill', (0.45 + S.obj * 1.2) * (this.P.hillPull ?? HILL_PULL)); if (A.sense > 0.25) add('anchor', S.camp * 0.8 + S.hold * 0.2); }
     // The gun shapes the plan: short guns go looking for close fights, long ones for sightlines.
     const G = { smg: { push: 1.2, flank: 1.3, power: 0.3, perch: 0.6 }, shotgun: { push: 1.1, flank: 1.4, power: 0.15, perch: 0.3 }, lmg: { push: 0.6, flank: 0.4, power: 1.5, perch: 0.9 }, sniper: { push: 0.35, flank: 0.5, power: 2.1, perch: 1.5 } }[this.weapons[0].cat] || { push: 1, flank: 1, power: 1, perch: 1 };
     add('push', aggroNow(this) * (hp ? 0.55 : 1) * G.push);
