@@ -273,8 +273,10 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - No sound for assists (Eliot, 2026-12-22). Slide and thruster failed four rounds while built from shaped noise; now real scrapes and steam bursts (`scrape`, `steam`). Jumping has a sound (`jump`, yours only). He wants all three low in the mix, and a little reverb on the thruster (`OWN_BOOST`).
 - **Footsteps** (Eliot, 2026-12-22: enemies' carried too far and dominated; he doesn't want to hear his own or his team's): enemies' stop at `STEP_RANGE` 18 m (was 36), fade fast, and no longer duck the
   battle; own and team steps are ~25-30 dB under an enemy's close by.
-- **Audio stopping mid-match** (Eliot, 2026-12-22, on Bluetooth AirPods Max; cause not proven, never reproduced with the tests' fake output): the browser can stop the stream and nothing started it again. `checkAudio` watches
-  it 4x a second and restarts or rebuilds the mixer (`rebuildAudio`), also when the output device changes; the reason goes to the console (`NEON FRONT audio ...`). Anything that keeps audio nodes must survive a new `audio.ctx`. `tests/audiolive.py`.
+- **Audio stopping mid-match** (Eliot, 2026-12-22 and again 2026-12-23: gone for minutes, then back). Cause found by measuring: finished sounds stayed plugged into the mixer, so the work per second of sound grew
+  from ~70 ms to over 700 ms in a minute (1000 = can't keep up) until the browser happened to clean up. Every sound now unplugs its parts when it ends (`freeAfter`): flat at ~60-150 ms. **Anything new that makes audio nodes
+  must go through `freeAfter`** (`tests/audioload.py`). `checkAudio` also watches 4x a second for a stopped, frozen, broken or too slow stream (state "running", but its clock behind the real one) and restarts or
+  rebuilds the mixer (`rebuildAudio`), also when the output device changes; the reason goes to the console (`NEON FRONT audio ...`). Anything that keeps audio nodes must survive a new `audio.ctx`. `tests/audiolive.py`.
 - No clipping: glue compressor -> limiter -> soft clip that can't pass 0.97 -> volume last (so volume doesn't change the mix).
 - Your hit tick plays 45 ms after the shot, in the gap between shots; at the same moment your own gun buries it.
 - Only your own kills make a sound (`frag` / `fraghead` from `notifyKilled`); other people's kills and deaths are silent. `kill` is the match-end sound. No ambient wind / hum bed.
@@ -410,6 +412,14 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - iPhones ignore the manifest's `fullscreen` and `orientation`: the Home Screen version is the most a web page can cover there. Android does hide its bars.
 - `node tests/touch.mjs` (in the suite, no browser needed) checks the fingers and that buttons never overlap or cover the crosshair. Not tried on a real iPhone when written: feel, frame rate and looks need one.
 
+## Controls (Eliot, 2026-12-23)
+- Jump while crouched or prone only stands you up; the next press jumps. Out of a slide it still jumps (slide cancels).
+- Match end on a controller: the bottom bar is a normal menu (`navItems` with state `play` and `game.over`), left / right and A, X = main menu. The first 0.6 s ignores presses, because A is also crouch. `tests/endpad.py`.
+
+- Field of view is the angle across, whatever the window's height (`viewAspect`, `vfov`; the first-person gun follows): a lower window only trims top and bottom. Phones keep the old 16:9 rule.
+- Desktop match display, top to bottom without touching: score, Hardpoint box, recon line, announcement (same order as on phones). In settings, the last item scrolls the page to its very end (`setNavFocus`), and every menu goes round the ends, held or not (Eliot; `navMove`).
+- Spire's intro camera glides along the open south hall (`crane`); it used to start in a hanging lamp and go through a pillar. Look at the frames after moving it.
+
 ## Rules for bot changes
 - Difficulty (Recruit, Regular, Veteran, Master, Varied) sets the lobby's average rank; every bot runs the same brain, with a gun that fits its playstyle.
 - No action on a random timer: every move needs a situation that triggers it; rank and playstyle set how likely and
@@ -419,6 +429,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; the full suite before shipping.
 
 ## Things to remember
+- "Running" doesn't mean you hear it: an overloaded audio thread reports `running` at 1% speed. Compare `currentTime` with the real clock. Look for what grows over a match, not only at one moment.
 - `hurtPass.enabled` does nothing (the damage screen is part of the final shader): to hide it, set `uHurt` and `uHit` to 0.
 - A screenshot taken right after resizing the page can be black (the canvas is emptied and redrawn): wait ~250 ms, and read pixels before believing a black frame.
 - Playwright `click` on an emulated phone is a mouse and switches the game to mouse mode: use `tap`. Lifting one finger of several needs real `TouchEvent`s, Chrome's emulator can't.

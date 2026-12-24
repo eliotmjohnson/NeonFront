@@ -85,10 +85,10 @@ function initAudio() {
 }
 // The browser can stop the audio in the middle of a match (Bluetooth headphones changing mode or hopping to a phone, sleep, a broken mixer), and it
 // stays silent unless someone starts it again. Four times a second: is it running, and does sound really come out? Else start it again, or build a new one.
-const health = { ctx: null, t: -1, ran: false, stuck: 0, dead: 0, wait: 4, off: false, fixes: 0, timer: 0, dev: 0, buf: new Float32Array(2048) };
+const health = { ctx: null, t: -1, ran: false, stuck: 0, dead: 0, slow: 0, p0: 0, c0: 0, slowAt: -1e9, wait: 4, off: false, fixes: 0, timer: 0, dev: 0, buf: new Float32Array(2048) };
 function watchAudio() {
   const H = health, ctx = audio.ctx, tap = n => { const a = ctx.createAnalyser(); a.fftSize = 2048; n.connect(a); return a; };
-  Object.assign(H, { ctx, t: -1, ran: false, stuck: 0, dead: 0, into: tap(audio.master), out: tap(audio.vol) });
+  Object.assign(H, { ctx, t: -1, ran: false, stuck: 0, dead: 0, slow: 0, p0: 0, into: tap(audio.master), out: tap(audio.vol) });
   if (H.timer) return; H.timer = setInterval(checkAudio, 250);
   navigator.mediaDevices?.addEventListener?.('devicechange', () => { clearTimeout(H.dev); H.dev = setTimeout(() => { if (H.ran && !H.off) rebuildAudio('the headphones or speakers changed'); }, 900); });
 }
@@ -96,6 +96,11 @@ function peakOf(an) { const b = health.buf; an.getFloatTimeDomainData(b); let m 
 function checkAudio() {
   const H = health, ctx = audio.ctx; if (H.off || !ctx || ctx !== H.ctx) return;
   const moving = ctx.state === 'running' && ctx.currentTime !== H.t; H.t = ctx.currentTime;
+  // Its clock falls behind the real one when it can't keep up: still "running", but in pieces or silent.
+  const p = performance.now() / 1000;
+  if (ctx.state !== 'running' || !H.p0) { H.p0 = p; H.c0 = ctx.currentTime; H.slow = 0; }
+  else if (p - H.p0 > 1.2) { H.slow = (ctx.currentTime - H.c0) / (p - H.p0) < 0.8 ? H.slow + 1 : 0; H.p0 = p; H.c0 = ctx.currentTime; }
+  if (H.ran && H.slow >= 2 && p - H.slowAt > 30) { H.slowAt = p; rebuildAudio('it could not keep up'); return; }
   if (moving) {
     H.ran = true; H.stuck = 0; const a = peakOf(H.into), b = peakOf(H.out);
     H.dead = a !== a || b !== b || (a > 0.02 && b < 1e-5 && settings.volume > 0.01) ? H.dead + 1 : 0;
@@ -159,7 +164,7 @@ function makePanner(ctx) {
 // Put a sound at a place: mostly the 3D ear model (front / behind, above), plus some plain left / right, which it's shy with in the bass.
 function place(from, pos, to) {
   const ctx = audio.ctx, p = makePanner(ctx), q = makePanner(ctx), a = ctx.createGain(), b = ctx.createGain(); q.panningModel = 'equalpower'; a.gain.value = 0.72; b.gain.value = 0.42;
-  from.connect(p).connect(a).connect(to); from.connect(q).connect(b).connect(to); for (const n of [p, q]) setPos(n, pos.x, pos.y, pos.z); return [p, q];
+  from.connect(p).connect(a).connect(to); from.connect(q).connect(b).connect(to); const L = [p, q]; for (const n of L) setPos(n, pos.x, pos.y, pos.z); L.parts = [p, q, a, b]; return L;
 }
 const setPos = (n, x, y, z) => { if (n.positionX) { n.positionX.value = x; n.positionY.value = y; n.positionZ.value = z; } else n.setPosition(x, y, z); };
 
@@ -218,6 +223,12 @@ function takeVoice(score) {
   let w = 0; for (let i = 1; i < V.length; i++) if (V[i].score < V[w].score) w = i;
   if (V[w].score >= score) return false; const v = V.splice(w, 1)[0], t = audio.ctx.currentTime; v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, 0.008); try { v.s.stop(t + 0.05); } catch (e) { /* over already */ } return true;
 }
+// Unplug a sound's own parts once its sources are over. Left plugged in, the browser keeps working on every one of them (the 3D ones above all): after
+// a minute or two of battle the sound couldn't keep up and broke off until the browser happened to clean up. `sources` may be empty: nothing played.
+function freeAfter(sources, nodes) {
+  let n = sources.length; const free = () => { for (const x of nodes) try { x.disconnect(); } catch (e) { /* its mixer is gone */ } };
+  if (!n) free(); for (const s of sources) s.addEventListener('ended', () => { if (!--n) setTimeout(free, 120); });   // a moment for filters to ring out
+}
 function startVoice(b, gain, rate, delay, score, out) {
   const ctx = audio.ctx, s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + Math.max(0, delay); s.buffer = b; s.playbackRate.value = rate; g.gain.value = gain;
   s.connect(g); out(s, g); s.start(t, b.off); audio.voices.push({ s, g, score, end: t + b.duration / rate }); return s;
@@ -228,7 +239,7 @@ function play2D(name, vol = 1, rate = 1, delay = 0) {
   const ctx = audio.ctx, P = ctx && pick(name); if (!P) return; if (!takeVoice(50)) return;
   const fb = FEEDBACK.has(name), [b, g] = P;
   if (name === 'step') vol *= dB(TRIM.ownStep); else if (name === 'boost' || name === 'slide') vol *= 1.5;   // your own moves, next to your own gun
-  startVoice(b, g * vol, rate, delay, 50, (s, n) => { n.connect(fb ? audio.bus.fb : audio.bus.own); if (!fb) { const r = ctx.createGain(); r.gain.value = name === 'boost' ? OWN_BOOST : OWN_FOLEY; n.connect(r).connect(audio.rev); } });
+  startVoice(b, g * vol, rate, delay, 50, (s, n) => { const parts = [s, n]; n.connect(fb ? audio.bus.fb : audio.bus.own); if (!fb) { const r = ctx.createGain(); r.gain.value = name === 'boost' ? OWN_BOOST : OWN_FOLEY; n.connect(r).connect(audio.rev); parts.push(r); } freeAfter([s], parts); });
   if (name === 'frag' || name === 'fraghead') { duck('own', 12, 0.14, 0.16, delay); duck('front', 7, 0.14, 0.16, delay); duck('back', 9, 0.18, 0.2, delay); }
   else if (name === 'hit' || name === 'headhit') { duck('own', 5, 0.035, 0.05, delay); duck('back', 3, 0.035, 0.06, delay); }          // a gap just long enough to hear the tick
   else if (name === 'hurt') { duck('own', 9, 0.09, 0.12); duck('back', 6, 0.08, 0.15); }
@@ -242,12 +253,13 @@ function playAt(name, pos, vol = 1, rate = 1, range = 70, opt = {}) {
   const score = K.pri * base * dB((MIX[name] ?? -22) + 24); if (!takeVoice(score)) return;
   const occ = occlusion(pos), air = 20000 * Math.exp(-d / 34), lpHz = clamp(air * (occ === 1 ? 0.06 : occ ? 0.11 : 1), occ === 1 ? 520 : 900, 20000), thru = dB(-K.occ * occ);
   const t = opt.travel ? Math.min(0.3, d / SOUND_SPEED) : 0, fx = opt.far ? clamp((d - 10) / 38, 0, 1) : 0, bus = audio.bus[opt.threat && d < 45 ? 'front' : 'back'];
-  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.3; f.frequency.value = lpHz; place(f, pos, bus);
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.3; f.frequency.value = lpHz; const src = [], parts = [f, ...place(f, pos, bus).parts];
   // The room hears it whatever stands between you and it, and it hardly fades with distance: close is dry, far is mostly room.
-  const r = ctx.createGain(); r.gain.value = K.rev * Math.min(6, fall ** -1.15) * (1 - 0.5 * occ); r.connect(audio.rev);
-  const layer = (nm, share, dl) => { const P = share > 0.02 && pick(nm, MIX[name]); if (P) startVoice(P[0], P[1] * base * share, rate, dl, score, (s, g) => { const o = ctx.createGain(); o.gain.value = thru; g.connect(o).connect(f); g.connect(r); }); };
+  const r = ctx.createGain(); r.gain.value = K.rev * Math.min(6, fall ** -1.15) * (1 - 0.5 * occ); r.connect(audio.rev); parts.push(r);
+  const layer = (nm, share, dl) => { const P = share > 0.02 && pick(nm, MIX[name]); if (P) startVoice(P[0], P[1] * base * share, rate, dl, score, (s, g) => { const o = ctx.createGain(); o.gain.value = thru; g.connect(o).connect(f); g.connect(r); src.push(s); parts.push(s, g, o); }); };
   layer(name, Math.cos(fx * Math.PI / 2), t);
   if (opt.far) layer(opt.far, Math.sin(fx * Math.PI / 2) * 1.15, t);
+  freeAfter(src, parts);
   if (opt.threat && d < 14 && name === 'beep') { duck('back', 8 * (1 - d / 16), 0.12, 0.25); duck('own', 8 * (1 - d / 16), 0.06, 0.08); }   // a grenade close by: the battle steps back a little (footsteps don't do this: they took over)
 }
 // A gunshot, yours or someone else's.
@@ -255,7 +267,7 @@ function gunSound(ent, name, pos, own, late = 0) {
   if (!audio.ctx) return; const w = HEAVY[name] ?? 3;
   if (own) {
     const P = pick(name); if (!P || !takeVoice(100)) return; const ctx = audio.ctx, at = 0.025 - late;
-    startVoice(P[0], P[1] * dB(TRIM.own), rand(0.97, 1.03), at, 100, (s, g) => { g.connect(audio.bus.own); for (const [v, to] of [[OWN_ROOM, audio.rev], [OWN_SLAP, audio.echo]]) { const r = ctx.createGain(); r.gain.value = v * dB(TRIM.ownEcho); g.connect(r).connect(to); } });
+    startVoice(P[0], P[1] * dB(TRIM.own), rand(0.97, 1.03), at, 100, (s, g) => { const parts = [s, g]; g.connect(audio.bus.own); for (const [v, to] of [[OWN_ROOM, audio.rev], [OWN_SLAP, audio.echo]]) { const r = ctx.createGain(); r.gain.value = v * dB(TRIM.ownEcho); g.connect(r).connect(to); parts.push(r); } freeAfter([s], parts); });
     duck('back', w + 1, 0.05, 0.1, Math.max(0, at)); duck('front', w * 0.5, 0.04, 0.08, Math.max(0, at));
   } else { const foe = ent.team !== viewTeam(); playAt(name, pos, (foe ? 1 : 0.6) * dB(TRIM.guns), rand(0.96, 1.04), 130, { far: FAR_OF[name], travel: true, threat: foe }); }
 }
@@ -285,7 +297,7 @@ function introMusic(t, tol = 0.3) {
   if (I.s && !I.free && Math.abs(now - I.t0 - t) < tol) return;
   stopIntroMusic(0.12); const [b, lv] = pick('intro'); if (t > b.duration - b.off - 0.1) return;
   const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(lv, now + (tol < 0.1 ? 0.005 : 0.12)); s.connect(g).connect(audio.bus.fb); s.start(now, b.off + t);
-  s.onended = () => { if (I.s === s) I.s = null; }; Object.assign(I, { s, g, t0: now - t, free: false });
+  s.onended = () => { if (I.s === s) I.s = null; }; freeAfter([s], [s, g]); Object.assign(I, { s, g, t0: now - t, free: false });
 }
 function stopIntroMusic(fade = 0.3) {
   const I = introM, now = audio.ctx?.currentTime; if (!I.s) return; const s = I.s; I.s = null;
@@ -298,7 +310,7 @@ function sustain(owner, name, pos, vol, rate) {
   if (!l) {
     if (g < 0.01) return; const [b, lv] = pick(name), s = ctx.createBufferSource(), n = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'lowpass'; n.gain.value = 0;
     s.buffer = b; s.loop = true; s.loopStart = b.off + 0.02; s.loopEnd = s.loopStart + (name === 'hum' ? 1 : 1.2); s.playbackRate.value = rate;
-    s.connect(n).connect(f); const p = pos && place(f, pos, audio.bus.front); if (!p) f.connect(audio.bus.own); s.start(now, s.loopStart); audio.loops.set(key, l = { s, g: n, f, p, lv });
+    s.connect(n).connect(f); const p = pos && place(f, pos, audio.bus.front); if (!p) f.connect(audio.bus.own); freeAfter([s], [s, n, f, ...(p ? p.parts : [])]); s.start(now, s.loopStart); audio.loops.set(key, l = { s, g: n, f, p, lv });
   }
   l.until = now + 0.3; l.g.gain.setTargetAtTime(g * l.lv, now, 0.05); l.s.playbackRate.setTargetAtTime(rate, now, 0.06);
   if (l.p) { for (const n of l.p) setPos(n, pos.x, pos.y, pos.z); l.f.frequency.setTargetAtTime(occlusion(pos) ? 900 : 16000 * Math.exp(-d / 34), now, 0.05); }
@@ -342,11 +354,11 @@ function padChord(notes, t, dur) {
     lp.frequency.linearRampToValueAtTime(900 + Math.random() * 900, t + dur * 0.5); lp.frequency.linearRampToValueAtTime(350, t + dur);
     const level = (n < 48 ? 0.05 : 0.035);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + 3.2); g.gain.setValueAtTime(level, t + dur - 3); g.gain.linearRampToValueAtTime(0, t + dur);
-    for (const det of [-8, 0, 7]) {
+    const os = []; for (const det of [-8, 0, 7]) {
       const o = ctx.createOscillator(); o.type = det === 0 ? 'triangle' : 'sawtooth'; o.frequency.value = f; o.detune.value = det + (Math.random() - 0.5) * 4;
-      o.connect(lp); o.start(t); o.stop(t + dur + 0.1);
+      o.connect(lp); o.start(t); o.stop(t + dur + 0.1); os.push(o);
     }
-    lp.connect(g); g.connect(B.out); g.connect(B.verb);
+    lp.connect(g); g.connect(B.out); g.connect(B.verb); freeAfter(os, [...os, lp, g]);
   }
 }
 function bell(t) {
@@ -356,7 +368,7 @@ function bell(t) {
   mod.connect(mg).connect(car.frequency); pan.pan.value = Math.random() * 1.4 - 0.7;
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.045, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0005, t + 4);
   car.connect(g).connect(pan); pan.connect(B.verb); pan.connect(B.delay); pan.connect(B.out);
-  car.start(t); mod.start(t); car.stop(t + 4.1); mod.stop(t + 4.1);
+  car.start(t); mod.start(t); car.stop(t + 4.1); mod.stop(t + 4.1); freeAfter([car, mod], [car, mod, mg, g, pan]);
 }
 function swell(t) {
   const ctx = audio.ctx, B = music.bus, len = 6, buf = ctx.createBuffer(1, ctx.sampleRate * len, ctx.sampleRate), d = buf.getChannelData(0);
@@ -364,7 +376,7 @@ function swell(t) {
   const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
   src.buffer = buf; bp.type = 'bandpass'; bp.Q.value = 9; bp.frequency.setValueAtTime(250, t); bp.frequency.exponentialRampToValueAtTime(2400, t + len * 0.7); bp.frequency.exponentialRampToValueAtTime(600, t + len);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + len * 0.5); g.gain.linearRampToValueAtTime(0, t + len);
-  src.connect(bp).connect(g); g.connect(B.verb); g.connect(B.out); src.start(t); src.stop(t + len);
+  src.connect(bp).connect(g); g.connect(B.verb); g.connect(B.out); src.start(t); src.stop(t + len); freeAfter([src], [src, bp, g]);
 }
 function musicTick() {
   const ctx = audio.ctx; if (!music.on || !ctx) return;

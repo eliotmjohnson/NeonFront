@@ -248,10 +248,11 @@ class Player extends Combatant {
     } else this.setCrouch(!this.crouch);
   }
   jump() {
-    if (this.prone) { this.setStance('stand'); return; }
-    if (this.slide || this.crouch) {
-      const wasSlide = this.slide; this.slide = false; this.setCrouch(false);
-      if (this.onGround) { this.vel.y = 5.4 * (wasSlide ? 1.05 : 1); this.onGround = false; play2D('jump', 1, rand(0.96, 1.05)); }
+    // Lying or crouched, it only gets you up (Eliot); the next press jumps. A crouch button still held then does nothing more. Out of a slide it does jump.
+    if (this.prone || (this.crouch && !this.slide)) { this.setStance('stand'); this.cHoldUsed = true; this.cStandOnRelease = false; return; }
+    if (this.slide) {
+      this.slide = false; this.setCrouch(false);
+      if (this.onGround) { this.vel.y = 5.4 * 1.05; this.onGround = false; play2D('jump', 1, rand(0.96, 1.05)); }
       return;
     }
     if (this.onGround) { this.vel.y = 5.4; this.onGround = false; camKick(this, 0.25, 0.25, 0); play2D('jump', 1, rand(0.96, 1.05)); }

@@ -157,7 +157,7 @@ const game = {
       const left = Math.ceil(Math.max(0, 12 - (T - this.end)));
       const rs = `${TEAM_NAME[0]} ${this.scores[0]} – ${this.scores[1]} ${TEAM_NAME[1]}`;
       if ($('rsub').innerHTML !== rs) $('rsub').innerHTML = rs;
-      const nx = `Next match in ${left}`, eh = `${KEYH('again')} play again &nbsp; ${KEYH('loadout')} loadout &nbsp; ${KEYH('menu')} main menu`;
+      const nx = `Next match in ${left}`, eh = PAD.usingPad && PAD.active ? `${padGlyph('left')} ${padGlyph('right')} move &nbsp; ${KEYH('again')} select &nbsp; ${KEYH('menu')} main menu` : `${KEYH('again')} play again &nbsp; ${KEYH('loadout')} loadout &nbsp; ${KEYH('menu')} main menu`;
       if ($('enext').textContent !== nx) $('enext').textContent = nx; if ($('ehint').dataset.h !== eh) { $('ehint').dataset.h = eh; $('ehint').innerHTML = eh; }
       if (T - this.end > 12 || input.pressed.has('Enter')) { input.pressed.delete('Enter'); this.reset(); grabMouse(true); }
       return;
@@ -189,7 +189,7 @@ const hud = {
     this.set('sv', String(game.scores[my])); this.set('ss', String(game.scores[th]));
     this.set('timer', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
     $('bv').firstChild.style.width = `${(game.scores[my] / game.limit) * 100}%`; $('bs').firstChild.style.width = `${(game.scores[th] / game.limit) * 100}%`;
-    { const vt = my; this.show('recon', game.reconActive(vt)); if (game.reconActive(vt)) this.set('recon', TOUCH.on ? `calc(max(6px, env(safe-area-inset-top)) + ${isHP() ? 112 : 46}px)` : isHP() ? '158px' : '114px', 'top'), this.set('recon', `RECON DRONE ACTIVE · ${Math.ceil(game.recon[vt] - T)}`); }
+    { const vt = my; this.show('recon', game.reconActive(vt)); if (game.reconActive(vt)) this.set('recon', TOUCH.on ? `calc(max(6px, env(safe-area-inset-top)) + ${isHP() ? 112 : 46}px)` : isHP() ? '180px' : '96px', 'top'), this.set('recon', `RECON DRONE ACTIVE · ${Math.ceil(game.recon[vt] - T)}`); }
     this.set('feed', game.feed.slice().reverse().map(f => `<div>${f.killer ? `<span style="color:${TEAM_CSS[f.kt === my ? 0 : 1]}">${this.esc(f.killer)}</span> <span class="w">[${this.esc(f.weapon)}${f.head ? ' · HS' : ''}]</span> ` : `<span class="w">[${this.esc(f.weapon)}]</span> `}<span style="color:${TEAM_CSS[f.vt === my ? 0 : 1]}">${this.esc(f.victim)}</span></div>`).join(''), 'html');
 
     this.show('vitals', alive); this.show('ammo', alive);
@@ -572,7 +572,7 @@ $('quit').addEventListener('click', () => {
   if (!game.over && performance.now() - quitT > 4000) { quitT = performance.now(); $('quit').classList.add('warn'); $('quit').textContent = 'Press again to end it'; setTimeout(() => { if (performance.now() - quitT > 3900) calmQuit(); }, 4000); return; }
   calmQuit(); toMenu();
 });
-$('again').addEventListener('click', () => { if (game.over && game.state === 'play') { game.reset(); grabMouse(); } });
+$('again').addEventListener('click', () => { if (game.over && game.state === 'play') { game.reset(); grabMouse(PAD.usingPad); } });
 $('emenu').addEventListener('click', toMenu); $('eload').addEventListener('click', () => openLoadout());
 addEventListener('keydown', e => { if (e.code === 'KeyM' && game.state === 'play' && game.over) toMenu(); });
 // What the pause screen says about the match.

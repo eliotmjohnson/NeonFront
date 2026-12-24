@@ -91,7 +91,7 @@ const intro = {
       if (MAP.ceiling < 50) {   // indoors: glide down the hall under the ceiling toward the squad
         const C = MAP.ceiling;
         const [[ax, ay], [bx, by]] = MAP_DEF.crane, A = gridToWorld(ax, ay), B = gridToWorld(bx, by);
-        return [V3(lerp(A.x, B.x, e), lerp(C - 0.5, C - 1.4, e), lerp(A.z, B.z, e)), center.clone().setY(lerp(1.6, 1.3, e))];
+        return [V3(lerp(A.x, B.x, e), lerp(C - 1.9, C - 1.4, e), lerp(A.z, B.z, e)), center.clone().setY(lerp(1.6, 1.3, e))];
       }
       return [V3(lerp(14, -6, e), lerp(30, 15, e), lerp(-14, 10, e)), center.clone().setY(lerp(4, 2, e))];
     }

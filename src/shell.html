@@ -88,7 +88,7 @@ done(){if(over)return;over=true;clearInterval(poll);to(1,.25);setTimeout(()=>{$(
 #score .bar i span{position:absolute;inset:0 auto 0 0;width:0}
 #bv{transform:scaleX(-1)}#bv span{background:var(--cyan)}#bs span{background:var(--red)}
 #mode{left:50%;top:92px;transform:translateX(-50%);font-size:13px;color:var(--muted);white-space:nowrap}
-#recon{left:50%;top:114px;transform:translateX(-50%);color:var(--cyan);font-size:14px;font-weight:600}
+#recon{left:50%;top:96px;transform:translateX(-50%);color:var(--cyan);font-size:14px;font-weight:600}
 #feed{right:20px;top:18px;display:grid;gap:6px;justify-items:end;font-size:14px}
 #feed div{background:var(--panel);padding:3px 10px;border-radius:4px;white-space:nowrap}
 #feed .w{color:var(--muted)}
@@ -115,7 +115,7 @@ done(){if(over)return;over=true;clearInterval(poll);to(1,.25);setTimeout(()=>{$(
 #reload i{display:block;height:100%;background:var(--cyan);width:0}
 #killpop{left:50%;top:calc(50% + 92px);transform:translateX(-50%);text-align:center;transition:opacity .4s}
 #killpop .a{font-size:18px;font-weight:600}#killpop .b{color:var(--amber);font-size:16px}#killpop .c{color:var(--cyan);font-size:15px}
-#hpbox{left:50%;top:88px;transform:translateX(-50%);display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;background:var(--panel);padding:6px 14px 9px;border-radius:6px;min-width:300px;color:#ffd23d;border:1px solid currentColor;box-shadow:0 0 16px -4px currentColor}#hpbox{color:#f4f6ff}
+#hpbox{left:50%;top:112px;transform:translateX(-50%);display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;background:var(--panel);padding:6px 14px 9px;border-radius:6px;min-width:300px;color:#ffd23d;border:1px solid currentColor;box-shadow:0 0 16px -4px currentColor}#hpbox{color:#f4f6ff}
 #hpicon{width:26px;height:30px}
 #spec{left:28px;bottom:92px;background:var(--panel);padding:10px 16px;border-radius:8px;text-align:left;min-width:340px;max-width:440px;border:1px solid #ffffff22}
 #specname{font-size:22px;font-weight:700;letter-spacing:.06em}#specname small{font-size:12px;letter-spacing:.16em;color:var(--muted);font-weight:600;margin-left:8px}
@@ -134,7 +134,7 @@ body.spectating #streak,body.spectating #reward,body.spectating #prog,body.spect
 #zonewarn .zs{font-size:22px;font-weight:700;color:#fff;letter-spacing:.2em;margin-top:2px}
 #zarrow{font-size:64px;line-height:1;color:#ffcf3d;margin-top:10px;display:inline-block;transition:transform .08s linear}
 #zonewarn .zd{font-size:16px;color:#ffd7db;letter-spacing:.15em}
-#announce{left:50%;top:24%;transform:translateX(-50%);font-size:34px;font-weight:700;white-space:nowrap;text-align:center}
+#announce{left:50%;top:max(24%,204px);transform:translateX(-50%);font-size:34px;font-weight:700;white-space:nowrap;text-align:center}
 #hint{left:50%;bottom:110px;transform:translateX(-50%);text-align:center;font-size:14px;color:#e9eefc;transition:opacity .6s;width:min(92vw,980px)}
 #toast{left:50%;top:calc(50% - 90px);transform:translateX(-50%);color:var(--cyan);font-size:16px;font-weight:600}
 #death{position:fixed;inset:0;background:linear-gradient(#0b0f1100 45%,#0b0f11d0);display:grid;align-content:end;justify-items:center;padding-bottom:15vh;text-align:center;pointer-events:none}

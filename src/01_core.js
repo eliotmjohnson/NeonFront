@@ -171,7 +171,7 @@ const MAPS = {
     blurb: 'Floor 212 of a megatower: three lanes through glass-walled offices, Skydock 9 hanging in the sky outside.',
     ceiling: 5, indoor: true, laneX: 25,
     start: { gx: [3.9, 2.4, 5.4, 6.6], gy: 28.6, back: [[3.1, 29.6], [6.0, 29.6]] }, pen: [[1, 27, 7, 27], [7, 27, 7, 30]],
-    crane: [[10.5, 16], [9.2, 26.8]],
+    crane: [[18.8, 27.4], [9.2, 26.8]],   // intro: along the open south hall to the squad, clear of lamps and pillars
     // Menu background: a slow loop through all three lanes and both spawn rooms (grid coords).
     tour: [[10.5, 26.8], [12.5, 21.5], [7.5, 19], [7.5, 11], [7.5, 9.5], [4.4, 9.5], [4.4, 3.5], [11, 2.5], [17.4, 3.5], [17.4, 9.5], [17.4, 21.5], [13.5, 21.5], [12.5, 24.5]],   // intro fly-through: down the middle lane, through the spawn-room door
     banners: { y: 3.1, w: 10, h: 2.4, xs: [-14, 14] },

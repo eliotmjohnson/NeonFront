@@ -22,6 +22,10 @@ hook='''window.__pad = () => {
   fresh('prone'); press(6); log.push('prone, tap -> ' + st());
   fresh('prone'); const h3 = press(40); log.push('prone, hold -> ' + st() + ' (went ' + h3 + ')');
   fresh('prone'); input.pressed.add('Space'); run(3); log.push('prone, jump -> ' + st());
+  const hop = () => { let top = 0; input.pressed.add('Space'); for (let i = 0; i < 30; i++) { run(1); top = Math.max(top, player.pos.y); } return top; }, must = (ok, t) => log.push((ok ? 'PASS ' : 'FAIL ') + t);
+  fresh('crouch'); const y1 = hop(), s1 = st(), y2 = hop(); must(s1 === 'stand' && y1 < 0.02, 'crouched, jump only stands you up (rose ' + y1.toFixed(2) + ' m, ' + s1 + ')'); must(y2 > 0.4, 'the next jump leaves the ground (' + y2.toFixed(2) + ' m)');
+  fresh('crouch'); input.down.add('KeyC'); input.pressed.add('KeyC'); run(3); input.pressed.add('Space'); run(40); const s2 = st(); input.down.delete('KeyC'); run(3); must(s2 === 'stand' && st() === 'stand', 'crouch button still held: stays standing (' + s2 + ', ' + st() + ')');
+  fresh(); input.down.add('ShiftLeft'); input.down.add('KeyW'); run(40); press(4); const sl = !!player.slide, y3 = hop(); input.down.clear(); run(40); must(sl && y3 > 0.4, 'a slide still jumps (' + y3.toFixed(2) + ' m)');
   fresh(); input.down.add('ShiftLeft'); input.down.add('KeyW'); run(40); press(4); log.push('sprinting, tap -> slide=' + !!player.slide); input.down.clear(); run(60);
   return log;
 };'''

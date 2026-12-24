@@ -54,7 +54,9 @@ let baseHFov = 100;
 // FOV settings are horizontal degrees on a 16:9 screen. The vertical angle is derived from that once, so
 // resizing the window never zooms the view in or out: a wider window just shows more at the sides (Hor+).
 const FOV_ASPECT = 16 / 9;
-function vfov(hfovDeg, aspect = FOV_ASPECT) { return THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(hfovDeg) / 2) / aspect)); }
+// The setting is the angle across, whatever the window's shape (Eliot): a lower window only trims top and bottom, however low. Phones keep the 16:9 rule; only tall, narrow windows stop at a limit.
+const viewAspect = () => (PHONE ? FOV_ASPECT : Math.max(1.25, innerWidth / Math.max(1, innerHeight)));
+function vfov(hfovDeg, aspect = viewAspect()) { return THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(hfovDeg) / 2) / aspect)); }
 // Dynamic resolution: drops render scale if the frame rate sags, raises it again when there is headroom.
 const perf = { scale: 1, frames: 0, time: 0, worst: [], slow: 0, fast: 0, cooldownUntil: 0, ceiling: 1, lastDrop: 0 };
 // Dynamic resolution. Changing it reallocates every render target, which costs a visible hitch, so it is
@@ -91,6 +93,7 @@ function resize() {
   composer.setPixelRatio(pr);
   composer.setSize(w, h);
   camera.aspect = vmCamera.aspect = w / h; hurtPass.uniforms.uAspect.value = w / h;
+  vmCamera.fov = 2 * Math.atan(Math.tan(29 * Math.PI / 180) * FOV_ASPECT / viewAspect()) * 180 / Math.PI;   // your gun keeps its size too (58 at 16:9)
   camera.updateProjectionMatrix(); vmCamera.updateProjectionMatrix();
   hud.resize();
 }

@@ -18,6 +18,8 @@ HOOK = r"""
     if (k === 'frozen') { c.resume = () => Promise.reject(new Error('no device')); c.suspend(); }
     if (k === 'closed') c.close();
     if (k === 'poisoned') { const b = c.createBuffer(1, 4800, 48000); b.getChannelData(0).fill(NaN); const s = c.createBufferSource(); s.buffer = b; s.connect(audio.lp); s.start(); }
+    /* far more work than the audio thread can do: it says "running" but falls behind */
+    if (k === 'overloaded') { const o = c.createOscillator(); o.start(); for (let i = 0; i < 9000; i++) { const p = c.createPanner(); p.panningModel = 'HRTF'; o.connect(p).connect(audio.lp); } }
     if (k === 'device') navigator.mediaDevices.dispatchEvent(new Event('devicechange')); }; }
 """
 bad = []
@@ -35,7 +37,7 @@ async def main():
             if kind == 'off': check(before > .1 and after == 0, 'without the watchdog it stays silent (' + text + ')')
             else: check(before > .1 and after > .1 and s['fixes'] == rebuilt, text)
             await pg.close()
-        r = await asyncio.gather(*[one(*a) for a in (('none', 0), ('off', 0), ('stopped', 0), ('frozen', 1), ('closed', 1), ('poisoned', 1), ('device', 1))], return_exceptions=True)
+        r = await asyncio.gather(*[one(*a) for a in (('none', 0), ('off', 0), ('stopped', 0), ('frozen', 1), ('closed', 1), ('poisoned', 1), ('device', 1), ('overloaded', 1))], return_exceptions=True)
         for e in r: isinstance(e, BaseException) and check(False, f'{type(e).__name__}: {str(e)[:200]}')
         await b.close()
     srv.terminate(); print('AUDIO RECOVERY TEST: ' + ('ALL PASS' if not bad else f'{len(bad)} FAILED')); return bool(bad)

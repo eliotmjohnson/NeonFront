@@ -55,16 +55,18 @@ function pollPad(dt) {
 
   // ---- menus: move a highlight with the d-pad or left stick, A selects, B backs out
   if (game.state === 'menu' || game.state === 'paused' || game.state === 'settings' || game.state === 'loadout') { menuNav(gp, now, edge, dt); return; }
-  clearNavFocus();
-  if (game.state !== 'play') return;
-  if (game.over && edge(1)) input.pressed.add('Enter');   // play again
+  if (game.state !== 'play') { clearNavFocus(); return; }
+  // Match over: the buttons at the bottom are a menu like any other. The first moment doesn't count, or a last crouch (the same button) would pick one.
+  if (game.over && PAD.usingPad) {
+    if (gameTime - game.end < 0.6) { NAV.dir = padDir(gp, now); NAV.holdT = -1; }
+    else { menuNav(gp, now, i => i !== 9 && edge(i), dt); if (game.state !== 'play' || !game.over) { padRelease(); return; } }
+  } else clearNavFocus();
   if (game.over && edge(3)) { padRelease(); toMenu(); return; }
-  if ((player.dead || game.over) && !game.spectate && edge(14)) { padRelease(); openLoadout(); return; }
+  if (player.dead && !game.over && !game.spectate && edge(14)) { padRelease(); openLoadout(); return; }
   if (edge(9)) { document.exitPointerLock?.(); padRelease(); pause(); return; }
   if (game.spectate) {   // spectating: bumpers / d-pad switch bot, top face button swaps view, − holds the scoreboard
-    if (edge(5) || edge(15)) specCycle(1); if (edge(4) || edge(14)) specCycle(-1); if (edge(3)) specToggleView();
+    const dp = i => !game.over && edge(i); if (edge(5) || dp(15)) specCycle(1); if (edge(4) || dp(14)) specCycle(-1); if (edge(3)) specToggleView();
     if (now[8]) input.down.add('Tab'); else input.down.delete('Tab');
-    if (game.over && edge(1)) input.pressed.add('Enter');
     return;
   }
 
@@ -101,7 +103,7 @@ function pollPad(dt) {
 // ---------------------------------------------------------------- menu navigation
 const NAV = { el: null, dir: null, holdT: 0, screen: '' };
 function navItems() {
-  const root = game.state === 'menu' ? $('menu') : game.state === 'loadout' ? $('loadout') : $('pause');
+  const root = game.state === 'menu' ? $('menu') : game.state === 'loadout' ? $('loadout') : game.state === 'play' ? $('endbar') : $('pause');
   return [...root.querySelectorAll('button, input, select')].filter(el => {
     if (el.disabled || el.closest('.hidden') || el.classList.contains('jump')) return false;
     const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
@@ -111,7 +113,9 @@ const navBox = el => (el.closest('label') || el);
 function setNavFocus(el) {
   if (NAV.el) navBox(NAV.el).classList.remove('padfocus');
   NAV.el = el;
-  if (el) { navBox(el).classList.add('padfocus'); el.focus?.({ preventScroll: true }); navBox(el).scrollIntoView?.({ block: 'nearest' }); }
+  if (el) { navBox(el).classList.add('padfocus'); el.focus?.({ preventScroll: true }); navBox(el).scrollIntoView?.({ block: 'nearest' });
+    const L = el.closest('.pset') && navItems().filter(e => e.closest('.pset')), box = L && el.closest('.right');   // first and last setting: show the page's very top or end too
+    if (box && el === L[0]) box.scrollTop = 0; else if (box && el === L[L.length - 1]) box.scrollTop = box.scrollHeight; }
   else if (document.activeElement?.closest?.('.scr')) document.activeElement.blur();
 }
 const inMenus = () => ['menu', 'paused', 'settings', 'loadout'].includes(game.state);
@@ -120,7 +124,7 @@ function navStart() {
   const items = navItems(), screen = game.state + ($('ctrls').style.display === 'none' ? '' : ':ctrls');
   if (NAV.screen === screen && NAV.el && items.includes(NAV.el)) return false;
   const was = NAV.screen; NAV.screen = screen;
-  const start = game.state === 'menu' ? (was === 'settings' ? $('msettings') : was === 'loadout' ? $('mload') : $('play')) : game.state === 'loadout' ? document.querySelector('.guncard.on') : screen.endsWith(':ctrls') || was.endsWith(':ctrls') ? $('pctrl') : game.state === 'settings' ? null : was === 'loadout' ? $('pload') : $('resume');
+  const start = game.state === 'play' ? (was === 'loadout' ? $('eload') : $('again')) : game.state === 'menu' ? (was === 'settings' ? $('msettings') : was === 'loadout' ? $('mload') : $('play')) : game.state === 'loadout' ? document.querySelector('.guncard.on') : screen.endsWith(':ctrls') || was.endsWith(':ctrls') ? $('pctrl') : game.state === 'settings' ? null : was === 'loadout' ? $('pload') : $('resume');
   setNavFocus(items.includes(start) ? start : items[0] || null); return true;
 }
 // Back, the same everywhere: close the list, then the controls page, then the screen.
@@ -165,23 +169,27 @@ function navMove(dx, dy) {
   // Settings list: up/down steps through it in order (left/right is for changing values there).
   if (dy) {
     const inSet = el => !!el.closest('.pset'), i = items.indexOf(NAV.el);
-    const j = i + dy, nxt = items[j];
+    const j = i + dy, nxt = items[j], first = items.findIndex(inSet);
+    // Round the ends: up from the first setting to the buttons at the bottom, down from those to the first setting.
+    if (first >= 0 && (dy < 0 ? i === first : !inSet(NAV.el))) { const to = dy < 0 ? items.find(e => !inSet(e)) : items[first]; if (to) setNavFocus(to); return; }
     if (nxt && (inSet(NAV.el) || inSet(nxt))) return setNavFocus(nxt);
   }
   const a = navBox(NAV.el).getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
-  let best = null, bs = Infinity;
+  let best = null, bs = Infinity, far = null, fs = Infinity;   // far: where you come out when there's nothing further this way (menus always go round)
   for (const el of items) {
     if (el === NAV.el || navBox(el) === navBox(NAV.el)) continue;
     const b = navBox(el).getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
     // Across: how far the leading edges are apart, so a column of left-aligned items lines up.
     const along = (bx - ax) * dx + (by - ay) * dy, across = dx ? Math.abs(b.top - a.top) : Math.abs(b.left - a.left);
-    if (along <= 4) continue;
     // Prefer things lined up with the current item (overlapping on the cross axis), then the closest.
     const overlap = dx ? Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) : Math.min(a.right, b.right) - Math.max(a.left, b.left);
+    if (along < -4 && (dy || overlap > 0)) { const s = along + across * 0.6 + (overlap > 0 ? 0 : 2000); if (s < fs) { fs = s; far = el; } }
+    if (along <= 4 || (overlap <= 0 && (dx > 0 ? b.left < ax : dx < 0 ? b.right > ax : dy > 0 ? b.top < ay : b.bottom > ay))) continue;   // beside it and a few pixels further isn't further
     const score = along + across * 0.6 + (overlap > 0 ? 0 : 2000);
     if (score < bs) { bs = score; best = el; }
   }
-  if (best) setNavFocus(best);
+  const to = best && (bs < 2000 || fs >= 2000) ? best : far || best;   // going round in line beats jumping to something out of line
+  if (to) setNavFocus(to);
 }
 function navAdjust(el, dir) {   // left/right on a slider or dropdown changes its value
   if (el.classList?.contains('ddbtn')) { const sel = el.closest('.dd').previousElementSibling; el = sel; }
@@ -223,11 +231,11 @@ function uiBlip(kind, pitch = 0.5) {
 const navSel = el => (el?.classList?.contains('ddbtn') ? el.closest('.dd').previousElementSibling : el);
 const navVal = e => { const el = navSel(e); return el ? (el.type === 'range' ? +el.value : el.tagName === 'SELECT' ? el.selectedIndex : null) : null; };
 const navFrac = e => { const el = navSel(e); return el?.type === 'range' ? (+el.value - +el.min) / (+el.max - +el.min) : el?.tagName === 'SELECT' ? el.selectedIndex / Math.max(1, el.options.length - 1) : 0.5; };
+const padDir = (gp, now) => { const sx = gp.axes[0] || 0, sy = gp.axes[1] || 0; return now[12] || sy < -0.6 ? 'u' : now[13] || sy > 0.6 ? 'd' : now[14] || sx < -0.6 ? 'l' : now[15] || sx > 0.6 ? 'r' : null; };
 function menuNav(gp, now, edge, dt) {
   navStart();
   // Direction from the d-pad or left stick, with key-repeat when held.
-  const sx = gp.axes[0] || 0, sy = gp.axes[1] || 0;
-  const dir = now[12] || sy < -0.6 ? 'u' : now[13] || sy > 0.6 ? 'd' : now[14] || sx < -0.6 ? 'l' : now[15] || sx > 0.6 ? 'r' : null;
+  const dir = padDir(gp, now);
   let fire = false;
   if (dir !== NAV.dir) { NAV.dir = dir; NAV.holdT = 0; fire = !!dir; }
   else if (dir) { NAV.holdT += dt; if (NAV.holdT > 0.38) { NAV.holdT -= 0.1; fire = true; } }
