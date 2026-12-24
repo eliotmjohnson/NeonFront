@@ -67,7 +67,7 @@ function astNoise(x, y, z) {
 // How deep the rock's surface lies behind the solid block there (m, before the tunnel arches).
 // Little of it where people walk (bullet marks sit on the solid shape), more overhead. Niches are hollows with crystals growing in them.
 const astEat = (x, y, z, up) => { const a = astNoise(x * 0.43 + 3, y * 0.5, z * 0.43), b = 1 - Math.abs(2 * astNoise(x * 0.9, y * 1.1 + 9, z * 0.9 + 4) - 1); let e = 0.05 + (0.17 * a * a + 0.13 * b * b * b) * (1 + 1.6 * up);
-  for (const n of AST.niches) { const dx = x - n.x, dz = z - n.z, dy = (y - n.y) * 0.75; if (Math.abs(dx) > 2 || Math.abs(dz) > 2) continue; const u = Math.hypot(dx * n.nz - dz * n.nx, dy) / 1.25; if (u < 1 && dx * n.nx + dz * n.nz < 0.5) e = Math.max(e, 1.15 * (1 - u ** 3) + 0.05); } return e; };
+  for (const n of AST.niches) { const dx = x - n.x, dz = z - n.z, dy = (y - n.y) * 0.75; if (Math.abs(dx) > 2 || Math.abs(dz) > 2) continue; const u = Math.hypot(dx * n.nz - dz * n.nx, dy) / 1.15; if (u < 1 && dx * n.nx + dz * n.nz < 0.5) e = Math.max(e, 1.15 * (1 - u ** 3) + 0.05); } return e; };
 
 // Every straight piece of rock wall that faces open space: fn({ o, r, n, l, cx, cy, fx, fy }): start, right, outward, length, its cell and the open cell in front.
 function astWalls(fn) {
@@ -80,16 +80,17 @@ function astWalls(fn) {
 }
 // Distances to the rock on a grid of points G apart, one layer per roof height: how far inside the open space under a roof at least that high.
 function astField() {
-  const G = AST.G, NX = MAP.w * CELL / G + 1, NZ = MAP.h * CELL / G + 1, x0 = -MAP.w * CELL / 2, z0 = -MAP.h * CELL / 2, T = MAP.T, LV = [...new Set(Array.from(T.roof))].filter((r, i) => r < 1e3).sort((a, b) => a - b); LV.push(Infinity);
+  const G = AST.G, pad = 6, NX = Math.round((MAP.w * CELL + pad * 2) / G) + 1, NZ = Math.round((MAP.h * CELL + pad * 2) / G) + 1, X0 = -MAP.w * CELL / 2, Z0 = -MAP.h * CELL / 2, x0 = X0 - pad, z0 = Z0 - pad, T = MAP.T, LV = [...new Set(Array.from(T.roof))].filter((r, i) => r < 1e3).sort((a, b) => a - b); LV.push(Infinity);
   const lev = (x, y) => { if (x < 0 || y < 0 || x >= MAP.w || y >= MAP.h) return -1; const c = MAP.at(x, y); if (c === '~') return LV.length - 1; if (c === '#' || (c === 'H' && !astRig(x, y))) return -1; const r = T.roof[y * MAP.w + x]; return r > 1e3 ? LV.length - 1 : LV.indexOf(r); };
   const D = LV.map(() => new Float32Array(NX * NZ).fill(9)), gap = new Float32Array(NX * NZ).fill(9), none = (x, y) => MAP.at(x, y) === '~';
   const splat = (d, ax, az, bx, bz) => { const R = 6, i0 = Math.max(0, Math.floor((Math.min(ax, bx) - R - x0) / G)), i1 = Math.min(NX - 1, Math.ceil((Math.max(ax, bx) + R - x0) / G)), j0 = Math.max(0, Math.floor((Math.min(az, bz) - R - z0) / G)), j1 = Math.min(NZ - 1, Math.ceil((Math.max(az, bz) + R - z0) / G)), vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz || 1;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const px = x0 + i * G - ax, pz = z0 + j * G - az, t = clamp((px * vx + pz * vz) / l2, 0, 1), q = Math.hypot(px - vx * t, pz - vz * t), k = j * NX + i; if (q < d[k]) d[k] = q; } };
   astWalls(({ o, r, l, fx, fy }) => { const v = lev(fx, fy); for (let k = 0; k <= v; k++) splat(D[k], o[0], o[2], o[0] + r[0] * l, o[2] + r[2] * l); });
-  for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) { const a = lev(x, y); if (a < 0) continue; for (const [dx, dy] of [[1, 0], [0, 1]]) { const b = lev(x + dx, y + dy); if (b < 0 || a === b) continue; const gx = x0 + (x + dx) * CELL, gz = z0 + (y + dy) * CELL; for (let k = Math.min(a, b) + 1; k <= Math.max(a, b); k++) splat(D[k], gx, gz, gx + dy * CELL, gz + dx * CELL); } }
-  for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) for (const [dx, dy] of [[1, 0], [0, 1]]) if (none(x, y) !== none(x + dx, y + dy) && x + dx < MAP.w && y + dy < MAP.h) { const gx = x0 + (x + dx) * CELL, gz = z0 + (y + dy) * CELL; splat(gap, gx, gz, gx + dy * CELL, gz + dx * CELL); }
+  for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) { const a = lev(x, y); if (a < 0) continue; for (const [dx, dy] of [[1, 0], [0, 1]]) { const b = lev(x + dx, y + dy); if (b < 0 || a === b) continue; const gx = X0 + (x + dx) * CELL, gz = Z0 + (y + dy) * CELL; for (let k = Math.min(a, b) + 1; k <= Math.max(a, b); k++) splat(D[k], gx, gz, gx + dy * CELL, gz + dx * CELL); } }
+  for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) for (const [dx, dy] of [[1, 0], [0, 1]]) if (none(x, y) !== none(x + dx, y + dy) && x + dx < MAP.w && y + dy < MAP.h) { const gx = X0 + (x + dx) * CELL, gz = Z0 + (y + dy) * CELL; splat(gap, gx, gz, gx + dy * CELL, gz + dx * CELL); }
+  for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) if (none(x, y)) for (const [dx, dy] of DIRS4) if (lev(x + dx, y + dy) < 0 && (x + dx < 0 || y + dy < 0 || x + dx >= MAP.w || y + dy >= MAP.h)) { const gx = X0 + (x + (dx > 0)) * CELL, gz = Z0 + (y + (dy > 0)) * CELL; for (const d of D) splat(d, gx, gz, gx + Math.abs(dy) * CELL, gz + Math.abs(dx) * CELL); }   // the edge of the map over a gap
   // Which open space a point belongs to: its own cell's, or in the broken-off part of a wall the one in front of it.
-  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const px = clamp(x0 + i * G, x0 + 1e-3, -x0 - 1e-3), pz = clamp(z0 + j * G, z0 + 1e-3, -z0 - 1e-3), cx = Math.floor(MAP.gx(px)), cy = Math.floor(MAP.gy(pz)); let v = lev(cx, cy);
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const px = x0 + i * G, pz = z0 + j * G, cx = Math.floor(MAP.gx(px)), cy = Math.floor(MAP.gy(pz)); let v = lev(cx, cy);
     if (v < 0) { const b = BLOCK_AT.get(cy * MAP.w + cx); if (b?.cut) for (const q of b.cut) if (!q[1] && q[0] * px + q[2] * pz - q[3] > 0) { const s = [lev(cx + Math.sign(Math.round(q[0] * 1.2)), cy), lev(cx, cy + Math.sign(Math.round(q[2] * 1.2)))]; v = Math.max(v, ...s); } }
     if (!none(cx, cy)) gap[j * NX + i] *= -1; for (let k = 0; k < LV.length; k++) if (v < k) D[k][j * NX + i] *= -1; }
   return { G, NX, NZ, x0, z0, LV, D, gap, sky: D[LV.length - 1], cap: astCap() };
@@ -109,7 +110,7 @@ function astGround(x, z, F) {
   const far = astEase(out / 34), R = Math.hypot(x, z); y += far * (15 * (n(0.021, 40) - 0.38) + 9 * (n(0.05, 12) - 0.45) + 2.5 * (n(0.16, 5) - 0.5));
   for (const [px, pz, r] of AST_PITS) { const d = Math.hypot(x - px, z - pz) / r; if (d < 1.5) y += r * 0.2 * (d < 1 ? (d * d - 1) * 0.9 + 0.32 : 0.32 * (1 - astEase((d - 1) * 2))) * far; }
   for (const s of [1, -1]) {   // the basins
-    const X = x * s, Z = z * s, q = Math.max(Math.min(X - 11, -51 - Z), Math.min(X - 45, -31 - Z)), d = Math.hypot(X - 66, Z + 78), m = astEase((q + 5) / 10) * (1 - astEase((d - 52) / 40));
+    const X = x * s, Z = z * s, q = Math.max(Math.min(X - 8, -51 - Z), Math.min(X - 45, -27 - Z)), d = Math.hypot(X - 66, Z + 78), m = astEase((q + 5) / 10) * (1 - astEase((d - 52) / 40));
     if (m > 0) y = lerp(y, -13.5 + 3 * n(0.07, 20) + 1.4 * n(0.25, 9) + 5 * astEase((d - 30) / 40), m); }
   return y - Math.max(0, R - 70) ** 2 / 2100;   // it's a small world: the ground falls away
 }
@@ -121,11 +122,11 @@ function rockSkin(F) {
   const deep = Math.floor((MAP.low - 1 - y0) / G);
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
     const c = j * NX + i, x = x0 + i * G, z = z0 + j * G; let best = -9; for (let q = 0; q < n; q++) { d[q] = D[q][c]; if (d[q] > best) best = d[q]; }
-    const top = d[n - 1], cx = clamp(Math.floor(MAP.gx(x)), 0, MAP.w - 1), cy = clamp(Math.floor(MAP.gy(z)), 0, MAP.h - 1), edge = gap[c] > -4.5, b = MAP.at(cx, cy) === '~' ? 0 : MAP.T.b[cy * MAP.w + cx]; fl[c] = edge ? -99 : b - 0.6;
-    const g = top < -5.8 ? 1e3 : astGround(x, z, F); gr[c] = g; if (best < -1.7 && g > 1e2 && !edge) continue;
+    const top = d[n - 1], cx = clamp(Math.floor(MAP.gx(x)), 0, MAP.w - 1), cy = clamp(Math.floor(MAP.gy(z)), 0, MAP.h - 1), out = Math.abs(x) > MAP.w * CELL / 2 || Math.abs(z) > MAP.h * CELL / 2, edge = gap[c] > -4.5 || out, b = MAP.at(cx, cy) === '~' ? 0 : MAP.T.b[cy * MAP.w + cx]; fl[c] = edge ? -99 : b - 0.6;
+    const g = top < -5.8 && !out ? 1e3 : astGround(x, z, F); gr[c] = g; if (best < -1.7 && g > 1e2 && !edge) continue;
     for (let k = edge ? 0 : deep; k < NY; k++) {
       const y = y0 + k * G; let f = -9, roof = false, dd = 0;
-      if (edge && y < -0.3) { f = gap[c] - Math.max(0, -1.2 - y) * 0.24 - 0.25; dd = 9; if (Math.abs(f) < 1.7) f += 0.9 * (astNoise(x * 0.3, y * 0.3, z * 0.3) - 0.4) + 0.4 * (astNoise(x * 0.8, y * 0.8, z * 0.8) - 0.5); }
+      if (out) { /* solid up to the ground */ } else if (edge && y < -0.3) { f = gap[c] - Math.max(0, -1.2 - y) * 0.24 - 0.25; dd = 9; if (Math.abs(f) < 1.7) f += 0.9 * (astNoise(x * 0.3, y * 0.3, z * 0.3) - 0.4) + 0.4 * (astNoise(x * 0.8, y * 0.8, z * 0.8) - 0.5); }
       else { for (let q = 0; q < n; q++) { const v = Math.min(d[q], LV[q] - y); if (v > f) { f = v; roof = LV[q] - y < d[q]; dd = d[q]; } }
         if (f > -1.75 && f < 0.3) { const up = astEase((y - b - 2.6) / 2); let a = astEat(x, y, z, up); if (roof) a = a * 1.1 + 0.55 * astEase(dd / 1.7) * (0.3 + astNoise(x * 0.5, 7, z * 0.5)); f += a; } }
       S[id(i, k, j)] = clamp(Math.max(f, y - g), -1, 1);
@@ -139,7 +140,7 @@ function rockSkin(F) {
     s[0] = S[c]; s[1] = S[c + 1]; s[2] = S[c + NX]; s[3] = S[c + NX + 1]; s[4] = S[c + P]; s[5] = S[c + P + 1]; s[6] = S[c + P + NX]; s[7] = S[c + P + NX + 1];
     let px = 0, py = 0, pz = 0, m = 0; for (const [a, b] of AST_EDGES) { if ((s[a] > 0) === (s[b] > 0)) continue; const t = s[a] / (s[a] - s[b]), L = bit => ((a >> bit) & 1) + (((b >> bit) & 1) - ((a >> bit) & 1)) * t; px += L(0); pz += L(1); py += L(2); m++; }
     let x = x0 + (i + px / m) * G, y = y0 + (k + py / m) * G, z = z0 + (j + pz / m) * G;
-    if (y > -0.2 - (gap[j * NX + i] < -4 ? 9 : 0) && y < MAP.T.top + 0.3) for (let t = 0; t < 3; t++) { const o = outBy(x, y, z); if (o < 0.02) break; const e = 0.12, gx = outBy(x + e, y, z) - outBy(x - e, y, z), gy = outBy(x, y + e, z) - outBy(x, y - e, z), gz = outBy(x, y, z + e) - outBy(x, y, z - e), l = Math.hypot(gx, gy, gz) || 1, p = (o - 0.01) / l; x -= gx * p; y -= gy * p; z -= gz * p; }
+    if (y > (gap[j * NX + i] > -6 ? 0.1 : fl[j * NX + i] - 0.2) && y < MAP.T.top + 0.3) for (let t = 0; t < 3; t++) { const o = outBy(x, y, z); if (o < 0.02 || o > 0.5) break; const e = 0.12, gx = outBy(x + e, y, z) - outBy(x - e, y, z), gy = outBy(x, y + e, z) - outBy(x, y - e, z), gz = outBy(x, y, z + e) - outBy(x, y, z - e), l = Math.hypot(gx, gy, gz) || 1, p = (o - 0.01) / l; x -= gx * p; y -= gy * p; z -= gz * p; }
     at[c] = V.length / 3; V.push(x, y, z);
   }
   const top = (c, y) => sky[c] < -4.6 && y > gr[c] - 0.75;   // the ground far from any opening is astTerrain's
@@ -148,7 +149,7 @@ function rockSkin(F) {
     const c = id(i, k, j), s = S[c] > 0, y = y0 + k * G, f = fl[j * NX + i];
     const u = j * NX + i; if ((S[c + 1] > 0) !== s && y > f && !top(u, y) && !top(u + 1, y)) quad(at[c], at[c - NX], at[c - NX - NX * NZ], at[c - NX * NZ], !s);
     if ((S[c + NX] > 0) !== s && y > f && !top(u, y) && !top(u + NX, y)) quad(at[c], at[c - NX * NZ], at[c - NX * NZ - 1], at[c - 1], !s);
-    if (k < NY - 1 && (S[c + NX * NZ] > 0) !== s) { if (S[c + P] > 0 && top(u, y)) continue; quad(at[c], at[c - 1], at[c - 1 - NX], at[c - NX], !s); }
+    if (k < NY - 1 && y > f && (S[c + NX * NZ] > 0) !== s) { if (S[c + P] > 0 && top(u, y)) continue; quad(at[c], at[c - 1], at[c - 1 - NX], at[c - NX], !s); }
   }
   return astChunks(V, Q);
 }
@@ -166,7 +167,7 @@ const astAdd = (g, mat, o = {}) => { const m = new THREE.Mesh(g, mat); m.userDat
 function astTerrain(F) {
   const line = h => { const v = []; for (let a = -h - 4; a <= h + 4; a += 2) v.push(a); let s = 2.4, a = h + 4; while (a < 330) { a += s; v.push(a); v.unshift(-a); s *= 1.13; } return v; }, X = line(MAP.w * CELL / 2), Z = line(MAP.h * CELL / 2), n = X.length, V = [], ok = [], Q = [], hw = MAP.w * CELL / 2, hh = MAP.h * CELL / 2;
   for (const z of Z) for (const x of X) {
-    let state = 1, low = 0; if (Math.abs(x) <= hw && Math.abs(z) <= hh) { const c = Math.round((z - F.z0) / F.G) * F.NX + Math.round((x - F.x0) / F.G), cx = clamp(Math.floor(MAP.gx(x)), 0, MAP.w - 1), cy = clamp(Math.floor(MAP.gy(z)), 0, MAP.h - 1); if (MAP.at(cx, cy) === '~' && F.sky[c] > 0) state = 2; else if (F.sky[c] > -2.4) state = 0; else if (F.sky[c] > -5.5) low = 0.2; }
+    let state = 1, low = 0; if (Math.abs(x) <= hw + 5.9 && Math.abs(z) <= hh + 5.9) { const c = Math.round((z - F.z0) / F.G) * F.NX + Math.round((x - F.x0) / F.G), cx = clamp(Math.floor(MAP.gx(x)), 0, MAP.w - 1), cy = clamp(Math.floor(MAP.gy(z)), 0, MAP.h - 1); if (Math.abs(x) <= hw && Math.abs(z) <= hh && MAP.at(cx, cy) === '~' && F.sky[c] >= -0.01) state = 2; else if (F.sky[c] > -2.4) state = 0; else if (F.sky[c] > -5.5) low = 0.2; }
     ok.push(state); V.push(x, (state === 2 ? Math.min(-12.2, astGround(x + Math.sign(x) * 14, z + Math.sign(z) * 14, F)) : astGround(x, z, F)) - low, z);
   }
   for (let j = 0; j + 1 < Z.length; j++) for (let i = 0; i + 1 < n; i++) { const q = [j * n + i, (j + 1) * n + i, (j + 1) * n + i + 1, j * n + i + 1]; if (q.every(k => ok[k])) Q.push(...q); }
@@ -335,7 +336,7 @@ function astPack() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(new THREE.BufferAttribute(I, 1)); const m = astAdd(g, l[0].material); m.castShadow = l[0].castShadow; m.receiveShadow = l[0].receiveShadow; }
 }
 function astNiches() {   // where crystals grow out of the walls: spread out, the same in both halves except where a hall is lined with steel
-  const all = AST.niches = [], cand = []; astWalls(({ o, r, n, l, fx, fy }) => { const z = astZone(fx, fy), Z = o[2] + r[2] * l / 2, X = o[0] + r[0] * l / 2; if (l < 1.3 || !['tunnel', 'cavern', 'rim', 'pit'].includes(z)) return; if (MAP.T.sx[fy * MAP.w + fx] || MAP.T.sz[fy * MAP.w + fx]) return; const bx = Math.floor(MAP.gx(X - n[0] * 3.6)), by = Math.floor(MAP.gy(Z - n[2] * 3.6)), sx = Math.floor(MAP.gx(X - n[0] * 2)), sy = Math.floor(MAP.gy(Z - n[2] * 2)); if (MAP.at(bx, by) !== '#' || MAP.at(sx, sy) !== '#') return;   /* only in rock thick enough */
+  const all = AST.niches = [], cand = []; astWalls(({ o, r, n, l, fx, fy }) => { const z = astZone(fx, fy), Z = o[2] + r[2] * l / 2, X = o[0] + r[0] * l / 2; if (l < 1.3 || !['tunnel', 'cavern', 'rim', 'pit'].includes(z)) return; if (MAP.T.sx[fy * MAP.w + fx] || MAP.T.sz[fy * MAP.w + fx]) return; const bx = Math.floor(MAP.gx(X - n[0] * 3.6)), by = Math.floor(MAP.gy(Z - n[2] * 3.6)), sx = Math.floor(MAP.gx(X - n[0] * 2)), sy = Math.floor(MAP.gy(Z - n[2] * 2)); if (MAP.at(bx, by) !== '#' || MAP.at(sx, sy) !== '#' || [2, -2].some(q => MAP.at(Math.floor(MAP.gx(X - n[0] * 1.2 + r[0] * q)), Math.floor(MAP.gy(Z - n[2] * 1.2 + r[2] * q))) !== '#')) return;   /* only in rock thick enough */
     const f = MAP.toWorld(fx, fy).y; cand.push({ x: X, y: f + 0.7 + 1.5 * astRnd(fx, fy, 31), z: Z, nx: n[0], nz: n[2], c: z === 'cavern', k: astRnd(fx, fy, 32), v: z === 'cavern' ? astRnd(fx, fy, 6) < 0.6 : Z < 0 }); });
   for (const q of cand.sort((a, b) => a.k - b.k || a.z - b.z)) if (all.every(p => Math.hypot(p.x - q.x, p.z - q.z) > (q.c && p.c ? 5 : 11))) all.push(q);
 }
