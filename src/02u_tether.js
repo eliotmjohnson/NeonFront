@@ -244,6 +244,13 @@ function tetherFloor(M) {
     for (let i = 0; i < p.length; i += 9) { const c = (p[i + 5] - p[i + 2]) * (p[i + 6] - p[i]) - (p[i + 3] - p[i]) * (p[i + 8] - p[i + 2]); if (c < 0) { const ix = g.index.array, k = i / 3, t = ix[k + 1]; ix[k + 1] = ix[k + 2]; ix[k + 2] = t; } }
     const q = new THREE.Mesh(g, mat); q.receiveShadow = true; q.userData.model = 'base'; mapAdd(q); }
 }
+// Where climber k is at time t: [height, size]. The three wait stacked over the clamps, pull away one by one (the top one first), ride out of sight and come back down,
+// the lowest first, so they never meet on the one cable. They pull away and brake gently, and only shrink away where they're a speck.
+const CAR = { dock: 31, gap: 9, rise: 950, trip: 32, apart: 10, wait: 10, away: 0 };
+function tetherCar(k, t) {
+  const { dock, gap, rise, trip, apart, wait, away } = CAR, up = wait + (2 - k) * apart, down = wait + 2 * apart + trip + away + k * apart, T = down - k * apart + 2 * apart + trip; t %= T;
+  const u = clamp(t < down ? (t - up) / trip : 1 - (t - down) / trip, 0, 1), h = u ** 2.5; return [dock + k * gap + rise * h, 1 - clamp((h - 0.8) / 0.2, 0, 1) * 0.999];
+}
 // ---- the cable, the shaft it comes up through, the tower under the platform, and the city
 function tetherScenery() {
   buildCity(); const m = tetherMat(), out = o => { o.userData.model = 'base'; o.userData.roof = true; mapAdd(o); return o; }, time = tetherAt.time ||= { value: 0 };
@@ -255,7 +262,7 @@ function tetherScenery() {
   const g = new THREE.CylinderGeometry(1.0, 1.15, 1300, 28, 60, true); g.translate(0, 660, 0); out(new THREE.Mesh(g, tetherAt.cable)).renderOrder = -1;
   // Climbers: ring-shaped cars that ride up the cable.
   const C = new TetherBin(); C.turned(m.car, [[1.4, -3.2], [2.6, -2.9], [3.4, -2], [3.4, 1.6], [2.8, 2.6], [1.4, 3]], 0, 0, 0, 20); C.turned(m.officeB, [[3.43, -0.9], [3.43, 0.3]], 0, 0, 0, 20); C.turned(m.carPale, [[3.42, 0.5], [3.6, 0.55], [3.6, 0.85], [3.42, 0.9]], 0, 0, 0, 20); C.turned(m.pink, [[1.9, -3.1], [2.3, -3.02]], 0, 0, 0, 20); for (let k = 0; k < 3; k++) { const a = k / 3 * 6.2832; C.box(m.carPale, Math.cos(a) * 4.3, -0.6, Math.sin(a) * 4.3, 2.2, 4.4, 3, -a); }
-  tetherAt.cars = C.meshes().map(q => { const i = new THREE.InstancedMesh(q.geometry, q.material, 4); i.frustumCulled = false; return out(i); }); tetherUpdate(0);
+  tetherAt.cars = C.meshes().map(q => { const i = new THREE.InstancedMesh(q.geometry, q.material, 3); i.frustumCulled = false; return out(i); }); tetherUpdate(0);
   // The shaft: a deep round well with rings of light, brighter towards the bottom.
   const DEEP = 150; tetherAt.well ||= new THREE.ShaderMaterial({ side: THREE.BackSide, fog: false, uniforms: { t: time }, vertexShader: 'varying vec3 p; void main() { p = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
     fragmentShader: `varying vec3 p; uniform float t; float h(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
@@ -274,7 +281,7 @@ function tetherScenery() {
 }
 function tetherUpdate(dt) {
   tetherAt.t += dt; if (tetherAt.time) tetherAt.time.value = tetherAt.t % 1000; const o = tetherUpdate.o ||= new THREE.Object3D();
-  tetherAt.cars.forEach(q => { for (let k = 0; k < 4; k++) { const y = 46 + (tetherAt.t * 9 + k * 190) % 760; o.position.set(0, y, 0); o.rotation.y = k; o.updateMatrix(); q.setMatrixAt(k, o.matrix); } q.instanceMatrix.needsUpdate = true; });
+  tetherAt.cars.forEach(q => { for (let k = 0; k < 3; k++) { const [y, z] = tetherCar(k, tetherAt.t); o.position.set(0, y, 0); o.scale.setScalar(z); o.rotation.y = k; o.updateMatrix(); q.setMatrixAt(k, o.matrix); } q.instanceMatrix.needsUpdate = true; });
 }
 function tetherSigns() {
   for (const team of [1, 0]) for (const deg of [6, -38]) { const a = deg / 57.2958, s = team ? 1 : -1, x = Math.sin(a) * 57 * s, z = -Math.cos(a) * 57 * s, q = teamSign(TEAM_NAME[team], team ? 'NORTH ANCHOR' : 'SOUTH ANCHOR', TEAM_CSS[team], 10.5, 2.7, 1.3);

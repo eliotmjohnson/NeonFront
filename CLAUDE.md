@@ -488,6 +488,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   Asteroid: two walls touching only at a corner had their worn rock drawn back on both sides, like a doorway; `astPlugs` fills those corners with solid rock (collision too, kind `R`). Tether: `eachSide` skips a side next to the same letter, also when that
   neighbour is a low parapet, so tall walls had no end. Undercity: walls beside a ramp began at the ramp's middle height, not its low end. `holes.py` can't see any of these: it leaves walls out.
 - **Tracers of the gun on your screen** (same day; `ownTracer`) start at the muzzle again every frame until they fade: fixed in the world they were left up to ~230 pixels beside the gun while strafing. `muzzlePos` also corrects for the gun's own lens (`vmCamera`).
+- Moving scenery must not loop by jumping: Tether's cable cars popped up at 46 m (Eliot, 2026-12-24). `tetherCar`: they wait over the clamps, ride out of sight, shrink only where they're a speck, and come back down.
 - A slide that locks back must have barrel under it (the Gemini's muzzle seemed to float).
 - Raised floor blocks (`02_render.js`) are a thin slab on a body 5 cm back at the edges, so a theme's ledge panels aren't buried in them.
 - Controller menus: `tests/padreach.py` proves every button on every menu can be reached. Done in the loadout stood left of the guns, so "down" went round to the top; it now counts as wide as its bar (`navRow`).
