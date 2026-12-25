@@ -10,6 +10,17 @@ const AST_CARTS = ['15,17', '30,15', '5,19'];   // low cover that is an ore cart
 // What a piece of cover is: tank (round; crystals in the cavern), bench (bevelled; crystal rock in the cavern), boulder, cart, crate.
 function astCover(x, y) { const s = y > 18, X = s ? 35 - x : x, Y = s ? 37 - y : y, k = MAP.at(x, y), z = astZone(X, Y); if (AST_CARTS.includes(X + ',' + Y)) return 'cart'; if (z === 'cavern') return k === 'm' ? 'tank' : 'bench'; if (z === 'pit' || z === 'tunnel' || (z === 'rim' && k === 'm')) return 'boulder'; return 'crate'; }
 const astRig = (x, y) => x > 16 && x < 19 && y > 17 && y < 20;   // the drill rig; any other H is a stack of rock
+// Where two walls touch only at a corner, the worn rock showed a gap like a doorway that nobody could pass (Eliot, 2026-12-24): solid rock fills the corner, 0.9 m to each side.
+const AST_PLUG = 0.9;
+function astPlugs() {
+  const out = [], W = MAP.w, H = MAP.h, S = Math.SQRT1_2, L = AST_PLUG, rock = (x, y) => MAP.at(x, y) === '#' || (MAP.at(x, y) === 'H' && !astRig(x, y));
+  for (let y = 1; y < H; y++) for (let x = 1; x < W; x++) for (const [a, b, c, d] of [[[x - 1, y - 1], [x, y], [x, y - 1], [x - 1, y]], [[x, y - 1], [x - 1, y], [x - 1, y - 1], [x, y]]]) {
+    if (!rock(...a) || !rock(...b) || rock(...c) || rock(...d) || !MAP.hasFloor(...c) || !MAP.hasFloor(...d)) continue;
+    const X = (x - W / 2) * CELL, Z = (y - H / 2) * CELL, top = q => BLOCK_AT.get(q[1] * W + q[0]).maxy, low = q => MAP.toWorld(...q).y;
+    out.push({ minx: X - L, maxx: X + L, minz: Z - L, maxz: Z + L, miny: Math.min(low(c), low(d)), maxy: Math.min(top(a), top(b)), kind: 'R', cx: a[0], cy: a[1], at: [X, Z], cut: [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([i, j]) => [i * S, 0, j * S, (i * X + j * Z + L) * S]), poly: [[X + L, Z], [X, Z + L], [X - L, Z], [X, Z - L]] });
+  }
+  return out;
+}
 // A block's outline after its upright cuts.
 function astClip(b) {
   let P = [[b.maxx, b.maxz], [b.minx, b.maxz], [b.minx, b.minz], [b.maxx, b.minz]];
@@ -26,6 +37,8 @@ MAP_FILES.asteroid = {
   hills: [{ name: 'Drill Pit', r: [14, 16, 21, 21] }, { name: 'Crystal Cavern', r: [1, 2, 8, 8] }, { name: 'Rail Depot', r: [27, 15, 32, 21] }, { name: 'Refinery', r: [27, 29, 34, 35] }, { name: 'Ore Sorting', r: [3, 16, 8, 22] }],
   // Walls of rock: every stretch of wall leans in or out a little (never past its cell), corners are broken off, boulders have eight rough sides.
   shape(b, { x, y, p, cutCorners }) {
+    if (this.done !== BLOCKS[0]) { this.done = BLOCKS[0]; this.plugs = astPlugs(); BLOCKS.push(...this.plugs); }
+    if (b.kind === 'R') return true;
     const k = b.kind, W = MAP.w, H = MAP.h, fl = (a, c) => (a < 0 || c < 0 || a >= W || c >= H ? '' : this.floor[c][a]), solid = (a, c) => '#HP'.includes(MAP.at(a, c)), side = y * W + x < (H - 1 - y) * W + W - 1 - x ? 1 : -1, R = i => astRnd(x, y, i);
     if (k === 'm' || k === 'c') {
       const c = astCover(x, y), S = Math.SQRT1_2; b.cover = c; if (c === 'crate') return true; b.pod = true;
@@ -46,6 +59,7 @@ MAP_FILES.asteroid = {
     cutCorners(b, [0.85 + 0.75 * R(3), 2], (sx, sz) => same(x + sx, y) && same(x, y + sz) && same(x + sx, y + sz));
     // How far the wall stands back at a grid corner (gx, gy), seen from the side it faces; nothing where the floor changes or walls meet.
     const back = (gx, gy, dx, dy) => { const at = dx ? [[gx - (dx > 0), gy - 1], [gx - (dx > 0), gy]] : [[gx - 1, gy - (dy > 0)], [gx, gy - (dy > 0)]];
+      if (at.some(([a, c]) => MAP.at(a + dx, c + dy) === 'm')) return 0;   // tall cover in front: a wall standing back would leave a gap that looks like a way through
       for (const [a, c] of at) if (!same(a + dx, c + dy) || (solid(a, c) && fl(a, c) !== own)) return 0;
       return astRnd(gx, gy, Math.abs(dx) + 5 + ((gy * 2 === H ? gx * 2 > W : gy * 2 > H) ? 1 : -1) * (dx + dy) * 2, W, H) * (at.some(([a, c]) => amp.includes(astZone(a + dx, c + dy)) || amp.includes(astZone(35 - a - dx, 37 - c - dy))) ? 0.4 : 0.75); };
     const cut = [];

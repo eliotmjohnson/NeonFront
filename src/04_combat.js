@@ -148,7 +148,7 @@ class Combatant {
           if (h) { tBest = h.t; victim = e; head = h.head; }
         }
         const end = V3().copy(so).addScaledVector(d, tBest);
-        tracer(from, end, w.tracer || col, w.width * (this.isPlayer ? 1 : 1.4) * (charged ? 4 : 1), charged ? 0.18 : undefined);
+        tracer(from, end, w.tracer || col, w.width * (this.isPlayer ? 1 : 1.4) * (charged ? 4 : 1), charged ? 0.18 : undefined, leg || !(this.isPlayer || ownView) ? null : { who: this.isPlayer ? this : SV, gun: this.weapon.id, side: this.side, ahead: !ownView ? 0 : zoomed ? 9 : 1.6 });
         if (victim && victim.team !== this.team) {
           const far = gone + tBest, fall = far > w.fall0 ? lerp(1, w.minScale, clamp((far - w.fall0) / (w.fall1 - w.fall0), 0, 1)) : 1;
           const part = head ? w.head : w.zones ? w.zones[victim.zoneAt(so, d)] : 1;

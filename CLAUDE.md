@@ -484,6 +484,11 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   floor -4, walls 0, trim 3-5, light 7; use it for new materials); side faces wound the wrong way (visible only from inside); light strips thinner than a pixel (`neonMat` keeps repeated ones at 1.5 pixels and dims them);
   the skyline's window edges shook because the wall's direction was worked out from the picture (use the real normal, `flat varying`); bumps too fine to see sparkle (`giLit` makes them rougher). Rough rock that stands back needs to run on into inner corners.
 - A check that finds nothing at all is suspect: the overlap check first reported 0 everywhere because its shader didn't compile. Plant a fault first (`--plant`).
+- **Walls you could see through, gaps nobody fits through** (Eliot, 2026-12-24). `tests/seethrough.py` (`--narrow` for doorway-like gaps) and `tests/slits.py` (solid openings narrower than a body) find them; look at the pictures, windows count too.
+  Asteroid: two walls touching only at a corner had their worn rock drawn back on both sides, like a doorway; `astPlugs` fills those corners with solid rock (collision too, kind `R`). Tether: `eachSide` skips a side next to the same letter, also when that
+  neighbour is a low parapet, so tall walls had no end. Undercity: walls beside a ramp began at the ramp's middle height, not its low end. `holes.py` can't see any of these: it leaves walls out.
+- **Tracers of the gun on your screen** (same day; `ownTracer`) start at the muzzle again every frame until they fade: fixed in the world they were left up to ~230 pixels beside the gun while strafing. `muzzlePos` also corrects for the gun's own lens (`vmCamera`).
+- A slide that locks back must have barrel under it (the Gemini's muzzle seemed to float).
 - Raised floor blocks (`02_render.js`) are a thin slab on a body 5 cm back at the edges, so a theme's ledge panels aren't buried in them.
 - Controller menus: `tests/padreach.py` proves every button on every menu can be reached. Done in the loadout stood left of the guns, so "down" went round to the top; it now counts as wide as its bar (`navRow`).
 - The sound board builds without the looks files: `tools/sounds.py` picks each new map's `room` out of its `02u_` file. It died silently on the new maps, because the game's saved map is shared with it.

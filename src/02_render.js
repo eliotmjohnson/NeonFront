@@ -603,9 +603,11 @@ sparkPts.frustumCulled = false; scene.add(sparkPts);
 const sparks = Array.from({ length: SPARKS }, () => ({ p: V3(0, -999, 0), v: V3(), t: 1, life: 1, c: new THREE.Color() }));
 let sparkIdx = 0;
 
-function tracer(a, b, color, width = 0.02, life = 0.06) {
+// own: a shot from the gun on your screen; its beam keeps starting at the muzzle while you move and the gun kicks.
+function tracer(a, b, color, width = 0.02, life = 0.06, own = null) {
   const t = FX.tracers[FX.tri++ % FX.tracers.length];
   const len = a.distanceTo(b);
+  t.own = own; if (own) t.end = b.clone();
   t.mesh.position.lerpVectors(a, b, 0.5);
   t.mesh.lookAt(b);
   width *= 0.8; t.mesh.scale.set(width, width, len);
@@ -635,6 +637,12 @@ function explosionFx(pos, color, scale = 1) {
   _floor.set(pos.x, 0, pos.z); for (let i = 0; i < (FX_HI.value ? 9 : 6); i++) puff(V3(pos.x + rand(-0.5, 0.5) * scale, pos.y + rand(0, 0.6) * scale, pos.z + rand(-0.5, 0.5) * scale), 0.8 * scale, rand(1.8, 2.8) * scale, 0.9, 0.24, null, 0.13, _floor);
   flash(pos, fire, 120 * scale, 0.22, 24 * scale);
 }
+function ownTracer(t) {
+  const { who, gun, side, ahead } = t.own; if (who.dead || who.weapon?.id !== gun || (who === SV && !specVMOn())) { t.own = null; return; }
+  const was = who.side; who.side = side; const a = who.muzzlePos(V3()); who.side = was;   // the Gemini has fired its other gun by now
+  const len = a.distanceTo(t.end); if (ahead) a.lerp(t.end, Math.min(0.9, ahead / Math.max(len, 0.01)));
+  t.mesh.position.lerpVectors(a, t.end, 0.5); t.mesh.lookAt(t.end); t.mesh.scale.z = a.distanceTo(t.end);
+}
 function updateFx(dt) {
   FX_HI.value = settings.quality === 'ultra' ? 1 : 0;
   for (const t of FX.tracers) if (t.mesh.visible) {
@@ -642,6 +650,7 @@ function updateFx(dt) {
     if (a <= 0) { t.mesh.visible = false; continue; }
     t.mesh.material.color.copy(t.col).multiplyScalar(a);
     t.mesh.scale.x = t.mesh.scale.y = t.w * (0.4 + 0.6 * a);
+    if (t.own) ownTracer(t);
   }
   for (const g of FX.sprites) if (g.s.visible) {
     g.t += dt; const a = 1 - g.t / g.life;

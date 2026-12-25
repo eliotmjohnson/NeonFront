@@ -77,6 +77,8 @@ class Player extends Combatant {
   muzzlePos(out = V3()) {
     VM.root.updateMatrixWorld(true);
     const G = VM.gun, local = (G.pair ? G.pair[this.side || 0].o : G.group).localToWorld(G.muzzle.clone());
+    // Your gun is drawn with its own lens: without this the spot in the world lies beside the muzzle you see.
+    const k = Math.tan(camera.fov * Math.PI / 360) / Math.tan(vmCamera.fov * Math.PI / 360); local.x *= k; local.y *= k;
     return out.copy(local).applyQuaternion(camera.quaternion).add(camera.position);
   }
   onSwitch() { const g = showGun(this.weapon.id); if (g.drop) g.drop.visible = false; this.swap = 1; this.bloom = 0; this.ra = null; }

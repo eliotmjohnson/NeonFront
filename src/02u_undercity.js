@@ -192,7 +192,8 @@ function ucFront(K, X, s) {
   }
   if (from > 3) { if (from < 4 && w > 2 && !s.canopy) ucCard('fascia', x * 5 + y * 7 + 3, at(mid, 3.86, 0.035), r, n, 2.6, 0.6, { k: 1.5, light: 6, color: neon }); return; }   // over a shop's doorway
   // --- street level
-  const v0 = Math.max(lo, 0), H = 3.5; K.flat(C, A - s.eA, B + s.eB, lo, H, -i).box(m.dark, A, B, v0, v0 + 0.28, -i, 0.035, 0.015);
+  if (s.base < lo - 0.01 && !s.canal) return void K.flat(C, A - s.eA, B + s.eB, s.base, 3.5, -i).box(m.tile[b.con % 3], A, B, s.base, 3.5, -i, 0.012, 0.004);   // beside a ramp: down to its low end (from its middle, you saw under the wall)
+  const v0 = Math.max(lo, 0), H = 3.5; K.flat(C, A - s.eA, B + s.eB, s.base, H, -i).box(m.dark, A, B, v0, v0 + 0.28, -i, 0.035, 0.015);
   if (s.canal) return ucQuay(K, X, m, A, B, at, q);
   if (L) end(A, A + 0.2, v0 + 0.28, H); if (R) end(B - 0.2, B, v0 + 0.28, H);
   if (w < 1.7) { K.box(m.tile[b.con % 3], A + (L ? 0.2 : 0), B - (R ? 0.2 : 0), v0 + 0.28, 2.5, -i, 0.012, 0.004).box(m.steel, A, B, 2.5, 2.58, -i, 0.03, 0.01); return; }
@@ -343,7 +344,7 @@ function ucBuild(K, X, M) {
     for (const [dx, dy] of DIRS4) { const X1 = x + dx, Y1 = y + dy; if (X1 < 0 || Y1 < 0 || X1 >= M.w || Y1 >= M.h) continue; const r = [dy, 0, -dx], n = [dx, 0, dy], o = [p.x + (n[0] - r[0]) * 1.5, 0, p.z + (n[2] - r[2]) * 1.5], near = town.solid(X1, Y1), in1 = s => (town.solid(X1 + r[0] * s, Y1 + r[2] * s) || !M.walkable(X1 + r[0] * s, Y1 + r[2] * s) && M.at(X1 + r[0] * s, Y1 + r[2] * s) === '#' ? MODEL.in : 0);
       if (near) { if (!shop && M.walkable(X1, Y1)) { K.at(o, r, n, 3, 3); const w1 = s => (M.walkable(X1 + r[0] * s, Y1 + r[2] * s) ? 0 : MODEL.in); ucInside(K, X, { x, y, A: 0, B: CELL, b, eA: w1(-1), eB: w1(1) }); } continue; }
       const train = BLOCK_AT.get(Y1 * M.w + X1)?.train, same = s => town.solid(x + r[0] * s, y + r[2] * s) && !town.solid(X1 + r[0] * s, Y1 + r[2] * s), lo = T.b[Y1 * M.w + X1]; K.at(o, r, n, 3, 3); X.at(o, r, n, 3, 3);
-      ucFront(K, X, { x, y, b, eA: in1(-1), eB: in1(1), L: !same(-1), R: !same(1), A: cut(n[0] - r[0], n[2] - r[2]), B: CELL - cut(n[0] + r[0], n[2] + r[2]), lo, from: train ? 7 : shop ? 3.5 : lo, canal: lo < -0.2 || (T.b[Y1 * M.w + X1] < 0), canopy: D.roof[Y1][X1] === '2' }); }
+      ucFront(K, X, { x, y, b, eA: in1(-1), eB: in1(1), L: !same(-1), R: !same(1), A: cut(n[0] - r[0], n[2] - r[2]), B: CELL - cut(n[0] + r[0], n[2] + r[2]), lo, base: lo - Math.abs(T.sx[Y1 * M.w + X1] + T.sz[Y1 * M.w + X1]) * CELL / 2, from: train ? 7 : shop ? 3.5 : lo, canal: lo < -0.2 || (T.b[Y1 * M.w + X1] < 0), canopy: D.roof[Y1][X1] === '2' }); }
     if (!shop && B0) eachFacet(B0, (o, r, n, l) => { const C = m.con[b.con], lo = -1.25, i = MODEL.in; K.at([o[0], 0, o[1]], r, n, 3, 3).flat(C, 0, l, lo, 9, -i).box(m.dark, 0, l, 0, 0.28, -i, 0.035, 0).box(m.tile[b.con % 3], 0, l, 0.28, 2.5, -i, 0.008, 0).box(m.steel, 0, l, 2.5, 2.58, -i, 0.03, 0).box(C, 0, l, 3.5, 3.72, -i, 0.04, 0).box(m.dark, 0, l, 6.28, 6.42, -i, 0.04, 0).box(C, 0, l, 8.84, 9, -i, 0.12, 0); K.uw = 12; K.vh = 10.8; K.flat(m.upper[b.con], 0, l, 9, b.top, -0.01).box(m.dark, 0, l, b.top - 0.5, b.top, -0.05, 0.14, 0);
       const at = (u, v, d) => [o[0] + r[0] * u + n[0] * d, v, o[1] + r[2] * u + n[2] * d]; if (l > 0.8) ucTube(at(l / 2, 3.9, 0.02), at(l / 2, 6.2, 0.02), b.accent, { n, k: 2.6, light: 12 }); else ucTube(at(0, 3.42, 0.03), at(l, 3.42, 0.03), b.accent, { n, k: 2.6, light: 14, mirror: false }); });
     K.at([p.x - 1.5, 0, p.z - 1.5], [1, 0, 0], [0, 0, 1], 3, 3).top(m.dark, 0, CELL, 0, CELL, b.top); }

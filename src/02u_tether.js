@@ -148,6 +148,10 @@ function tetherModels(K, X, M) {
     if (t.low) return parapet(K, X, A, B, sN ? m.cyan : m.pink, sN); anchorWall(K, X, A, B, h, L, R, q); };
   const isCore = b => b.kind === 'H' && Math.hypot(b.cx - 19.5, b.cy - 19.5) < 4;
   for (const kind of ['#', 'H']) eachSide(M, kind, c => c !== kind, (x, y, r, n, o, L, R, out, A, B) => { const b = BLOCK_AT.get(y * M.w + x), t = tetherPart(x, y); if (t.kind === 'cargo' || isCore(b)) return; for (const k of [K, X]) k.at(o, r, n, 3, 5); face(b, kind, A, B, L, R, cellRnd(x, y), out || M.at(x + n[0], y + n[2]) === '~' && kind === '#'); });
+  // Where a tall wall ends at a low parapet both are '#', so eachSide thinks it carries on: without its end you look straight through it.
+  for (const b of BLOCKS) if (b.kind === '#' && !tetherPart(b.cx, b.cy).low && tetherPart(b.cx, b.cy).kind !== 'cargo') for (const [dx, dy] of DIRS4) {
+    if (M.at(b.cx + dx, b.cy + dy) !== '#' || !tetherPart(b.cx + dx, b.cy + dy).low) continue; const r = [dy, 0, -dx], n = [dx, 0, dy], p = M.toWorld(b.cx, b.cy), cut = s => b.corners?.find(c => c.sx === n[0] + r[0] * s && c.sz === n[2] + r[2] * s)?.R || 0;
+    for (const k of [K, X]) k.at([p.x + (n[0] - r[0]) * CELL / 2, p.y, p.z + (n[2] - r[2]) * CELL / 2], r, n, 3, 5); anchorWall(K, X, cut(-1), CELL - cut(1), b.maxy - b.miny, 1, 1, 0); }
   for (const b of BLOCKS) if ('#H'.includes(b.kind) && tetherPart(b.cx, b.cy).kind !== 'cargo') {
     const p = M.toWorld(b.cx, b.cy), core = isCore(b), lines = []; let k = 0;
     if (b.corners) eachFacet(b, (o, r, n, l) => { for (const q of [K, X]) q.at([o[0], b.miny, o[1]], r, n, 3, 5); const beyond = b.kind === '#' && !M.hasFloor(...M.cellOf(V3(o[0] + r[0] * l / 2 + n[0], 0, o[1] + r[2] * l / 2 + n[2])));

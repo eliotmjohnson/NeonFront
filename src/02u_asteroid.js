@@ -66,17 +66,21 @@ function astNoise(x, y, z) {
 }
 // How deep the rock's surface lies behind the solid block there (m, before the tunnel arches).
 // Little of it where people walk (bullet marks sit on the solid shape), more overhead. Niches are hollows with crystals growing in them.
-const astEat = (x, y, z, up) => { const a = astNoise(x * 0.43 + 3, y * 0.5, z * 0.43), b = 1 - Math.abs(2 * astNoise(x * 0.9, y * 1.1 + 9, z * 0.9 + 4) - 1); let e = 0.05 + (0.17 * a * a + 0.13 * b * b * b) * (1 + 1.6 * up);
+const astEat = (x, y, z, up) => { for (const q of MAP_DEF.plugs) if (Math.abs(x - q.at[0]) + Math.abs(z - q.at[1]) < 1.6) return 0.03;
+  const a = astNoise(x * 0.43 + 3, y * 0.5, z * 0.43), b = 1 - Math.abs(2 * astNoise(x * 0.9, y * 1.1 + 9, z * 0.9 + 4) - 1); let e = 0.05 + (0.17 * a * a + 0.13 * b * b * b) * (1 + 1.6 * up);
   for (const n of AST.niches) { const dx = x - n.x, dz = z - n.z, dy = (y - n.y) * 0.75; if (Math.abs(dx) > 2 || Math.abs(dz) > 2) continue; const u = Math.hypot(dx * n.nz - dz * n.nx, dy) / 1.15; if (u < 1 && dx * n.nx + dz * n.nz < 0.5) e = Math.max(e, 1.15 * (1 - u ** 3) + 0.05); } return e; };
 
 // Every straight piece of rock wall that faces open space: fn({ o, r, n, l, cx, cy, fx, fy }): start, right, outward, length, its cell and the open cell in front.
 function astWalls(fn) {
   const solid = (x, y) => (x < 0 || y < 0 || x >= MAP.w || y >= MAP.h ? true : '#'.includes(MAP.at(x, y)) || (MAP.at(x, y) === 'H' && !astRig(x, y)));
   for (const b of BLOCKS) { if ((b.kind !== '#' && b.kind !== 'H') || astRig(b.cx, b.cy)) continue; const c = MAP.toWorld(b.cx, b.cy);
-    for (const s of blockSegs(b)) { const mx = s.o[0] + s.r[0] * s.l / 2 - c.x, mz = s.o[2] + s.r[2] * s.l / 2 - c.z, side = [[Math.sign(s.n[0]), 0], [0, Math.sign(s.n[2])]].filter(q => q[0] || q[1]);
+    for (const s of blockSegs(b)) { for (const { at: [px, pz] } of MAP_DEF.plugs) {   // what a filled corner covers
+        if (Math.hypot(s.o[0] - px, s.o[2] - pz) < 0.01) { s.o = [s.o[0] + s.r[0] * AST_PLUG, s.o[1], s.o[2] + s.r[2] * AST_PLUG]; s.l -= AST_PLUG; } else if (Math.hypot(s.o[0] + s.r[0] * s.l - px, s.o[2] + s.r[2] * s.l - pz) < 0.01) s.l -= AST_PLUG; }
+      if (s.l < 0.01) continue; const mx = s.o[0] + s.r[0] * s.l / 2 - c.x, mz = s.o[2] + s.r[2] * s.l / 2 - c.z, side = [[Math.sign(s.n[0]), 0], [0, Math.sign(s.n[2])]].filter(q => q[0] || q[1]);
       if ((Math.abs(mx) > 1.4999 && solid(b.cx + Math.sign(mx), b.cy)) || (Math.abs(mz) > 1.4999 && solid(b.cx, b.cy + Math.sign(mz)))) continue;   // shared with more rock
       if (Math.abs(s.n[2]) > Math.abs(s.n[0])) side.reverse(); const d = side.find(([a, e]) => !solid(b.cx + a, b.cy + e)); if (!d) continue;
       fn({ ...s, y: b.miny, b, cx: b.cx, cy: b.cy, fx: b.cx + d[0], fy: b.cy + d[1] }); } }
+  for (const b of MAP_DEF.plugs) for (const s of blockSegs(b)) { const [fx, fy] = MAP.cellOf(V3(b.at[0] + s.n[0], 0, b.at[1] + s.n[2])); if (!solid(fx, fy)) fn({ ...s, y: b.miny, b, cx: b.cx, cy: b.cy, fx, fy }); }
 }
 // Distances to the rock on a grid of points G apart, one layer per roof height: how far inside the open space under a roof at least that high.
 function astField() {
@@ -92,6 +96,7 @@ function astField() {
   // Which open space a point belongs to: its own cell's, or in the broken-off part of a wall the one in front of it.
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const px = x0 + i * G, pz = z0 + j * G, cx = Math.floor(MAP.gx(px)), cy = Math.floor(MAP.gy(pz)); let v = lev(cx, cy);
     if (v < 0) { const b = BLOCK_AT.get(cy * MAP.w + cx); if (b?.cut) for (const q of b.cut) if (!q[1] && q[0] * px + q[2] * pz - q[3] > 0) { const s = [lev(cx + Math.sign(Math.round(q[0] * 1.2)), cy), lev(cx, cy + Math.sign(Math.round(q[2] * 1.2)))]; v = Math.max(v, ...s); } }
+    if (MAP_DEF.plugs.some(q => Math.abs(px - q.at[0]) + Math.abs(pz - q.at[1]) < AST_PLUG)) v = -1;
     if (!none(cx, cy)) gap[j * NX + i] *= -1; for (let k = 0; k < LV.length; k++) if (v < k) D[k][j * NX + i] *= -1; }
   return { G, NX, NZ, x0, z0, LV, D, gap, sky: D[LV.length - 1], cap: astCap() };
 }
