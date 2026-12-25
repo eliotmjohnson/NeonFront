@@ -380,6 +380,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
     distance. In the suite. Saves WAVs to `tests/out/audio/`. "Stands out" compares a sound with what's left over it after ducking, not with the undisturbed mix.
   - `tests/spec.py`: Spectate mode. `tests/hpsim.py`: Hardpoint bot matches.
 - `tests/maps.py`: every map, the same checks; `tests/same.py`: with fixed random numbers, whole matches and pictures of a new build against a saved one; `tests/_maps.py`: the one list of maps.
+- `tests/coplanar.py` (surfaces in the same place), `tests/framelimit.py`: in the suite.
 - `tests/soldiers.py` (stances, falls, head in the hit area), `tests/mapmodels.py` (nothing stands out of its block), `tests/menus.py`: in the suite. The suite runs 5 tests at a time:
   with more, `audiolive`, `menus` and `opening` time out; rerun those alone before believing a failure.
 - Test output (screenshots saved with a bare file name, clips) goes to `tests/out/` (git-ignored; `_harness.py`
@@ -405,7 +406,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `02m_models.js` | How walls, towers, crates and ceilings are built; scanned props |
 | `02k_shapes.js` | Per map style: roofs, office walls, pods, desks, tanks; team signs, city tower shapes |
 | `02_render.js` | Renderer, bloom chain (RenderPass, viewmodel, UnrealBloom, hurt, output), materials, skyline |
-| `02p_phone.js` | Phones only: draws and prepares only what can be seen |
+| `02p_phone.js` | Phones: draws and prepares only what can be seen; `twinMaterials` (all devices) |
 | `02s_space.js` | Zenith's scenery: stars, planet, warships, fighters, shuttles, space elevator, asteroids, solar wings |
 | `03_audio.js` | Mixer, 3D sound, reverb, `MIX` levels, menu music |
 | `04_combat.js` | Shared soldier logic: firing, hitboxes (`rayHit`), damage, melee, grenades |
@@ -438,6 +439,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - `05t_touch.js`: one full-screen layer (`#touch`) takes every finger by its id; buttons are drawn but hit-tested by distance (`TC_DEF`, `tcButton`), so nothing steals a touch.
   Left 45% is a floating stick (past its edge, forward = sprint); every right-side button also turns the camera while dragged. AIM also fires once the sights are up (Eliot, 2026-12-23; `touchAimFire`; snipers shoot on release, single-shot guns keep firing at their own rate, the Judge charges, and it never cuts a reload short); with it off, tap stays, hold is momentary. Reload has its own button (the ammo in the middle was hard to hit; Eliot, 2026-12-23), glowing when low; score = scoreboard,
   the star only shows with a killstreak and needs a clean tap. Scoped: left thumb down but still holds your breath.
+- Right-thumb buttons sit well in from the corner (Eliot, 2026-12-25), jump right above Fire, crouch / slide up and to the right of it (he tried them the other way round first), the killstreak star left of crouch (`TC_DEF`).
 - It feeds the same virtual keys as keyboard and controller. `TOUCH.on` follows the last device used (`useTouch`); aim assist is shared with the controller (`assistPull`).
 - `PHONE` (`01_core.js`) picks the defaults: Medium, view 90, its own pixel limits in `QUALITY`. Settings: `touchSens`, `touchAdsSens`, `touchAutoAds`, `touchSize`, `touchSeen`.
 - **Heat** (Eliot, 2026-12-23: his phone got very hot on High and Ultra): phones only offer Medium and Low, and Medium keeps its full look (he asked for a trimmed one to be undone). At most 60 fps in a match,
@@ -556,6 +558,19 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   Chrome loads three.js's modules in a burst, a module fails, and the page never starts (looks like a random timeout).
 - zsh doesn't split `$var` into words; use `${=var}` or bash when a variable holds several arguments.
 - The project is a git repo (since 2026-12-20); commit before big rewrites.
+
+## Performance (audit 2026-12-25; Eliot: cooler and faster without losing any quality)
+- The graphics chip is the limit, not the bots: High took ~15 ms a frame (1440x900 at 2x, M1 Pro), the processor ~2.5. Now 17-20% less on every map measured (Skydock 13.6 -> 10.9, Undercity 15.3 -> 12.3,
+  Dreadnought 15.1 -> 12.6, Zenith 14.6 -> 11.9), with the same picture (Spire, Tether: at most one brightness step on ~20 pixels).
+- **One merge fewer** (~2 ms): three.js merges the 4x-smoothed picture after every `render` into it. The corner shading leaves its merge to the gun pass (`aoPass.gun`), and depth is merged only once, after the world. A new pass that draws into that picture costs ~1 ms by itself.
+- **Lamps that are off are skipped** (~1 ms): the `lights_fragment_begin` patch in `02_render.js`. Every point light in the scene is worked out for every pixel, also at intensity 0. After a three.js update, check the patch still applies.
+- `twinMaterials` now runs on every device (it leaves out `MAT.glass`, which Dreadnought swaps later).
+- **Frame limit** (`fpsCap`: 60 by default, or Unlimited; computers only): without it a fast screen turns every saving into more pictures and the Mac stays as hot. `deskStep` picks a whole number of the screen's beats (144 Hz -> 72), else it stutters.
+  15 a second behind the pause screen; the controller is still read on every beat there. `tests/framelimit.py`.
+- Not worth it: redrawing only the soldiers' shadows (~0.2 ms).
+- **Same-place surfaces** (Eliot saw Dreadnought flicker): `tests/coplanar.py` finds them inside merged meshes too, which `twinkle.py --overlap` can't. Window sills at both ends (pale lip and dark sill at one height, by far the worst), lintels, the fighters' wings.
+  A theme's own floor needs `layer(..., -4)` like `MAT.deck`. The ramps on Dreadnought still sparkle a little: a fine-grained texture, not a fault.
+- A material that looks up its map cell by position gets the neighbour's at the very edge: Undercity's canal rim was painted as water, pixel by pixel. Check the height too.
 
 ## Planned next
 - New maps checked 2026-12-23: 40 full matches, no errors. Open: fights on Dreadnought are rather long range; Gemini 0.66-0.86 K/D (weak beyond 22 m on purpose). Judge both by Eliot's playtest.

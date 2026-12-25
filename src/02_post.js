@@ -131,7 +131,11 @@ class CornerShadePass extends Pass {
     }
     drawQuad(r, this.quad, this.trace, this.a);
     u.tAO.value = this.a.texture; drawQuad(r, this.quad, this.blur, this.b);
-    u.tAO.value = this.b.texture; u.tLight.value = this.lb.texture; drawQuad(r, this.quad, this.apply, readBuffer);   // leaves readBuffer bound: the gun pass clears its depth
+    u.tAO.value = this.b.texture; u.tLight.value = this.lb.texture;
+    // Leaves readBuffer bound: the gun pass clears its depth. The smoothed (4x) picture is merged after every step drawn into it, ~1 ms each
+    // on an M1 Pro; when your gun comes next, its own merge covers this one, so this one is left out (three.js merges only if samples > 0).
+    this.quad.material = this.apply; r.setRenderTarget(readBuffer); const n = readBuffer.samples; if (this.gun?.enabled) readBuffer.samples = 0;
+    try { this.quad.render(r); } finally { readBuffer.samples = n; }
     r.autoClear = auto;
   }
   dispose() { for (const x of [this.a, this.b, this.la, this.lb, this.light, this.soft]) x.dispose(); this.trace.dispose(); this.blur.dispose(); this.apply.dispose(); this.quad.dispose(); }

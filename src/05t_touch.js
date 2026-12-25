@@ -16,11 +16,12 @@ const TC_ICON = {
   reload: '<path d="M20 12a8 8 0 1 1-2.500-5.800"/><path d="M20.500 2.500v5h-5"/>', streak: '<path d="M12 3l2.600 6 6.400.500-4.900 4.200 1.500 6.300-5.600-3.400L6.400 20l1.500-6.300L3 9.500 9.400 9z"/>', swap: '<path d="M4 8h14l-4-4M20 16H6l4 4"/>', pause: '<path d="M8 5v14M16 5v14"/>',
 };
 const TC_DEF = [
-  { id: 'fire', right: 96, bottom: 96, r: 40 }, { id: 'aim', right: 190, bottom: 96, r: 31 },
-  { id: 'jump', right: 42, bottom: 178, r: 26 }, { id: 'crouch', right: 150, bottom: 28, r: 24 },
-  { id: 'frag', right: 112, bottom: 188, r: 22 }, { id: 'reload', right: 186, bottom: 172, r: 26 },
-  { id: 'melee', right: 42, bottom: 34, r: 21 },
-  { id: 'streak', right: 44, bottom: 246, r: 24 },
+  // Well out of the corner, where the thumb rests; jump right above Fire, crouch / slide up and to the right of it (Eliot, 2026-12-25).
+  { id: 'fire', right: 126, bottom: 120, r: 40 }, { id: 'aim', right: 220, bottom: 120, r: 31 },
+  { id: 'jump', right: 72, bottom: 202, r: 26 }, { id: 'crouch', right: 40, bottom: 250, r: 26 },
+  { id: 'frag', right: 142, bottom: 212, r: 22 }, { id: 'reload', right: 216, bottom: 196, r: 26 },
+  { id: 'melee', right: 72, bottom: 58, r: 21 },
+  { id: 'streak', right: 108, bottom: 270, r: 24 },
 ];
 const tcLayer = $('touch'), tcStick = $('tcstick'), tcKnob = $('tcknob');
 for (const id of ['fire', 'aim', 'jump', 'crouch', 'frag', 'reload', 'melee', 'streak', 'swap', 'pause']) {
@@ -33,7 +34,7 @@ function touchLayout() {
   I.l = px(cs.paddingLeft); I.r = px(cs.paddingRight); I.t = px(cs.paddingTop); I.b = px(cs.paddingBottom);
   const low = Math.min(I.b, 12), edge = Math.min(I.r, 34);   // the home bar only needs a sliver
   // As big as you asked for, unless that would reach the ammo in the middle or the pause button at the top.
-  const k = Math.min(settings.touchSize, (w / 2 - 114 - edge) / 174, (h - low - 66) / 270);
+  const k = Math.min(settings.touchSize, (w / 2 - 114 - edge) / 174, (h - low - 66) / 296);
   TOUCH.btns = TC_DEF.map(b => ({ id: b.id, x: w - edge - b.right * k, y: h - low - b.bottom * k, r: b.r * k }));
   TOUCH.btns.push({ id: 'swap', x: w / 2 + 86, y: h - low - 28, r: 23 }, { id: 'pause', x: w - Math.max(I.r, 8) - 20, y: Math.max(I.t, 6) + 20, r: 19 });
   for (const b of TOUCH.btns) { const s = $('tc-' + b.id).style; s.left = `${b.x - b.r}px`; s.top = `${b.y - b.r}px`; s.width = s.height = `${b.r * 2}px`; }

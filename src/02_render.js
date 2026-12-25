@@ -43,7 +43,9 @@ const composer = new EffectComposer(renderer, rt);
 const mainPass = new RenderPass(scene, camera);
 const aoPass = new CornerShadePass(camera);
 const vmPass = new RenderPass(vmScene, vmCamera);
-vmPass.clear = false;
+vmPass.clear = false; aoPass.gun = vmPass;
+// Only the corner shading reads the picture's depth, so depth is merged once, right after the world, and not again with every later step.
+{ const draw = mainPass.render; mainPass.render = function (r, w, into, ...a) { into.resolveDepthBuffer = aoPass.enabled; draw.call(this, r, w, into, ...a); into.resolveDepthBuffer = false; }; }
 vmPass.clearDepth = true;
 const bloom = new LightBloomPass(0.5);
 const finalPass = new FinalPass(bloom);
@@ -147,7 +149,7 @@ const MAT = {
 function lampCells() { const out = []; for (let y = 1; y < MAP.h - 1; y += 2) for (let x = 1; x < MAP.w - 1; x += 3) if (MAP.walkable(x, y)) out.push([x, y]); return out; }
 for (const [k, h] of [['deck'], ['wall', [4.4]], ['tower', [3.2, 8.82]], ['plat', [2.44]], ['cover']]) giLit(MAT[k], { world: true, floor: k === 'deck', strip: h });
 for (const k of ['fixture', 'ceiling', 'chrome']) giLit(MAT[k]);
-layer(MAT.deck, -4); layer(MAT.chrome, 2);
+layer(MAT.deck, -4); layer(MAT.chrome, 2); layer(MAT.tower, 1); layer(MAT.plat, 1);
 // How strongly glowing things light what's around them (their own brightness is GLOW: to a camera a lamp is far brighter than it looks).
 const SHINE = { strip: 32, edge: 14, seam: 3, ring: 22, pad: 1.4, banner: 1.4, lamp: 85 };
 // Surfaces that lie in the same place flicker unless one of them always wins. `layer(material, n)`: drawn as if n tiny steps nearer (below 0: further away), far too little to see.
@@ -189,6 +191,9 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
   }
   float getShadow( sampler2D shadowMap`)
   .replace('if ( frustumTest ) {', 'if ( frustumTest && shadowRadius < 0.0 ) shadow = softShadow( shadowMap, shadowMapSize, - shadowRadius, shadowCoord.xyz ); else if ( frustumTest ) {');
+// Lamps that are off (muzzle flashes, the intro's key light) are skipped: every pixel used to work out all five of them, all the time (~1 ms).
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin
+  .replace(/(pointLight = pointLights\[ i \];)([\s\S]*?)(\n\t\}\n\t#pragma unroll_loop_end)/, (all, get, work, end) => `${get}\nif ( pointLight.color.r + pointLight.color.g + pointLight.color.b > 0.0 ) {${work}\n}${end}`);
 const SUN_DIR = V3(-0.55, 0.32, -0.77).normalize();
 sun.position.copy(SUN_DIR).multiplyScalar(80);
 sun.shadow.camera.left = sun.shadow.camera.bottom = -48;
@@ -760,5 +765,5 @@ function* worldSteps() {
   clearModels(); world.props = null;
   for (const o of [...world.mapRoot.children]) { world.mapRoot.remove(o); if (o.isInstancedMesh) o.dispose?.(); }
   world.pylons = []; world.pads = []; world.cars = []; world.padMesh = null; world.city = world.caps = world.traffic = null;
-  GI.emit.length = 0; bakeCorners(); buildArena(); const Th = themeNow(); if (MAP_DEF.space) buildSpace(); else if (!Th?.scenery) buildCity(); const more = Th?.scenery?.(); if (more?.next) yield* more; yield; yield* applyMapLook(); if (PHONE) tunePhone(); captureEnv();
+  GI.emit.length = 0; bakeCorners(); buildArena(); const Th = themeNow(); if (MAP_DEF.space) buildSpace(); else if (!Th?.scenery) buildCity(); const more = Th?.scenery?.(); if (more?.next) yield* more; yield; yield* applyMapLook(); twinMaterials(); if (PHONE) tunePhone(); captureEnv();
 }

@@ -852,6 +852,15 @@ function updateHurtFx(dt) {
 let lastTs = -1, smoothDt = 1 / 60, dueTs = 0;
 // Phones: never more pictures than needed (some screens ask for 120 a second), and far fewer where nothing much moves.
 const phoneFps = () => (game.state === 'play' ? (settings.saver ? 30 : 60) : game.state === 'paused' || game.state === 'settings' ? 15 : 30);
+// Computers: at most 60 a second unless the player wants more (Frame limit), and 15 behind the pause screen. The limit is a whole number of the
+// screen's own beats (120 Hz: every 2nd, 144 Hz: every 2nd = 72), because an uneven beat stutters. TICK.ms: that beat, over the last 60
+// (a slow picture takes several of them, and the browser's clock wobbles a little, so the shortest one alone reads too fast).
+const TICK = { ts: 0, ms: 1000 / 60, d: [] };
+function deskStep(ts) {   // milliseconds between pictures; 0 = every one
+  const d = ts - TICK.ts; TICK.ts = ts; if (d > 2 && d < 100) TICK.d.push(d);
+  if (TICK.d.length >= 60) { const low = Math.min(...TICK.d); let sum = 0, n = 0; for (const q of TICK.d) { sum += q; n += Math.round(q / low); } TICK.ms = sum / n; TICK.d.length = 0; }
+  return game.state === 'paused' ? 1000 / 15 : settings.fpsCap === 'off' ? 0 : Math.max(1, Math.floor(17 / TICK.ms)) * TICK.ms;
+}
 // The menu's live map belongs in the space above the strip: frame it for that box, not for the whole screen it is drawn on.
 let menuBox = 0;
 function menuView() {
@@ -870,6 +879,14 @@ function frame(ts) {
     const step = 1000 / phoneFps(), late = ts - dueTs;
     if (late < -2.5 && late > -200) { requestAnimationFrame(frame); return; }
     dueTs = Math.abs(late) < 2.5 || Math.abs(late) > step ? ts + step : dueTs + step;   // on time: follow the screen's own beat
+  }
+  if (!PHONE && ts !== undefined) {
+    const paused = game.state === 'paused', step = deskStep(ts), late = ts - dueTs, slack = Math.min(2.5, TICK.ms / 2);
+    if (step && late < -slack && late > -200) {
+      if (paused) pollPad(TICK.ms / 1000);   // the controller still answers at once
+      if (!paused || game.state === 'paused') { requestAnimationFrame(frame); return; }   // unless that press has just ended the pause
+    }
+    dueTs = Math.abs(late) < slack || Math.abs(late) > step ? ts + step : dueTs + step;
   }
   const raw = lastTs < 0 || ts === undefined ? clock.getDelta() : Math.max(0, (ts - lastTs) / 1000); lastTs = ts ?? -1;
   smoothDt = raw > 0.1 ? 1 / 60 : lerp(smoothDt, raw, raw > smoothDt * 1.8 ? 0.6 : 0.25);   // react quickly to real hitches

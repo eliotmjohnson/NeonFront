@@ -77,12 +77,12 @@ function ucMat() {
     let y = 0; for (const h of [0.25, 0.25, 0.06, 0.22, 0.22]) { if (h < 0.1) { for (let x = 0; x < 24; x++) { P.panel(x / 24, y, 1 / 24, h, { bolts: false, stuff: 'metal', tone: -0.12, lift: 120, dirt: 0 }); } } else { const n = h > 0.23 ? 3 : 4, o = y > 0.4 ? 0.12 : 0; for (let x = 0; x < n; x++) P.panel(x / n, y, 1 / n, h, { bolts: false, color: 'rgb(66,69,82)', dirt: 26, lift: 150 }); } y += h; } P.scratches(24); P.dents(7);
   }, { stuff: 'comp', bump: 1.5 });
   const cloth = canvasTex(256, (g, s) => { g.fillStyle = '#8d8a9a'; g.fillRect(0, 0, s, s); g.fillStyle = '#3a3448'; for (let x = 0; x < s; x += 64) g.fillRect(x, 0, 32, s); const r = seeded(9); for (let k = 0; k < 900; k++) { g.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},.05)`; g.fillRect(r() * s, r() * s, 2 + r() * 30, 1.5); } });
-  const up = ucUpper(), out = { ...m, con: [0xe2e2ec, 0xd6cede, 0xc8d6de, 0xe6dad8].map(c => std({ ...con, metalness: 1, roughness: 0.8, color: c }, { paint: 'wall', turn: 'mirror', scan: 'floor' })),
-    tile: [0xdfe9ee, 0xeed6e2, 0xdcd6f0].map(c => std({ ...tile, metalness: 1, roughness: 0.42, color: c }, { paint: 'wall', scan: 'floor' })),
-    tin: [0x9c9cc4, 0x6fa6b8, 0xb87a9c, 0x7c7690].map(c => std({ ...tin, metalness: 1, roughness: 0.75, color: c }, { paint: 'plat', turn: 'mirror' })),
+  const up = ucUpper(), out = { ...m, con: [0xe2e2ec, 0xd6cede, 0xc8d6de, 0xe6dad8].map((c, i) => layer(std({ ...con, metalness: 1, roughness: 0.8, color: c }, { paint: 'wall', turn: 'mirror', scan: 'floor' }), i >> 1)),   // where two of these walls lie level, the order (layer) decides, or they flicker
+    tile: [0xdfe9ee, 0xeed6e2, 0xdcd6f0].map(c => layer(std({ ...tile, metalness: 1, roughness: 0.42, color: c }, { paint: 'wall', scan: 'floor' }), 2)),
+    tin: [0x9c9cc4, 0x6fa6b8, 0xb87a9c, 0x7c7690].map(c => layer(std({ ...tin, metalness: 1, roughness: 0.75, color: c }, { paint: 'plat', turn: 'mirror' }), 2)),
     upper: [0xc0c2d2, 0xb6aec4, 0xa8bac6, 0xc6bac0].map(c => std({ map: up.map, emissiveMap: up.lit, emissive: 0xffffff, emissiveIntensity: 0.9, metalness: 0, roughness: 0.75, color: c }, { paint: 'wall', scan: 'floor' })),
     glass: std({ color: 0x141826, metalness: 0.55, roughness: 0.1, envMapIntensity: 1.3 }), cloth: [0xff6fae, 0x62d6ff, 0xa98aff].map(c => std({ map: cloth, color: c, metalness: 0, roughness: 0.8, side: THREE.DoubleSide })), leaf: std({ color: 0x27452f, metalness: 0, roughness: 0.7, side: THREE.DoubleSide }), soil: std({ color: 0x17130f, metalness: 0, roughness: 1 }), ceil: layer(std({ color: 0x767890, metalness: 0.2, roughness: 0.7 }), -3) };
-  out.street = giLit(worn(new THREE.MeshStandardMaterial({ ...street, metalness: 1, roughness: 0.95 }), { paint: 'deck', turn: 'any', scan: 'floor' }), { world: true, floor: true }); ucFloor(out.street);
+  out.street = giLit(worn(new THREE.MeshStandardMaterial({ ...street, metalness: 1, roughness: 0.95 }), { paint: 'deck', turn: 'any', scan: 'floor' }), { world: true, floor: true }); ucFloor(out.street); layer(out.street, -4);
   out.atlas = ucAtlas(); return ucMat.m = out;
 }
 // Floors of flats above the ninth metre: painted, 4 bays x 4 floors (12 x 10.8 m), and which of their windows are lit.
@@ -102,7 +102,8 @@ function ucFloor(mat) {
       if (aN.y > 0.6) {
         vec4 uF = uFlrOn > 0.5 ? texelFetch(tFlr, ivec2(clamp((vSP.xz * uOccS + 0.5) * vec2(textureSize(tFlr, 0)), vec2(0.0), vec2(textureSize(tFlr, 0)) - 1.0)), 0) : vec4(0.0, 0.0, 0.0, 1e4); vec3 flatN = normalize((viewMatrix * vec4(normalize(vSN), 0.0)).xyz);
         if (uF.w > 1e3) {
-          bool water = uF.x < -1.0; float deep = water ? 1.0 : ucPuddle(vSP.xz) * smoothstep(0.93, 0.99, normalize(vSN).y), near = 1.0 - smoothstep(9.0, 20.0, length(vViewPosition));
+          bool water = uF.x < -1.0 && vSP.y < -0.5;   /* the rim's own edge looks up the canal's cell beside it: only wet if it lies that low */
+          float deep = water ? 1.0 : ucPuddle(vSP.xz) * smoothstep(0.93, 0.99, normalize(vSN).y), near = 1.0 - smoothstep(9.0, 20.0, length(vViewPosition));
           diffuseColor.rgb *= mix(0.62, 0.34, deep); metalnessFactor *= 1.0 - deep * 0.8; roughnessFactor = mix(clamp(roughnessFactor * 0.62, 0.24, 0.6), 0.05, deep); normal = normalize(mix(normal, flatN, 0.35 + 0.63 * deep));
           if (water) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.010, 0.026, 0.034), 0.72); vec2 w = vec2(sin(vSP.z * 5.0 + uUcT * 1.3) + sin(vSP.x * 3.1 - uUcT) + sin((vSP.x + vSP.z) * 7.3 + uUcT * 1.9) * 0.6, cos(vSP.x * 4.3 + uUcT) + cos((vSP.x - vSP.z) * 6.1 - uUcT * 1.6) * 0.6) * 0.022; normal = normalize(normal + (viewMatrix * vec4(w.x, 0.0, w.y, 0.0)).xyz); }
           if (near > 0.0 && deep > 0.05) { vec2 w = ucRipple(vSP.xz, uUcT) * 0.05 * deep * near; normal = normalize(normal + (viewMatrix * vec4(w.x, 0.0, w.y, 0.0)).xyz); }
