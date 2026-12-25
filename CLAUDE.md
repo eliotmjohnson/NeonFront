@@ -20,8 +20,8 @@ important changes or a lesson is learned, add it here (especially to "Things to 
 - `#map=spire&mode=hp` (maps: skydock, spire, zenith, asteroid, dreadnought, tether, undercity) in the URL picks the map and mode. three.js comes from the CDN, so the game needs internet.
 - No machine learning any more (removed 2026-12-21 at Eliot's request: he didn't want to train bots, and had the
   backup patch and recordings deleted). The old neural Trained tier survives only in git history (`d269a88`).
-  Tried again 2026-12-24 (Eliot agreed), only for "fight on or back off": a small model trained on 175,000 random tries won 48-49% against the rules, so it is **parked**:
-  `06f_fightsense.js` does nothing without a model in `src/06e_fightnet.js`; trainer in `tools/brain/`. Never use ML for aim (Eliot: the worst part of the first version).
+  Tried again 2026-12-24 (Eliot agreed), only for "fight on or back off": a small model trained on 175,000 random tries won 48-49% against the rules, so it was removed too
+  (code in `a4b0cea`). Blunt habits (always stay, always take cover ...) moved wins just as little: that choice isn't what decides matches. Never use ML for aim (Eliot: the worst part of the first version).
 
 ## Bot brain (rebuilt 2026-12-21): a lobby of human-like players
 Goal (Eliot): bots that play like real people in an online lobby. Human error, not bot perfection, but consistent;
@@ -419,7 +419,6 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `06_bots.js` | Bot body and core: team knowledge (TEAM_INTEL, pings, dangerGrid), map data, `Bot` (spawn, gun, damage, cover, paths, perches, update loop, your movement speeds) |
 | `06a_persona.js` | Lobby: ranks, playstyles, abilities, mood |
 | `06b_brain.js` | Decisions: plans per life, interrupts, fights, search, moves with triggers, crosshair placement, map sense |
-| `06f_fightsense.js` | Parked fight model (see "No machine learning"): off without `06e_fightnet.js` |
 | `06h_hardpoint.js` | Hardpoint mode rules, visuals, bot objective logic |
 | `06m_aim.js` | The hand: reaction, flick, tracking, recoil control, trigger |
 | `06p_perceive.js` | Noticing, hearing, target choice |
@@ -429,6 +428,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `shell.html` | Page layout, HUD, menus, CSS |
 | `tools/build.py` | Builds `index.html` from `src/` |
 | `tools/dev.py` | Dev server; `--record` saves how you move (`tools/record.js`, never in the live build) |
+| `tools/arena.py` | Whole bot matches, headless, several at once (for `brainduel.py` and `moveprofile.py`) |
 | `tools/moveprofile.py` | Your movement next to the bots', in numbers |
 | `tools/models.py`, `tools/assets/` | Packs the movement, props and scans; the scripts that prepared them |
 | `tools/sfx_design.py` | Builds the sound effects that go into `00_sfx.js` |
@@ -549,7 +549,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - Test servers need a big connection queue (`request_queue_size = 128`): Python's default of 5 drops connections when
   Chrome loads three.js's modules in a burst, a module fails, and the page never starts (looks like a random timeout).
 - zsh doesn't split `$var` into words; use `${=var}` or bash when a variable holds several arguments.
-- The project is a git repo (since 2026-12-20); commit before big rewrites. Old pre-git copy: `../NeonFront-backup-2026-12-20-preneural`.
+- The project is a git repo (since 2026-12-20); commit before big rewrites.
 
 ## Planned next
 - New maps checked 2026-12-23: 40 full matches, no errors. Open: fights on Dreadnought are rather long range; Gemini 0.66-0.86 K/D (weak beyond 22 m on purpose). Judge both by Eliot's playtest.

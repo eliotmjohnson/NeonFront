@@ -3,8 +3,8 @@
     .venv/bin/python tools/moveprofile.py --bots 16          first plays 16 bot matches (on the maps and modes you recorded) and records those
 Movement only: nothing here is used for aim. Raw recordings stay on this Mac (git-ignored); only summary numbers go into the game (MOVE_REF)."""
 import argparse, asyncio, collections, glob, json, math, os, statistics as st, sys
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, f'{ROOT}/tools/brain')
-BOTS = f'{ROOT}/tools/brain/data/botmoves.json'
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, f'{ROOT}/tools')
+BOTS = f'{ROOT}/recordings/bots.json'
 HOOK = r'''
 window.__record = o => { const rows = {}, acc = {}, sts = {}, u = Bot.prototype.update, head = {};
   Bot.prototype.update = function (dt) { u.call(this, dt); if (!game.live || game.over || this.dead || this.inactive) return; const i = this.rosterIndex; acc[i] = (acc[i] || 0) + dt; if (acc[i] < 1 / RECORD_HZ - 0.001) return; acc[i] = 0;
