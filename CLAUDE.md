@@ -103,6 +103,10 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 - **Leaning to the hill** (`HILL_PULL` 1.3, 2026-12-24): in Hardpoint what decides matches is how many play the hill, not kills. At 1.6 a team won 62%, but flankers stopped flanking (66% of plans -> 16%);
   1.3 wins 56% (of 560 matches) and keeps a third of their flanks. Sending players only when the hill was short of them did worse (37% against 1.6). What hardly mattered: when to leave a hill, more anchors, pushing, flanking or
   roaming in TDM, staying in or leaving a fight.
+- **The best bots move like Eliot** (`MOVE_REF`, `moveLike`, 2026-12-24; not ML): measured over four matches he recorded on his controller (K/D 1.77, level with the top bots), so it fades in from rank 0.65 to 0.9; weaker bots move as
+  before. Him: ~15 jumps a minute while running, nearly every slide cancelled 0.17 s in, almost never crouched or prone, plain quick strafing in fights with hardly any thruster. Each move keeps its trigger and playstyle. Against the same bots
+  without it: 53% of 210 in TDM, 58% of 210 in Hardpoint. Still unlike him: fewer strafe changes (53-62 a minute, he 80), more jumps in fights (7, he 4), more standing (26%, he 11%), sights up less in fights (left alone: that's aim).
+  To redo: `python3 tools/dev.py --record`, he plays, then `.venv/bin/python tools/moveprofile.py --bots 16` (him next to the bots by rank; ~2 min). Recordings stay in git-ignored `recordings/`.
 
 ## Weapons (2026-12-22): 6 categories, 14 guns (Ember and Gemini added 2026-12-23), loadout = primary + pistol
 Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild; LMGs differ in firing style; snipers bolt-action + marksman.
@@ -327,6 +331,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - Key tests:
   - `tests/brainduel.py`: **does a change to the bots win matches?** New against old, the same six players on both sides, full matches (280 take ~8 min). `--control` must read ~50%. `--probe '{"planLean": {"push": 3}}'` gives one team
     a blunt habit, to see if a choice matters before building anything. 70 matches are off by up to 12 points (66% became 53% with 406), 280 by 6: confirm a winner with fresh matches. Not in the suite.
+    `--base '{"plainMove": 1}'` = the other team without Eliot's movement (use `--rank 0.9`), `'{"hillPull": 1}'` (default) = without the hill lean. One map in 30 matches means nothing (Zenith 30%, then 59% of 150).
   - `tests/wallhack.sh`: bots must never know enemy positions without a legal reason (sight, gunfire/minimap
     ping, footsteps, being shot, recon). Must always pass. Scenarios (`intel.py`) run the bot's own loop: a silent
     enemy behind stays unnoticed; walking or firing is heard, then spotted after turning.
@@ -423,7 +428,8 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `07s_spectate.js` | Spectate (bot testing) mode: watch any bot first or third person |
 | `shell.html` | Page layout, HUD, menus, CSS |
 | `tools/build.py` | Builds `index.html` from `src/` |
-| `tools/dev.py` | Dev server |
+| `tools/dev.py` | Dev server; `--record` saves how you move (`tools/record.js`, never in the live build) |
+| `tools/moveprofile.py` | Your movement next to the bots', in numbers |
 | `tools/models.py`, `tools/assets/` | Packs the movement, props and scans; the scripts that prepared them |
 | `tools/sfx_design.py` | Builds the sound effects that go into `00_sfx.js` |
 | `tools/sounds.py`, `.js`, `.html` | The sound board (served by `dev.py` at `/sounds`) |

@@ -1,4 +1,4 @@
-"""Does fight sense win? Full bot matches, one team with it and one on the plain rules, otherwise the same six players and guns on both
+"""Does a change to the bots win? Full bot matches, one team with it and one without (--base), otherwise the same six players and guns on both
 sides, sides swapped every other match. Judge by wins, in both modes.
     nice .venv/bin/python tests/brainduel.py --n 140               all maps, both modes, players around rank 0.7
     nice .venv/bin/python tests/brainduel.py --n 140 --control     rules against rules: must come out near 50%

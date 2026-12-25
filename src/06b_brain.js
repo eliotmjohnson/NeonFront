@@ -68,7 +68,17 @@ function closeOnly(w) { return w.pellets > 1 || !!w.dual; }
 // 1.3 won 56% of 560 and flankers still flank on a third of their plans. P.hillPull: only set by tests/brainduel.py.
 const HILL_PULL = 1.3;
 
+// How Eliot moves, measured over four recorded matches (tools/moveprofile.py, 2026-12-24; K/D 1.77, level with the best bots). The best bots take it over: not at all
+// at rank `from`, fully at `full`. Every move keeps its own trigger and the playstyle still scales it; only how often and when changes. Summary numbers only.
+const MOVE_REF = { from: 0.65, full: 0.9, cancel: 0.97, cancelAt: 0.17,   // nearly every slide ends in a jump, 0.17 s in
+  thruster: 0.45,                                                       // a second jump on under half of his running jumps
+  flip: 0.8,                                                            // quicker strafing (80 changes a minute, bots 45-61)
+  strafeJump: 0.4, airDodge: 0.08, startTrick: 0.5, drop: 0.25, crouchSpam: 0.2, holdCrouch: 0.2 };   // times the bots' own chance: hardly any thruster, prone or crouch in a fight
+
 Object.assign(Bot.prototype, {
+  // 0..1: how much this player moves like that. P.plainMove: only set by tests/brainduel.py.
+  moveLike() { return this.P.plainMove ? 0 : clamp((this.P.rank - MOVE_REF.from) / (MOVE_REF.full - MOVE_REF.from), 0, 1); },
+  asRef(k) { return lerp(1, MOVE_REF[k], this.moveLike()); },
   // ---------------------------------------------------------------- the brain tick
   think() {
     const T = gameTime, dt = Math.min(0.5, T - this.lastThinkT);
@@ -382,7 +392,7 @@ Object.assign(Bot.prototype, {
     const threat = look.x * back.x + look.z * back.z > 0.9;   // they're looking at me
     const v = V3(this.vel.x, 0, this.vel.z), sp = v.length(), toE = V3(e.pos.x - this.pos.x, 0, e.pos.z - this.pos.z).normalize();
     if (this.sprinting && sp > 6 && d > 5 && d < 24 && v.normalize().dot(toE) > 0.5 && chance(A.tech * S.slide * 0.8)) E.trick = 'slide';
-    else if (d < 22 && this.onGround && (threat || T - this.lastDamage < 0.6) && chance(Math.min(0.9, A.tech * A.tech * (0.6 + (S.prone + S.jump) * 0.4)))) {
+    else if (d < 22 && this.onGround && (threat || T - this.lastDamage < 0.6) && chance(Math.min(0.9, A.tech * A.tech * (0.6 + (S.prone + S.jump) * 0.4)) * this.asRef('startTrick'))) {
       // Good players have a move for the moment someone sees them, and pick it for the situation: over low cover
       // or at someone above, jump (shoot over it); close on open, level ground, drop to prone; otherwise their habit.
       const cover = this.lowCoverToward(e.pos), above = e.pos.y - this.pos.y > 1.2, level = Math.abs(e.pos.y - this.pos.y) < 0.6;
@@ -589,20 +599,20 @@ Object.assign(Bot.prototype, {
     const style = E ? E.style : S.strafe, takingFire = T - this.lastDamage < 0.8;
     if (T >= this.nextStrafe) {
       const flip = style === 'adad' ? lerp(0.5, 0.28, A.tech) : style === 'wide' ? lerp(1.5, 0.9, A.tech) : 1.2;
-      this.nextStrafe = T + flip * q.rhythm * (1 + gauss() * 0.15 * A.tech);   // good players break their rhythm
+      this.nextStrafe = T + flip * this.asRef('flip') * q.rhythm * (1 + gauss() * 0.15 * A.tech);   // good players break their rhythm
       this.strafe = style === 'adad' || chance(0.6) ? -this.strafe : this.strafe;
       this.still = style === 'still' && !takingFire && d > 12;
       for (const m of this.mates()) { const dx = m.pos.x - this.pos.x, dz = m.pos.z - this.pos.z; if (dx * dx + dz * dz < 25) { this.strafe = (dx * right.x + dz * right.z) > 0 ? -1 : 1; this.still = false; break; } }
       // On the direction change in a close or mid fight, good players mix it up: a jump into the new strafe
       // (bunny hopping in a gunfight), or a crouch (crouch spam). Weaker players just strafe.
       const seen = e.target === this || (e.isPlayer && T - this.lastDamage < 1);
-      if (d < 20 && !this.still && this.onGround && seen && chance(A.tech * A.tech * (0.4 + S.jump) * 0.8)) this.hopNext = 'strafe-jump';
-      else if (d < 13 && !this.still && this.onGround && chance(A.tech * S.crouch * 0.7)) { this.stanceUntil = T + rand(0.15, 0.25); this.stanceWhyT = 'strafe-spam'; }
+      if (d < 20 && !this.still && this.onGround && seen && chance(A.tech * A.tech * (0.4 + S.jump) * 0.8 * this.asRef('strafeJump'))) this.hopNext = 'strafe-jump';
+      else if (d < 13 && !this.still && this.onGround && chance(A.tech * S.crouch * 0.7 * this.asRef('crouchSpam'))) { this.stanceUntil = T + rand(0.15, 0.25); this.stanceWhyT = 'strafe-spam'; }
     }
     if (T < this.stanceUntil && this.stanceWhyT) { this.stanceWant = 'crouch'; this.stanceWhy = this.stanceWhyT; }
     // Losing a close fight on the ground: good players drop to prone to make the other player's crosshair miss.
     if (!this.dropShot && E && !E.dropChecked && d < 12 && takingFire && this.onGround && this.health < 75) {
-      E.dropChecked = true; if (chance(A.tech * A.tech * (0.35 + S.prone) * 0.8)) { this.dropShot = T + rand(1.2, 2.2); botAct('prone', 'drop-shot-losing'); }
+      E.dropChecked = true; if (chance(A.tech * A.tech * (0.35 + S.prone) * 0.8 * this.asRef('drop'))) { this.dropShot = T + rand(1.2, 2.2); botAct('prone', 'drop-shot-losing'); }
     }
     if (this.dropShot) { this.stanceWant = 'prone'; this.stanceWhy = 'drop-shot'; return false; }
     const w = this.still ? V3() : right.clone().multiplyScalar(this.strafe);
@@ -751,7 +761,7 @@ Object.assign(Bot.prototype, {
     const lowCover = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => MAP.at(cx + a, cy + b) === 'c');
     if (!this.holdPick || T - this.holdPick.t > 6) {
       const look = this.focus ? Math.hypot(this.focus.x - this.pos.x, this.focus.z - this.pos.z) : 0;
-      this.holdPick = { t: T, pose: look > 32 && lowCover && chance(S.prone * S.camp * (0.3 + A.tech)) ? 'prone' : (lowCover && chance(0.4 + S.crouch * 0.6)) || chance(S.crouch * S.camp * 0.6) ? 'crouch' : 'stand' };
+      this.holdPick = { t: T, pose: look > 32 && lowCover && chance(S.prone * S.camp * (0.3 + A.tech)) ? 'prone' : (lowCover && chance((0.4 + S.crouch * 0.6) * this.asRef('holdCrouch'))) || chance(S.crouch * S.camp * 0.6 * this.asRef('holdCrouch')) ? 'crouch' : 'stand' };
       this.holdPick.why = this.holdPick.pose === 'prone' ? 'long-hold' : lowCover ? 'low-cover' : 'holding';
     }
     this.stanceWant = this.holdPick.pose; this.stanceWhy = this.holdPick.why;
@@ -822,7 +832,7 @@ Object.assign(Bot.prototype, {
       const hit = T - this.lastDamage < 0.5, aimedAt = e && e.target === this && !this.airSeen && Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z) < 22;
       if (this.airDodge && !this.boostUsed && this.vel.y < 0.8 && this.vel.y > -3 && (hit || aimedAt) && safeAhead(4)) {
         if (hit) this.airDodge = false; else this.airSeen = true;
-        if (chance(A.tech * (hit ? 1 : 0.8))) {
+        if (chance(A.tech * (hit ? 1 : 0.8) * this.asRef('airDodge'))) {
           this.boostUsed = true; this.vel.y = 6.4; const r = e ? V3(-(e.pos.z - this.pos.z), 0, e.pos.x - this.pos.x).normalize().multiplyScalar(this.strafe) : dirFrom(this.yaw, 0);
           this.vel.x = this.vel.x * 0.8 + r.x * 3.2; this.vel.z = this.vel.z * 0.8 + r.z * 3.2;
           playAt('boost', this.pos, this.team === viewTeam() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.team !== viewTeam() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35); botAct('dbl', 'air-dodge');
@@ -883,9 +893,9 @@ Object.assign(Bot.prototype, {
         if (chance(A.tech * (0.3 + S.slide * 0.7)) && safeAhead(6)) return this.doSlide(T, 'entry');
       }
     }
-    if (aligned && straight > 10 && quiet && urgent && T >= this.nextSlide && this.slideSeg !== wp) {
+    if (aligned && straight > lerp(10, 8, this.moveLike()) && quiet && urgent && T >= this.nextSlide && this.slideSeg !== wp) {
       this.slideSeg = wp;
-      if (chance(A.tech * S.slide * 0.75) && safeAhead(7)) return this.doSlide(T, 'speed');
+      if (chance(lerp(A.tech * S.slide * 0.75, 0.3 + S.slide * 0.4, this.moveLike())) && safeAhead(7)) return this.doSlide(T, 'speed');
     }
     if (this.angleAhead && this.slideAngle !== this.angleAhead && aggroNow(this) > 0.55 && T >= this.nextSlide) {
       const a = this.angleAhead.p, ad = Math.hypot(a.x - this.pos.x, a.z - this.pos.z);
@@ -895,10 +905,11 @@ Object.assign(Bot.prototype, {
       }
     }
     // Bunny hops down a long open run (movement players).
-    if (aligned && straight > 11 && quiet && S.jump >= 0.3 && A.tech > 0.2) { if (!this.hopping && this.hopSeg !== wp) { this.hopSeg = wp; this.hopping = S.jump >= 0.6 && A.tech > 0.5 && straight > 12 && chance(A.tech * S.jump * 0.6); this.hopBoost = this.hopping || chance(A.tech * (0.3 + S.jump)); } }
+    const mv = this.moveLike(), run = lerp(11, 7, mv);   // he hops on shorter stretches too
+    if (aligned && straight > run && quiet && (S.jump >= 0.3 || mv > 0.5) && A.tech > 0.2) { if (!this.hopping && this.hopSeg !== wp) { this.hopSeg = wp; this.hopping = (S.jump >= 0.6 && A.tech > 0.5 && straight > 12 && chance(A.tech * S.jump * 0.6)) || chance(mv * (0.4 + S.jump * 0.5)); this.hopBoost = straight > lerp(11, 8, mv) && (this.hopping || chance(A.tech * (0.3 + S.jump))); } }
     else this.hopping = false;
     // The same long run, taken as one double jump (once per stretch), then hops or a sprint.
-    if (this.hopBoost && this.hopSeg === wp && aligned && straight > 11 && quiet && T >= this.nextJump && safeAhead(11)) { this.hopBoost = false; this.doJump(T, 'bhop'); this.boostRun = true; return; }
+    if (this.hopBoost && this.hopSeg === wp && aligned && straight > lerp(11, 8, mv) && quiet && T >= this.nextJump && safeAhead(11)) { this.hopBoost = false; this.doJump(T, 'bhop'); this.boostRun = chance(lerp(1, MOVE_REF.thruster, mv)); return; }
     if (this.hopping && T >= this.nextJump && safeAhead(4)) this.doJump(T, 'bhop');
   },
   doSlide(T, why) {
@@ -906,8 +917,8 @@ Object.assign(Bot.prototype, {
     const d = V3(this.vel.x, 0, this.vel.z); if (d.lengthSq() < 0.01) dirFrom(this.yaw, 0, d);
     d.setLength(11.5); this.vel.x = d.x; this.vel.z = d.z; this.slideUntil = T + 0.85; this.nextSlide = T + 1.4; this.hopping = false;
     // The better players cancel it with a jump, into a fight or down a long stretch (never when sliding into cover).
-    const k = clamp((this.ab.tech - 0.45) * 2.2, 0, 0.9);
-    this.slideCancel = why !== 'to-cover' && chance(k) ? T + lerp(0.38, 0.2, this.ab.tech) + gauss() * 0.03 : 0;
+    const m = this.moveLike(), k = lerp(clamp((this.ab.tech - 0.45) * 2.2, 0, 0.9), MOVE_REF.cancel, m);
+    this.slideCancel = why !== 'to-cover' && chance(k) ? T + lerp(lerp(0.38, 0.2, this.ab.tech), MOVE_REF.cancelAt, m) + gauss() * 0.03 : 0;
     playAt('slide', this.pos, this.team === viewTeam() ? 0.4 : 1, rand(0.95, 1.05), 28, { threat: this.team !== viewTeam() }); botAct('slide', why); this.lastAct = { what: 'slide:' + why, t: T };
   },
   lowCoverToward(p) {
