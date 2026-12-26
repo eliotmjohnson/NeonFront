@@ -23,7 +23,7 @@ async def main():
             hit = [k for k, r in t.items() if r and z and r[0] < z[2] and z[0] < r[2] and r[1] < z[3] and z[1] < r[3]]; must(not hit, f'{n}: nothing in its way {hit}')
             t = await pg.evaluate('__texts(false)'); must(t['announce'] and t['hpbox'] and not t['zonewarn'], f'{n}: and they come back')
             if n == 'phone':
-                for m in ('skydock', 'undercity'): f, ink = await pg.evaluate('m => __plan(m)', m); must(f < 3 and ink > 5000, f'{n}: the minimap on {m} is the one drawn square by square ({f:.1f}% differs)')
+                for m in ('skydock', 'spire', 'zenith', 'asteroid', 'dreadnought', 'tether', 'undercity'): f, ink = await pg.evaluate('m => __plan(m)', m); must(f < 3 and ink > 5000, f'{n}: the minimap on {m} is the one drawn square by square ({f:.1f}% differs)')
                 r = await pg.evaluate('__switch()'); must(max(r) == 0, f'{n}: nothing left to build after changing the quality {r}')
             await cx.close()
         await b.close()

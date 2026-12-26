@@ -621,6 +621,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - New maps checked 2026-12-23: 40 full matches, no errors. Open: fights on Dreadnought are rather long range; Gemini 0.66-0.86 K/D (weak beyond 22 m on purpose). Judge both by Eliot's playtest.
 - Live since 2026-12-23, at his word: graphics overhaul and reshaped maps, then phone support, the androids and reshaped guns, the loading screen and the loadout changes.
 - Eliot plays a match with the final sounds and levels: does the grenade beep warn him in time, is his own gun too dominant?
+- Live since 2026-12-25, at his word: marks, sparks, sky and dust, cinematic colours, steady gun rhythm, the phone's High / Low, Battery saver, Show FPS, the orbital warning.
 - Live since 2026-12-24, at his word: the four new maps, Ember, Gemini, the Cyclone without a sight, and the fixes from his playtest.
 - Eliot plays the 14 guns and the bots that carry them, above all the reworked shotguns (is one-shot to ~12 m too much against a person?).
 - Eliot plays the new brain at several difficulties; tune from what feels off.
