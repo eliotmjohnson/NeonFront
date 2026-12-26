@@ -7,7 +7,7 @@ and nobody inside the hull. --shots also saves screenshots to tests/out/zen_*.pn
 import asyncio, glob, os, re, sys
 from playwright.async_api import async_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-from _harness import PAGE, PORT, serve, ready, CHROME_ARGS
+from _harness import PAGE, PORT, serve, ready, CHROME_ARGS, SLOT
 
 HOOK = r'''
 window.__layout = () => {
@@ -109,6 +109,7 @@ async def main():
                 await pg.evaluate(f"window.__shot({','.join(map(str, v))})"); await pg.screenshot(path=f'zen_{n}.png')
         # Each on its own page, at the same time: the player and bots with a normal gun, the slowest one and the fastest one.
         async def on_page(js):
+          async with SLOT:
             q = await b.new_page(); q.on('pageerror', lambda e: errs.append(str(e)))
             await q.goto(f'http://localhost:{PORT}/{PAGE}#map=zenith'); await ready(q); r = await q.evaluate(js); await q.close(); return r
         guns = ('rifle', 'cyclone', 'wasp'); gaps = [(0.1, 6, 0.85, 'rifle'), (0.5, 6, 0.94, 'rifle'), (0.9, 6, 0.98, 'rifle'), (0.1, 4, 0.85, 'cyclone'), (0.9, 4, 0.98, 'cyclone'), (0.9, 4, 0.98, 'wasp')]; boxes = [(0.1, 0.9), (0.9, 0.97)]

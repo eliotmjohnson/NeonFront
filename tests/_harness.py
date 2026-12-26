@@ -2,7 +2,7 @@
 # each test process serves tests/ itself on its own port (bound at import, so two tests can never collide), writes
 # its own page file, and waits for the game page to finish starting (window.__ready, set at the end of the injected
 # script) instead of sleeping a fixed 4 s.
-import atexit, functools, http.server, os, sys, threading
+import asyncio, atexit, functools, http.server, os, sys, threading
 
 # Chrome flags for every test: render on the Mac's GPU (Metal). Software rendering (SwiftShader) is several times
 # slower and made the suite CPU-bound; NF_SOFTGL=1 switches back to it (e.g. on a machine without a GPU).
@@ -49,6 +49,9 @@ def serve():
     """Start serving tests/ on PORT (in a background thread). Returns an object with .terminate()."""
     threading.Thread(target=_srv.serve_forever, daemon=True).start()
     return _Handle()
+
+
+SLOT = asyncio.Semaphore(int(os.environ.get('NF_PAGES', 99)))   # `async with SLOT:` round a test's page: NF_PAGES=2 opens two at a time, for a machine without a graphics chip
 
 
 async def ready(pg, settle=300):

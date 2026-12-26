@@ -6,7 +6,7 @@ ricochets, spin-up, charging, the loadout screen (saved, used on spawn) and whic
 import asyncio, glob, os, re, sys
 from playwright.async_api import async_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-from _harness import PAGE, PORT, serve, ready, CHROME_ARGS
+from _harness import PAGE, PORT, serve, ready, CHROME_ARGS, SLOT
 
 HOOK = r'''
 {
@@ -75,6 +75,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS)
         async def on(js):
+          async with SLOT:
             pg = await b.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
             await pg.goto(f'http://localhost:{PORT}/{PAGE}'); await ready(pg); r = await pg.evaluate(js); await pg.close(); return r
         T, Z, RL, B1, B0, S, G, _, M, A, H, TW = await asyncio.gather(on('__ttk()'), on('__zones()'), on('__reloads()'), on("__bounce('rebound')"), on("__bounce('scatter')"), on('__special()'), on('__rolls()'), on('__draw()'), on('__mags()'), on('__arms()'), on('__heat()'), on('__twins()'))
