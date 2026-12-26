@@ -3,10 +3,10 @@
 //   node tests/nooks.mjs [map ...]        --src FILE  another 01_core.js (to see an old build fail)     Needs no browser; in the suite.
 import { spawn } from 'child_process'; import fs from 'fs'; import path from 'path'; import { createRequire } from 'module'; import { fileURLToPath } from 'url';
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))), THREE = await import(createRequire(import.meta.url).resolve('three').replace(/three\.cjs$/, 'three.module.js'));
-// Without a name: every map, each in a process of its own, 4 at a time.
+// Without a name: every map, each in a process of its own, 4 at a time (JOBS=2: 2).
 if (!process.argv.slice(2).some((a, i, l) => a !== '--src' && l[i - 1] !== '--src')) {
   const ids = (await new Promise(ok => { let t = ''; const c = spawn('python3', [`${ROOT}/tests/_maps.py`]); c.stdout.on('data', d => t += d); c.on('close', () => ok(t.trim().split(/\s+/))); })), res = {}; let i = 0, fail = 0;
-  await Promise.all([0, 1, 2, 3].map(async () => { while (i < ids.length) { const id = ids[i++]; await new Promise(ok => { let t = ''; const c = spawn(process.execPath, [fileURLToPath(import.meta.url), id, ...process.argv.slice(2)]); c.stdout.on('data', d => t += d); c.stderr.on('data', d => t += d); c.on('close', k => { if (k) fail++; res[id] = t.replace(/NOOKS:.*\n/, ''); ok(); }); }); } }));
+  await Promise.all(Array.from({ length: +(process.env.JOBS || 4) }, async () => { while (i < ids.length) { const id = ids[i++]; await new Promise(ok => { let t = ''; const c = spawn(process.execPath, [fileURLToPath(import.meta.url), id, ...process.argv.slice(2)]); c.stdout.on('data', d => t += d); c.stderr.on('data', d => t += d); c.on('close', k => { if (k) fail++; res[id] = t.replace(/NOOKS:.*\n/, ''); ok(); }); }); } }));
   for (const id of ids) process.stdout.write(res[id]); console.log('NOOKS:', fail || !ids.length ? 'FAILED' : 'ALL PASS'); process.exit(fail || !ids.length ? 1 : 0);
 }
 const args = process.argv.slice(2), si = args.indexOf('--src'), core = si >= 0 ? args.splice(si, 2)[1] : `${ROOT}/src/01_core.js`;

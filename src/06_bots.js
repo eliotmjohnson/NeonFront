@@ -540,7 +540,7 @@ class Bot extends Combatant {
     m.group.position.copy(this.pos); m.group.rotation.y = this.yaw; modelDetail(m);
     const sp = Math.hypot(this.vel.x, this.vel.z);
     this.walk += dt * sp * 2.2;
-    this.pC = approach(this.pC || 0, this.stance === 'crouch' ? 1 : 0, dt * 6); this.pP = approach(this.pP || 0, this.stance === 'prone' ? 1 : 0, dt * 3.5);
+    const dC = this.stance === 'crouch', dP = this.stance === 'prone'; this.pC = approach(this.pC || 0, dC ? 1 : 0, dt * (dC ? 4 : 3.7)); this.pP = approach(this.pP || 0, dP ? 1 : 0, dt * (dP ? 2 : 1.85));   // looks only: crouching 0.25 s, going prone 0.5 s (poseSoldier)
     const T = gameTime, sl = T < this.slideUntil, a = this.adsA || 0, sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
     this.airA = approach(this.airA || 0, this.onGround || sl ? 0 : 1, dt * 8); this.slA = approach(this.slA || 0, sl ? 1 : 0, dt * 9); this.runA = approach(this.runA || 0, this.sprinting && !sl ? 1 : 0, dt * 7);
     poseSoldier(m, { sp: this.onGround ? sp : 0, vx: this.vel.x * cs - this.vel.z * sn, vz: -this.vel.x * sn - this.vel.z * cs, crouch: this.pC, prone: this.pP, slide: this.slA, air: this.airA, ads: a * a * (3 - 2 * a), run: this.runA,

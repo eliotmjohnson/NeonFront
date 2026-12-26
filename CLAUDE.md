@@ -198,7 +198,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Our own androids and guns, not downloaded ones** (Eliot, 2026-12-23): he had the downloaded soldier and 11 real-world guns taken out again. "The same treatment we did to the maps, starting with the
   old models": the 2026-12-21 designs, built in code, with scanned steel, the maps' baked light and shaped plates instead of boxes. Same on every device and quality level. Don't bring downloaded ones back.
 - **Soldiers** (`05s_soldier.js`): `androidShape(team, lod)` puts rigid armour pieces on each bone, merged into one skinned mesh with one material (near ~15,600 triangles, far ~4,700). The recorded human
-  movement (Int16 clips written straight into the skin matrices) was kept, with arms bent onto the gun, the head inside the head hit area, and falls that depend on where the shot came from.
+  movement (Int16 clips written straight into the skin matrices) was kept for the body (the legs step by rule since 2026-12-25), with arms bent onto the gun, the head inside the head hit area, and falls that depend on where the shot came from.
 - **Guns** (`04g_guns.js`, `04h_arsenal.js`): `slab` makes a plate from any outline (receivers, stocks, grips), `hull` is the plating texture, `used()` lays the scanned steel over it. Accent strips are lamps
   baked into the mesh. `worldGun(id)` is the same gun with fewer parts (`new GunBuilder(1)`) merged into one mesh. Hands in first person are the soldier's own gauntlets, fitted per gun in `04r_hands.js`.
   The forearms run from the wrist to `VM.lElbow` / `VM.rElbow`; they were once built back to front, so Eliot saw a hand without an arm (`tests/weapons.py` now checks).
@@ -278,6 +278,15 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - Keep fixed: each gun's muzzle, sight openings and dot (aim line x = y = 0), and the moving parts' and hands' origins in `VM.guns[id]`
   (the reload animations move them). Nothing may stick up above u -1.5 in front of the sights.
 - Look at aiming and both reloads after changes, not just the hip view: large plain areas only show up close while aiming.
+
+## How soldiers move (2026-12-25; Eliot: the walk looked like "effing prancing", crouch and prone needed better)
+- It was the recorded jog, which bots play almost all the time (5.2 m/s): hips bouncing 25 cm, knees nearly hip high, feet sliding 25-38 cm a step, leaning back. No free (CC0) rifle set with crouch and prone moves exists; the paid ones do.
+- **Feet are placed by rule now** (`STEPS`, `stepsAt`, `stepFoot`, `placeFeet` in `05s_soldier.js`): on the floor a foot moves back exactly as fast as the body goes on, in any direction, so it can't slide (now 1 cm); the hips move 2-7 cm. One row per speed
+  (stride, share on the floor, lift, lean ...): change the look there. Used for walking, running, sprinting, strafing, backing up and crouch-walking; the clips `walk`, `jog`, `sprint`, `cwalk` are no longer played, only the standing, crouched, jumping and falling ones.
+- **Stance changes** (`wayOf`): crouch 0.25 s (right foot steps back, chest dips, small spring); prone 0.5 s after the Army manual (knees, left hand on the floor, chest, legs back, hand to the gun); up 0.54 s (push up, knee, step). Down and up have their own curves over one time line, so they can be broken off anywhere.
+- The hit area still changes at once (`height` in `06_bots.js`), so the head goes first and never trails it more than before. A slower-looking change must keep that, or shots at a visible head miss.
+- Legs are turned by where the knee points (`turnLeg`), never by the shortest rotation from the old pose: that spun thighs by 140 degrees. The bend of a knee follows its leg: forwards standing, to the floor once the foot is behind.
+- `tests/movement.py` (in the suite with `--quick`; without it, film strips `tests/out/move_*.jpg`): sliding, bounce, floor, jumps, broken-off changes, quick strafes, head against hit area. Looks only: `tests/same.py` stayed identical.
 
 ## Graphics: soldiers
 - `androidShape` builds with `GunBuilder` (`b.frame` places pieces on a bone); one armour material, colours painted per vertex (`b.tint`), shoulders and forearms in team paint.
@@ -415,7 +424,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `04h_arsenal.js` | The guns' models, `gunVM` / `showGun` (first person), `worldGun` (what soldiers carry) |
 | `04r_hands.js` | Gauntlets, forearms and grenade in first person, fitted to each gun |
 | `05_player.js`, `05c_camera.js`, `05r_reload.js` | Player controls, stances (tap crouch, hold for prone), camera bob, reload animations |
-| `05s_soldier.js` | Soldier model, team colours, leg and arm posing |
+| `05s_soldier.js` | Soldier model, team colours, steps, stance changes, leg and arm posing |
 | `05t_touch.js` | Touch controls for phones and tablets |
 | `05g_pad.js` | Controller support (Switch Pro), menu navigation, button glyph hints |
 | `05h_pro2.js` | Switch 2 Pro Controller by cable: waking it over USB, its button order |
@@ -495,6 +504,8 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; the full suite before shipping.
 
 ## Things to remember
+- **Nooks threw people across the map** (Eliot, 2026-12-25; every map, up to 5.6 m, on Asteroid once off the edge): sliding along a cut-off corner pressed the body into the next block, and `moveBody` then took that block's edge in the direction of travel, right through it. On maps with
+  height the same slide could push you under a ramp and out of the world. A block may now only push back about as far as the step went; deeper means undo the slide. `tests/nooks.mjs` (in the suite, 9 s, no browser) tries every cell of every map.
 - **Review of 2026-12-25** (`tests/slips.py`, in the suite, plays each through the real loop): resuming ran 3x too fast for a moment (the pause screen's slow pictures counted as play); a trackpad flick swapped guns 40 times (one swap per scroll now);
   a charging Judge fired on resume; Enter that closed a menu also started a new match (`enterPlay` empties `input.pressed`); an orbital's ring and the soldiers stayed after leaving a match (`toMenu` clears them); smoke, sparks and the hill marker took the floor to be at 0.
 - Screens that can't reach 50 fps (iPhone in Low Power Mode, 48 / 50 Hz) lost resolution for nothing. Before a drop, `beatProbe` lets 4 beats pass without drawing: if those are as slow, it's the screen (`perf.hz`). Measured again after every resume. Not tried on a real iPhone.
