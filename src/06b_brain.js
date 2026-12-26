@@ -1073,6 +1073,7 @@ Object.assign(Bot.prototype, {
   },
   chooseLook(T, moving) {
     const A = this.ab;
+    if (this.windup && T > this.windup.until) this.windup = null;   // too late (they went for cover, which skips nadeCheck): stop staring at the spot
     if (this.windup) { const w = this.windup.p; this.lookWhy = 'nade'; this.focus = V3(w.x, w.y + 2.5, w.z); return; }   // about to throw: look up where it goes
     if (this.corner) { const c = this.corner; this.lookWhy = 'corner'; this.focus = c.phase === 'walk' ? this.viewToward(c.spot, T) || V3(c.out.x, this.pos.y + 1.5, c.out.z) : V3(c.spot.x, (c.spot.y || 0) + 1.5, c.spot.z); return; }   // crosshair where they'd be as the corner opens up
     if (T < (this.stayAds || 0) && this.nextLookAt) { if (this.watchOpening('next-kill', this.nextLookAt, T, true)) return; }   // swinging to the next one

@@ -60,7 +60,13 @@ const FOV_ASPECT = 16 / 9;
 const viewAspect = () => (PHONE ? FOV_ASPECT : Math.max(1.25, innerWidth / Math.max(1, innerHeight)));
 function vfov(hfovDeg, aspect = viewAspect()) { return THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(hfovDeg) / 2) / aspect)); }
 // Dynamic resolution: drops render scale if the frame rate sags, raises it again when there is headroom.
-const perf = { scale: 1, frames: 0, time: 0, worst: [], slow: 0, fast: 0, cooldownUntil: 0, ceiling: 1, lastDrop: 0 };
+const perf = { scale: 1, frames: 0, time: 0, worst: [], slow: 0, fast: 0, cooldownUntil: 0, ceiling: 1, lastDrop: 0, hz: Infinity, checked: -1e9, probe: null };
+// Some screens can't go faster (30 a second on an iPhone in Low Power Mode, 48 or 50 on some monitors): fewer pixels don't help there and only blur the picture.
+// So before the resolution drops, a few beats go by without drawing: if the empty ones are just as slow, it's the screen. hz: its limit, Infinity = fast enough.
+function beatProbe(ts) {   // true: still measuring
+  const q = perf.probe; if (q.ts >= 0) q.d.push(ts - q.ts); q.ts = ts; if (q.d.length < 4) return true;
+  const ms = Math.min(...q.d.slice(1)); perf.probe = null; perf.hz = ms > 17.6 && ms < 100 ? 1000 / ms : Infinity; return false;   // the first beat may still be waiting for the last picture
+}
 // Dynamic resolution. Changing it reallocates every render target, which costs a visible hitch, so it is
 // rare and deliberate: it only drops after sustained slow frames, only climbs back with real headroom, never
 // retries a resolution that was too slow for a while, and never switches mid aim-transition or while firing.
@@ -72,15 +78,18 @@ function trackPerf(rawDt, busy) {
   perf.worst.sort((a, b) => a - b);
   const p90 = perf.worst[Math.floor(perf.worst.length * 0.9)] || rawDt;
   perf.frames = 0; perf.time = 0; perf.worst.length = 0;
-  perf.slow = fps < (QUALITY[settings.quality].floor || 50) ? perf.slow + 1 : 0;
-  perf.fast = fps > 58 && p90 < 1 / 50 ? perf.fast + 1 : 0;
+  if (fps > perf.hz * 1.1) perf.hz = Infinity;   // the screen is faster again
+  const hz = perf.hz, low = Math.min(36, hz * 0.8);
+  perf.slow = fps < Math.min(QUALITY[settings.quality].floor || 50, hz * 0.92) ? perf.slow + 1 : 0;
+  perf.fast = fps > Math.min(58, hz * 0.96) && p90 < 1 / Math.min(50, hz * 0.85) ? perf.fast + 1 : 0;
   if (busy || T < perf.cooldownUntil) return;
   const old = perf.scale;
   // The ceiling remembers the lowest resolution that ran too slow and creeps back up only very slowly.
   if (T - perf.lastDrop > 90 && perf.ceiling < 1) { perf.ceiling = Math.min(1, perf.ceiling + 0.03); perf.lastDrop = T; }
-  if ((perf.slow >= 2 || fps < 36) && perf.scale > 0.55) {
+  if ((perf.slow >= 2 || fps < low) && perf.scale > 0.55) {
+    if (T - perf.checked > 60) { perf.checked = T; perf.probe = { ts: -1, d: [] }; return; }
     perf.ceiling = Math.min(perf.ceiling, perf.scale - 0.05); perf.lastDrop = T;
-    perf.scale = Math.max(0.55, perf.scale - (fps < 36 ? 0.2 : 0.1));
+    perf.scale = Math.max(0.55, perf.scale - (fps < low ? 0.2 : 0.1));
   } else if (perf.fast >= 4 && perf.scale < perf.ceiling - 0.005) {
     perf.scale = Math.min(perf.ceiling, perf.scale + 0.1);
   }
@@ -639,7 +648,7 @@ function explosionFx(pos, color, scale = 1) {
   glowAt(pos, fire, 3.6 * scale, 0.2, 4);
   glowAt(pos, new THREE.Color(1, 0.9, 0.7), 2 * scale, 0.11, 6);
   burst(pos, fire, 55 * scale, 14 * scale, 0.6);
-  _floor.set(pos.x, 0, pos.z); for (let i = 0; i < (FX_HI.value ? 9 : 6); i++) puff(V3(pos.x + rand(-0.5, 0.5) * scale, pos.y + rand(0, 0.6) * scale, pos.z + rand(-0.5, 0.5) * scale), 0.8 * scale, rand(1.8, 2.8) * scale, 0.9, 0.24, null, 0.13, _floor);
+  _floor.set(pos.x, MAP.floorAt(pos.x, pos.z), pos.z); for (let i = 0; i < (FX_HI.value ? 9 : 6); i++) puff(V3(pos.x + rand(-0.5, 0.5) * scale, pos.y + rand(0, 0.6) * scale, pos.z + rand(-0.5, 0.5) * scale), 0.8 * scale, rand(1.8, 2.8) * scale, 0.9, 0.24, null, 0.13, _floor);
   flash(pos, fire, 120 * scale, 0.22, 24 * scale);
 }
 function ownTracer(t) {
@@ -671,7 +680,8 @@ function updateFx(dt) {
     const s = sparks[i];
     if (s.t < s.life) {
       s.t += dt; s.v.y -= 12 * dt; s.p.addScaledVector(s.v, dt);
-      if (s.p.y < 0.02 && MAP.floorUnder(s.p.x, s.p.z) && s.p.y > -0.5) { s.p.y = 0.02; s.v.y *= -0.35; s.v.x *= 0.6; s.v.z *= 0.6; }
+      const f = MAP.floorAt(s.p.x, s.p.z);
+      if (s.p.y < f + 0.02 && MAP.floorUnder(s.p.x, s.p.z) && s.p.y > f - 0.5) { s.p.y = f + 0.02; s.v.y *= -0.35; s.v.x *= 0.6; s.v.z *= 0.6; }
       const a = Math.max(0, 1 - s.t / s.life);
       const k = i * 3; sparkPos[k] = s.p.x; sparkPos[k + 1] = s.p.y; sparkPos[k + 2] = s.p.z; sparkCol[k] = s.c.r * a; sparkCol[k + 1] = s.c.g * a; sparkCol[k + 2] = s.c.b * a;
     } else if (sparkPos[i * 3 + 1] !== -999) { sparkPos[i * 3 + 1] = -999; sparkCol.set([0, 0, 0], i * 3); }

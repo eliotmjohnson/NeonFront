@@ -20,7 +20,13 @@ addEventListener('mousedown', e => {
   if (e.button === 3 || e.button === 4) input.pressed.add('KeyV');
 });
 addEventListener('mouseup', e => { if (e.button === 0) input.fire = false; if (e.button === 2) input.ads = false; });
-addEventListener('wheel', e => { if (game.state === 'play') input.pressed.add('Swap'); }, { passive: true });
+// One swap per scroll: a trackpad or Magic Mouse sends events for a second after the flick, so a new scroll starts only after a short silence.
+let wheelT = -1e9;
+addEventListener('wheel', e => {
+  if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;   // sideways
+  const fresh = e.timeStamp - wheelT > 200; wheelT = e.timeStamp;
+  if (fresh && game.state === 'play') input.pressed.add('Swap');
+}, { passive: true });
 addEventListener('contextmenu', e => e.preventDefault());
 
 const HIP = V3(0.12, -0.092, -0.3), ADS = V3(0, 0, -0.27);

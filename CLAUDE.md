@@ -14,8 +14,8 @@ important changes or a lesson is learned, add it here (especially to "Things to 
 - Dev: `python3 tools/dev.py`, then play at http://localhost:8800 (the page is rebuilt from `src/` on every load). `--lan` also lets a phone on the same Wi-Fi in.
 - **Deploy**: GitHub repo `eliotmjohnson/NeonFront` (public, branch `main`). `.github/workflows/pages.yml` publishes the
   committed root `index.html` to https://eliotmjohnson.github.io/NeonFront/ on every push to `main`. Git hooks in
-  `.githooks/` (`git config core.hooksPath .githooks`, set on this Mac): pre-commit runs `tools/build.py` and adds
-  `index.html` to every commit; pre-push to `main` rebuilds and refuses if the committed `index.html` is stale.
+  `.githooks/` (`git config core.hooksPath .githooks`, set on this Mac): pre-commit builds `index.html` from
+  exactly what is being committed (not from unfinished edits in the folder; since 2026-12-25) and adds it; pre-push to `main` builds the pushed commit and refuses if its `index.html` is stale.
 - Syntax check: `cat src/0*.js > /tmp/all.mjs && node --check /tmp/all.mjs`.
 - `#map=spire&mode=hp` (maps: skydock, spire, zenith, asteroid, dreadnought, tether, undercity) in the URL picks the map and mode. three.js comes from the CDN, so the game needs internet.
 - No machine learning any more (removed 2026-12-21 at Eliot's request: he didn't want to train bots, and had the
@@ -460,6 +460,9 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - iPhones ignore the manifest's `fullscreen` and `orientation`: the Home Screen version is the most a web page can cover there. Android does hide its bars.
 - `node tests/touch.mjs` (in the suite, no browser needed) checks the fingers and that buttons never overlap or cover the crosshair. Not tried on a real iPhone when written: feel, frame rate and looks need one.
 
+- **Settings by thumb** (Eliot, 2026-12-25: Battery saver kept coming on by itself): the tap that closed the Graphics list also hit the row under it, and a whole row was a switch. On phones an open list now covers the page (`ddback`), and only the
+  box and ~36 px beside it switch a setting. Computers keep the whole row. `tests/taps.py` (in the suite).
+
 ## Controls (Eliot, 2026-12-23)
 - Jump while crouched or prone only stands you up; the next press jumps. Out of a slide it still jumps (slide cancels).
 - Match end on a controller: the bottom bar is a normal menu (`navItems` with state `play` and `game.over`), left / right and A, X = main menu. The first 0.6 s ignores presses, because A is also crouch. `tests/endpad.py`.
@@ -477,6 +480,10 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; the full suite before shipping.
 
 ## Things to remember
+- **Review of 2026-12-25** (`tests/slips.py`, in the suite, plays each through the real loop): resuming ran 3x too fast for a moment (the pause screen's slow pictures counted as play); a trackpad flick swapped guns 40 times (one swap per scroll now);
+  a charging Judge fired on resume; Enter that closed a menu also started a new match (`enterPlay` empties `input.pressed`); an orbital's ring and the soldiers stayed after leaving a match (`toMenu` clears them); smoke, sparks and the hill marker took the floor to be at 0.
+- Screens that can't reach 50 fps (iPhone in Low Power Mode, 48 / 50 Hz) lost resolution for nothing. Before a drop, `beatProbe` lets 4 beats pass without drawing: if those are as slow, it's the screen (`perf.hz`). Measured again after every resume. Not tried on a real iPhone.
+- A decision with an end time (`windup`) must be ended where it is used, not only where it was made: cover skipped `nadeCheck`, and bots stared at a grenade spot for up to 4.7 s.
 - A change that wins can still make the bots worse to play against: count each playstyle's plans before and after, not only wins.
 - The suite right after other heavy runs gives timeouts (weapons, audio, audiolive, opening): `JOBS=3 tests/suite.sh` on a quiet Mac took no longer and passed.
 - One wall-hack run failed on hunts onto hidden enemies (Dreadnought HP, 5 hunts); 9 repeats each of the new and old bots gave 0-2. Repeat that match before believing it; the strict counts must be 0 every time.

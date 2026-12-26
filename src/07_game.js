@@ -364,7 +364,7 @@ const hud = {
     camera.updateMatrixWorld();
     for (const [hill, locked] of [[h, false], [nx, true]]) {
       if (!hill || (!locked && !p.dead && inHill(p, hill))) continue;
-      const v = _tagV.set(hill.center.x, 2.4, hill.center.z).project(camera), behind = v.z > 1;
+      const v = _tagV.set(hill.center.x, MAP.floorAt(hill.center.x, hill.center.z) + 2.4, hill.center.z).project(camera), behind = v.z > 1;
       let x = (v.x * 0.5 + 0.5) * this.w, y = (-v.y * 0.5 + 0.5) * this.h;
       if (behind) { x = this.w - x; y = this.h - y; }
       const m = 54, dx = x - this.w / 2, dy = y - this.h / 2;
@@ -519,7 +519,8 @@ const levelCol = y => { const k = (y - MAP.low) / Math.max(MAP.high - MAP.low, 1
 const clock = new THREE.Clock();
 let attract = 0, tourCurve = null, tourYaw = null;
 function enterPlay() {
-  closeDropdowns();
+  closeDropdowns(); input.pressed.clear();   // the press that got you here (Enter) must not also start a new match or skip the intro
+  wasPlay = false;   // also when nothing was drawn during the pause (a hidden tab)
   initAudio(); setMusic(false);
   game.state = 'play';
   $('menu').classList.add('hidden'); $('pause').classList.add('hidden'); $('hud').classList.remove('hidden');
@@ -535,14 +536,14 @@ function grabMouse(quiet) {
 function pause() {
   if (game.state !== 'play') return;
   hud.show('boarddim', false);
-  game.state = 'paused'; input.fire = input.ads = false; input.down.clear(); syncSettingsUI(); syncPause(); showControls(false);
+  game.state = 'paused'; input.fire = input.ads = false; player.chargeT = -1; input.down.clear(); syncSettingsUI(); syncPause(); showControls(false);
   $('pause').classList.remove('hidden'); $('hud').classList.add('hidden'); $('cine').classList.add('hidden'); $('fade').style.opacity = 0; hud.show('death', false); hud.show('board', false); hud.show('endbar', false);
 }
 // Esc is left to the browser (it releases the mouse / leaves fullscreen); it never opens the menu.
 // P opens and closes the pause menu. Losing the mouse just asks you to click back in.
 document.addEventListener('pointerlockchange', () => {
   input.locked = !!document.pointerLockElement;
-  if (!input.locked && !TOUCH.on && game.state === 'play' && !game.over && !PAD.usingPad && !game.spectate) { input.fire = input.ads = false; hud.toast('Click to grab the mouse again · P to pause'); }
+  if (!input.locked && !TOUCH.on && game.state === 'play' && !game.over && !PAD.usingPad && !game.spectate) { input.fire = input.ads = false; player.chargeT = -1; hud.toast('Click to grab the mouse again · P to pause'); }
 });
 addEventListener('keydown', e => {
   if (e.code === 'KeyP' && game.state === 'play') { e.preventDefault(); document.exitPointerLock?.(); pause(); return; }
@@ -565,6 +566,7 @@ $('resume').addEventListener('click', enterPlay);
 // Leaving a running match takes a second press, so a slip doesn't cost you the game.
 let quitT = -1e9;
 function toMenu() {
+  clearExplosives(); clearDebris(); for (const r of game.roster) if (r.ent.model) r.ent.model.group.visible = false;   // nobody left standing in the menu's live map
   game.state = 'menu'; intro.hide(); setMusic(true); hud.show('board', false); hud.show('boarddim', false); hud.show('endbar', false); hud.show('death', false);
   for (const id of ['pause', 'hud', 'result']) $(id).classList.add('hidden'); $('menu').classList.remove('hidden');
 }
@@ -760,6 +762,10 @@ for (const sel of document.querySelectorAll('#pause select[data-setting]')) {
   dd.innerHTML = '<button class="ddbtn" type="button"><span></span><i>▾</i></button>';
   const list = document.createElement('div'); list.className = 'ddlist hidden';
   for (const [i, o] of [...sel.options].entries()) { const it = document.createElement('div'); it.textContent = o.text; it.dataset.i = i; list.appendChild(it); }
+  if (PHONE) {   // an open list covers the page with this, so the tap that closes it can't also press what lies underneath (it kept switching Battery saver on)
+    const bg = document.createElement('div'); bg.className = 'ddback'; dd.appendChild(bg);
+    bg.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); closeDropdowns(); }); bg.addEventListener('touchmove', () => closeDropdowns(), { passive: true });
+  }
   dd.appendChild(list); sel.after(dd);
   const D = { sel, dd, btn: dd.firstChild, list, hi: 0 };
   D.btn.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); toggleDropdown(D); });
@@ -797,6 +803,10 @@ for (const el of document.querySelectorAll('[data-setting]')) {
     if (k === 'volume' && audio.vol) audio.vol.gain.value = settings.volume;
   });
 }
+// Phones: only the box itself (and a thumb's width around it) switches a setting, not a stray tap on the words. isTrusted: a real tap, not the controller's.
+if (PHONE) for (const l of document.querySelectorAll('.pset .chk')) l.addEventListener('click', e => {
+  const b = l.querySelector('input'); if (e.isTrusted && e.target !== b && e.clientX < b.getBoundingClientRect().left - 36) e.preventDefault();
+});
 syncSettingsUI();
 // Map names in the HUD, intro and menu.
 function updateMapTexts() {
@@ -849,7 +859,7 @@ function updateHurtFx(dt) {
 }
 // Frame timing from the display's own vsync timestamps (not the time the callback happened to run), lightly
 // smoothed, so motion like the aim-down-sights zoom steps evenly instead of jittering when frames arrive unevenly.
-let lastTs = -1, smoothDt = 1 / 60, dueTs = 0;
+let lastTs = -1, smoothDt = 1 / 60, dueTs = 0, wasPlay = false;
 // Phones: never more pictures than needed (some screens ask for 120 a second), and far fewer where nothing much moves.
 const phoneFps = () => (game.state === 'play' ? (settings.saver ? 30 : 60) : game.state === 'paused' || game.state === 'settings' ? 15 : 30);
 // Computers: at most 60 a second unless the player wants more (Frame limit), and 15 behind the pause screen. The limit is a whole number of the
@@ -875,6 +885,7 @@ function frame(ts) {
     if (game.state === 'menu' && ts < BOOT.still && BOOT.drawn++ > 1) { pollPad(0); lastTs = ts; requestAnimationFrame(frame); return; }
     if (ts >= BOOT.still || game.state !== 'menu') BOOT.still = 0;
   }
+  if (perf.probe && ts !== undefined) { if (game.state !== 'play') perf.probe = null; else if (beatProbe(ts)) { lastTs = ts; requestAnimationFrame(frame); return; } }
   if (PHONE && ts !== undefined) {   // keeps a timetable, so the average is right on any screen (measuring from the last picture gave 45 on a 90 Hz screen, 40 on an 80 Hz one)
     const step = 1000 / phoneFps(), late = ts - dueTs;
     if (late < -2.5 && late > -200) { requestAnimationFrame(frame); return; }
@@ -888,7 +899,9 @@ function frame(ts) {
     }
     dueTs = Math.abs(late) < slack || Math.abs(late) > step ? ts + step : dueTs + step;
   }
-  const raw = lastTs < 0 || ts === undefined ? clock.getDelta() : Math.max(0, (ts - lastTs) / 1000); lastTs = ts ?? -1;
+  let raw = lastTs < 0 || ts === undefined ? clock.getDelta() : Math.max(0, (ts - lastTs) / 1000); lastTs = ts ?? -1;
+  if (game.state === 'play' && !wasPlay) { raw = smoothDt = 1 / 60; perf.hz = Infinity; perf.checked = -1e9; }   // the slow pictures of the pause screen don't count: they ran the game 3x too fast for a moment. The screen's speed is measured afresh too: Low Power Mode is switched outside the game
+  wasPlay = game.state === 'play';
   smoothDt = raw > 0.1 ? 1 / 60 : lerp(smoothDt, raw, raw > smoothDt * 1.8 ? 0.6 : 0.25);   // react quickly to real hitches
   const dt = Math.min(smoothDt, 1 / 20);
   touchTick(); pollPad(dt);

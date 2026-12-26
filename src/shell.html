@@ -322,6 +322,7 @@ body.intro #hud,body.intro #overlay{display:none}
 .pset input[type=range]::-moz-range-thumb{width:12px;height:24px;border:0;border-radius:2px;background:var(--paper)}
 .dd{grid-column:3}.ddbtn{width:100%;display:flex;justify-content:space-between;background:var(--slab2);border:1px solid var(--line);border-radius:3px;font-size:16px;padding:8px 12px}.ddbtn i{font-style:normal}
 .ddlist{position:fixed;z-index:60;background:#1b2327;border:1px solid #ffffff55;border-radius:3px;padding:4px;box-shadow:0 10px 24px #000a}
+.ddback{display:none;position:fixed;inset:0;z-index:59;touch-action:none}.dd.open .ddback{display:block}
 .ddlist div{padding:8px 10px;font-size:16px}.ddlist div:hover,.ddlist div.hi{background:var(--paper);color:#101416}.ddlist div.sel::before{content:'✓ '}
 .keys{grid-template-columns:auto 1fr;gap:12px 24px;font-size:16px;padding:20px 12px}.keys b{white-space:nowrap}.keys span{color:#d5d8d6}
 #padpic{grid-column:1/-1}#padpic svg{width:100%;height:auto;display:block}#padpic text{font:600 13px system-ui,sans-serif;fill:#ece9e1}#padpic .k{fill:var(--ion);font-weight:700}

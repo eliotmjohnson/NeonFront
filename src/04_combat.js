@@ -362,6 +362,6 @@ function updateExplosives(dt) {
 }
 function clearExplosives() {
   for (const g of GRENADES) scene.remove(g.mesh);
-  for (const s of STRIKES) scene.remove(s.marker);
+  for (const s of STRIKES) scene.remove(s.marker, s.ring);
   GRENADES.length = 0; STRIKES.length = 0;
 }
