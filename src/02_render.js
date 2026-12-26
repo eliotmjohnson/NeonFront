@@ -840,7 +840,7 @@ function* applyMapLook() {
 }
 // Start-up on a computer: prepares every material, texture and screen effect a few at a time, on a tiny picture, so the loading
 // screen keeps moving. All at once (which is what the first picture would do) it holds the graphics chip for ~170 ms.
-function* warmUp() {
+function* warmUp(whole = !PHONE) {   // whole: the map's materials too
   const all = [], seen = new Set(), sh = renderer.shadowMap, L = lookNow();
   shadowQuality(QUALITY[settings.quality]);   // first: it changes every material
   scene.environment = envFor(L.env); yield;
@@ -848,7 +848,7 @@ function* warmUp() {
   // Everything a match can show, also what is hidden now or only made when needed: the first tracer, smoke, grenade or orbital held a picture for 36 ms each.
   const extra = [new Grenade({ team: 0 }, V3(), V3()).mesh], strike = new OrbitalStrike({ team: 0 }, V3()), hidden = []; extra.push(strike.marker, strike.ring);
   scene.traverse(o => { if (o.material) { all.push([o, o.layers.mask, o.frustumCulled]); for (let p = o; p && !p.isLight; p = p.parent) if (!p.visible) { hidden.push(p); p.visible = true; } } });
-  if (PHONE) { const inMap = o => { for (; o; o = o.parent) if (o === world.mapRoot) return true; return world.skies?.includes(o); }; for (let i = all.length - 1; i >= 0; i--) if (inMap(all[i][0])) { all[i][3] = true; } }   // a phone prepares only the effects: the map comes with the first picture
+  if (!whole) { const inMap = o => { for (; o; o = o.parent) if (o === world.mapRoot) return true; return world.skies?.includes(o); }; for (let i = all.length - 1; i >= 0; i--) if (inMap(all[i][0])) { all[i][3] = true; } }   // a phone prepares only the effects: the map comes with the first picture
   const todo = all.filter(([o, , , skip]) => { if (skip) return false; const k = [].concat(o.material).map(m => m.uuid).join() + !!o.isInstancedMesh + !!o.isSkinnedMesh + !!o.instanceColor; return !seen.has(k) && seen.add(k); });
   const auto = sh.autoUpdate; sh.autoUpdate = false;
   try {

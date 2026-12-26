@@ -248,14 +248,15 @@ const hud = {
       if (inZone && T - (this.zoneBeep || -9) > (tLeft > 0 ? 0.22 : 0.14)) { this.zoneBeep = T; play2D('beep', 1, 1.5); }
     }
     const an = T - game.announceT;
-    this.set('announce', an < 2.6 ? game.announce : '', 'html'); this.set('announce', game.announceCol, 'color'); $('announce').style.opacity = clamp((2.6 - an) / 0.5, 0, 1);
+    const clear = !!zone;   // an orbital's warning has the middle of the screen to itself: other news waits (Eliot)
+    this.set('announce', an < 2.6 && !clear ? game.announce : '', 'html'); this.set('announce', game.announceCol, 'color'); $('announce').style.opacity = clamp((2.6 - an) / 0.5, 0, 1);
     $('toast').style.opacity = T - this.toastT < 1.5 ? 1 : 0;
 
     this.show('death', game.state === 'play' && p.dead && !game.over);
     if (p.dead && !game.over) { this.set('dby', `Taken out by ${game.killerName}`); const r = game.roster[0].respawnAt; this.set('dtime', `Redeploying in ${Math.max(0, r - T).toFixed(1)}`); this.set('dload', `${KEYH('loadout')} change loadout`, 'html'); }
     // Hardpoint status: what the hill is doing, from your team's side, and how long it has left.
     const hpOn = isHP() && game.state === 'play' && game.phase !== 'intro' && !game.over;
-    this.show('hpbox', hpOn);
+    this.show('hpbox', hpOn && !(clear && (TOUCH.on || this.h < 600))); if (clear) this.show('recon', false);
     if (hpOn) {
       const h = activeHill(), mine = h && inHill(p, h) && !p.dead;
       let stat, col, label = h ? `HARDPOINT ${h.num} · ${h.name.toUpperCase()}` : 'HARDPOINT';
@@ -461,13 +462,21 @@ const hud = {
     g.translate(cx, cy); g.rotate(rot); g.scale(k, k); g.translate(-pos.x, -pos.z);
     const COL = { W: 'rgba(120,190,255,.9)', '#': 'rgba(96,110,140,.95)', H: 'rgba(150,163,190,.95)', P: 'rgba(60,74,100,.9)', m: 'rgba(80,86,98,.85)', c: 'rgba(80,86,98,.7)', L: 'rgba(140,51,255,.9)', j: 'rgba(51,255,115,.85)' };
     const [px, py] = [MAP.gx(pos.x), MAP.gy(pos.z)], rc = Math.ceil(range / CELL) + 1;
-    for (let y = Math.max(0, Math.floor(py - rc)); y <= Math.min(MAP.h - 1, Math.ceil(py + rc)); y++)
-      for (let x = Math.max(0, Math.floor(px - rc)); x <= Math.min(MAP.w - 1, Math.ceil(px + rc)); x++) {
+    // A phone paints the whole floor plan once and turns that picture: redrawing every square took a third of the display's time.
+    const tiles = (g, x0, x1, y0, y1) => {
+    for (let y = Math.max(0, y0); y <= Math.min(MAP.h - 1, y1); y++)
+      for (let x = Math.max(0, x0); x <= Math.min(MAP.w - 1, x1); x++) {
         const c = MAP.at(x, y); if (c === '~') continue;
         const w = MAP.toWorld(x, y, 0, _mmV);
         g.fillStyle = COL[c] || (MAP.T ? levelCol(w.y) : 'rgba(22,28,42,.85)'); g.fillRect(w.x - CELL / 2 - 0.05, w.z - CELL / 2 - 0.05, CELL + 0.1, CELL + 0.1);
         const cut = BLOCK_AT.get(y * MAP.w + x); if (cut?.cut && !cut.sloped) { g.fillStyle = 'rgb(22,28,42)'; g.fillRect(w.x - CELL / 2 - 0.05, w.z - CELL / 2 - 0.05, CELL + 0.1, CELL + 0.1); g.fillStyle = COL[c]; g.beginPath(); for (const [X, Z] of cut.poly ||= blockPoly(cut)) g.lineTo(X, Z); g.fill(); }
       }
+    };
+    if (PHONE) {
+      const o = MAP.toWorld(0, 0, 0, _mmV), X = o.x - CELL / 2, Z = o.z - CELL / 2, w = MAP.w * CELL, h = MAP.h * CELL;
+      if (this.plan?.map !== MAP_ID) { const q = Math.min(10, 1600 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.ceil(w * q); c.height = Math.ceil(h * q); const p = c.getContext('2d'); p.setTransform(q, 0, 0, q, -X * q, -Z * q); tiles(p, 0, MAP.w, 0, MAP.h); this.plan = { map: MAP_ID, c, w: c.width / q, h: c.height / q }; }
+      g.drawImage(this.plan.c, X, Z, this.plan.w, this.plan.h);
+    } else tiles(g, Math.floor(px - rc), Math.ceil(px + rc), Math.floor(py - rc), Math.ceil(py + rc));
     // Recon sweep: a bright arm with a fading trail.
     if (reconOn) {
       for (let i = 0; i < 14; i++) {
@@ -800,7 +809,8 @@ for (const el of document.querySelectorAll('[data-setting]')) {
     const k = el.dataset.setting;
     settings[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
     saveSettings(); syncSettingsUI();
-    if (k === 'quality') applyQuality(); if (k.startsWith('touch')) touchLayout();
+    if (k === 'quality') { applyQuality(); if (PHONE) setTimeout(() => { for (const _ of warmUp(true)); }, 60); }   // every material is built anew: here, not during the match (dips, Eliot)
+    if (k.startsWith('touch')) touchLayout();
     if (k === 'map') switchMap(settings.map);
     if (k === 'volume' && audio.vol) audio.vol.gain.value = settings.volume;
   });
