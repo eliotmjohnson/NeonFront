@@ -41,7 +41,7 @@ const TEAM_CSS = ['#22d3ff', '#ff3b4e'];
 // A phone or tablet whose main input is a finger (a laptop with a touch screen isn't one, but its touches still work).
 const PHONE = matchMedia('(hover: none) and (pointer: coarse)').matches;
 const INSTALLED = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;   // opened from the Home Screen
-const settings = { map: 'skydock', mode: 'tdm', infAmmo: true, padSens: 1, padAdsSens: 1, aimAssist: true, rumble: true, sens: 1, adsSens: 1, fov: PHONE ? 90 : 100, touchSens: 1, touchAdsSens: 0.7, touchAutoAds: false, touchAimFire: true, touchSize: 1, touchSeen: 0.55, battery: null, fpsCap: '60', volume: 0.8, camMotion: 1, invert: false, quality: PHONE ? 'medium' : 'high', difficulty: 'regular', primary: 'rifle', pistol: 'sidearm' };
+const settings = { map: 'skydock', mode: 'tdm', infAmmo: true, padSens: 1, padAdsSens: 1, aimAssist: true, rumble: true, sens: 1, adsSens: 1, fov: PHONE ? 90 : 100, touchSens: 1, touchAdsSens: 0.7, touchAutoAds: false, touchAimFire: true, touchSize: 1, touchSeen: 0.55, battery: true, fpsCap: '60', volume: 0.8, camMotion: 1, invert: false, quality: PHONE ? 'medium' : 'high', difficulty: 'regular', primary: 'rifle', pistol: 'sidearm' };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('neonfront.settings') || '{}')); } catch (e) { /* storage blocked */ }
 if (!['recruit', 'regular', 'veteran', 'master', 'varied'].includes(settings.difficulty)) settings.difficulty = 'regular';   // the old Trained tier is gone
 delete settings.learn; delete settings.saver; delete settings.fast60; if (settings.fpsCap !== 'off') settings.fpsCap = '60';
@@ -63,8 +63,7 @@ const QUALITY = {
 if (PHONE) { delete QUALITY.ultra; delete QUALITY.high; Object.assign(QUALITY.medium, { pr: 1.75, mp: 1.4 }); Object.assign(QUALITY.low, { pr: 1.6, mp: 1.1 }); if (!QUALITY[settings.quality]) settings.quality = 'medium'; }
 // A phone's Low is made for a smooth 60 (Eliot, 2026-12-25) and has nothing to do with a computer's: cheap edge smoothing in the final picture instead of 4x, simpler shine.
 const phoneLow = () => PHONE && settings.quality === 'low', phone60 = () => !settings.battery;
-// Battery saver: 30 pictures a second in a match instead of 60. Picking High switches it on, picking Low off; the player can flip it on either (Eliot).
-if (PHONE && settings.battery === null) settings.battery = !phoneLow();
+// Battery saver: 30 pictures a second in a match instead of 60. Its own setting, whatever the quality (Eliot); on to begin with.
 
 // =====================================================================  weapons
 // Two guns per category; you carry one primary and one pistol. Everything a gun does is in its row here:

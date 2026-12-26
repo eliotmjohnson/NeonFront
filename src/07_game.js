@@ -798,8 +798,7 @@ addEventListener('pointerdown', e => { if (!e.target.closest('.dd')) closeDropdo
 for (const el of document.querySelectorAll('[data-setting]')) {
   el.addEventListener(el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input', () => {
     const k = el.dataset.setting;
-    const was = settings[k]; settings[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
-    if (PHONE && k === 'quality' && was !== settings.quality) settings.battery = !phoneLow();
+    settings[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
     saveSettings(); syncSettingsUI();
     if (k === 'quality') applyQuality(); if (k.startsWith('touch')) touchLayout();
     if (k === 'map') switchMap(settings.map);
