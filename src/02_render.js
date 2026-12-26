@@ -71,6 +71,7 @@ function beatProbe(ts) {   // true: still measuring
 // rare and deliberate: it only drops after sustained slow frames, only climbs back with real headroom, never
 // retries a resolution that was too slow for a while, and never switches mid aim-transition or while firing. Unless the game really crawls it waits
 // for a moment when nobody minds (`calm`: you're down), 30 s at most, and it climbs only for a gain worth the hitch (Eliot saw still pictures, 2026-12-25).
+const LEAST = PHONE ? 0.8 : 0.55;   // a phone slowed down by heat hardly gets faster with fewer pixels, it only looks horrible (Eliot, 2026-12-25)
 function trackPerf(rawDt, busy, calm = false) {
   perf.frames++; perf.time += rawDt;
   if (rawDt > 0 && rawDt < 0.25) perf.worst.push(rawDt);
@@ -87,13 +88,13 @@ function trackPerf(rawDt, busy, calm = false) {
   const old = perf.scale;
   // The ceiling remembers the lowest resolution that ran too slow and creeps back up only very slowly.
   if (T - perf.lastDrop > 90 && perf.ceiling < 1) { perf.ceiling = Math.min(1, perf.ceiling + 0.03); perf.lastDrop = T; }
-  const drop = (perf.slow >= 2 || fps < low) && perf.scale > 0.55, climb = !drop && perf.fast >= 4 && perf.scale < perf.ceiling - 0.095;
+  const drop = (perf.slow >= 2 || fps < low) && perf.scale > LEAST + 0.005, climb = !drop && perf.fast >= 4 && perf.scale < perf.ceiling - 0.095;
   if (!drop && !climb) { perf.want = 0; return; }
   perf.want ||= T; if (!calm && !(drop && fps < low) && T - perf.want < 30) return;
   if (drop) {
     if (!quick && T - perf.checked > 60) { perf.checked = T; perf.probe = { ts: -1, d: [] }; return; }
     perf.ceiling = Math.min(perf.ceiling, perf.scale - 0.05); perf.lastDrop = T;
-    perf.scale = Math.max(0.55, perf.scale - (fps < low ? 0.2 : 0.1));
+    perf.scale = Math.max(LEAST, perf.scale - (fps < low ? 0.2 : 0.1));
   } else {
     perf.scale = Math.min(perf.ceiling, perf.scale + 0.1);
   }

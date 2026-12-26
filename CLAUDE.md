@@ -457,6 +457,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Frame rate on a real phone**: the Mac can't measure it. The on-screen readout and its Measure button were removed (Eliot, 2026-12-23); if it's ever needed again: `git show a82ebbd:tools/phoneperf.js`.
   `frame` keeps a timetable (`dueTs`): measuring from the last picture gave 45 fps on a 90 Hz screen and 40 at 80 Hz.
   Measured on his iPhone (2026-12-23, Medium, 951x669 points): 60 fps cold, about 30 within a minute, because the hot phone halves its speed (code 7 -> 17 ms a frame); half the resolution barely helped. So do less work, not fewer pixels.
+- The resolution never drops below 80% on phones (`LEAST` in `02_render.js`; computers 55%): without Battery saver his got "horrible looking" (Eliot, 2026-12-25), and it hardly got faster for it. With Battery saver it only drops below 25 a second.
 - **Less work for the same picture** (`02p_phone.js`, phones only, pixel-identical to drawing everything): twins for materials shared by single and instanced meshes, copies of detailed props only when in view (~27% fewer triangles on
   Skydock and Zenith), soldiers' shadows redrawn every other frame. `rayWorld` (all devices) is written out without per-block lists: same answers, 3.6x faster.
 - iPhones ignore the manifest's `fullscreen` and `orientation`: the Home Screen version is the most a web page can cover there. Android does hide its bars.
