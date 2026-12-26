@@ -17,9 +17,10 @@ throttle() { while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 0.2; done; }
 MAPS=$(python3 _maps.py)   # NF_MAPS="a b" tests only those maps where a test goes through all of them
 for m in $MAPS; do throttle; run hpsim_$m $PY hpsim.py $m fair; done
 run touch node touch.mjs
+throttle; run nooks node nooks.mjs
 for t in $TESTS; do throttle; run "$t" $PY "$t.py"; done
 wait
-for t in touch $TESTS; do
+for t in touch nooks $TESTS; do
   echo "=== $t"; grep -v "Failed to load resource" "$OUT/$t.log" | tail -14
 done
 echo "=== wallhack"; cat "$OUT/wallhack.log"

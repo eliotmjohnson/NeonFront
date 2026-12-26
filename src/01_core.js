@@ -594,11 +594,20 @@ function terrainStop(e, axis, step) {
   });
   if (hit === null) return; e.pos[axis] = hit - Math.sign(step) * (r + 1e-4); e.vel[axis] = 0; e.blocked = true;
 }
+// Does a body stand in the side of a higher floor?
+function inLedge(e, x = e.pos.x, z = e.pos.z) { let hit = false; cellsUnder(x, z, e.radius - 1e-3, (j, X, Y, qx, qz) => { if (MAP.hasFloor(X, Y) && planeAt(MAP.T, j, X, Y, qx, qz) > e.pos.y + STEP) hit = true; }); return hit; }
 const headRoom = (x, z, r) => { let h = Infinity; cellsUnder(x, z, r, i => { h = Math.min(h, MAP.T.roof[i]); }); return h; };
+// Out of a block by the nearest side.
+function shortWayOut(e, b) {
+  const p = e.pos, r = e.radius + 1e-4; let d = 1e9, nx = 0, nz = 0; const side = (a, x, z) => { if (a < d) { d = a; nx = x; nz = z; } };
+  side(p.x + r - b.minx, -1, 0); side(b.maxx - p.x + r, 1, 0); side(p.z + r - b.minz, 0, -1); side(b.maxz - p.z + r, 0, 1);
+  if (b.cut) for (const q of b.cut) if (!q[1]) side(q[3] + r - q[0] * p.x - q[2] * p.z, q[0], q[2]);
+  p.x += nx * d; p.z += nz * d;
+}
 function moveBody(e, dt) {
   let slid = false; const x0 = e.pos.x, z0 = e.pos.z, r = e.radius, sunk = !MAP.T && e.pos.y < -STEP && e.pos.y > -4 - e.height && !MAP.floorUnder(e.pos.x, e.pos.z);
   for (const axis of ['x', 'z']) {
-    const step = e.vel[axis] * dt;
+    const step = e.vel[axis] * dt, px = e.pos.x, pz = e.pos.z, vx = e.vel.x, vz = e.vel.z; let pushed = false;
     if (!step) continue;
     e.pos[axis] += step;
     if (sunk && MAP.floorUnder(e.pos.x, e.pos.z)) { e.pos[axis] -= step; e.vel[axis] = 0; e.blocked = true; continue; }   // missed the ledge: you hit the side of the hull, not the inside of it
@@ -609,15 +618,24 @@ function moveBody(e, dt) {
       if (b.cut) {   // came in over a cut-off corner: slide along it
         let far = -1e9, by = null; for (const q of b.cut) if (!q[1]) { const f = q[0] * e.pos.x + q[2] * e.pos.z - q[3] - r; if (f > far) { far = f; by = q; } }
         if (far >= 0) continue;
-        if (by && far > -Math.abs(step) - 1e-3) { slid = true; const v = e.vel.x * by[0] + e.vel.z * by[2]; e.pos.x -= by[0] * (far - 1e-4); e.pos.z -= by[2] * (far - 1e-4); if (v < 0) { if (v < -0.8 * Math.hypot(e.vel.x, e.vel.z)) e.blocked = true; e.vel.x -= by[0] * v; e.vel.z -= by[2] * v; } continue; }
+        if (by && far > -Math.abs(step) - 1e-3) { slid = pushed = true; const v = e.vel.x * by[0] + e.vel.z * by[2]; e.pos.x -= by[0] * (far - 1e-4); e.pos.z -= by[2] * (far - 1e-4); if (v < 0) { if (v < -0.8 * Math.hypot(e.vel.x, e.vel.z)) e.blocked = true; e.vel.x -= by[0] * v; e.vel.z -= by[2] * v; } continue; }
+      }
+      // Deeper in than this step can have carried you: the slide along a corner pressed you into it (a nook between a block and a wall). Undo that. Taking its
+      // edge in the direction you were going, as below, once threw people right through it, up to 5 m (tests/nooks.mjs).
+      if ((axis === 'x' ? (step > 0 ? e.pos.x + r - b.minx : b.maxx - e.pos.x + r) : step > 0 ? e.pos.z + r - b.minz : b.maxz - e.pos.z + r) > Math.abs(step) + 0.02) {
+        if (pushed) { e.pos.x = px; e.pos.z = pz; e.vel.x = vx; e.vel.z = vz; e.vel[axis] = 0; e.blocked = true; break; }
+        shortWayOut(e, b); e.vel[axis] = 0; e.blocked = true; continue;   // was inside it from the start
       }
       if (axis === 'x') e.pos.x = step > 0 ? b.minx - r - 1e-4 : b.maxx + r + 1e-4;
       else e.pos.z = step > 0 ? b.minz - r - 1e-4 : b.maxz + r + 1e-4;
       e.vel[axis] = 0; e.blocked = true;
     }
+    if (pushed && MAP.T && inLedge(e) && !inLedge(e, px, pz)) { e.pos.x = px; e.pos.z = pz; e.vel.x = vx; e.vel.z = vz; e.vel[axis] = 0; e.blocked = true; }   // a corner slide into the side of a ramp or raised floor: you'd end up under it and fall out of the world
   }
   // Sliding along a cut corner can press a body into something next to it (a tank close to a wall): then it stays where it was.
   if (slid) for (const b of blocksNear(e.pos.x, e.pos.z)) { if (b.maxy <= e.pos.y + STEP || b.miny >= e.pos.y + e.height || e.pos.x + r <= b.minx + 1e-3 || e.pos.x - r >= b.maxx - 1e-3 || e.pos.z + r <= b.minz + 1e-3 || e.pos.z - r >= b.maxz - 1e-3 || (b.cut && cutClear(b, e.pos.x, e.pos.z, r - 1e-3))) continue; e.pos.x = x0; e.pos.z = z0; e.vel.x = e.vel.z = 0; e.blocked = true; break; }
+  // On maps with height no step takes your middle under a floor it wasn't under already (corners beside ramps; missing a ledge).
+  if (MAP.T) { const under = (x, z) => MAP.floorUnder(x, z) && MAP.floorAt(x, z) > e.pos.y + STEP; if (under(e.pos.x, e.pos.z) && !under(x0, z0)) { e.pos.x = x0; e.pos.z = z0; e.vel.x = e.vel.z = 0; e.blocked = true; } }
   const gh = groundHeight(e.pos.x, e.pos.z, r, e.pos.y);
   if (e.onGround && e.pos.y - gh > (MAP.T ? 0.001 : 0.06) && e.pos.y - gh < STEP && e.vel.y <= 0) { e.pos.y = gh; } // stick down small steps
   if ((e.onGround || MAP.T) && gh > e.pos.y && gh - e.pos.y <= STEP) e.pos.y = gh; // step up (on maps with height also in mid-jump, over the edge of a ledge)
