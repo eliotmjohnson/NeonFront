@@ -67,7 +67,7 @@ class PartKit {
   }
   frame(mat, u0, u1, v0, v1, w, n0, n1) { return this.box(mat, u0, u1, v0, v0 + w, n0, n1).box(mat, u0, u1, v1 - w, v1, n0, n1).box(mat, u0, u0 + w, v0 + w, v1 - w, n0, n1).box(mat, u1 - w, u1, v0 + w, v1 - w, n0, n1); }
   geometries() {
-    return [...this.b].flatMap(([mat, set]) => [...set.values()].map(d => { const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', d.p, 3], ['normal', d.n, 3], ['uv', d.u, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n)); g.setIndex(d.i); return [mat, g]; }));
+    return [...this.b].flatMap(([mat, set]) => [...set.values()].map(d => { const g = new THREE.BufferGeometry(); for (const [k, v, n] of [['position', d.p, 3], ['normal', d.n, 3], ['uv', d.u, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n)); if (d.c) g.setAttribute('color', new THREE.Float32BufferAttribute(d.c, 3)); g.setIndex(d.i); return [mat, g]; }));
   }
 }
 function modelMat() { if (modelMat.m) return modelMat.m; modelMats(); for (const [k, n] of [['dark', 3], ['steel', 4], ['gap', 5]]) layer(giLit(modelMat.m[k]), n); return modelMat.m; }
@@ -263,6 +263,29 @@ function standardModels(K, X, M, theme) {
   if (MAP.T) { const q = instanced(unitBox, MAT.tower, roofSlabs()); q.userData.model = 'base'; }
 }
 // Builds the current map's models. `fineOnly`: just the extra parts for 'ultra'.
+// The height of whatever the models put on top of walls and towers under the open sky, for feet (TOPS, topAt).
+function roofTops() {
+  const N = TOPS.N, W = MAP.w * N, D = MAP.h * N, H = new Float32Array(W * D).fill(-1e9), base = new Float32Array(W * D).fill(1e9), v = V3(), P = new Float32Array(9), m = new THREE.Matrix4(), box = new THREE.Box3(); let low = 1e9, high = -1e9;
+  for (const b of BLOCKS) { const i = b.cy * MAP.w + b.cx; if (b.maxy < 4 || (b.kind !== '#' && b.kind !== 'H') || (MAP.T && MAP.T.roof[i] < 1e3) || Number.isFinite(MAP.ceiling)) continue; low = Math.min(low, b.maxy); high = Math.max(high, b.maxy); for (let y = 0; y < N; y++) base.fill(b.maxy, (b.cy * N + y) * W + b.cx * N, (b.cy * N + y) * W + b.cx * N + N); }
+  TOPS.on = false; if (low > 1e8) return; const s = N / CELL, ox = W / 2, oz = D / 2;
+  for (const o of world.mapRoot.children) {
+    if (!o.isMesh || o.userData.model !== 'base') continue; const g = o.geometry, p = g.attributes.position, ix = g.index, n = ix ? ix.count : p.count; g.computeBoundingBox();
+    for (let k = 0, K = o.isInstancedMesh ? o.count : 1; k < K; k++) {
+      o.updateMatrix(); m.copy(o.matrix); if (o.isInstancedMesh) { const t = new THREE.Matrix4(); o.getMatrixAt(k, t); m.multiply(t); } box.copy(g.boundingBox).applyMatrix4(m); if (box.max.y < low + 0.03 || box.min.y > high + 2.2) continue;
+      for (let t = 0; t < n; t += 3) {
+        for (let c = 0; c < 3; c++) { v.fromBufferAttribute(p, ix ? ix.getX(t + c) : t + c).applyMatrix4(m); P[c * 3] = v.x * s + ox - 0.5; P[c * 3 + 1] = v.y; P[c * 3 + 2] = v.z * s + oz - 0.5; }
+        if (Math.max(P[1], P[4], P[7]) < low + 0.03) continue;
+        const ax = P[3] - P[0], az = P[5] - P[2], bx = P[6] - P[0], bz = P[8] - P[2], det = ax * bz - az * bx; if (Math.abs(det) < 1e-6) continue;
+        for (let j = Math.max(0, Math.ceil(Math.min(P[2], P[5], P[8]))), J = Math.min(D - 1, Math.floor(Math.max(P[2], P[5], P[8]))); j <= J; j++) for (let i = Math.max(0, Math.ceil(Math.min(P[0], P[3], P[6]))), I = Math.min(W - 1, Math.floor(Math.max(P[0], P[3], P[6]))); i <= I; i++) {
+          const x = i - P[0], z = j - P[2], f = (x * bz - z * bx) / det, h = (z * ax - x * az) / det; if (f < -1e-4 || h < -1e-4 || f + h > 1.0001) continue; const y = P[1] + f * (P[4] - P[1]) + h * (P[7] - P[1]), q = j * W + i; if (y > base[q] + 0.03 && y < base[q] + 2.2 && y > H[q]) H[q] = y; }
+      }
+    }
+  }
+  for (let i = 0; i < H.length; i++) if (H[i] < -1e8) H[i] = base[i] < 1e8 ? base[i] : low - 1;
+  // Steep things (pipes, tanks, dishes) reach one step further, so you stop beside them and not halfway in.
+  const G = H.slice(); for (let i = W + 1; i < H.length - W - 1; i++) if (base[i] < 1e8) for (const k of [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1]) if (H[i + k] > H[i] + 0.4 && H[i + k] > G[i]) G[i] = H[i + k];
+  Object.assign(TOPS, { on: true, low, h: G, w: W, d: D });
+}
 function buildModels(M = MAP) {
   POWER_AT.length = 0; const K = new PartKit(), X = new PartKit(), theme = mapStyle();
   if (themeNow()?.models) themeNow().models(K, X, M); else standardModels(K, X, M, theme);

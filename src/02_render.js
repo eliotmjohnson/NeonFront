@@ -23,6 +23,7 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 const ENVS = {
   city: { top: 0x64809f, mid: 0xb5a795, low: 0x5c564f, k: 1.9, lights: [[-16, 7.5, 3, 6, 6, 0xffcf9c, 22], [9, 13, -3, 12, 8, 0xb4cbe8, 4]] },
   office: { top: 0x96928a, mid: 0x9a968f, low: 0x66615a, k: 2.1, lights: [[-6, 12, -8, 3, 9, 0xfff0dc, 12], [-6, 12, 7, 3, 9, 0xfff0dc, 12], [6, 12, -8, 3, 9, 0xfff0dc, 12], [6, 12, 7, 3, 9, 0xfff0dc, 12], [-17, 4, 0, 26, 6, 0xffd2a8, 4]] },
+  foundry: { top: 0x3c4152, mid: 0x9da5bb, low: 0x7d8499, k: 1.5, lights: [[-6, 12, -9, 1.6, 16, 0xeaf0ff, 34], [6, 12, -6, 1.6, 16, 0xeaf0ff, 34], [-1, 13, 9, 14, 1.6, 0xeaf0ff, 30], [-17, 2.5, 0, 34, 0.5, 0x40d0ff, 26], [17, 2.5, 0, 34, 0.5, 0xff3f8e, 26], [0, 2.5, 17, 34, 0.5, 0xa46bff, 22], [0, 2.5, -17, 34, 0.5, 0x40d0ff, 22]] },
   space: { top: 0x494c55, mid: 0x767c88, low: 0x6f86a4, k: 2.1, lights: [[9, 11, 9, 4, 4, 0xfff4e4, 40], [-14, 3, 0, 3, 18, 0x9cc0e8, 4], [-6, 13, -7, 10, 4, 0xdfe6f4, 9]] },
 };
 const envCache = {};
@@ -821,7 +822,7 @@ function fitShadow() {
 const lightQ = { fine: null };
 function* bakeLight() {
   const L = lookNow(), pal = { ...PALETTE.skydock, ...PALETTE[MAP_ID] }, c = h => new THREE.Color(h).multiplyScalar(0.7), S = sunNow(), planet = MAP_DEF.space && (!themeNow() || L.planet), sky = PLANET_POS.clone().normalize();
-  yield* bakeGI(planet ? { ...L, planet: [sky.x, sky.y, sky.z, 0.265] } : L, [null, c(pal.wall), c(pal.tower), c(pal.plat), c(pal.cover), c(pal.cover), null, null, null, new THREE.Color(0.075, 0.085, 0.12), new THREE.Color(0.07, 0.075, 0.1)], S, SUN_DIR, V3(...L.at));
+  yield* bakeGI(planet ? { ...L, planet: [sky.x, sky.y, sky.z, 0.265] } : L, [null, c(pal.wall), c(pal.tower), c(pal.plat), c(pal.cover), c(pal.cover), null, null, null, new THREE.Color(...(L.floor || [0.075, 0.085, 0.12])), new THREE.Color(...(L.roof || [0.07, 0.075, 0.1]))], S, SUN_DIR, V3(...L.at));
 }
 function lightQuality() {
   const fine = settings.quality === 'ultra', cam = sun.shadow.camera;
@@ -868,5 +869,5 @@ function* worldSteps() {
   clearModels(); world.props = null;
   for (const o of [...world.mapRoot.children]) { world.mapRoot.remove(o); if (o.isInstancedMesh) o.dispose?.(); }
   world.pylons = []; world.pads = []; world.cars = []; world.padMesh = null; world.city = world.caps = world.traffic = null;
-  GI.emit.length = 0; bakeCorners(); buildArena(); const Th = themeNow(); if (MAP_DEF.space) buildSpace(); else if (!Th?.scenery) buildCity(); const more = Th?.scenery?.(); if (more?.next) yield* more; yield; yield* applyMapLook(); twinMaterials(); if (PHONE) tunePhone(); captureEnv();
+  GI.emit.length = 0; bakeCorners(); buildArena(); roofTops(); const Th = themeNow(); if (MAP_DEF.space) buildSpace(); else if (!Th?.scenery) buildCity(); const more = Th?.scenery?.(); if (more?.next) yield* more; yield; yield* applyMapLook(); twinMaterials(); if (PHONE) tunePhone(); captureEnv();
 }

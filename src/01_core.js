@@ -353,6 +353,9 @@ const CORNERS = {   // [R, n] by kind of block; end: a wall that ends here
   office: { H: [1.4, 5], P: [1.1, 4], '#': [1.2, 5], end: [1.4, 6], m: [1.2, 5], mm: [0.9, 4], c: [0.7, 4] },
   space: { H: [1.1, 1], P: [1, 1], '#': [1, 1], end: [1.4, 2], m: [0.703, 1] },
 };
+// What the looks put on top of walls and towers (rounded roofs, pipes, domes): heights every 20 cm, filled in from the models (roofTops in 02m_models.js).
+// Without it you sank into them (Eliot, 2026-12-26). Only for feet up there; shots and sight still use the plain blocks.
+const TOPS = { on: false, low: 1e9, h: null, w: 0, d: 0, N: 15 };
 const BLOCK_AT = new Map(), NEAR_BLOCKS = new Map();   // per cell: its block; the blocks round it (blocksNear)
 const cornerPts = (b, c) => { const cx = (c.sx > 0 ? b.maxx : b.minx) - c.sx * c.R, cz = (c.sz > 0 ? b.maxz : b.minz) - c.sz * c.R; return Array.from({ length: c.n + 1 }, (_, i) => { const a = i / c.n * Math.PI / 2; return [cx + c.sx * c.R * Math.cos(a), cz + c.sz * c.R * Math.sin(a)]; }); };
 function shapeBlocks() {
@@ -391,7 +394,7 @@ function cutClear(b, x, z, r) { for (const q of b.cut) if (!q[1] && q[0] * x + q
 function setMapData(id) {
   MAP_ID = MAPS[id] ? id : 'skydock'; MAP_DEF = MAPS[MAP_ID];
   MAP.rows = MAP_DEF.rows; MAP.w = MAP.rows[0].length; MAP.h = MAP.rows.length; MAP.ceiling = MAP_DEF.ceiling;
-  BLOCKS.length = 0; SPAWNS[0].length = SPAWNS[1].length = 0; PADS.length = 0; buildTerrain();
+  TOPS.on = false; BLOCKS.length = 0; SPAWNS[0].length = SPAWNS[1].length = 0; PADS.length = 0; buildTerrain();
 for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) {
   const c = MAP.at(x, y), p = MAP.toWorld(x, y);
   let sx = CELL, sz = CELL;
@@ -563,12 +566,17 @@ function blocksNear(x, z) {
   if (!l) { const x0 = (cx - 1 - MAP.w / 2) * CELL, z0 = (cy - 1 - MAP.h / 2) * CELL, S = 3 * CELL; l = BLOCKS.filter(b => b.maxx > x0 && b.minx < x0 + S && b.maxz > z0 && b.minz < z0 + S); NEAR_BLOCKS.set(k, l); }
   return l;
 }
+function topAt(x, z) {
+  const N = TOPS.N, u = MAP.gx(x) * N - 0.5, v = MAP.gy(z) * N - 0.5, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i + 1 >= TOPS.w || j + 1 >= TOPS.d) return -1e9;
+  const f = u - i, g = v - j, k = j * TOPS.w + i, H = TOPS.h, a = H[k] + (H[k + 1] - H[k]) * f, b = H[k + TOPS.w] + (H[k + TOPS.w + 1] - H[k + TOPS.w]) * f; return a + (b - a) * g;
+}
 function groundHeight(x, z, r, feet) {
   let h = MAP.T ? terrainGround(x, z, r, feet) : feet >= -STEP && MAP.floorUnder(x, z) ? 0 : -1e9;
   for (const b of blocksNear(x, z)) {
     if (x + r <= b.minx || x - r >= b.maxx || z + r <= b.minz || z - r >= b.maxz) continue;
     if (b.maxy <= feet + STEP && b.maxy > h && !(b.cut && cutClear(b, x, z, r))) h = b.maxy;
   }
+  if (TOPS.on && h >= TOPS.low) { const t = topAt(x, z); if (t > h && t <= feet + STEP) h = t; }
   return h;
 }
 // Every cell a square of half-width r touches: fn(i, cx, cy, qx, qz), q: the spot in it nearest to x, z.
@@ -636,6 +644,7 @@ function moveBody(e, dt) {
   if (slid) for (const b of blocksNear(e.pos.x, e.pos.z)) { if (b.maxy <= e.pos.y + STEP || b.miny >= e.pos.y + e.height || e.pos.x + r <= b.minx + 1e-3 || e.pos.x - r >= b.maxx - 1e-3 || e.pos.z + r <= b.minz + 1e-3 || e.pos.z - r >= b.maxz - 1e-3 || (b.cut && cutClear(b, e.pos.x, e.pos.z, r - 1e-3))) continue; e.pos.x = x0; e.pos.z = z0; e.vel.x = e.vel.z = 0; e.blocked = true; break; }
   // On maps with height no step takes your middle under a floor it wasn't under already (corners beside ramps; missing a ledge).
   if (MAP.T) { const under = (x, z) => MAP.floorUnder(x, z) && MAP.floorAt(x, z) > e.pos.y + STEP; if (under(e.pos.x, e.pos.z) && !under(x0, z0)) { e.pos.x = x0; e.pos.z = z0; e.vel.x = e.vel.z = 0; e.blocked = true; } }
+  if (TOPS.on && e.pos.y > TOPS.low - STEP) { const t = topAt(e.pos.x, e.pos.z); if (t > e.pos.y + STEP && t > topAt(x0, z0)) { e.pos.x = x0; e.pos.z = z0; e.vel.x = e.vel.z = 0; e.blocked = true; } }   // too steep to walk up
   const gh = groundHeight(e.pos.x, e.pos.z, r, e.pos.y);
   if (e.onGround && e.pos.y - gh > (MAP.T ? 0.001 : 0.06) && e.pos.y - gh < STEP && e.vel.y <= 0) { e.pos.y = gh; } // stick down small steps
   if ((e.onGround || MAP.T) && gh > e.pos.y && gh - e.pos.y <= STEP) e.pos.y = gh; // step up (on maps with height also in mid-jump, over the edge of a ledge)

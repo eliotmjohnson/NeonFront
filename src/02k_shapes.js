@@ -46,7 +46,7 @@ function dockRoofs(K, M) {
 }
 // The outline of a block as straight pieces: start, right, outward normal, length. Works for a plain box too.
 function blockSegs(b) {
-  const P = blockPoly(b), cx = (b.minx + b.maxx) / 2, cz = (b.minz + b.maxz) / 2;
+  const P = blockPoly(b), mid = k => P.reduce((s, p) => s + p[k], 0) / P.length, cx = b.poly ? mid(0) : (b.minx + b.maxx) / 2, cz = b.poly ? mid(1) : (b.minz + b.maxz) / 2;   // the middle of what's left of it: a wedge can lie wholly to one side of its old box
   return P.flatMap((p, i) => { const q = P[(i + 1) % P.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 1e-6) return []; const r = [(q[0] - p[0]) / l, 0, (q[1] - p[1]) / l], n = [-r[2], 0, r[0]], out = n[0] * (p[0] - cx) + n[2] * (p[1] - cz) > 0; return [out ? { o: [p[0], 0, p[1]], r, n, l, at: i } : { o: [q[0], 0, q[1]], r: r.map(v => -v), n: n.map(v => -v), l, at: i }]; });
 }
 
