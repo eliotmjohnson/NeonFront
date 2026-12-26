@@ -101,7 +101,7 @@ async def main(a):
                 e = (x ** 2).mean(1); i = np.argmax(e > e.max() * .05); d = sg.sosfilt(sg.butter(2, 700 / 22050, 'high', output='sos'), x, axis=0)[i:i + 3500]; sp = (np.abs(np.fft.rfft(x[i:i + 17640], axis=0)) ** 2).sum(1); fr = np.fft.rfftfreq(17640, 1 / 44100)
                 o[nm] = (loud(x, .125).max(), db(e[i + 11025:i + 44100].mean()) - db(e[i:i + 4410].mean()), db((d[:, 0] ** 2).sum()) - db((d[:, 1] ** 2).sum()), 100 * sp[fr > 2000].sum() / sp.sum(), share, dec60)
             await pg.close(); return mp, small, mean, wall, far, o
-        jobs = [firefight(0), firefight(1)] + [rooms(m, s) for m in ('skydock', 'spire', 'zenith') for s in (0, 1)]; res = await asyncio.gather(*jobs)
+        jobs = [firefight(0), firefight(1)] + [rooms(m, s) for m in ('skydock', 'spire', 'zenith') for s in (0, 1)]; res = await few(jobs, int(os.environ.get('NF_PAGES') or 8))
         for own, o in res[:2]:
             print('against a firefight' + (' while you fire' if own else '') + ':')
             for n, v, lo in o:

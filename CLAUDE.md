@@ -246,13 +246,14 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Undercity**: rainy night market under Skydock; canals, metro platforms, shops you fight through. Short views, the darkest map.
 - Bots, physics and light cost more on maps with height: ~14-17 ms per game second against 12 on Skydock (was 30 before `blocksNear`).
 
-## Foundry (eighth map, 2026-12-26; on its branch, NOT live until Eliot says so)
+## Foundry (eighth map, 2026-12-26; goes live at his word once the tests pass, he judges it there)
 - The factory that builds the androids, in the city at dusk. Not symmetrical (`lopsided`, own Syndicate start in `enemy`), heights but no deadly drops. The Cradle: a round hall ~46 m across with a ring machine in the middle; he wants it grand, just not a death trap.
 - **Eliot's rule for its looks**: in the bright rooms (Cradle, Showroom, Loading, Dispatch) the shiny white is the star, clean-room bright, and neon the seasoning; in the others (Vault, Parts, Casting, Paint, corridor) the opposite. One table: `FD_ZONE` in `02u_foundry.js`.
 - **White swallows light effects**: `LOOKS.<map>.solid` sets `BRIGHTMAP`: tracers, sparks, fireballs, hill and orbital ring are drawn as solid, deep colour there. Half see-through glows drown too (`uDense`). Anything new that adds light needs `solidMat` or its own case.
 - `LOOKS.floor` / `roof` set what the baked light bounces off floor and ceiling; `b.slim` lets light reach the faces of strongly cut blocks. The outside dome's wall starts on top of the roofs beside it, or it hangs into the rooms.
+- **Low draws no shadows, so the sun shines through every roof**: on white that turned the rooms orange on his phone's Low. `giLit` stops it by the roof height kept per cell (`uGIt` 2, set by `LOOKS.solid`). Look at Low on every roofed map.
 - The filled corners inside the ring machine must stay out of the cells behind its gates (`fdFill`): they left 30 cm, and bots got caught 0.6 times a minute. `hop:stuck` per cell in whole matches shows such places; `traps.py` hardly did.
-- `tests/sides.py`: is one side stronger, who dies right after entering a room. `NF_NODRAW=1`: tests that only count start 3x faster without a graphics chip.
+- `tests/sides.py`: is one side stronger, who dies right after entering a room. `NF_NODRAW=1`: tests that only count start 3x faster without a graphics chip; `NF_NODRAW=2`: no pictures at all; `NF_PAGES=n`: at most n pages at a time (timeouts on a slow machine are usually too many pages).
 - **Rounded corners are smooth on every map** (Eliot, 2026-12-26): corners with 3 steps or more get 8 (`cutCorners`); one or two steps are meant to be edges and stay: never round what was square. Costs 6-15% more triangles on Skydock, Spire, Tether, Undercity, nothing measurable for bullets
   or bodies; the graphics chip still has to be measured on his Mac.
 - **You stand on the roofs you see** (Eliot sank into Skydock's caps): `roofTops` turns the models on walls and towers into a height grid (`TOPS`, `topAt`), for feet only. `tests/caps.py` (in the suite; `--off` must fail). Its height limit was once 2.2 m, and one still sank into the big domes and tanks.
@@ -400,6 +401,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
     distance. In the suite. Saves WAVs to `tests/out/audio/`. "Stands out" compares a sound with what's left over it after ducking, not with the undisturbed mix.
   - `tests/spec.py`: Spectate mode. `tests/hpsim.py`: Hardpoint bot matches.
 - `tests/maps.py`: every map, the same checks; `tests/same.py`: with fixed random numbers, whole matches and pictures of a new build against a saved one; `tests/_maps.py`: the one list of maps.
+- `tests/shaders.py` (in the suite): every shader builds, every map and quality, computer and phone. One that doesn't just leaves its things invisible: a fix once hid every soldier, on Low only. `--plant` must fail.
 - `tests/coplanar.py` (surfaces in the same place), `tests/framelimit.py`: in the suite.
 - `tests/soldiers.py` (stances, falls, head in the hit area), `tests/mapmodels.py` (nothing stands out of its block), `tests/menus.py`: in the suite. The suite runs 5 tests at a time:
   with more, `audiolive`, `menus` and `opening` time out; rerun those alone before believing a failure.
@@ -644,6 +646,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - A material that looks up its map cell by position gets the neighbour's at the very edge: Undercity's canal rim was painted as water, pixel by pixel. Check the height too.
 
 ## Planned next
+- Foundry: Eliot plays it live. Balance between the sides was last measured before the final changes (Vanguard won 42% in TDM, 60% in Hardpoint, 60 matches each: rough); frame rate on his Mac and phone, glare in the Showroom.
 - New maps checked 2026-12-23: 40 full matches, no errors. Open: fights on Dreadnought are rather long range; Gemini 0.66-0.86 K/D (weak beyond 22 m on purpose). Judge both by Eliot's playtest.
 - Live since 2026-12-23, at his word: graphics overhaul and reshaped maps, then phone support, the androids and reshaped guns, the loading screen and the loadout changes.
 - Eliot plays a match with the final sounds and levels: does the grenade beep warn him in time, is his own gun too dominant?
