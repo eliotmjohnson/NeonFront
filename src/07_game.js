@@ -233,7 +233,9 @@ const hud = {
       if (d < edge + 6 && (!zone || edge - d > zone.inside)) zone = { s, d, edge, inside: edge - d };
     }
     const inZone = zone && zone.inside > 0;
-    this.show('zonevig', !!inZone); this.show('zonewarn', !!zone);
+    // On a phone the red glow is part of the final picture: a page-wide blurred shadow pulsing over it held up the browser (Eliot, 2026-12-25).
+    if (PHONE) finalPass.uniforms.uZone.value = inZone ? 0.72 - 0.28 * Math.cos(T * Math.PI * 2) : 0; else this.show('zonevig', !!inZone);
+    this.show('zonewarn', !!zone);
     if (zone) {
       const s = zone.s, out = Math.atan2(p.pos.x - s.target.x, p.pos.z - s.target.z) || 0;
       // Arrow angle relative to where you're looking (0 = straight ahead).
@@ -973,7 +975,7 @@ await BOOT.step('Building the map', 0.86, 1.6);
 await inSteps(worldSteps());
 await BOOT.step('Turning on the lights', 0.95);
 buildSky();
-if (!PHONE) await inSteps(warmUp());
+if (!PHONE) await inSteps(warmUp()); else for (const _ of warmUp());
 applyQuality();
 window.claude?.hot?.snapshot?.(() => ({ settings }));
 $('play').classList.remove('hidden'); $('fs').classList.remove('hidden'); $('msettings').classList.remove('hidden'); $('spectate').classList.remove('hidden');

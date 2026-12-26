@@ -189,10 +189,10 @@ class FinalPass extends Pass {
     const v3 = () => ({ value: new THREE.Vector3(1, 1, 1) });
     this.uniforms = { tDiffuse: { value: null }, tBloom: { value: null }, uBloom: { value: 0 }, tLens: { value: null }, uLens: { value: 0 }, uPx: { value: new THREE.Vector2() }, uSharp: { value: POST.sharpen },
       uExposure: { value: 1 }, uContrast: { value: 1 }, uSat: { value: 1 }, uShadow: v3(), uLight: v3(), uVig: { value: 0 }, uGrain: { value: 0 }, uSeed: { value: 0 },
-      uHurt: { value: 0 }, uHit: { value: 0 }, uPulse: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1 } };
+      uHurt: { value: 0 }, uHit: { value: 0 }, uPulse: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1 }, uZone: { value: 0 }, uPage: { value: new THREE.Vector2(1, 1) } };   // uZone: an orbital's red warning, phones only (computers: #zonevig)
     this.material = postMat(this.uniforms, `
       varying vec2 vUv; uniform sampler2D tDiffuse, tBloom, tLens; uniform float uLens; uniform vec2 uPx; uniform vec3 uShadow, uLight;
-      uniform float uBloom, uSharp, uExposure, uContrast, uSat, uVig, uGrain, uSeed, uHurt, uHit, uPulse, uTime, uAspect;
+      uniform float uBloom, uSharp, uExposure, uContrast, uSat, uVig, uGrain, uSeed, uHurt, uHit, uPulse, uTime, uAspect;${PHONE ? ' uniform float uZone; uniform vec2 uPage;' : ''}
       float hash(float n) { return fract(sin(n) * 43758.5453); }
       float noise1(float x) { float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
       float grain(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -234,7 +234,8 @@ class FinalPass extends Pass {
         col = 0.18 * pow(col / 0.18, vec3(uContrast));
         col = clamp(film(col), 0.0, 1.0);
         col = mix(col * 12.92, 1.055 * pow(max(col, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, col));   // to sRGB
-        l = dot(col, LUM);
+${PHONE ? `        if (uZone > 0.0) { vec2 q = min(vUv, 1.0 - vUv) * uPage, k = smoothstep(vec2(-90.0), vec2(170.0), q); float a = min(q.x, q.y) < 5.0 ? 1.0 : 0.6 * (1.0 - k.x * k.y); col = mix(col, vec3(1.0, 0.13, 0.2), a * uZone); }
+` : ''}        l = dot(col, LUM);
         gl_FragColor = vec4(col + (grain(gl_FragCoord.xy + uSeed) - 0.5) * uGrain * (1.0 - 0.6 * l), 1.0);
       }`);
   }
@@ -244,7 +245,7 @@ class FinalPass extends Pass {
     u.uExposure.value = g.exposure; u.uContrast.value = PHONE ? 1 + (g.contrast - 1) / 2 : g.contrast; u.uSat.value = g.sat; u.uVig.value = g.vig; u.uGrain.value = g.grain;
     u.uShadow.value.fromArray(g.shadow); u.uLight.value.fromArray(g.light);
   }
-  setSize(w, h) { this.uniforms.uPx.value.set(1 / w, 1 / h); }
+  setSize(w, h) { this.uniforms.uPx.value.set(1 / w, 1 / h); this.uniforms.uPage.value.set(innerWidth, innerHeight); }
   render(r, writeBuffer, readBuffer) {
     if (this.grade !== settings.map) this.useGrade(settings.map);
     const u = this.uniforms; u.tDiffuse.value = readBuffer.texture; u.tBloom.value = this.bloom.texture; u.uBloom.value = this.bloom.enabled ? this.bloom.strength : 0; const L = this.bloom.enabled && this.bloom.lensOn; u.tLens.value = L ? this.bloom.streak.b.texture : null; u.uLens.value = L ? POST.lens * clamp(zoomK() * 2.5 - 1.5, 0, 1) : 0; u.uSeed.value = (performance.now() * 0.06 | 0) % 97 * 13.7;
