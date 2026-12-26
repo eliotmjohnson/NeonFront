@@ -16,7 +16,8 @@ function deadzone(x, y, dz) {   // radial dead zone, rescaled so motion starts s
   const k = Math.min(1, (m - dz) / (1 - dz)) / m; return [x * k, y * k];
 }
 addEventListener('gamepadconnected', e => {
-  const name = /pro controller|057e/i.test(e.gamepad.id) ? 'Switch Pro Controller' : 'Controller';
+  if (isPro2(e.gamepad)) { PRO2.rest = PRO2.last = null; pro2Say('Ready to play.'); }
+  const name = isPro2(e.gamepad) ? 'Switch 2 Pro Controller' : /pro controller|057e/i.test(e.gamepad.id) ? 'Switch Pro Controller' : 'Controller';
   hud.toast(`${name} connected`);
 });
 addEventListener('gamepaddisconnected', e => { if (e.gamepad.index === PAD.idx) { PAD.active = false; PAD.idx = -1; padRelease(); hud.toast('Controller disconnected'); } });
@@ -32,7 +33,7 @@ function readPad() {
   if (!gp) { gp = [...pads].find(p => p && p.connected); PAD.last = []; }
   if (!gp) { PAD.active = false; return null; }
   PAD.idx = gp.index; PAD.id = gp.id; PAD.active = true;
-  return gp;
+  return isPro2(gp) ? pro2Pad(gp) : gp;
 }
 const padBtn = (gp, i) => { const b = gp.buttons[i]; return !!b && (b.pressed || b.value > 0.4); };
 // Rumble on controllers and browsers that support it (Chrome does for Switch Pro / Xbox / DualSense).

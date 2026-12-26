@@ -417,6 +417,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `05s_soldier.js` | Soldier model, team colours, leg and arm posing |
 | `05t_touch.js` | Touch controls for phones and tablets |
 | `05g_pad.js` | Controller support (Switch Pro), menu navigation, button glyph hints |
+| `05h_pro2.js` | Switch 2 Pro Controller by cable: waking it over USB, its button order |
 | `06_bots.js` | Bot body and core: team knowledge (TEAM_INTEL, pings, dangerGrid), map data, `Bot` (spawn, gun, damage, cover, paths, perches, update loop, your movement speeds) |
 | `06a_persona.js` | Lobby: ranks, playstyles, abilities, mood |
 | `06b_brain.js` | Decisions: plans per life, interrupts, fights, search, moves with triggers, crosshair placement, map sense |
@@ -464,6 +465,9 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   box and ~36 px beside it switch a setting. Computers keep the whole row. `tests/taps.py` (in the suite).
 
 ## Controls (Eliot, 2026-12-23)
+- **Switch 2 Pro Controller** (Eliot's, 2026-12-25; `05h_pro2.js`): macOS 27 and Chrome don't know it, so it stays silent until woken over USB (`PRO2_WAKE`, WebUSB). Settings > Controller > Connect, once per address (localhost and the live
+  page each); after that it wakes by itself. Cable only, Chrome or Edge on a computer only; no rumble; GL, GR and C unused. `pro2Pad` puts its buttons and sticks in the standard order. Never send it `0x15` (Bluetooth pairing, in most copied sequences).
+  Woken for real on his: 0 reports before, 250 a second after. He played with it: feels good. `tests/pro2.py` (in the suite) uses a pretend one; Chrome's USB list can't be clicked by a script, so `--real` needs a person to pick it.
 - The Hardpoint is a tinted floor with a glowing line round it, nothing standing up: its light walls made enemies hard to see (Eliot, 2026-12-26).
 - Jump while crouched or prone only stands you up; the next press jumps. Out of a slide it still jumps (slide cancels).
 - Match end on a controller: the bottom bar is a normal menu (`navItems` with state `play` and `game.over`), left / right and A, X = main menu. The first 0.6 s ignores presses, because A is also crouch. `tests/endpad.py`.
