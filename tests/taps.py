@@ -5,8 +5,8 @@ from clips import page_html  # noqa: E402
 from _harness import PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 HOOK = r'''
-window.__s = () => settings.fast60 + ' ' + settings.quality + ' ' + settings.infAmmo; window.__state = () => document.querySelectorAll('.dd.open').length;
-window.__open = () => { settings.fast60 = false; settings.quality = 'medium'; settings.infAmmo = true; closeDropdowns(); syncSettingsUI(); if (game.state !== 'settings') openMenuSettings(); };
+window.__fps = () => { const o = game.state; game.state = 'play'; const f = phoneFps(); game.state = o; return f; }; window.__s = () => settings.battery + ' ' + settings.quality + ' ' + settings.infAmmo; window.__state = () => document.querySelectorAll('.dd.open').length;
+window.__open = () => { settings.battery = false; settings.quality = 'medium'; settings.infAmmo = true; closeDropdowns(); syncSettingsUI(); if (game.state !== 'settings') openMenuSettings(); };
 window.__box = (k, what) => { const l = document.querySelector(`[data-setting=${k}]`).closest('label'); const e = what === 'list' ? l.querySelector('.ddbtn') : what === 'box' ? l.querySelector('input') : l; const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
 window.__show = k => document.querySelector(`[data-setting=${k}]`).closest('label').scrollIntoView({ block: 'center' });
 window.__opt = t => { const r = [...document.querySelectorAll('.dd.open [data-i]')].find(e => e.textContent.trim() === t).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
@@ -19,15 +19,17 @@ async def main():
         async def phone(w, h):
             c = await b.new_context(viewport={'width': w, 'height': h}, has_touch=True, is_mobile=True, device_scale_factor=2); pg = await c.new_page(); pg.on('pageerror', lambda e: out.append(f'FAIL page error {e}'))
             await pg.goto(f'http://localhost:{PORT}/{PAGE}'); await ready(pg); n = f'{w}x{h}: '
-            async def start(k='fast60'): await pg.evaluate('__open()'); await pg.evaluate('k => __show(k)', k); await pg.wait_for_timeout(120)
+            async def start(k='battery'): await pg.evaluate('__open()'); await pg.evaluate('k => __show(k)', k); await pg.wait_for_timeout(120)
             async def at(k, what, fx=0.5, dx=0): r = await pg.evaluate('([k, w]) => __box(k, w)', [k, what]); return r[0] + r[2] * fx + dx, r[1] + r[3] / 2
             async def tap(q): await pg.touchscreen.tap(*q); await pg.wait_for_timeout(120)
             state = lambda: pg.evaluate('__s()')
-            await start(); await tap(await at('quality', 'list')); must(await pg.evaluate('__state()') == 1, n + 'Graphics opens'); await tap(await at('fast60', 'row', 0, 40)); must(await state() == 'false medium true' and await pg.evaluate('__state()') == 0, n + 'a tap beside the list only closes it (' + await state() + ')')
-            await tap(await at('quality', 'list')); await tap(await at('fast60', 'box')); must((await state()).startswith('false'), n + 'also right on the box below (' + await state() + ')')
-            await start(); await tap(await at('quality', 'list')); r = await pg.evaluate("__opt('Low')"); await tap((r[0] + r[2] / 2, r[1] + r[3] / 2)); must(await state() == 'false low true', n + 'picking from the list works (' + await state() + ')')
+            await start(); await tap(await at('quality', 'list')); must(await pg.evaluate('__state()') == 1, n + 'Graphics opens'); await tap(await at('battery', 'row', 0, 40)); must(await state() == 'false medium true' and await pg.evaluate('__state()') == 0, n + 'a tap beside the list only closes it (' + await state() + ')')
+            await tap(await at('quality', 'list')); await tap(await at('battery', 'box')); must((await state()).startswith('false'), n + 'also right on the box below (' + await state() + ')')
+            await start(); await tap(await at('quality', 'list')); r = await pg.evaluate("__opt('Low')"); await tap((r[0] + r[2] / 2, r[1] + r[3] / 2)); must(await state() == 'false low true', n + 'picking from the list works (' + await state() + ')'); must(await pg.evaluate('__fps()') == 60, n + 'Low aims for 60')
+            await tap(await at('battery', 'box')); must(await state() == 'true low true' and await pg.evaluate('__fps()') == 30, n + 'Battery saver gives 30 on Low too'); await tap(await at('quality', 'list')); r = await pg.evaluate("__opt('High')"); await tap((r[0] + r[2] / 2, r[1] + r[3] / 2)); must(await state() == 'true medium true' and await pg.evaluate('__fps()') == 30, n + 'High starts at 30 (' + await state() + ')')
+            await tap(await at('battery', 'box')); must(await pg.evaluate('__fps()') == 60, n + 'and does 60 without Battery saver')
             await start(); await tap(await at('quality', 'list')); await tap(await at('quality', 'list')); must(await pg.evaluate('__state()') == 0, n + 'the same button closes it'); await tap(await at('quality', 'list')); must(await pg.evaluate('__state()') == 1, n + 'and opens it again')
-            await start(); await tap(await at('fast60', 'row', 0, 40)); must((await state()).startswith('false'), n + 'a tap on the words does nothing'); await tap(await at('fast60', 'box')); must((await state()).startswith('true'), n + 'a tap on the box switches it on'); await tap(await at('fast60', 'box', 0, -20)); must((await state()).startswith('false'), n + 'a tap just beside the box switches it off')
+            await start(); await tap(await at('battery', 'row', 0, 40)); must((await state()).startswith('false'), n + 'a tap on the words does nothing'); await tap(await at('battery', 'box')); must((await state()).startswith('true'), n + 'a tap on the box switches it on'); await tap(await at('battery', 'box', 0, -20)); must((await state()).startswith('false'), n + 'a tap just beside the box switches it off')
             await start('infAmmo'); await tap(await at('infAmmo', 'box')); must((await state()).endswith('false'), n + 'other settings too'); await pg.evaluate("document.querySelector('[data-setting=infAmmo]').closest('label').click()"); must((await state()).endswith('true'), n + 'a controller press on the row still works')
             await pg.screenshot(path=f'taps_{w}.png'); await c.close()
         async def desk():

@@ -337,7 +337,7 @@ function refreshHints(force) {
   // Settings: only the ones for the device in use (mouse sensitivity vs controller look speed, aim assist, rumble).
   for (const k of ['sens', 'adsSens']) document.querySelector(`[data-setting="${k}"]`)?.closest('label')?.classList.toggle('hidden', pad || touch);
   for (const k of ['touchSens', 'touchAdsSens', 'touchAutoAds', 'touchAimFire', 'touchSize', 'touchSeen']) document.querySelector(`[data-setting="${k}"]`)?.closest('label')?.classList.toggle('hidden', !touch);
-  document.querySelector('[data-setting="fast60"]').closest('label').classList.toggle('hidden', !PHONE); document.querySelector('[data-setting="fpsCap"]').closest('label').classList.toggle('hidden', PHONE);   // phones have their own limits (phoneFps)
+  document.querySelector('[data-setting="battery"]').closest('label').classList.toggle('hidden', !PHONE); document.querySelector('[data-setting="fpsCap"]').closest('label').classList.toggle('hidden', PHONE);   // phones have their own limits (phoneFps)
   document.querySelector('[data-setting="aimAssist"]').closest('label').classList.toggle('hidden', !pad && !touch);
   for (const k of ['padSens', 'padAdsSens', 'rumble']) document.querySelector(`[data-setting="${k}"]`)?.closest('label')?.classList.toggle('hidden', !pad);
   const g = i => (pad ? padGlyph(i) : ''), move = pad ? padGlyph('up') : '<span class="kc">↑</span> <span class="kc">↓</span>';
