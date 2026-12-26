@@ -403,6 +403,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `01t_surfaces.js` | Map surfaces drawn in code: colour, normal and roughness maps, wear, baked corner shading |
 | `02_gi.js` | Baked light: `giLit`, `emitLight` |
 | `02_post.js` | Corner shading, bloom, filmic curve, colour grade per map |
+| `02_marks.js` | Bullet holes and burns, projected onto the picture |
 | `02m_models.js` | How walls, towers, crates and ceilings are built; scanned props |
 | `02k_shapes.js` | Per map style: roofs, office walls, pods, desks, tanks; team signs, city tower shapes |
 | `02_render.js` | Renderer, bloom chain (RenderPass, viewmodel, UnrealBloom, hurt, output), materials, skyline |
@@ -571,6 +572,15 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - zsh doesn't split `$var` into words; use `${=var}` or bash when a variable holds several arguments.
 - The project is a git repo (since 2026-12-20); commit before big rewrites.
 
+## Marks, sparks, sky and air (2026-12-25; Eliot: "cheap improvements towards AAA", he chose all of them)
+- **Marks** (`02_marks.js`): bullet holes that glow and cool, burns from grenades and orbitals. The visible walls stand up to 5 cm off the solid blocks, so marks are thin boxes projected onto the picture's depth, never stickers
+  (only Low uses those). Drawn inside the corner-shading pass with `samples = 0`: no extra merge. Fixed pool: 384 holes + 24 burns (phones 64 + 8), oldest replaced. `addMark`, `clearMarks`. A theme whose walls are drawn further back
+  sets `markDeep` (Asteroid's rock: 0.36), else shots leave nothing there.
+- Sparks are streaks along their speed, explosions have a shock ring, bouncing debris and smoke lit by the fire (`blast`, `clearBlasts`); smoke and glows fade where they meet the floor (`softFoot`).
+- Clouds and stars in the dusk sky, drifting dust (`DUST`: Skydock, Spire, Tether, Asteroid; High and Ultra), a faint streak through the brightest lights (`POST.lens`; off through a scope, dim at the crosshair). Phones: no dust, no streak.
+- All of it is looks only and uses its own seeded random numbers, so matches stay identical (`tests/same.py`). Cost on High: 0-0.6 ms a frame, up to 1.3 ms while three explosions go off at once.
+- Tests: `tests/marks.py` (in the suite), `tests/fxshots.py` and `tests/fightshots.py` (pictures), `tests/grades.py` (colour now / subtle / cinematic side by side, and how well enemies stand out), `tests/edgeflicker.py` (flicker at walking height).
+
 ## Performance (audit 2026-12-25; Eliot: cooler and faster without losing any quality)
 - The graphics chip is the limit, not the bots: High took ~15 ms a frame (1440x900 at 2x, M1 Pro), the processor ~2.5. Now 17-20% less on every map measured (Skydock 13.6 -> 10.9, Undercity 15.3 -> 12.3,
   Dreadnought 15.1 -> 12.6, Zenith 14.6 -> 11.9), with the same picture (Spire, Tether: at most one brightness step on ~20 pixels).
@@ -582,6 +592,9 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - Not worth it: redrawing only the soldiers' shadows (~0.2 ms).
 - **Same-place surfaces** (Eliot saw Dreadnought flicker): `tests/coplanar.py` finds them inside merged meshes too, which `twinkle.py --overlap` can't. Window sills at both ends (pale lip and dark sill at one height, by far the worst), lintels, the fighters' wings.
   A theme's own floor needs `layer(..., -4)` like `MAT.deck`. The ramps on Dreadnought still sparkle a little: a fine-grained texture, not a fault.
+- **Undercity's edges** (Eliot, 2026-12-25): neon tubes 1 mm off the planters and ledges, glowing signs 0-2.5 mm off their boards, wall tones sharing a layer. Signs and tubes now have their own layer, tubes never get thinner than a pixel, signs
+  fade to dark in their last pixel, ripples finer than a pixel blur the puddle's shine. `coplanar.py` missed all of it: it skipped shader materials, wanted an exact match, and rounding hid some 0.0 mm pairs
+  (Dreadnought's ceiling ribs, Asteroid's rails). It now takes 0.5 mm everywhere and 3.5 mm in Undercity (`FINE`).
 - A material that looks up its map cell by position gets the neighbour's at the very edge: Undercity's canal rim was painted as water, pixel by pixel. Check the height too.
 
 ## Planned next

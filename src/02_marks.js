@@ -1,5 +1,5 @@
 // =====================================================================  marks: bullet holes and burns on whatever was hit
-// The walls you see stand up to 5 cm off the solid blocks shots stop at, so a mark isn't a sticker: it's a thin box, and every pixel of the
+// The walls you see stand up to 5 cm in front of, or a good bit behind (THEMES.<id>.markDeep), the solid blocks shots stop at, so a mark isn't a sticker: it's a thin box, and every pixel of the
 // picture that lies inside it (known from the depth buffer) is painted. Drawn by the corner shading (02_post.js), into the picture it already
 // has open. On Low, where that is off, they are plain stickers. Two rings of fixed size: the oldest ones fade out as new ones come.
 // Uses no Math.random: matches with fixed random numbers must stay the same (tests/same.py).
@@ -11,26 +11,29 @@ const MARKS = { holes: PHONE ? 64 : 384, burns: PHONE ? 8 : 24, seq: [0, 0], rnd
   g.setAttribute('aN', new THREE.InterleavedBufferAttribute(buf, 4, 4));   // which way the surface faces, 0 hole / 1 burn
   g.setAttribute('aT', new THREE.InterleavedBufferAttribute(buf, 4, 8));   // when, heat, look, which one in its ring
   g.instanceCount = N;
-  const u = MARKS.u = { tDepth: { value: null }, uClip: { value: new THREE.Vector2() }, uTan: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2() }, uCam: { value: new THREE.Matrix4() }, uT: { value: 0 }, uSeq: { value: new THREE.Vector2() }, uMax: { value: new THREE.Vector2(MARKS.holes, MARKS.burns) } };
+  const u = MARKS.u = { tDepth: { value: null }, uClip: { value: new THREE.Vector2() }, uTan: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2() }, uCam: { value: new THREE.Matrix4() }, uT: { value: 0 }, uDeep: { value: V3(0.035, 0.16, 0.35) }, uSeq: { value: new THREE.Vector2() }, uMax: { value: new THREE.Vector2(MARKS.holes, MARKS.burns) } };
   const make = flat => new THREE.ShaderMaterial({ uniforms: u, defines: flat ? { FLAT: 1 } : {}, transparent: true, depthTest: flat, depthWrite: false, side: flat ? THREE.DoubleSide : THREE.BackSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: `
-      attribute vec4 aC, aN, aT; uniform vec2 uSeq, uMax; uniform float uT;
+      attribute vec4 aC, aN, aT; uniform vec2 uSeq, uMax; uniform vec3 uDeep; uniform float uT;
       flat varying vec4 vC, vT; flat varying vec3 vN, vA; flat varying float vKind, vFade; varying vec3 vW;
       void main() {
         vC = aC; vT = aT; vN = aN.xyz; vKind = aN.w; vT.x = uT - aT.x;
         float n = vKind < 0.5 ? uSeq.x : uSeq.y, most = vKind < 0.5 ? uMax.x : uMax.y; vFade = smoothstep(most, most * 0.85, n - aT.w);   // the oldest go
         vec3 up = abs(vN.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0), a = normalize(cross(up, vN)), b = cross(vN, a); float c = cos(aT.z * 6.283), s = sin(aT.z * 6.283); vA = a * c + b * s; vec3 B = cross(vN, vA);
-        float thick = vN.y > 0.9 ? 0.035 : 0.075;
+        float thick = vN.y > 0.9 ? uDeep.x : uDeep.y;
         #ifdef FLAT
           vW = aC.xyz + (vA * position.x + B * position.y) * aC.w + vN * (vN.y > 0.9 ? 0.012 : 0.052);
         #else
           vW = aC.xyz + (vA * position.x + B * position.y) * aC.w + vN * position.z * thick;
         #endif
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); if (vFade <= 0.0 || aC.w <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        #ifdef FLAT
+          if (vN.y <= 0.9 && uDeep.y > 0.2) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // a sticker would float in front of rock that stands back
+        #endif
       }`,
     fragmentShader: `
-      uniform highp sampler2D tDepth; uniform vec2 uClip, uTan, uSize; uniform mat4 uCam;
+      uniform highp sampler2D tDepth; uniform vec2 uClip, uTan, uSize; uniform vec3 uDeep; uniform mat4 uCam;
       flat varying vec4 vC, vT; flat varying vec3 vN, vA; flat varying float vKind, vFade; varying vec3 vW;
       float h1(vec2 p) { p = fract(p * vec2(0.1031, 0.1030) + vT.z); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
       float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + 1.0), f.x), f.y); }
@@ -40,7 +43,7 @@ const MARKS = { holes: PHONE ? 64 : 384, burns: PHONE ? 8 : 24, seq: [0, 0], rnd
         #else
           float z = uClip.x * uClip.y / (uClip.y - texelFetch(tDepth, ivec2(gl_FragCoord.xy), 0).r * (uClip.y - uClip.x));
           vec3 W = (uCam * vec4((gl_FragCoord.xy / uSize * 2.0 - 1.0) * uTan * z, -z, 1.0)).xyz, q = W - vC.xyz, F = cross(dFdx(W), dFdy(W));
-          if (abs(dot(q, vN)) > (vN.y > 0.9 ? 0.035 : 0.075) || abs(dot(F, vN)) < 0.6 * length(F)) discard;   // something in front, behind, or facing another way
+          if (abs(dot(q, vN)) > (vN.y > 0.9 ? uDeep.x : uDeep.y) || abs(dot(F, vN)) < uDeep.z * length(F)) discard;   // something in front, behind, or facing another way
         #endif
         vec2 p = vec2(dot(q, vA), dot(q, cross(vN, vA))) / vC.w; float r = length(p); if (r > 1.0) discard;
         float keep = vFade * smoothstep(${MARKS.far.toFixed(1)}, ${(MARKS.far * 0.6).toFixed(1)}, z), age = vT.x, dark = 1.0; vec3 glow = vec3(0.0); vec2 d = p / max(r, 1e-3);
@@ -76,4 +79,4 @@ function drawMarks(r, cam, depth, u0) {
   u.tDepth.value = depth; u.uClip.value.copy(u0.uClip.value); u.uTan.value.copy(u0.uTan.value); u.uSize.value.set(1 / u0.uPx.value.x, 1 / u0.uPx.value.y); u.uCam.value.copy(cam.matrixWorld);
   r.render(MARKS.scene, cam); u.tDepth.value = null;
 }
-function tickMarks() { MARKS.u.uT.value = gameTime; MARKS.u.uSeq.value.fromArray(MARKS.seq); MARKS.flat.visible = !aoPass.enabled && marksAny(); }
+function tickMarks() { MARKS.u.uDeep.value.y = themeNow()?.markDeep || 0.16; MARKS.u.uT.value = gameTime; MARKS.u.uSeq.value.fromArray(MARKS.seq); MARKS.flat.visible = !aoPass.enabled && marksAny(); }

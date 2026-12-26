@@ -251,7 +251,7 @@ const astTint = (x, z) => (z < -0.01 || (Math.abs(z) <= 0.01 && x < 0) ? NEON.re
 function astMats() {
   return astMats.m ||= (() => { const std = (o, off = 0.2) => giLit(new THREE.MeshStandardMaterial(o), { off });
     const plate = giLit(worn(new THREE.MeshStandardMaterial({ ...SURF.tower, metalness: 1, roughness: 1 }), { paint: 'tower', turn: 'mirror' }), { world: true });
-    return { plate, paint: std({ color: 0x8a5a2c, metalness: 0.45, roughness: 0.55, normalMap: MODEL_MAPS.s_steel_n, normalScale: new THREE.Vector2(0.4, 0.4) }), belt: std({ color: 0x17161b, metalness: 0.1, roughness: 0.85 }), rail: std({ color: 0x8b8a94, metalness: 0.9, roughness: 0.32 }),
+    return { plate, paint: layer(std({ color: 0x8a5a2c, metalness: 0.45, roughness: 0.55, normalMap: MODEL_MAPS.s_steel_n, normalScale: new THREE.Vector2(0.4, 0.4) }), 1), belt: std({ color: 0x17161b, metalness: 0.1, roughness: 0.85 }), rail: std({ color: 0x8b8a94, metalness: 0.9, roughness: 0.32 }),
       cv: astCrystal(NEON.violet), cc: astCrystal(new THREE.Color(0.06, 0.62, 1)), white: neonMat(new THREE.Color(1, 0.9, 0.78), 5), pink: neonMat(NEON.red, 4), cyan: neonMat(NEON.cyan, 4) }; })();
 }
 function astCrystal(c) {   // glows from inside: cloudy, darker where it grows out of the rock, bright along the edges
@@ -447,6 +447,7 @@ function farAsteroid() {
 }
 function mergeSame(q) { const P = q.attributes.position, m = new Map(), v = [], ix = []; for (let i = 0; i < P.count; i++) { const k = P.getX(i).toFixed(4) + P.getY(i).toFixed(4) + P.getZ(i).toFixed(4); let j = m.get(k); if (j === undefined) { j = v.length / 3; m.set(k, j); v.push(P.getX(i), P.getY(i), P.getZ(i)); } ix.push(j); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix); return g; }
 THEMES.asteroid = {
+  markDeep: 0.36,   // the rock is drawn up to 30 cm behind the solid block: bullet holes have to reach that far in
   models(K, X) {
     astNiches(); astSteelwork(K, X);
   },

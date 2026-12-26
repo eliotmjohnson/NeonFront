@@ -786,6 +786,7 @@ const LOOKS = {
 //   plain: true leaves out the standard glowing strips on walls, cover and floor
 //   sky: true keeps the dusk sky of the city maps · models(K, X, M): walls, cover, ledges and roofs, in place of the standard ones (02m_models.js)
 //   pod(K, X, b, theme): draws cover its shape() marked b.pod, in place of podParts (return false to leave one to those)
+//   markDeep: how far (m) the drawn walls lie behind the solid ones at most, for bullet holes (0.16)
 //   trim: false leaves out the light strips on walls, towers and platforms · aboard: the passing warship of the space maps stays away
 //   scenery(): everything around the map, in place of the city (may be a generator, `yield` = the loading screen may draw) · update(dt): moves things, every frame · signs(): in place of the standard team signs
 const themeNow = () => THEMES[MAP_DEF.theme] || null;
