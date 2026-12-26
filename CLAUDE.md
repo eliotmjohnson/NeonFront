@@ -246,7 +246,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Undercity**: rainy night market under Skydock; canals, metro platforms, shops you fight through. Short views, the darkest map.
 - Bots, physics and light cost more on maps with height: ~14-17 ms per game second against 12 on Skydock (was 30 before `blocksNear`).
 
-## Foundry (eighth map, 2026-12-26; goes live at his word once the tests pass, he judges it there)
+## Foundry (eighth map; live since 2026-12-26, at his word)
 - The factory that builds the androids, in the city at dusk. Not symmetrical (`lopsided`, own Syndicate start in `enemy`), heights but no deadly drops. The Cradle: a round hall ~46 m across with a ring machine in the middle; he wants it grand, just not a death trap.
 - **Eliot's rule for its looks**: in the bright rooms (Cradle, Showroom, Loading, Dispatch) the shiny white is the star, clean-room bright, and neon the seasoning; in the others (Vault, Parts, Casting, Paint, corridor) the opposite. One table: `FD_ZONE` in `02u_foundry.js`.
 - **White swallows light effects**: `LOOKS.<map>.solid` sets `BRIGHTMAP`: tracers, sparks, fireballs, hill and orbital ring are drawn as solid, deep colour there. Half see-through glows drown too (`uDense`). Anything new that adds light needs `solidMat` or its own case.
