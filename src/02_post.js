@@ -223,7 +223,16 @@ class FinalPass extends Pass {
         } else {
           // Sharpen, but never past the brightest or darkest neighbour by much, so edges get no halo.
           vec3 e = squash(S(vUv)), a = squash(S(vUv + vec2(uPx.x, 0.0))), b = squash(S(vUv - vec2(uPx.x, 0.0))), d = squash(S(vUv + vec2(0.0, uPx.y))), f = squash(S(vUv - vec2(0.0, uPx.y)));
-          vec3 lo = min(e, min(min(a, b), min(d, f))), hi = max(e, max(max(a, b), max(d, f)));
+${PHONE ? `          #ifdef SMOOTH   // a phone's Low: edges are found in the finished picture and blended along their direction (FXAA)
+            vec3 nw = squash(S(vUv + uPx * vec2(-1.0, 1.0))), ne = squash(S(vUv + uPx)), sw = squash(S(vUv - uPx)), se = squash(S(vUv + uPx * vec2(1.0, -1.0)));
+            float A = dot(nw, LUM), B = dot(ne, LUM), C = dot(sw, LUM), D = dot(se, LUM), M = dot(e, LUM), mn = min(M, min(min(A, B), min(C, D))), mx = max(M, max(max(A, B), max(C, D)));
+            if (mx - mn > max(0.015, mx * 0.1)) {
+              vec2 g = vec2(C + D - A - B, B + D - A - C); g = clamp(g / (min(abs(g.x), abs(g.y)) + max((A + B + C + D) * 0.03, 0.004)), -8.0, 8.0) * uPx;
+              vec3 p = 0.5 * (squash(S(vUv - g / 6.0)) + squash(S(vUv + g / 6.0))), q = p * 0.5 + 0.25 * (squash(S(vUv - g * 0.5)) + squash(S(vUv + g * 0.5))); float Q = dot(q, LUM);
+              e = Q < mn || Q > mx ? p : q; a = b = d = f = e;
+            }
+          #endif
+` : ''}          vec3 lo = min(e, min(min(a, b), min(d, f))), hi = max(e, max(max(a, b), max(d, f)));
           e = clamp(e + (e - (a + b + d + f) * 0.25) * uSharp, lo - (hi - lo) * 0.08, hi + (hi - lo) * 0.08);
           col = unsquash(clamp(e, 0.0, 0.998)) + textureLod(tBloom, vUv, 0.0).rgb * uBloom;
         }
@@ -239,6 +248,7 @@ ${PHONE ? `        if (uZone > 0.0) { vec2 q = min(vUv, 1.0 - vUv) * uPage, k = 
         gl_FragColor = vec4(col + (grain(gl_FragCoord.xy + uSeed) - 0.5) * uGrain * (1.0 - 0.6 * l), 1.0);
       }`);
   }
+  smooth(on) { const D = this.material.defines; if (('SMOOTH' in D) === on) return; if (on) D.SMOOTH = 1; else delete D.SMOOTH; this.material.needsUpdate = true; }
   // Phones get half the contrast (Eliot, 2026-12-25): the same colours, but dark corners stay readable on a small, dimmed screen.
   useGrade(id) {
     const g = GRADES[id] || GRADES.skydock, u = this.uniforms; this.grade = id;

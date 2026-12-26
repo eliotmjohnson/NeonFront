@@ -242,6 +242,7 @@ function shadowQuality(q) {
 }
 function applyQuality() {
   const q = QUALITY[settings.quality]; shadowQuality(q);
+  if (PHONE) { const n = phoneLow() ? 0 : 4; for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== n) { t.samples = n; t.dispose(); } finalPass.smooth(!n); }
   bloom.enabled = q.bloom; aoPass.setQuality(q.ao, q.fine, q.extra);
   spaceQuality(); surfaceQuality(); lightQuality();
   if (world.city) world.city.count = world.caps.count = Math.min(q.city, world.cityMax);

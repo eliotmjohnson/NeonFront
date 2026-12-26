@@ -196,7 +196,7 @@ const GUN_SHOW = { value: 0 };   // 1 on the loadout screen: guns stand in neutr
 function giLit(mat, { world = false, gun = false, floor = false, strip = null, soldier = false, off = 0.375 } = {}) {
   const was = mat.onBeforeCompile, key = Object.hasOwn(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey() : '';
   mat.onBeforeCompile = (sh, r) => {
-    was?.call(mat, sh, r); Object.assign(sh.uniforms, GI.u, stripU, { uShow: GUN_SHOW, uSold: SOLDIER_K });
+    const lite = phoneLow(); was?.call(mat, sh, r); Object.assign(sh.uniforms, GI.u, stripU, { uShow: GUN_SHOW, uSold: SOLDIER_K });
     const P = world ? 'vSP' : 'vGP', N = world ? 'vSN' : 'vGN';
     if (!world) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGP; varying vec3 vGN; uniform mat4 uGIm;').replace('#include <project_vertex>', `#include <project_vertex>
       { vec4 gP = vec4(transformed, 1.0); vec3 gN = objectNormal;
@@ -220,11 +220,11 @@ function giLit(mat, { world = false, gun = false, floor = false, strip = null, s
         #ifdef USE_ENVMAP
           radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * gK;
         #endif
-        // A sheen from the side most light comes from, which the blurred surroundings can't give.
+        ${lite ? '' : `// A sheen from the side most light comes from, which the blurred surroundings can't give.
         vec3 gD = gA.yzw * 0.3 + gB.yzw * 0.5 + gC.yzw * 0.2; float gM = length(gD) + 1e-5; gD /= gM;
         float gS = clamp(gM / max(gA.x * 0.3 + gB.x * 0.5 + gC.x * 0.2, 1e-4), 0.0, 1.0);
         vec3 gT = ${gun ? 'transpose(mat3(uGIm)) * gD' : 'gD'}; gT = normalize((viewMatrix * vec4(gT, 0.0)).xyz);
-        reflectedLight.directSpecular += clamp(dot(geometryNormal, gT), 0.0, 1.0) * vec3(gA.x, gB.x, gC.x) * 4.0 * gS * gS ${gun ? '* (1.0 - uShow) ' : ''}* BRDF_GGX(gT, geometryViewDir, geometryNormal, material);
+        reflectedLight.directSpecular += clamp(dot(geometryNormal, gT), 0.0, 1.0) * vec3(gA.x, gB.x, gC.x) * 4.0 * gS * gS ${gun ? '* (1.0 - uShow) ' : ''}* BRDF_GGX(gT, geometryViewDir, geometryNormal, material);`}
         ${strip ? `
         // The strip on this wall washes light up and down the wall itself.
         if (abs(gG.y) < 0.5) {
@@ -235,6 +235,6 @@ function giLit(mat, { world = false, gun = false, floor = false, strip = null, s
         }` : ''}
       }`);
   };
-  mat.customProgramCacheKey = () => `${key}|gi${+world}${+gun}${+floor}${strip || ''}|${off}`;
+  mat.customProgramCacheKey = () => `${key}|gi${+world}${+gun}${+floor}${strip || ''}|${off}${phoneLow() ? '|lite' : ''}`;
   return mat;
 }

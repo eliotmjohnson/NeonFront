@@ -756,7 +756,7 @@ function syncSettingsUI() {
 }
 // Dropdowns: each settings <select> is shown as a button that opens a list of all its options (mouse or controller).
 // The hidden <select> still holds the value, so saving and syncing work as before.
-for (const o of document.querySelectorAll('[data-setting=quality] option')) if (!QUALITY[o.value]) o.remove();   // only offer what this build has
+for (const o of document.querySelectorAll('[data-setting=quality] option')) if (!QUALITY[o.value]) o.remove(); else if (PHONE && o.value === 'medium') o.text = 'High';   // only offer what this build has; a phone's best is called High there (Eliot), still `medium` in the code
 if (!QUALITY[settings.quality]) settings.quality = 'high';
 const DROPDOWNS = [];
 for (const sel of document.querySelectorAll('#pause select[data-setting]')) {
@@ -865,7 +865,7 @@ function updateHurtFx(dt) {
 // alone let the game run up to 20-30% fast after every late picture: guns sped up, Eliot, 2026-12-25.) clockOff: seconds the game is behind.
 let lastTs = -1, smoothDt = 1 / 60, dueTs = 0, wasPlay = false, clockOff = 0;
 // Phones: a steady 30 unless the player asks for 60 (Eliot, 2026-12-25: at 60 his got hot within a minute and then swung around 30). Never more pictures than needed (some screens ask for 120 a second), and far fewer where nothing much moves.
-const phoneFps = () => (game.state === 'play' ? (settings.fast60 ? 60 : 30) : game.state === 'paused' || game.state === 'settings' ? 15 : 30);
+const phoneFps = () => (game.state === 'play' ? (phone60() ? 60 : 30) : game.state === 'paused' || game.state === 'settings' ? 15 : 30);
 // Computers: at most 60 a second unless the player wants more (Frame limit), and 15 behind the pause screen. The limit is a whole number of the
 // screen's own beats (120 Hz: every 2nd, 144 Hz: every 2nd = 72), because an uneven beat stutters. TICK.ms: that beat, over the last 60
 // (a slow picture takes several of them, and the browser's clock wobbles a little, so the shortest one alone reads too fast).
@@ -910,7 +910,7 @@ function frame(ts) {
   const late = raw > smoothDt * 1.6; if (raw > 0.1) { smoothDt = 1 / 60; clockOff = 0; } else smoothDt = lerp(smoothDt, raw, late ? 0.1 : 0.25);
   const dt = Math.min(raw > 0.1 ? 1 / 60 : (late ? raw : smoothDt) + clamp(clockOff * 0.15, -0.06 * smoothDt, 0.06 * smoothDt), 1 / 20); if (raw <= 0.1) clockOff = clamp(clockOff + raw - dt, -0.03, 0.03);
   touchTick(); pollPad(dt);
-  if (game.state === 'play') trackPerf(PHONE && !settings.fast60 ? raw / 2 : raw, player.ads > 0.01 && player.ads < 0.99 || input.fire, player.dead || game.phase !== 'live');
+  if (game.state === 'play') trackPerf(PHONE && !phone60() ? raw / 2 : raw, player.ads > 0.01 && player.ads < 0.99 || input.fire, player.dead || game.phase !== 'live');
   if (game.state === 'play') {
     gameTime += dt;
     game.updatePhase(dt);
@@ -953,7 +953,7 @@ function frame(ts) {
   vmPass.enabled = vmScene.visible;
   hud.update(); specHud();
   input.pressed.clear(); input.mdx = input.mdy = 0;
-  if (PHONE) { cullProps(); if (settings.quality !== 'low' && !(game.state === 'play' && !settings.fast60)) phoneShadows(); else renderer.shadowMap.autoUpdate = true; }
+  if (PHONE) { cullProps(); if (settings.quality !== 'low' && !(game.state === 'play' && !phone60())) phoneShadows(); else renderer.shadowMap.autoUpdate = true; }
   composer.render();
   requestAnimationFrame(frame);
 }

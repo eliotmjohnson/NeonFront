@@ -60,7 +60,9 @@ const QUALITY = {
   low: { pr: 1, shadows: 0, bloom: false, ao: 0, city: 90, mp: 1.6 },
 };
 // Phones stop at Medium (Eliot, 2026-12-23: High and Ultra made his very hot). Their screens are small but dense: more pixels per point, fewer in all.
-if (PHONE) { delete QUALITY.ultra; delete QUALITY.high; Object.assign(QUALITY.medium, { pr: 1.75, mp: 1.4 }); Object.assign(QUALITY.low, { pr: 1.3, mp: 0.9 }); if (!QUALITY[settings.quality]) settings.quality = 'medium'; }
+if (PHONE) { delete QUALITY.ultra; delete QUALITY.high; Object.assign(QUALITY.medium, { pr: 1.75, mp: 1.4 }); Object.assign(QUALITY.low, { pr: 1.6, mp: 1.1 }); if (!QUALITY[settings.quality]) settings.quality = 'medium'; }
+// A phone's Low is made for a smooth 60 (Eliot, 2026-12-25) and has nothing to do with a computer's: cheap edge smoothing in the final picture instead of 4x, simpler shine, always 60.
+const phoneLow = () => PHONE && settings.quality === 'low', phone60 = () => settings.fast60 || phoneLow();
 
 // =====================================================================  weapons
 // Two guns per category; you carry one primary and one pistol. Everything a gun does is in its row here:
