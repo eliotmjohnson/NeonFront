@@ -2,7 +2,7 @@
 import asyncio, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clips import page_html  # noqa: E402
-from _harness import PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
+from _harness import PAGE, PORT, serve, ready, CHROME_ARGS, few  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 HOOK = r'''
 { let ts = performance.now(), drew = false; const raf = window.requestAnimationFrame.bind(window), draw = composer.render.bind(composer); window.requestAnimationFrame = f => f === frame ? 0 : raf(f);
@@ -43,7 +43,7 @@ async def main():
         async def one(link, js, **o):
             pg = await b.new_page(**(o or dict(viewport={'width': 960, 'height': 540}))); pg.set_default_timeout(120000); pg.on('pageerror', lambda e: r.append(f'FAIL page error {e}'))
             await pg.goto(f'http://localhost:{PORT}/{PAGE}#{link}'); await ready(pg); got = await pg.evaluate(js); await pg.close(); return got
-        for got in await asyncio.gather(one('map=skydock&mode=tdm', 'window.__go()'), one('map=asteroid&mode=hp', 'window.__pit()'), one('map=skydock&mode=tdm', 'window.__phone()', viewport={'width': 951, 'height': 669}, is_mobile=True, has_touch=True)): r += got
+        for got in await few(one('map=skydock&mode=tdm', 'window.__go()'), one('map=asteroid&mode=hp', 'window.__pit()'), one('map=skydock&mode=tdm', 'window.__phone()', viewport={'width': 951, 'height': 669}, is_mobile=True, has_touch=True)): r += got
         await b.close()
     srv.terminate(); bad = [x for x in r if x.startswith('FAIL')]; print('\n'.join(r)); print('SLIPS: ' + ('FAILED' if bad else 'ALL PASS')); return bool(bad)
 sys.exit(asyncio.run(main()))

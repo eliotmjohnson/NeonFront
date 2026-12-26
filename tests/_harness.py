@@ -54,6 +54,14 @@ def serve():
 SLOT = asyncio.Semaphore(int(os.environ.get('NF_PAGES', 99)))   # `async with SLOT:` round a test's page: NF_PAGES=2 opens two at a time, for a machine without a graphics chip
 
 
+async def few(*jobs, **k):
+    """asyncio.gather, but at most NF_PAGES at a time."""
+    async def one(j):
+        async with SLOT:
+            return await j
+    return await asyncio.gather(*[one(j) for j in jobs], **k)
+
+
 async def ready(pg, settle=300):
     """Wait until the page's module has run to the end (all game code and test hooks defined). One reload if not."""
     for attempt in (1, 2):

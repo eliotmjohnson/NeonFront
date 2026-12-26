@@ -10,8 +10,10 @@ from _maps import MAPS
 from playwright.async_api import async_playwright
 HOOK = r'''
 const W = MAP.w, H = MAP.h, D = MAP_DEF, rnd = seeded(7), R = (a, b) => a + (b - a) * rnd();
-const inBlock = (x, y, z, r = 0, step = -1e9) => BLOCKS.some(b => b.maxy > step && x > b.minx - r && x < b.maxx + r && z > b.minz - r && z < b.maxz + r && y > b.miny - r && y < b.maxy + r && !(b.cut || []).some(q => q[0] * x + q[1] * y + q[2] * z - q[3] > r));
-const solidAt = (x, y, z) => { const R0 = MAP.roofAt(x, z); return (MAP.floorUnder(x, z) && y < MAP.floorAt(x, z) && (MAP.T || y > -0.02)) || (MAP.T && R0 < 1e3 && MAP.floorUnder(x, z) && y > R0 && y < R0 + ROOF_T) || inBlock(x, y, z); };
+const inOne = (b, x, y, z, r = 0, step = -1e9) => b.maxy > step && x > b.minx - r && x < b.maxx + r && z > b.minz - r && z < b.maxz + r && y > b.miny - r && y < b.maxy + r && !(b.cut || []).some(q => q[0] * x + q[1] * y + q[2] * z - q[3] > r);
+const inBlock = (x, y, z, r = 0, step = -1e9) => BLOCKS.some(b => inOne(b, x, y, z, r, step));
+const inShot = (x, y, z) => BLOCKS.some(b => b.parts ? b.parts.some(P => P.every(q => q[0] * x + q[1] * y + q[2] * z <= q[3])) && x > b.minx && x < b.maxx && z > b.minz && z < b.maxz && y > b.miny && y < b.maxy : inOne(b, x, y, z));   /* what stops a shot: crystals have gaps (b.parts) */
+const solidAt = (x, y, z) => { const R0 = MAP.roofAt(x, z); return (MAP.floorUnder(x, z) && y < MAP.floorAt(x, z) && (MAP.T || y > -0.02)) || (MAP.T && R0 < 1e3 && MAP.floorUnder(x, z) && y > R0 && y < R0 + ROOF_T) || inShot(x, y, z); };
 const cells = []; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (MAP.walkable(x, y)) cells.push([x, y]);
 window.__size = Math.max(W, H) * CELL;
 window.__layout = () => {

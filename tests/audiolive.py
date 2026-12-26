@@ -2,7 +2,7 @@
 import asyncio, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clips import page_html  # noqa: E402
-from _harness import PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
+from _harness import PAGE, PORT, serve, ready, CHROME_ARGS, few  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 HOOK = r"""
 { const loop = ts => { frame(ts); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
@@ -37,7 +37,7 @@ async def main():
             if kind == 'off': check(before > .1 and after == 0, 'without the watchdog it stays silent (' + text + ')')
             else: check(before > .1 and after > .1 and s['fixes'] == rebuilt, text)
             await pg.close()
-        r = await asyncio.gather(*[one(*a) for a in (('none', 0), ('off', 0), ('stopped', 0), ('frozen', 1), ('closed', 1), ('poisoned', 1), ('device', 1), ('overloaded', 1))], return_exceptions=True)
+        r = await few(*[one(*a) for a in (('none', 0), ('off', 0), ('stopped', 0), ('frozen', 1), ('closed', 1), ('poisoned', 1), ('device', 1), ('overloaded', 1))], return_exceptions=True)
         for e in r: isinstance(e, BaseException) and check(False, f'{type(e).__name__}: {str(e)[:200]}')
         await b.close()
     srv.terminate(); print('AUDIO RECOVERY TEST: ' + ('ALL PASS' if not bad else f'{len(bad)} FAILED')); return bool(bad)

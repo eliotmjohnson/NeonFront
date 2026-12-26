@@ -2,7 +2,7 @@
 import argparse, asyncio, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clips import page_html  # noqa: E402
-from _harness import PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
+from _harness import PAGE, PORT, serve, ready, CHROME_ARGS, few  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 HOOK = r'''
 { const loop = ts => { frame(ts); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
@@ -96,7 +96,7 @@ async def main():
             await pg.click('#msettings'); await shot('settings'); await pg.click('[data-setting=difficulty] + .dd button'); await shot('settings_list'); await pg.keyboard.press('Escape'); await pg.click('#pctrl'); await shot('controls'); await pg.click('#quit')
             await pg.click('#play'); await pg.wait_for_timeout(300); await pg.evaluate('window.__live()'); await pg.wait_for_timeout(600); await pg.keyboard.press('p'); await pg.keyboard.press('ArrowDown'); await shot('pause'); await pg.keyboard.press('p'); await pg.evaluate('window.__die()'); await shot('down'); await pg.evaluate('window.__end(0)'); await shot('end')
             await pg.click('#emenu'); await pg.evaluate('window.__padOn()'); await pg.evaluate('window.__tap(12)'); await pg.click('#msettings'); await pg.evaluate('window.__tap(13)'); await shot('pad_settings'); await pg.click('#pctrl'); await pg.evaluate('window.__tap(13)'); await shot('pad_controls'); await pg.context.close()
-        r = await asyncio.gather(mouse(), press(), retina(), centred(), keys(), pad(), shots((1280, 720)), shots((1728, 1117)), return_exceptions=True)
+        r = await few(mouse(), press(), retina(), centred(), keys(), pad(), shots((1280, 720)), shots((1728, 1117)), return_exceptions=True)
         for e in r: isinstance(e, BaseException) and check(False, f'{type(e).__name__}: {str(e)[:400]}')
         await b.close()
     srv.terminate(); print('MENUS TEST: ' + ('ALL PASS' if not bad else f'{len(bad)} FAILED')); return bool(bad)

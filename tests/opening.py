@@ -2,7 +2,7 @@
 import asyncio, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clips import page_html  # noqa: E402
-from _harness import PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
+from _harness import PAGE, PORT, serve, ready, CHROME_ARGS, few  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 HOOK = r"""
 { const loop = ts => { frame(ts); requestAnimationFrame(loop); }; requestAnimationFrame(loop); /* page_html takes the game's own loop out */
@@ -30,7 +30,7 @@ async def main():
         async def paused():
             pg = await page(); await until(pg, "(m => m.on && m.t > 0.8)(window.__m())"); await pg.evaluate('window.__pause()'); await until(pg, "(m => m.state === 'paused' && !m.on)(window.__m())", 5000); check(True, 'pausing stops it')
             await pg.wait_for_timeout(700); await pg.evaluate('window.__play()'); m = await until(pg, "(m => m.on && m.state === 'play')(window.__m())", 8000); check(abs(m['off']) < .35, f"and it picks up in step (off by {m['off']} s)"); await pg.close()
-        r = await asyncio.gather(full(), skip(), paused(), return_exceptions=True)
+        r = await few(full(), skip(), paused(), return_exceptions=True)
         for e in r: isinstance(e, BaseException) and check(False, f'{type(e).__name__}: {str(e)[:200]}')
         await b.close()
     srv.terminate(); print('OPENING TEST: ' + ('ALL PASS' if not bad else f'{len(bad)} FAILED')); return bool(bad)

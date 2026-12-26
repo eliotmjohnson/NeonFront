@@ -24,9 +24,6 @@ HOOK = r'''
     const dn = go(13, 14), up = go(12, 14), P = document.getElementById('play'); must(game.state === 'menu' && dn.includes(P) && up.includes(P), 'main menu: down and up both come back round to Deploy'); return out; };
 }
 '''
-if os.environ.get('NF_NODRAW'): HOOK = 'composer.render = () => {};' + HOOK   # only menus are checked here; drawing every frame takes a quarter of an hour without a graphics chip
-
-
 async def main():
     open(os.path.join(os.path.dirname(os.path.abspath(__file__)), PAGE), 'w').write(page_html(HOOK)); srv = serve(); errs = []
     async with async_playwright() as p:
