@@ -578,6 +578,8 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   sets `markDeep` (Asteroid's rock: 0.36), else shots leave nothing there.
 - Sparks are streaks along their speed, explosions have a shock ring, bouncing debris and smoke lit by the fire (`blast`, `clearBlasts`); smoke and glows fade where they meet the floor (`softFoot`).
 - Clouds and stars in the dusk sky, drifting dust (`DUST`: Skydock, Spire, Tether, Asteroid; High and Ultra), a faint streak through the brightest lights (`POST.lens`; off through a scope, dim at the crosshair). Phones: no dust, no streak.
+- **Colours: cinematic** (Eliot, 2026-12-25, picked from now / subtle / cinematic): more contrast and colour, cool shadows, warm lights (`GRADES`); gentler on the dark maps (Undercity, Asteroid, Dreadnought). Phones get half the contrast
+  (`useGrade`; his choice), so dark corners stay readable on a small, dimmed screen. A new map's `GRADES` entry should follow the same values.
 - All of it is looks only and uses its own seeded random numbers, so matches stay identical (`tests/same.py`). Cost on High: 0-0.6 ms a frame, up to 1.3 ms while three explosions go off at once.
 - Tests: `tests/marks.py` (in the suite), `tests/fxshots.py` and `tests/fightshots.py` (pictures), `tests/grades.py` (colour now / subtle / cinematic side by side, and how well enemies stand out), `tests/edgeflicker.py` (flicker at walking height).
 

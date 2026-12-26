@@ -5,9 +5,9 @@
 // shadow / light: tint of the dark and bright parts (1,1,1 = none); vig: darker screen edges; grain: film noise;
 // shafts: how much the air catches the sun (Ultra only; none in space).
 const GRADES = {
-  skydock: { exposure: 1.05, contrast: 1.0, sat: 1.0, shadow: [1, 1, 1], light: [1, 1, 1], vig: 0.12, grain: 0.012, shafts: 0.006 },
-  spire: { exposure: 1.05, contrast: 1.0, sat: 1.0, shadow: [1, 1, 1], light: [1, 1, 1], vig: 0.12, grain: 0.012, shafts: 0.004 },
-  zenith: { exposure: 1.05, contrast: 1.0, sat: 1.0, shadow: [1, 1, 1], light: [1, 1, 1], vig: 0.12, grain: 0.012, shafts: 0 },
+  skydock: { exposure: 1.186, contrast: 1.24, sat: 1.14, shadow: [0.80, 0.90, 1.18], light: [1.07, 1.0, 0.95], vig: 0.2, grain: 0.012, shafts: 0.006 },
+  spire: { exposure: 1.186, contrast: 1.24, sat: 1.14, shadow: [0.80, 0.90, 1.18], light: [1.07, 1.0, 0.95], vig: 0.2, grain: 0.012, shafts: 0.004 },
+  zenith: { exposure: 1.186, contrast: 1.24, sat: 1.14, shadow: [0.80, 0.90, 1.18], light: [1.07, 1.0, 0.95], vig: 0.2, grain: 0.012, shafts: 0 },
 };
 const POST = { sharpen: 0.3, aoRadius: 0.7, aoPower: 5.5, aoMin: 0.45, bloomFrom: 1.2, bloomSpread: 0.62, reflect: 0.55, lens: 0.5, lensFrom: 2.0 };
 
@@ -238,9 +238,10 @@ class FinalPass extends Pass {
         gl_FragColor = vec4(col + (grain(gl_FragCoord.xy + uSeed) - 0.5) * uGrain * (1.0 - 0.6 * l), 1.0);
       }`);
   }
+  // Phones get half the contrast (Eliot, 2026-12-25): the same colours, but dark corners stay readable on a small, dimmed screen.
   useGrade(id) {
     const g = GRADES[id] || GRADES.skydock, u = this.uniforms; this.grade = id;
-    u.uExposure.value = g.exposure; u.uContrast.value = g.contrast; u.uSat.value = g.sat; u.uVig.value = g.vig; u.uGrain.value = g.grain;
+    u.uExposure.value = g.exposure; u.uContrast.value = PHONE ? 1 + (g.contrast - 1) / 2 : g.contrast; u.uSat.value = g.sat; u.uVig.value = g.vig; u.uGrain.value = g.grain;
     u.uShadow.value.fromArray(g.shadow); u.uLight.value.fromArray(g.light);
   }
   setSize(w, h) { this.uniforms.uPx.value.set(1 / w, 1 / h); }

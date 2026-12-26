@@ -3,7 +3,7 @@
 // little everywhere by noise, never added to, so it stays behind what stops you. Loads before 03-07: later files only inside functions.
 LOOKS.asteroid = { env: 'space', at: [7.5, 4, -22.5], envK: 1.5, hemi: [0x8a86d8, 0x2a1f4c, 1.2], sun: [0xfff1df, 3.2], rim: 0, bloom: 0.5, fog: 0, deck: [1, 0.42], metal: 1, lamp: 0, bounce: [0xfff1df, 1], fill: [0.42, 0.35, 0.66], planet: true, planetC: [0.6, 0.85, 1.5], void: [0.07, 0.06, 0.12] };
 PALETTE.asteroid = { wall: 0x59607f, tower: 0x474f6b, plat: 0x666f92, cover: 0x5c647e }; GLOSS.asteroid = 0.25;
-GRADES.asteroid = { exposure: 1.18, contrast: 1.0, sat: 1.0, shadow: [1, 1, 1], light: [1, 1, 1], vig: 0.12, grain: 0.012, shafts: 0.004 };
+GRADES.asteroid = { exposure: 1.333, contrast: 1.13, sat: 1.14, shadow: [0.80, 0.90, 1.18], light: [1.07, 1.0, 0.95], vig: 0.2, grain: 0.012, shafts: 0.004 };
 const AST = { G: PHONE ? 0.75 : 0.6, niches: [] };
 const astSteel = z => ['pad', 'deck', 'depot', 'sorting', 'refinery', 'pumps', 'vault'].includes(z);   // floors of steel deck; everywhere else bare rock
 

@@ -3,7 +3,7 @@
 // engineering (south), violet in the hangar between them. Everything here is looks only and keeps to the solid shapes; above 5 m, out of reach, things may stand free.
 PALETTE.dreadnought = { wall: 0x59627f, tower: 0x465069, plat: 0x687292, cover: 0x5c647c };
 GLOSS.dreadnought = 0.45;
-GRADES.dreadnought = { exposure: 1.08, contrast: 1.0, sat: 1.0, shadow: [1, 1, 1], light: [1, 1, 1], vig: 0.12, grain: 0.012, shafts: 0.003 };
+GRADES.dreadnought = { exposure: 1.220, contrast: 1.13, sat: 1.14, shadow: [0.80, 0.90, 1.18], light: [1.07, 1.0, 0.95], vig: 0.2, grain: 0.012, shafts: 0.003 };
 LOOKS.dreadnought = { env: 'space', at: [0, 3.5, 9], envK: 1.4, hemi: [0x7f8bc4, 0x1c1733, 0.62], sun: [0xfff1df, 4.2], rim: 0, bloom: 0.5, fog: 0.0012, deck: [1, 0.42], metal: 1, lamp: 0, bounce: [0xfff1df, 0], fill: [0.05, 0.05, 0.11], planet: true, planetC: [0.5, 0.75, 1.5], void: [0.12, 0.16, 0.34] };
 
 const DN = {
