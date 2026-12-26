@@ -444,8 +444,8 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - Right-thumb buttons sit well in from the corner (Eliot, 2026-12-25), crouch / slide right above Fire, jump up and to the right of it (swapped back 2026-12-26), the killstreak star left of jump (`TC_DEF`).
 - It feeds the same virtual keys as keyboard and controller. `TOUCH.on` follows the last device used (`useTouch`); aim assist is shared with the controller (`assistPull`).
 - `PHONE` (`01_core.js`) picks the defaults: Medium, view 90, its own pixel limits in `QUALITY`. Settings: `touchSens`, `touchAdsSens`, `touchAutoAds`, `touchSize`, `touchSeen`.
-- **Heat** (Eliot, 2026-12-23: his phone got very hot on High and Ultra): phones only offer Medium and Low, and Medium keeps its full look (he asked for a trimmed one to be undone). At most 60 fps in a match,
-  30 in the menu, 15 paused (`phoneFps`); `saver` = 30 fps in a match too. `menuView` frames the menu's live map in the box above the strip, which used to hide it.
+- **Heat** (Eliot, 2026-12-23: his phone got very hot on High and Ultra): phones only offer Medium and Low, and Medium keeps its full look (he asked for a trimmed one to be undone). At most 60 fps in a match
+  30 in the menu, 15 paused (`phoneFps`); since 2026-12-25 30 in a match too, unless `fast60` is switched on (Eliot: "30 is good"; at 60 his phone got hot within a minute and swung around or below 30). This replaced Battery saver. `menuView` frames the menu's live map in the box above the strip, which used to hide it.
 - Loadout on a phone: `showFit` finds the largest size at which the whole turning gun (its real outline, `showPoints`) stays in the space it has; `showLight` gives it studio light and a lighter backdrop (Eliot, 2026-12-23: too dark and small).
 - Spectate on phones: "Change view" is at the bottom right (Eliot, 2026-12-23), Loadout (when down) in the middle; `touchDown` has the same two places, change both together.
 - Match display at the top on phones, one under the other without touching: score, Hardpoint box (moved down, Eliot 2026-12-23), recon line, announcement.
@@ -457,7 +457,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Frame rate on a real phone**: the Mac can't measure it. The on-screen readout and its Measure button were removed (Eliot, 2026-12-23); if it's ever needed again: `git show a82ebbd:tools/phoneperf.js`.
   `frame` keeps a timetable (`dueTs`): measuring from the last picture gave 45 fps on a 90 Hz screen and 40 at 80 Hz.
   Measured on his iPhone (2026-12-23, Medium, 951x669 points): 60 fps cold, about 30 within a minute, because the hot phone halves its speed (code 7 -> 17 ms a frame); half the resolution barely helped. So do less work, not fewer pixels.
-- The resolution never drops below 80% on phones (`LEAST` in `02_render.js`; computers 55%): without Battery saver his got "horrible looking" (Eliot, 2026-12-25), and it hardly got faster for it. With Battery saver it only drops below 25 a second.
+- The resolution never drops below 80% on phones (`LEAST` in `02_render.js`; computers 55%): at 60 his got "horrible looking" (Eliot, 2026-12-25), though it does cost some speed when hot. At the standard 30 it only drops below 25 a second.
 - **Less work for the same picture** (`02p_phone.js`, phones only, pixel-identical to drawing everything): twins for materials shared by single and instanced meshes, copies of detailed props only when in view (~27% fewer triangles on
   Skydock and Zenith), soldiers' shadows redrawn every other frame. `rayWorld` (all devices) is written out without per-block lists: same answers, 3.6x faster.
 - iPhones ignore the manifest's `fullscreen` and `orientation`: the Home Screen version is the most a web page can cover there. Android does hide its bars.
