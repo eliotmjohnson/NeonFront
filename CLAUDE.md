@@ -439,7 +439,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - `05t_touch.js`: one full-screen layer (`#touch`) takes every finger by its id; buttons are drawn but hit-tested by distance (`TC_DEF`, `tcButton`), so nothing steals a touch.
   Left 45% is a floating stick (past its edge, forward = sprint); every right-side button also turns the camera while dragged. AIM also fires once the sights are up (Eliot, 2026-12-23; `touchAimFire`; snipers shoot on release, single-shot guns keep firing at their own rate, the Judge charges, and it never cuts a reload short); with it off, tap stays, hold is momentary. Reload has its own button (the ammo in the middle was hard to hit; Eliot, 2026-12-23), glowing when low; score = scoreboard,
   the star only shows with a killstreak and needs a clean tap. Scoped: left thumb down but still holds your breath.
-- Right-thumb buttons sit well in from the corner (Eliot, 2026-12-25), jump right above Fire, crouch / slide up and to the right of it (he tried them the other way round first), the killstreak star left of crouch (`TC_DEF`).
+- Right-thumb buttons sit well in from the corner (Eliot, 2026-12-25), crouch / slide right above Fire, jump up and to the right of it (swapped back 2026-12-26), the killstreak star left of jump (`TC_DEF`).
 - It feeds the same virtual keys as keyboard and controller. `TOUCH.on` follows the last device used (`useTouch`); aim assist is shared with the controller (`assistPull`).
 - `PHONE` (`01_core.js`) picks the defaults: Medium, view 90, its own pixel limits in `QUALITY`. Settings: `touchSens`, `touchAdsSens`, `touchAutoAds`, `touchSize`, `touchSeen`.
 - **Heat** (Eliot, 2026-12-23: his phone got very hot on High and Ultra): phones only offer Medium and Low, and Medium keeps its full look (he asked for a trimmed one to be undone). At most 60 fps in a match,
@@ -464,6 +464,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   box and ~36 px beside it switch a setting. Computers keep the whole row. `tests/taps.py` (in the suite).
 
 ## Controls (Eliot, 2026-12-23)
+- The Hardpoint is a tinted floor with a glowing line round it, nothing standing up: its light walls made enemies hard to see (Eliot, 2026-12-26).
 - Jump while crouched or prone only stands you up; the next press jumps. Out of a slide it still jumps (slide cancels).
 - Match end on a controller: the bottom bar is a normal menu (`navItems` with state `play` and `game.over`), left / right and A, X = main menu. The first 0.6 s ignores presses, because A is also crouch. `tests/endpad.py`.
 

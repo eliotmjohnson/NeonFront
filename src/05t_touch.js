@@ -16,9 +16,9 @@ const TC_ICON = {
   reload: '<path d="M20 12a8 8 0 1 1-2.500-5.800"/><path d="M20.500 2.500v5h-5"/>', streak: '<path d="M12 3l2.600 6 6.400.500-4.900 4.200 1.500 6.300-5.600-3.400L6.400 20l1.500-6.300L3 9.500 9.400 9z"/>', swap: '<path d="M4 8h14l-4-4M20 16H6l4 4"/>', pause: '<path d="M8 5v14M16 5v14"/>',
 };
 const TC_DEF = [
-  // Well out of the corner, where the thumb rests; jump right above Fire, crouch / slide up and to the right of it (Eliot, 2026-12-25).
+  // Well out of the corner, where the thumb rests; crouch / slide right above Fire, jump up and to the right of it (Eliot, 2026-12-26).
   { id: 'fire', right: 126, bottom: 120, r: 40 }, { id: 'aim', right: 220, bottom: 120, r: 31 },
-  { id: 'jump', right: 72, bottom: 202, r: 26 }, { id: 'crouch', right: 40, bottom: 250, r: 26 },
+  { id: 'crouch', right: 72, bottom: 202, r: 26 }, { id: 'jump', right: 40, bottom: 250, r: 26 },
   { id: 'frag', right: 142, bottom: 212, r: 22 }, { id: 'reload', right: 216, bottom: 196, r: 26 },
   { id: 'melee', right: 72, bottom: 58, r: 21 },
   { id: 'streak', right: 108, bottom: 270, r: 24 },

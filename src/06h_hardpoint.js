@@ -15,23 +15,16 @@ const HP_FIRST = 20, HP_LIFE = 60, HP_REVEAL = 10, HP_PTS = 10;   // HP_PTS: per
 const HP = { hills: [], idx: -1, nextIdx: -1, left: 0, counts: [0, 0], acc: [0, 0], owner: -1, contested: false, lastSay: -100, root: new THREE.Group() };
 scene.add(HP.root);
 
-// Soft vertical fade for the hill's light walls (bright at the floor, gone by the top).
-const HP_FADE = (() => {
-  const c = document.createElement('canvas'); c.width = 4; c.height = 64; const g = c.getContext('2d');
-  const gr = g.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 4, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-})();
-
-// A hill whose floor isn't level: the same look, laid over it cell by cell, with the light walls following the ground round its edge.
-function hillShape([x1, y1, x2, y2], grp, wallMat, floorMat, edgeMat, H) {
-  const F = [], E = [], U = [], L = [], quad = (A, a, b, c, d) => A.push(...a, ...b, ...c, ...a, ...c, ...d), ins = 0.25;
+// A hill whose floor isn't level: the same look, laid over it cell by cell, with the line following the ground round its edge.
+function hillShape([x1, y1, x2, y2], grp, floorMat, edgeMat) {
+  const F = [], L = [], quad = (A, a, b, c, d) => A.push(...a, ...b, ...c, ...a, ...c, ...d), ins = 0.25;
   for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) {
     if (!MAP.hasFloor(x, y)) continue; const i = y * MAP.w + x, X = (x - MAP.w / 2) * CELL, Z = (y - MAP.h / 2) * CELL, at = (a, b, h) => { const px = X + a, pz = Z + b; return [px, planeAt(MAP.T, i, x, y, px, pz) + h, pz]; };
     const a0 = x === x1 ? ins : 0, a1 = x === x2 ? CELL - ins : CELL, b0 = y === y1 ? ins : 0, b1 = y === y2 ? CELL - ins : CELL; quad(F, at(a0, b0, 0.06), at(a0, b1, 0.06), at(a1, b1, 0.06), at(a1, b0, 0.06));
     for (const [on, p, q, nx, nz] of [[x === x1, [a0, b0], [a0, b1], 1, 0], [x === x2, [a1, b0], [a1, b1], -1, 0], [y === y1, [a0, b0], [a1, b0], 0, 1], [y === y2, [a0, b1], [a1, b1], 0, -1]]) if (on) {
-      quad(E, at(...p, 0.06), at(...q, 0.06), at(...q, 0.06 + H), at(...p, 0.06 + H)); U.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1); quad(L, at(...p, 0.1), at(...q, 0.1), at(q[0] + nx * 0.2, q[1] + nz * 0.2, 0.1), at(p[0] + nx * 0.2, p[1] + nz * 0.2, 0.1)); }
+      quad(L, at(...p, 0.1), at(...q, 0.1), at(q[0] + nx * 0.2, q[1] + nz * 0.2, 0.1), at(p[0] + nx * 0.2, p[1] + nz * 0.2, 0.1)); }
   }
-  for (const [A, m, o] of [[F, floorMat, 2], [E, wallMat, 3], [L, edgeMat, 2]]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A, 3)); if (A === E) g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); m.side = THREE.DoubleSide; const q = new THREE.Mesh(g, m); q.renderOrder = o; grp.add(q); }
+  for (const [A, m, o] of [[F, floorMat, 2], [L, edgeMat, 2]]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A, 3)); m.side = THREE.DoubleSide; const q = new THREE.Mesh(g, m); q.renderOrder = o; grp.add(q); }
 }
 function buildHills() {
   for (const ch of [...HP.root.children]) { HP.root.remove(ch); ch.traverse(o => { o.geometry?.dispose?.(); }); }
@@ -41,25 +34,22 @@ function buildHills() {
     const cells = [];
     for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) if (MAP.walkable(x, y)) cells.push(MAP.toWorld(x, y));
     const center = min.clone().add(max).multiplyScalar(0.5); center.y = cells.length ? cells.reduce((q, c) => Math.min(q, c.y), 1e9) : 0; const w = max.x - min.x, d = max.z - min.z;
-    // Visual: faint floor, glowing edge strips and fading light walls, all one colour that the state sets.
+    // Visual: faint floor and a glowing line round it, in one colour that the state sets. Nothing stands up: the light walls it had hid enemies (Eliot, 2026-12-26).
     const grp = new THREE.Group(); grp.visible = false;
-    const wallMat = new THREE.MeshBasicMaterial({ map: HP_FADE, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
     const floorMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
     const edgeMat = new THREE.MeshBasicMaterial({ fog: false, transparent: true, opacity: 0.85 });
-    const H = MAP.ceiling < 10 ? 2.4 : 3.2;
     // Drawn 0.25 m inside the hill's edge: hill edges sit on cell boundaries, exactly where wall and cover faces
     // are, and coplanar surfaces z-fight (that was the flicker). Polygon offset keeps the floor off the deck too.
     const terrain = MAP.T && !cells.every(c => c.y === center.y); if (MAP.T) grp.position.y = terrain ? 0 : center.y;
     const ins = 0.25, iw = w - ins * 2, id = d - ins * 2;
-    for (const m of [wallMat, floorMat, edgeMat]) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; }
-    if (terrain) hillShape(h.r, grp, wallMat, floorMat, edgeMat, H); else {
+    for (const m of [floorMat, edgeMat]) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; }
+    if (terrain) hillShape(h.r, grp, floorMat, edgeMat); else {
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(iw, id), floorMat); floor.rotation.x = -Math.PI / 2; floor.position.set(center.x, 0.06, center.z); floor.renderOrder = 2; grp.add(floor);
     for (const [px, pz, len, rot] of [[center.x, min.z + ins, iw, 0], [center.x, max.z - ins, iw, 0], [min.x + ins, center.z, id, Math.PI / 2], [max.x - ins, center.z, id, Math.PI / 2]]) {
-      const wall = new THREE.Mesh(new THREE.PlaneGeometry(len, H), wallMat); wall.position.set(px, H / 2 + 0.06, pz); wall.rotation.y = rot; wall.renderOrder = 3; grp.add(wall);
       const edge = new THREE.Mesh(new THREE.BoxGeometry(len + 0.2, 0.05, 0.2), edgeMat); edge.position.set(px, 0.08, pz); edge.rotation.y = rot; grp.add(edge);
     } }
     HP.root.add(grp);
-    return { name: h.name, num: i + 1, min, max, center, cells, w, d, grp, wallMat, floorMat, edgeMat };
+    return { name: h.name, num: i + 1, min, max, center, cells, w, d, grp, floorMat, edgeMat };
   });
 }
 buildHills();
@@ -111,13 +101,13 @@ function hpVisuals(T) {
   const h = on ? activeHill() : null, nx = on ? (nextHill() || (HP.idx < 0 && game.live ? HP.hills[0] : null)) : null;
   for (const hill of HP.hills) {
     const vis = hill === h || hill === nx; hill.grp.visible = vis; if (!vis) continue;
-    let col, wall, floor;
+    let col, line, floor;
     if (hill === h) {
       col = HP.contested ? '#ff8a2a' : HP.owner === viewTeam() ? '#22d3ff' : HP.owner >= 0 ? '#ff3b4e' : '#f4f6ff';   // nobody on it: white (contested is orange)
-      wall = 0.36 + 0.06 * Math.sin(T * 1.6); floor = 0.1;
-    } else { col = '#8a96bd'; wall = 0.1 + 0.05 * (0.5 + 0.5 * Math.sin(T * 2)); floor = 0.03; }   // next / locked hill: dim, pulsing slate
-    hill.wallMat.color.set(col); hill.floorMat.color.set(col); hill.edgeMat.color.set(col);
-    hill.wallMat.opacity = wall; hill.floorMat.opacity = floor;
+      line = 0.85; floor = 0.1;
+    } else { col = '#8a96bd'; line = 0.6 + 0.25 * Math.sin(T * 2); floor = 0.03; }   // next / locked hill: dim, pulsing slate
+    hill.floorMat.color.set(col); hill.edgeMat.color.set(col);
+    hill.edgeMat.opacity = line; hill.floorMat.opacity = floor;
   }
 }
 
