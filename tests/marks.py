@@ -35,6 +35,6 @@ async def main():
             await pg.goto(f'http://localhost:{PORT}/{PAGE}#map={m}'); await ready(pg); r = await pg.evaluate('__marks()'); await pg.close()
             seen = r['tried'] - r['dim']; ok = r['tried'] == 60 and seen >= 30 and r['shown'] >= seen * 0.9 and not r['blank'] and not r['onMan'] and not r.get('voidBurn') and not r['grew'] and r['pool'] and not r['left'] and not r['reset'] and not errs
             print('PASS' if ok else 'FAIL', m, r, *errs[:3], flush=True); ok or bad.append(m)
-        await few([one(m) for m in MAPS], 4); await b.close()
+        await few([one(m) for m in MAPS], int(os.environ.get("NF_PAGES") or 4)); await b.close()
     srv.terminate(); print('MARKS:', 'ALL PASS' if not bad else 'FAILED', *bad); sys.exit(bool(bad))
 asyncio.run(main())

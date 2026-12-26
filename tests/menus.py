@@ -23,7 +23,7 @@ bad = []
 def check(ok, what, got=''): print(('PASS ' if ok else 'FAIL ') + what + ('' if ok else f'  got {got}')); ok or bad.append(what)
 
 async def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--shots'); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument('--shots'); ap.add_argument('--only', help='some parts, by number: on a slow machine 3,4 (they need pictures) apart from 1,2,5,6,7,8 with NF_NODRAW=2'); a = ap.parse_args()
     open(os.path.join(os.path.dirname(os.path.abspath(__file__)), PAGE), 'w').write(page_html(HOOK)); srv = serve()
     async with async_playwright() as p:
         b = await p.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS)
@@ -96,7 +96,7 @@ async def main():
             await pg.click('#msettings'); await shot('settings'); await pg.click('[data-setting=difficulty] + .dd button'); await shot('settings_list'); await pg.keyboard.press('Escape'); await pg.click('#pctrl'); await shot('controls'); await pg.click('#quit')
             await pg.click('#play'); await pg.wait_for_timeout(300); await pg.evaluate('window.__live()'); await pg.wait_for_timeout(600); await pg.keyboard.press('p'); await pg.keyboard.press('ArrowDown'); await shot('pause'); await pg.keyboard.press('p'); await pg.evaluate('window.__die()'); await shot('down'); await pg.evaluate('window.__end(0)'); await shot('end')
             await pg.click('#emenu'); await pg.evaluate('window.__padOn()'); await pg.evaluate('window.__tap(12)'); await pg.click('#msettings'); await pg.evaluate('window.__tap(13)'); await shot('pad_settings'); await pg.click('#pctrl'); await pg.evaluate('window.__tap(13)'); await shot('pad_controls'); await pg.context.close()
-        r = await few(mouse(), press(), retina(), centred(), keys(), pad(), shots((1280, 720)), shots((1728, 1117)), return_exceptions=True)
+        parts = [mouse, press, retina, centred, keys, pad, lambda: shots((1280, 720)), lambda: shots((1728, 1117))]; r = await few(*[parts[i - 1]() for i in (map(int, a.only.split(',')) if a.only else range(1, 9))], return_exceptions=True)
         for e in r: isinstance(e, BaseException) and check(False, f'{type(e).__name__}: {str(e)[:400]}')
         await b.close()
     srv.terminate(); print('MENUS TEST: ' + ('ALL PASS' if not bad else f'{len(bad)} FAILED')); return bool(bad)
