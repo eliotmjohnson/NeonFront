@@ -1,15 +1,15 @@
 // =====================================================================  match intro: squad cutscene, countdown, corner pens
 // Each team starts in its own pen in opposite corners: Vanguard south-west, Syndicate north-east.
-// Positions are in grid units (a cell spans [x, x+1)); Syndicate is the 180° mirror of Vanguard.
+// Positions are in grid units (a cell spans [x, x+1)); Syndicate is the 180° mirror of Vanguard, unless the map has `enemy: { start, pen }`.
 const INTRO_LEN = 6.6, COUNT_LEN = 5;   // the opening music is written to these and to the camera cuts at 2.2 and 4.6 s (`score` in tools/sfx_design.py)
 // Squad slots (order: YOU/lead, then squadmates) come from the active map, read fresh so map switches apply.
 const startGX = () => MAP_DEF.start.gx, startGY = () => MAP_DEF.start.gy;
 const gridToWorld = (gx, gy, out = V3()) => { out.set((gx - MAP.w / 2) * CELL, 0, (gy - MAP.h / 2) * CELL); out.y = MAP.floorAt(out.x, out.z); return out; };   // on the floor there
 function startSlot(team, i) {
   // Front row first (you lead), then the back row for squads larger than the front row.
-  const S = MAP_DEF.start, k = i - S.gx.length;
+  const own = team === 1 ? MAP_DEF.enemy : null, S = own ? own.start : MAP_DEF.start, k = i - S.gx.length;   // own: a map that isn't the same after a half turn says where Syndicate starts
   const p = k < 0 ? gridToWorld(S.gx[i], S.gy) : gridToWorld(...S.back[k % S.back.length]);
-  if (team === 1) { p.set(-p.x, 0, -p.z); const [sx, sy] = S.enemyShift || MAP_DEF.enemyShift || [0, 0]; p.x += sx * CELL; p.z += sy * CELL; p.y = MAP.floorAt(p.x, p.z); }
+  if (team === 1 && !own) { p.set(-p.x, 0, -p.z); const [sx, sy] = S.enemyShift || MAP_DEF.enemyShift || [0, 0]; p.x += sx * CELL; p.z += sy * CELL; p.y = MAP.floorAt(p.x, p.z); }
   return { pos: p, yaw: team === 0 ? -0.2 : Math.PI - 0.2 };
 }
 
@@ -38,10 +38,10 @@ function rebuildBarriers() {
   const mat = new THREE.MeshBasicMaterial({ map: tex, color: TEAM_COLOR[team].clone().multiplyScalar(0.85), transparent: true, opacity: 0.3,
     side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   const edgeMat = neonMat(TEAM_COLOR[team], 2);
-  // Front wall along gy=25 from gx 5..11, side wall along gx=5 from gy 25..27 (mirrored for Syndicate).
-  const walls = MAP_DEF.pen.map(([a1, b1, a2, b2]) => [gridToWorld(a1, b1), gridToWorld(a2, b2)]);
+  // Skydock: front wall along gy=25 from gx 5..11, side wall along gx=5 from gy 25..27 (mirrored for Syndicate).
+  const own = team === 1 ? MAP_DEF.enemy : null, walls = (own ? own.pen : MAP_DEF.pen).map(([a1, b1, a2, b2]) => [gridToWorld(a1, b1), gridToWorld(a2, b2)]);
   for (const [a, b] of walls) {
-    if (team === 1) { const [sx, sy] = MAP_DEF.enemyShift || [0, 0]; a.set(-a.x + sx * CELL, 0, -a.z + sy * CELL); b.set(-b.x + sx * CELL, 0, -b.z + sy * CELL); }
+    if (team === 1 && !own) { const [sx, sy] = MAP_DEF.enemyShift || [0, 0]; a.set(-a.x + sx * CELL, 0, -a.z + sy * CELL); b.set(-b.x + sx * CELL, 0, -b.z + sy * CELL); }
     const len = a.distanceTo(b), mid = a.clone().add(b).multiplyScalar(0.5), ang = Math.atan2(b.x - a.x, b.z - a.z) - Math.PI / 2;
     const wallTex = tex.clone(); wallTex.repeat.set(len / 2, BARRIER_H / 2); wallTex.needsUpdate = true;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(len, BARRIER_H), mat.clone()); m.material.map = wallTex;

@@ -48,6 +48,8 @@ def page_html(hook=HOOK):
     js = '\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/0*.js')))
     lines = js.split('\n'); imports = [l for l in lines if l.startswith('import ')]; body = '\n'.join(l for l in lines if not l.startswith('import '))
     body = body.replace('/*TEST_HOOK*/', hook).replace('requestAnimationFrame(frame);\n', '')
+    if os.environ.get('NF_NODRAW'):   # tests that only count (no pictures): no light bake, no warm-up; a page starts 3x faster on a machine without a GPU
+        for k in ('function* bakeGI(L, albedo, sunDir, skySun, probe) {', 'function* warmUp(whole = !PHONE) {'): assert body.count(k) == 1; body = body.replace(k, k + ' return;')
     html = src.replace('<!--SCRIPT-->', '<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script><script type="module">\n' + '\n'.join(imports) + '\n{\n' + body + '\nwindow.__ready = 1;\n}\n</script>')
     return re.sub(r'<link[^>]*fonts\.googleapis[^>]*>', '', html)
 

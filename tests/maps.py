@@ -1,4 +1,4 @@
-"""Every map, the same checks: layout (rows, half-turn symmetry, ramps, everything reachable and no way to get stuck, hills, pens out of sight), the floor, ledges,
+"""Every map, the same checks: layout (rows, half-turn symmetry (a map with `lopsided`: walking distances instead), ramps, everything reachable and no way to get stuck, hills, pens out of sight), the floor, ledges,
 ramps and roofs (rays, bodies, grenades), the player walking every ramp, the intro and menu cameras clear of walls, and a bot match (stuck, falls, off the map).
     .venv/bin/python tests/maps.py [map ...] [--shots]      no map named: all of them, and the small proving map in tests/provemap.js
 --shots: a plan and pictures of each map to tests/out/map_<id>_*.png (from above, eye level at the hills and spawns, intro)."""
@@ -29,6 +29,7 @@ window.__layout = () => {
   o.hills = HP.hills.map(h => [h.name, h.cells.length, h.cells.filter(p => { const [x, y] = MAP.cellOf(p); return !go.has(y * W + x); }).length]);
   o.badSlots = []; for (const t of [0, 1]) for (let i = 0; i < 6; i++) { const q = startSlot(t, i).pos; if (!MAP.floorUnder(q.x, q.z) || inBlock(q.x, q.y + 0.5, q.z, 0.4) || Math.abs(q.y - startSlot(t, 0).pos.y) > 0.01) o.badSlots.push([t, i]); }
   o.penSight = 0; for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) { const a = startSlot(0, i).pos, b = startSlot(1, j).pos; if (lineClear(V3(a.x, a.y + 1.65, a.z), V3(b.x, b.y + 1.2, b.z))) o.penSight++; }
+  o.lopsided = !!D.lopsided; o.walks = !D.lopsided ? [] : HP.hills.map(h => [h.name, ...[0, 1].map(t => { const a = MAP.cellOf(startSlot(t, 0).pos), all = h.cells.map(c => findPath(...a, ...MAP.cellOf(c))).filter(Boolean).map(q => q.slice(1).reduce((s, [x, y], i) => s + Math.hypot(x - q[i][0], y - q[i][1]) * CELL, 0)); return Math.round(Math.min(...all)); })]);
   /* sightlines: how far people see each other along the floor, to compare maps */
   const d = []; for (let k = 0; k < 4000; k++) { const [x, y] = cells[Math.floor(rnd() * cells.length)], p = MAP.toWorld(x, y, 1.6), a = R(0, 6.283); d.push(Math.min(rayWorld(p, V3(Math.cos(a), 0, Math.sin(a)), 90), 90)); } d.sort((a, b) => a - b); o.sight = { median: +d[2000].toFixed(1), p90: +d[3600].toFixed(1) };
   return o;
@@ -90,7 +91,7 @@ async def main():
     srv.terminate()
     for m, r, errs in res:
         L, P, B = r['layout'], r['physics'], r['bots']; print(m, json.dumps(r))
-        C = [('no page errors', not errs), ('every row has the same length', not L['badRows']), ('the same after half a turn', not L['asymN']), ('ramps at most 1.25 m a cell, nothing on them', not L['badRamps']), ('room to stand under every roof', not L['low']), ('every open cell can be reached', not L['unreachable']), ('and left again', not L['traps']), ('5 hills (Skydock 4), all reachable, at least 8 cells', len(L['hills']) == (4 if m == 'skydock' else 5) and all(n >= 8 and not u for _, n, u in L['hills'])), ('start places are clear and level', not L['badSlots']), ('teams cannot see each other from the pens', L['penSight'] <= {'skydock': 1, 'proving': 99}.get(m, 0)),
+        C = [('no page errors', not errs), ('every row has the same length', not L['badRows']), ('the same after half a turn', not L['asymN'] or L['lopsided']), ('lopsided: both teams have about as far to go to the hills', not L['lopsided'] or abs(sum(w[1] for w in L['walks']) / sum(w[2] for w in L['walks']) - 1) <= 0.15), ('ramps at most 1.25 m a cell, nothing on them', not L['badRamps']), ('room to stand under every roof', not L['low']), ('every open cell can be reached', not L['unreachable']), ('and left again', not L['traps']), ('5 hills (Skydock 4), all reachable, at least 8 cells', len(L['hills']) == (4 if m == 'skydock' else 5) and all(n >= 8 and not u for _, n, u in L['hills'])), ('start places are clear and level', not L['badSlots']), ('teams cannot see each other from the pens', L['penSight'] <= {'skydock': 1, 'proving': 99}.get(m, 0)),
              ('rays match the map', P['wrong'] <= 2), ('surfaces face the shooter', P['badN'] == 0), ('nobody ends up inside anything', P['inside'] == 0), ('nobody gets out of the map', P['out'] == 0), ('grenades stay on the floor and under roofs', P['sunk'] == 0), ('the player walks every ramp', not r['ramps']['failed']), ('intro and menu cameras are clear', not r['cams']['n']), ('bots do not get stuck', B['stuck'] <= B['botMin'] * 0.15), ('bots do not fall off', B['falls'] <= B['botMin'] * 0.1)]
         for n, ok in C: every.append(ok); print('PASS' if ok else 'FAIL', f'{m}:', n)
         if errs: print(errs[:3])

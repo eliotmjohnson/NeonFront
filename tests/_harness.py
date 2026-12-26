@@ -55,7 +55,7 @@ async def ready(pg, settle=300):
     """Wait until the page's module has run to the end (all game code and test hooks defined). One reload if not."""
     for attempt in (1, 2):
         try:
-            await pg.wait_for_function('window.__ready === 1', timeout=30000, polling=100)
+            await pg.wait_for_function('window.__ready === 1', timeout=150000 if os.environ.get('NF_SOFTGL') else 30000, polling=100)
             await pg.evaluate("document.getElementById('loading')?.classList.add('hidden')")   # it fades out over the first second
             break
         except Exception:
