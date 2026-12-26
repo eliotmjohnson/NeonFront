@@ -17,7 +17,7 @@ important changes or a lesson is learned, add it here (especially to "Things to 
   `.githooks/` (`git config core.hooksPath .githooks`, set on this Mac): pre-commit builds `index.html` from
   exactly what is being committed (not from unfinished edits in the folder; since 2026-12-25) and adds it; pre-push to `main` builds the pushed commit and refuses if its `index.html` is stale.
 - Syntax check: `cat src/0*.js > /tmp/all.mjs && node --check /tmp/all.mjs`.
-- `#map=spire&mode=hp` (maps: skydock, spire, zenith, asteroid, dreadnought, tether, undercity) in the URL picks the map and mode. three.js comes from the CDN, so the game needs internet.
+- `#map=spire&mode=hp` (maps: skydock, spire, zenith, asteroid, dreadnought, tether, undercity, foundry) in the URL picks the map and mode. three.js comes from the CDN, so the game needs internet.
 - No machine learning any more (removed 2026-12-21 at Eliot's request: he didn't want to train bots, and had the
   backup patch and recordings deleted). The old neural Trained tier survives only in git history (`d269a88`).
   Tried again 2026-12-24 (Eliot agreed), only for "fight on or back off": a small model trained on 175,000 random tries won 48-49% against the rules, so it was removed too
@@ -245,6 +245,16 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Tether**: round, on top of a megatower: outer ring, anchor ring (+1.25 m), core on an island in an open shaft. The longest views (up to ~70 m).
 - **Undercity**: rainy night market under Skydock; canals, metro platforms, shops you fight through. Short views, the darkest map.
 - Bots, physics and light cost more on maps with height: ~14-17 ms per game second against 12 on Skydock (was 30 before `blocksNear`).
+
+## Foundry (eighth map, 2026-12-26; on its branch, NOT live until Eliot says so)
+- The factory that builds the androids, in the city at dusk. Not symmetrical (`lopsided`, own Syndicate start in `enemy`), heights but no deadly drops. The Cradle: a round hall ~46 m across with a ring machine in the middle; he wants it grand, just not a death trap.
+- **Eliot's rule for its looks**: in the bright rooms (Cradle, Showroom, Loading, Dispatch) the shiny white is the star, clean-room bright, and neon the seasoning; in the others (Vault, Parts, Casting, Paint, corridor) the opposite. One table: `FD_ZONE` in `02u_foundry.js`.
+- **White swallows light effects**: `LOOKS.<map>.solid` sets `BRIGHTMAP`: tracers, sparks, fireballs, hill and orbital ring are drawn as solid, deep colour there. Half see-through glows drown too (`uDense`). Anything new that adds light needs `solidMat` or its own case.
+- `LOOKS.floor` / `roof` set what the baked light bounces off floor and ceiling; `b.slim` lets light reach the faces of strongly cut blocks. The outside dome's wall starts on top of the roofs beside it, or it hangs into the rooms.
+- `tests/sides.py`: is one side stronger, who dies right after entering a room. `NF_NODRAW=1`: tests that only count start 3x faster without a graphics chip.
+- **Rounded corners are smooth on every map** (Eliot, 2026-12-26): corners with 3 steps or more get 8 (`cutCorners`); one or two steps are meant to be edges and stay: never round what was square. Costs 6-15% more triangles on Skydock, Spire, Tether, Undercity, nothing measurable for bullets
+  or bodies; the graphics chip still has to be measured on his Mac.
+- **You stand on the roofs you see** (Eliot sank into Skydock's caps): `roofTops` turns the models on walls and towers into a height grid (`TOPS`, `topAt`), for feet only. `tests/caps.py` (in the suite; `--off` must fail). Its height limit was once 2.2 m, and one still sank into the big domes and tanks.
 
 ## Adding a map (groundwork 2026-12-23)
 - **Two files per map**: `src/00m_<id>.js` = layout (`MAP_FILES.<id> = {...}`, same fields as the maps in `01_core.js`, plus `theme: '<id>'`), `src/02u_<id>.js` = looks (`THEMES.<id> = {...}`, also
