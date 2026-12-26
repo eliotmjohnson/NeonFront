@@ -581,6 +581,15 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - All of it is looks only and uses its own seeded random numbers, so matches stay identical (`tests/same.py`). Cost on High: 0-0.6 ms a frame, up to 1.3 ms while three explosions go off at once.
 - Tests: `tests/marks.py` (in the suite), `tests/fxshots.py` and `tests/fightshots.py` (pictures), `tests/grades.py` (colour now / subtle / cinematic side by side, and how well enemies stand out), `tests/edgeflicker.py` (flicker at walking height).
 
+## Still pictures and guns that sped up (Eliot, 2026-12-25)
+- **The game clock ran fast after every late picture** (smoothing alone: 1-2% overall, 16-30% in bursts), so the Kodiak "sped up sometimes", like every gun. It now keeps real time (`clockOff` in `frame`): a late picture counts once, in full.
+  Only his real 120 Hz screen showed it; headless Chrome's steady 60 Hz looked perfect.
+- **Gun sounds in a burst are timed from the shot before** (`gunSound`, `shotGap`), bots' too: gaps for the Kodiak were 122-165 ms, now 153-156. `tests/rhythm.py` (in the suite): every gun on an uneven screen.
+- **Still pictures** came from: rebuilding every buffer to change the resolution (68 ms; on Ultra even for a gain of 3%), the four undrawn beats of `beatProbe`, and shaders built at the first tracer, smoke puff, grenade or orbital (36 ms each).
+  Now the resolution waits until you're down (30 s at most, at once below 36 fps) and climbs only by a tenth; no probe if the beats already show a fast screen (`perf.quick`); `warmUp` prepares hidden things too. **A new effect made during play needs an example in `warmUp`.**
+- Building something at start-up that a match used to build itself (the grenade) moves the test's fixed random numbers, because three.js draws one for every new object: `same.py` then "differs" with nothing wrong. Prove it by undoing just that, then `--save`.
+- `tests/hitches.py --real` measures this in a window on his own screen (`--events`, `--load`, `--quiet`); it lists new shaders, resizes and probes. Run it alone.
+
 ## Performance (audit 2026-12-25; Eliot: cooler and faster without losing any quality)
 - The graphics chip is the limit, not the bots: High took ~15 ms a frame (1440x900 at 2x, M1 Pro), the processor ~2.5. Now 17-20% less on every map measured (Skydock 13.6 -> 10.9, Undercity 15.3 -> 12.3,
   Dreadnought 15.1 -> 12.6, Zenith 14.6 -> 11.9), with the same picture (Spire, Tether: at most one brightness step on ~20 pixels).

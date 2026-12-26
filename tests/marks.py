@@ -7,7 +7,7 @@ from _harness import PAGE, PORT, serve, ready, CHROME_ARGS
 from _maps import MAPS, few
 from playwright.async_api import async_playwright
 HOOK = r'''
-window.__marks = (deep) => { if (deep) MARKS.u.uDeep.value.set(...deep);
+window.__marks = (deep) => { Object.assign(GRADES[MAP_ID] || GRADES.skydock, { exposure: 1.2, contrast: 1, sat: 1, shadow: [1, 1, 1], light: [1, 1, 1] }); finalPass.grade = null;   /* where marks land, whatever a map's colours: a dark, contrasty map hides them from this check */ if (deep) MARKS.u.uDeep.value.set(...deep);
   const R = {}, rnd = seeded(3), gl = renderer.getContext(); settings.quality = 'high'; applyQuality(); game.setup(); game.state = 'x'; game.phase = 'live'; intro.hide(); vmPass.enabled = false; for (const e of ENTITIES) if (e.model) e.model.group.visible = false; if (DUST.mesh) DUST.mesh.visible = false; for (const k in GRADES) GRADES[k].grain = 0; finalPass.grade = null; bloom.enabled = false;
   const mid = () => { const W = 100, a = new Uint8Array(4 * W * W), c = renderer.domElement; tickMarks(); composer.render(); gl.readPixels((c.width - W) >> 1, (c.height - W) >> 1, W, W, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
   const diff = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 9) n++; return n; }, bright = a => a.reduce((s, v, i) => s + (i % 4 < 3 ? v : 0), 0) / a.length * 4 / 3;

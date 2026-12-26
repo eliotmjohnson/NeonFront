@@ -13,7 +13,7 @@ HOOK = r'''
   /* a screen with a beat of `beat` ms and a graphics chip that needs `cost(scale)` ms a picture */
   const screen = (beat, cost, secs) => { const now = performance.now; let t = now.call(performance), end = t + secs * 1000; performance.now = () => t; ts = t; player.health = 100;
     while (t < end) { drew = false; frame(t); const need = drew ? cost(perf.scale) : 0; t += Math.max(1, Math.ceil(need / beat - 0.01)) * beat; player.health = 100; player.dead = false; } delete performance.now; ts = t; return +perf.scale.toFixed(2); };
-  const fresh = q => { settings.quality = q; perf.scale = perf.ceiling = 1; perf.slow = perf.fast = perf.frames = perf.time = perf.cooldownUntil = perf.lastDrop = 0; perf.worst.length = 0; if ('hz' in perf) { perf.hz = Infinity; perf.checked = -1e9; perf.probe = null; } resize(); };
+  const fresh = q => { settings.quality = q; perf.scale = perf.ceiling = 1; perf.slow = perf.fast = perf.frames = perf.time = perf.cooldownUntil = perf.lastDrop = perf.beats = perf.quick = perf.want = 0; perf.worst.length = 0; if ('hz' in perf) { perf.hz = Infinity; perf.checked = -1e9; perf.probe = null; } resize(); };
   window.__go = () => {
     live(); run(60); pause(); run(120); enterPlay(); let top = 0, g = gameTime; for (let i = 0; i < 60; i++) { const a = gameTime; run(1); top = Math.max(top, gameTime - a); } must(top < 0.02 && Math.abs(gameTime - g - 1) < 0.05, `resuming runs at normal speed (longest step ${(top * 1000).toFixed(1)} ms, ${(gameTime - g).toFixed(2)} s in a second)`);
     let n = 0, t = 1e6; const flick = (y, x) => { n = 0; for (let i = 0; i < 40; i++) { const c = player.cur; wheel(t += 16.7, y, x); run(1); n += player.cur !== c; } return n; };

@@ -254,7 +254,7 @@ function playAt(name, pos, vol = 1, rate = 1, range = 70, opt = {}) {
   const K = SPACE[FAR_OF[name] ? 'gun' : KIND[name] || 'body'], edge = clamp((range - d) / (range * 0.25), 0, 1), fall = d <= K.ref ? 1 : (K.ref / d) ** K.roll, base = vol * fall * edge;
   const score = K.pri * base * dB((MIX[name] ?? -22) + 24); if (!takeVoice(score)) return;
   const occ = occlusion(pos), air = 20000 * Math.exp(-d / 34), lpHz = clamp(air * (occ === 1 ? 0.06 : occ ? 0.11 : 1), occ === 1 ? 520 : 900, 20000), thru = dB(-K.occ * occ);
-  const t = opt.travel ? Math.min(0.3, d / SOUND_SPEED) : 0, fx = opt.far ? clamp((d - 10) / 38, 0, 1) : 0, bus = audio.bus[opt.threat && d < 45 ? 'front' : 'back'];
+  const t = (opt.travel ? Math.min(0.3, d / SOUND_SPEED) : 0) + (opt.delay || 0), fx = opt.far ? clamp((d - 10) / 38, 0, 1) : 0, bus = audio.bus[opt.threat && d < 45 ? 'front' : 'back'];
   const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.3; f.frequency.value = lpHz; const src = [], parts = [f, ...place(f, pos, bus).parts];
   // The room hears it whatever stands between you and it, and it hardly fades with distance: close is dry, far is mostly room.
   const r = ctx.createGain(); r.gain.value = K.rev * Math.min(6, fall ** -1.15) * (1 - 0.5 * occ); r.connect(audio.rev); parts.push(r);
@@ -264,14 +264,17 @@ function playAt(name, pos, vol = 1, rate = 1, range = 70, opt = {}) {
   freeAfter(src, parts);
   if (opt.threat && d < 14 && name === 'beep') { duck('back', 8 * (1 - d / 16), 0.12, 0.25); duck('own', 8 * (1 - d / 16), 0.06, 0.08); }   // a grenade close by: the battle steps back a little (footsteps don't do this: they took over)
 }
-// A gunshot, yours or someone else's.
-function gunSound(ent, name, pos, own, late = 0) {
-  if (!audio.ctx) return; const w = HEAVY[name] ?? 3;
+// A gunshot, yours or someone else's. late: how far past its exact time it was fired; gap: seconds since the shot before it in the same burst, 0 for a first shot.
+// In a burst each sound is timed from the one before: timed from the picture it was fired in, the rhythm limped by up to 40 ms on a 120 Hz screen.
+function gunSound(ent, name, pos, own, late = 0, gap = 0) {
+  if (!audio.ctx) return; const w = HEAVY[name] ?? 3, now = audio.ctx.currentTime; let when = now + 0.025 - late;
+  if (gap > 0) { const even = ent.soundAt + gap, off = when - even; if (Math.abs(off) < 0.04) when = even + off * 0.1; }
+  ent.soundAt = when = Math.max(now, when);
   if (own) {
-    const P = pick(name); if (!P || !takeVoice(100)) return; const ctx = audio.ctx, at = 0.025 - late;
+    const P = pick(name); if (!P || !takeVoice(100)) return; const ctx = audio.ctx, at = when - now;
     startVoice(P[0], P[1] * dB(TRIM.own), rand(0.97, 1.03), at, 100, (s, g) => { const parts = [s, g]; g.connect(audio.bus.own); for (const [v, to] of [[OWN_ROOM, audio.rev], [OWN_SLAP, audio.echo]]) { const r = ctx.createGain(); r.gain.value = v * dB(TRIM.ownEcho); g.connect(r).connect(to); parts.push(r); } freeAfter([s], parts); });
     duck('back', w + 1, 0.05, 0.1, Math.max(0, at)); duck('front', w * 0.5, 0.04, 0.08, Math.max(0, at));
-  } else { const foe = ent.team !== viewTeam(); playAt(name, pos, (foe ? 1 : 0.6) * dB(TRIM.guns), rand(0.96, 1.04), 130, { far: FAR_OF[name], travel: true, threat: foe }); }
+  } else { const foe = ent.team !== viewTeam(); playAt(name, pos, (foe ? 1 : 0.6) * dB(TRIM.guns), rand(0.96, 1.04), 130, { far: FAR_OF[name], travel: true, threat: foe, delay: when - now }); }
 }
 // An explosion: up close it takes your hearing for a moment.
 function boomSound(name, pos, vol = 1, rate = 1) {

@@ -859,7 +859,9 @@ function updateHurtFx(dt) {
 }
 // Frame timing from the display's own vsync timestamps (not the time the callback happened to run), lightly
 // smoothed, so motion like the aim-down-sights zoom steps evenly instead of jittering when frames arrive unevenly.
-let lastTs = -1, smoothDt = 1 / 60, dueTs = 0, wasPlay = false;
+// The game clock keeps real time: a late picture is counted once, in full, and any difference left is made up a few percent at a time. (Smoothing
+// alone let the game run up to 20-30% fast after every late picture: guns sped up, Eliot, 2026-12-25.) clockOff: seconds the game is behind.
+let lastTs = -1, smoothDt = 1 / 60, dueTs = 0, wasPlay = false, clockOff = 0;
 // Phones: never more pictures than needed (some screens ask for 120 a second), and far fewer where nothing much moves.
 const phoneFps = () => (game.state === 'play' ? (settings.saver ? 30 : 60) : game.state === 'paused' || game.state === 'settings' ? 15 : 30);
 // Computers: at most 60 a second unless the player wants more (Frame limit), and 15 behind the pause screen. The limit is a whole number of the
@@ -885,6 +887,7 @@ function frame(ts) {
     if (game.state === 'menu' && ts < BOOT.still && BOOT.drawn++ > 1) { pollPad(0); lastTs = ts; requestAnimationFrame(frame); return; }
     if (ts >= BOOT.still || game.state !== 'menu') BOOT.still = 0;
   }
+  if (ts !== undefined) { const d = ts - perf.ts; perf.ts = ts; if (d > 2) { perf.beats++; if (d < 17.6) perf.quick++; } }
   if (perf.probe && ts !== undefined) { if (game.state !== 'play') perf.probe = null; else if (beatProbe(ts)) { lastTs = ts; requestAnimationFrame(frame); return; } }
   if (PHONE && ts !== undefined) {   // keeps a timetable, so the average is right on any screen (measuring from the last picture gave 45 on a 90 Hz screen, 40 on an 80 Hz one)
     const step = 1000 / phoneFps(), late = ts - dueTs;
@@ -900,12 +903,12 @@ function frame(ts) {
     dueTs = Math.abs(late) < slack || Math.abs(late) > step ? ts + step : dueTs + step;
   }
   let raw = lastTs < 0 || ts === undefined ? clock.getDelta() : Math.max(0, (ts - lastTs) / 1000); lastTs = ts ?? -1;
-  if (game.state === 'play' && !wasPlay) { raw = smoothDt = 1 / 60; perf.hz = Infinity; perf.checked = -1e9; }   // the slow pictures of the pause screen don't count: they ran the game 3x too fast for a moment. The screen's speed is measured afresh too: Low Power Mode is switched outside the game
+  if (game.state === 'play' && !wasPlay) { raw = smoothDt = 1 / 60; clockOff = 0; perf.beats = perf.quick = perf.want = 0; perf.hz = Infinity; perf.checked = -1e9; }   // the slow pictures of the pause screen don't count: they ran the game 3x too fast for a moment. The screen's speed is measured afresh too: Low Power Mode is switched outside the game
   wasPlay = game.state === 'play';
-  smoothDt = raw > 0.1 ? 1 / 60 : lerp(smoothDt, raw, raw > smoothDt * 1.8 ? 0.6 : 0.25);   // react quickly to real hitches
-  const dt = Math.min(smoothDt, 1 / 20);
+  const late = raw > smoothDt * 1.6; if (raw > 0.1) { smoothDt = 1 / 60; clockOff = 0; } else smoothDt = lerp(smoothDt, raw, late ? 0.1 : 0.25);
+  const dt = Math.min(raw > 0.1 ? 1 / 60 : (late ? raw : smoothDt) + clamp(clockOff * 0.15, -0.06 * smoothDt, 0.06 * smoothDt), 1 / 20); if (raw <= 0.1) clockOff = clamp(clockOff + raw - dt, -0.03, 0.03);
   touchTick(); pollPad(dt);
-  if (game.state === 'play') trackPerf(PHONE && settings.saver ? raw / 2 : raw, player.ads > 0.01 && player.ads < 0.99 || input.fire);
+  if (game.state === 'play') trackPerf(PHONE && settings.saver ? raw / 2 : raw, player.ads > 0.01 && player.ads < 0.99 || input.fire, player.dead || game.phase !== 'live');
   if (game.state === 'play') {
     gameTime += dt;
     game.updatePhase(dt);

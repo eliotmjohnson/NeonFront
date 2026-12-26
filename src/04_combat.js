@@ -132,6 +132,7 @@ class Combatant {
     a.mag -= charged ? w.chargeCost : 1; this.nextFire = (inBurst ? due : gameTime) + (w.heat ? lerp(w.interval, w.hot, this.heatA() ** 0.75) : w.interval) * (charged ? 1.8 : 1);
     if (w.heat) { a.coolAt = gameTime + w.cool; if (a.mag < 0.5) { a.mag = 0; a.over = gameTime + w.empty; } } if (w.dual) this.side ^= 1;
     this.lastFire = gameTime; R.fired = true; this.shieldUntil = 0;
+    { const at = inBurst ? due : gameTime; this.shotGap = inBurst ? at - this.shotDue : 0; this.shotDue = at; }   // the exact time since the shot before it
     this.shotLate = inBurst ? gameTime - due : 0;   // how far past its exact time this shot landed (frame granularity)
     const o = this.eyePos(), aim = this.aimDir(), muzzle = this.muzzlePos(), spread = THREE.MathUtils.degToRad(Math.max(0, this.spreadDeg()));
     // Watching this bot through its own eyes: its beam starts a little ahead, or a thick one right at the camera whites out the screen.
@@ -171,9 +172,9 @@ class Combatant {
       R.hit = true; R.head ||= heads.has(v); R.kill ||= v.dead;
     }
     // Shots can only land on frames, so at 60 fps an 85 ms gun alternates 83/100 ms gaps, which you hear as an
-    // uneven rhythm. The sound is scheduled at the shot's exact time plus a fixed 25 ms, so the cadence is even.
+    // uneven rhythm. The sound is scheduled at the shot's exact time plus a fixed 25 ms, so the cadence is even (`gunSound`).
     const snd = charged ? 'judgebig' : w.sound;
-    gunSound(this, snd, muzzle, this.isPlayer || ownView, this.shotLate || 0);
+    gunSound(this, snd, muzzle, this.isPlayer || ownView, this.shotLate, this.shotGap);
     if (!this.isPlayer) { if (!zoomed) flash(muzzle, TEAM_COLOR[this.team], ownView ? 4 : 10, 0.04, 6); }
     this.onFired?.(R);
     return R;

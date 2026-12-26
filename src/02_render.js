@@ -60,7 +60,7 @@ const FOV_ASPECT = 16 / 9;
 const viewAspect = () => (PHONE ? FOV_ASPECT : Math.max(1.25, innerWidth / Math.max(1, innerHeight)));
 function vfov(hfovDeg, aspect = viewAspect()) { return THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(hfovDeg) / 2) / aspect)); }
 // Dynamic resolution: drops render scale if the frame rate sags, raises it again when there is headroom.
-const perf = { scale: 1, frames: 0, time: 0, worst: [], slow: 0, fast: 0, cooldownUntil: 0, ceiling: 1, lastDrop: 0, hz: Infinity, checked: -1e9, probe: null };
+const perf = { scale: 1, frames: 0, time: 0, worst: [], slow: 0, fast: 0, cooldownUntil: 0, ceiling: 1, lastDrop: 0, hz: Infinity, checked: -1e9, probe: null, ts: 0, beats: 0, quick: 0, want: 0 };   // beats: the screen's, drawn or not; quick: those of 60 Hz or faster; want: since when a change is due
 // Some screens can't go faster (30 a second on an iPhone in Low Power Mode, 48 or 50 on some monitors): fewer pixels don't help there and only blur the picture.
 // So before the resolution drops, a few beats go by without drawing: if the empty ones are just as slow, it's the screen. hz: its limit, Infinity = fast enough.
 function beatProbe(ts) {   // true: still measuring
@@ -69,16 +69,17 @@ function beatProbe(ts) {   // true: still measuring
 }
 // Dynamic resolution. Changing it reallocates every render target, which costs a visible hitch, so it is
 // rare and deliberate: it only drops after sustained slow frames, only climbs back with real headroom, never
-// retries a resolution that was too slow for a while, and never switches mid aim-transition or while firing.
-function trackPerf(rawDt, busy) {
+// retries a resolution that was too slow for a while, and never switches mid aim-transition or while firing. Unless the game really crawls it waits
+// for a moment when nobody minds (`calm`: you're down), 30 s at most, and it climbs only for a gain worth the hitch (Eliot saw still pictures, 2026-12-25).
+function trackPerf(rawDt, busy, calm = false) {
   perf.frames++; perf.time += rawDt;
   if (rawDt > 0 && rawDt < 0.25) perf.worst.push(rawDt);
   if (perf.time < 1.5) return;
   const fps = perf.frames / perf.time, T = performance.now() / 1000;
   perf.worst.sort((a, b) => a - b);
   const p90 = perf.worst[Math.floor(perf.worst.length * 0.9)] || rawDt;
-  perf.frames = 0; perf.time = 0; perf.worst.length = 0;
-  if (fps > perf.hz * 1.1) perf.hz = Infinity;   // the screen is faster again
+  perf.frames = 0; perf.time = 0; perf.worst.length = 0; const quick = perf.quick > perf.beats * 0.1; perf.beats = perf.quick = 0;
+  if (quick || fps > perf.hz * 1.1) perf.hz = Infinity;   // the screen is faster again
   const hz = perf.hz, low = Math.min(36, hz * 0.8);
   perf.slow = fps < Math.min(QUALITY[settings.quality].floor || 50, hz * 0.92) ? perf.slow + 1 : 0;
   perf.fast = fps > Math.min(58, hz * 0.96) && p90 < 1 / Math.min(50, hz * 0.85) ? perf.fast + 1 : 0;
@@ -86,14 +87,17 @@ function trackPerf(rawDt, busy) {
   const old = perf.scale;
   // The ceiling remembers the lowest resolution that ran too slow and creeps back up only very slowly.
   if (T - perf.lastDrop > 90 && perf.ceiling < 1) { perf.ceiling = Math.min(1, perf.ceiling + 0.03); perf.lastDrop = T; }
-  if ((perf.slow >= 2 || fps < low) && perf.scale > 0.55) {
-    if (T - perf.checked > 60) { perf.checked = T; perf.probe = { ts: -1, d: [] }; return; }
+  const drop = (perf.slow >= 2 || fps < low) && perf.scale > 0.55, climb = !drop && perf.fast >= 4 && perf.scale < perf.ceiling - 0.095;
+  if (!drop && !climb) { perf.want = 0; return; }
+  perf.want ||= T; if (!calm && !(drop && fps < low) && T - perf.want < 30) return;
+  if (drop) {
+    if (!quick && T - perf.checked > 60) { perf.checked = T; perf.probe = { ts: -1, d: [] }; return; }
     perf.ceiling = Math.min(perf.ceiling, perf.scale - 0.05); perf.lastDrop = T;
     perf.scale = Math.max(0.55, perf.scale - (fps < low ? 0.2 : 0.1));
-  } else if (perf.fast >= 4 && perf.scale < perf.ceiling - 0.005) {
+  } else {
     perf.scale = Math.min(perf.ceiling, perf.scale + 0.1);
   }
-  if (old !== perf.scale) { perf.slow = perf.fast = 0; perf.cooldownUntil = T + 8; resize(); }
+  if (old !== perf.scale) { perf.slow = perf.fast = perf.want = 0; perf.cooldownUntil = T + 8; resize(); }
 }
 // The further away the near plane, the finer depth is measured: the wide showcase views see furthest and have nothing close by.
 const setNear = n => { if (camera.near !== n) { camera.near = n; camera.updateProjectionMatrix(); } };
@@ -839,7 +843,9 @@ function* warmUp() {
   shadowQuality(QUALITY[settings.quality]);   // first: it changes every material
   scene.environment = envFor(L.env); yield;
   composer.setPixelRatio(1); composer.setSize(64, 36);
-  scene.traverse(o => { if (o.material) all.push([o, o.layers.mask, o.frustumCulled]); });
+  // Everything a match can show, also what is hidden now or only made when needed: the first tracer, smoke, grenade or orbital held a picture for 36 ms each.
+  const extra = [new Grenade({ team: 0 }, V3(), V3()).mesh], strike = new OrbitalStrike({ team: 0 }, V3()), hidden = []; extra.push(strike.marker, strike.ring);
+  scene.traverse(o => { if (o.material) { all.push([o, o.layers.mask, o.frustumCulled]); for (let p = o; p && !p.isLight; p = p.parent) if (!p.visible) { hidden.push(p); p.visible = true; } } });
   const todo = all.filter(([o]) => { const k = [].concat(o.material).map(m => m.uuid).join() + !!o.isInstancedMesh + !!o.isSkinnedMesh + !!o.instanceColor; return !seen.has(k) && seen.add(k); });
   const auto = sh.autoUpdate; sh.autoUpdate = false;
   try {
@@ -848,7 +854,7 @@ function* warmUp() {
       const now = todo.slice(i, i + 4); for (const [o, m] of now) { o.layers.mask = m; o.frustumCulled = false; }
       renderer.setRenderTarget(composer.readBuffer); renderer.render(scene, camera); for (const [o] of now) o.layers.mask = 0; yield;
     }
-  } finally { for (const [o, m, f] of all) { o.layers.mask = m; o.frustumCulled = f; } sh.autoUpdate = auto; renderer.setRenderTarget(null); }
+  } finally { for (const [o, m, f] of all) { o.layers.mask = m; o.frustumCulled = f; } sh.autoUpdate = auto; renderer.setRenderTarget(null); for (const o of hidden) o.visible = false; scene.remove(...extra); }
   const on = composer.passes.map(p => p.enabled);
   for (let i = 1; i <= on.length; i++) { if (!on[i - 1]) continue; composer.passes.forEach((p, k) => { p.enabled = on[k] && k < i; }); composer.render(); yield; }
   composer.passes.forEach((p, k) => { p.enabled = on[k]; }); resize();
