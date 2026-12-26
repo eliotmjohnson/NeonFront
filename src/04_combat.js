@@ -157,7 +157,7 @@ class Combatant {
           glowAt(end, TEAM_COLOR[victim.team], 0.3, 0.09, 5); burst(end, TEAM_COLOR[victim.team], 8, 5, 0.28);
         } else if (tw !== Infinity || victim) {
           const n = tw !== Infinity ? hitNormal(so, d, tBest) : d.clone().negate(), hot = HOT.clone().lerp(w.bounces ? w.tracer || col : col, w.bounces || charged ? 0.7 : 0.25);
-          glowAt(end, hot, charged ? 0.6 : 0.17, 0.06, 4); burst(end, hot, charged ? 16 : 6, 4.5, 0.24, n); if (p < 3) puff(end.clone().addScaledVector(n, 0.05), 0.08, charged ? 0.7 : 0.4, 0.4, 0.2, n, 0.34, end);
+          glowAt(end, hot, charged ? 0.6 : 0.17, 0.06, 4); burst(end, hot, charged ? 16 : 6, 4.5, 0.24, n); if (!victim) addMark(end, n, holeSize(w, charged)); if (p < 3) puff(end.clone().addScaledVector(n, 0.05), 0.08, charged ? 0.7 : 0.4, 0.4, 0.2, n, 0.34, end);
         }
         if (!this.isPlayer && !ownView && this.team !== viewTeam() && victim !== player && p < 3) whizBy(from, end, d);
         if (!victim && tw !== Infinity) impactSound(end, leg < (w.bounces || 0));
@@ -363,5 +363,5 @@ function updateExplosives(dt) {
 function clearExplosives() {
   for (const g of GRENADES) scene.remove(g.mesh);
   for (const s of STRIKES) scene.remove(s.marker, s.ring);
-  GRENADES.length = 0; STRIKES.length = 0;
+  GRENADES.length = 0; STRIKES.length = 0; clearMarks(); clearBlasts();
 }

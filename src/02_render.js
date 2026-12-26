@@ -514,25 +514,41 @@ function updateTraffic(dt) {
 }
 
 function buildSky() {
+  // Clouds: thin bands high up, painted once into a texture that lies over the whole sky like a ceiling (r: how thick, g: how thick a little nearer the sun).
+  const ct = new THREE.WebGLRenderTarget(2048, 2048, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }), pen = new FullScreenQuad(postMat({ uSun: { value: SUN_DIR } }, `varying vec2 vUv; uniform vec3 uSun; ${GLSL_NOISE}
+    float cl(vec2 p) { vec2 q = mat2(0.86, 0.51, -0.51, 0.86) * p; float w = fbm(vec3(q * vec2(2.2, 3.0), 4.0), 4), a = fbm(vec3(q * vec2(5.0, 17.0) + w * 5.0, 1.0), 7), m = fbm(vec3(p * 2.6, 9.0), 3); return smoothstep(0.50, 0.80, a * 0.72 + m * 0.42 + w * 0.10 - 0.04); }
+    void main() { vec2 p = (vUv - 0.5) * 6.0; gl_FragColor = vec4(cl(p), cl(p + normalize(uSun.xz) * 0.10), 0.0, 1.0); }`));
+  ct.texture.anisotropy = 8; const was = renderer.getRenderTarget(); drawQuad(renderer, pen, pen.material, ct); renderer.setRenderTarget(was); pen.material.dispose(); pen.dispose();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(2200, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { uSun: { value: SUN_DIR } },
+    uniforms: { uSun: { value: SUN_DIR }, tCloud: { value: ct.texture }, uDrift: { value: 0 } },
     vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: `
-      uniform vec3 uSun; varying vec3 vD;
-      float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164))) * 43758.5453); }
+      uniform vec3 uSun; uniform sampler2D tCloud; uniform float uDrift; varying vec3 vD;
+      vec3 h33(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+      // One star in some of the cells, each at its own spot, size and tint; never smaller than a pixel, or it would twinkle as you turn.
+      vec3 stars(vec3 d, float n, float share, float px) {
+        vec3 p = d * n, c = floor(p), h = h33(c + 7.0); if (h.x > share) return vec3(0.0);
+        vec3 g = h33(c + 71.0); float mag = 0.25 + 1.5 * g.x * g.x * g.x, r = 0.0011 * n * (0.55 + 0.5 * mag), R = max(r, px * n * 0.9), l = length(p - c - 0.3 - 0.4 * g.zxy);
+        return mix(vec3(0.75, 0.85, 1.3), vec3(1.3, 0.92, 0.85), h.y) * mag * (r * r) / (R * R) * smoothstep(R, R * 0.35, l);
+      }
       void main(){
-        float h = vD.y;
+        vec3 d = normalize(vD); float h = d.y, px = length(fwidth(d));
         vec3 zenith = vec3(0.02, 0.012, 0.06), mid = vec3(0.22, 0.06, 0.36), horizon = vec3(1.05, 0.32, 0.30), below = vec3(0.05, 0.02, 0.09);
         vec3 c = h > 0.0 ? mix(mix(horizon, mid, smoothstep(0.0, 0.22, h)), zenith, smoothstep(0.18, 0.75, h)) : mix(horizon * 0.6, below, smoothstep(0.0, -0.25, h));
-        float sd = max(dot(normalize(vD), uSun), 0.0);
+        float sd = max(dot(d, uSun), 0.0);
         c += vec3(1.6, 0.6, 0.35) * pow(sd, 18.0) * 0.8 + vec3(4.0, 2.2, 1.4) * pow(sd, 900.0);
-        vec3 sp = floor(vD * 420.0);
-        float st = step(0.9965, hash(sp)) * smoothstep(0.12, 0.5, h);
-        c += vec3(0.9, 0.9, 1.2) * st * (0.5 + hash(sp + 1.0));
+        if (h > 0.0) {
+          vec2 k = texture2D(tCloud, d.xz / (h + 0.16) * 0.075 + 0.5 + vec2(uDrift, uDrift * 0.4)).rg; float a = k.r * smoothstep(0.015, 0.16, h);
+          if (h > 0.1 && a < 0.9) c += (stars(d, 90.0, 0.35, px) * 1.3 + stars(d, 230.0, 0.09, px)) * smoothstep(0.1, 0.45, h) * (1.0 - a) * (1.0 - a);
+          float side = 0.5 + 0.5 * dot(normalize(d.xz + 1e-5), normalize(uSun.xz)), rim = clamp((k.r - k.g) * 1.6 + 0.35, 0.0, 1.0), low = smoothstep(0.75, 0.05, h);   // lit from below, most on the side of the sun
+          vec3 lit = mix(vec3(0.34, 0.10, 0.50), vec3(1.45, 0.42, 0.40), side * low), shade = mix(vec3(0.05, 0.02, 0.12), vec3(0.24, 0.06, 0.28), side * low);
+          c = mix(c, mix(shade, lit, rim) + vec3(1.2, 0.5, 0.3) * pow(sd, 10.0) * rim, a * 0.72);
+        }
         gl_FragColor = vec4(c, 1.0);
       }`,
   }));
+  sky.onBeforeRender = () => { sky.material.uniforms.uDrift.value = 0.02 * Math.sin(performance.now() * 5e-6); };   // hardly moves: a few degrees in ten minutes
   sky.renderOrder = -10;
   scene.add(sky); world.skies = [sky];
 
@@ -576,6 +592,15 @@ function buildSky() {
 
 // =====================================================================  effects pools
 const FX = { tracers: [], sprites: [], spi: 0, tri: 0 };
+// A sprite fades out where it touches the surface it came from (floor or wall), so there's no hard cut line. plane: that surface, as a uniform.
+function softFoot(mat, plane) {
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uPlane = plane;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvWP = (inverse(viewMatrix) * mvPosition).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform vec4 uPlane;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= smoothstep(0.0, 0.3, dot(uPlane.xyz, vWP) + uPlane.w);');
+  };
+  mat.customProgramCacheKey = () => 'softfoot';
+}
 const tracerGeo = new THREE.BoxGeometry(1, 1, 1);
 for (let i = 0; i < 64; i++) {
   const m = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -584,8 +609,8 @@ for (let i = 0; i < 64; i++) {
 }
 for (let i = 0; i < 64; i++) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-  s.visible = false; scene.add(s);
-  FX.sprites.push({ s, t: 0, life: 0.15, size: 1, col: new THREE.Color() });
+  const plane = { value: new THREE.Vector4(0, 1, 0, 1e4) }; softFoot(s.material, plane); s.visible = false; scene.add(s);
+  FX.sprites.push({ s, plane: plane.value, t: 0, life: 0.15, size: 1, col: new THREE.Color() });
 }
 // Smoke and dust: soft grey, fading as it spreads. Thin on purpose: it must never hide anyone.
 const HOT = new THREE.Color(1, 0.66, 0.32);   // burning gas and hot metal
@@ -594,25 +619,28 @@ const SMOKE = [];
 {
   const tex = canvasTex(128, (g, s) => { const rnd = seeded(29), c = s / 2; for (let i = 0; i < 34; i++) { const a = rnd() * 6.283, d = c * 0.52 * Math.sqrt(rnd()), r = c * (0.16 + 0.28 * rnd()), x = c + Math.cos(a) * d, y = c + Math.sin(a) * d, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(255,255,255,.2)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, s, s); } });
   for (let i = 0; i < 40; i++) { const plane = { value: new THREE.Vector4(0, 1, 0, 99) }, s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-    // Fades out where it touches the surface it came from (floor or wall), so there's no hard cut line.
-    s.material.onBeforeCompile = sh => {
-      sh.uniforms.uPlane = plane;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvWP = (inverse(viewMatrix) * mvPosition).xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform vec4 uPlane;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= smoothstep(0.0, 0.3, dot(uPlane.xyz, vWP) + uPlane.w);');
-    };
-    s.material.customProgramCacheKey = () => 'smoke'; s.visible = false; scene.add(s); SMOKE.push({ s, plane: plane.value, t: 0, life: 1, a: 0, b: 1, k: 0, v: V3() }); }
+    softFoot(s.material, plane);  s.visible = false; scene.add(s); SMOKE.push({ s, plane: plane.value, t: 0, life: 1, a: 0, b: 1, k: 0, v: V3() }); }
 }
 let smokeIdx = 0; const _floor = V3();
 function puff(pos, from, to, life, alpha, dir = null, shade = 0.34, base = null) {   // base: a point on the surface it rises from; dir is the way that faces
   const p = SMOKE[smokeIdx++ % SMOKE.length], n = dir || V3(0, 1, 0); if (base) p.plane.set(n.x, n.y, n.z, 0.06 - n.dot(base)); else p.plane.set(0, 1, 0, 1e4); p.s.position.copy(pos); p.v.set(rand(-0.15, 0.15), rand(0.15, 0.4), rand(-0.15, 0.15)); if (dir) p.v.addScaledVector(dir, 0.9);
-  p.s.material.rotation = rand(0, 6.28); p.s.material.color.setRGB(shade, shade * 0.97, shade * 0.93); p.t = 0; p.life = life * rand(0.8, 1.2); p.a = from; p.b = to; p.k = alpha; p.s.material.opacity = 0; p.s.visible = true;
+  p.s.material.rotation = rand(0, 6.28); p.s.material.color.setRGB(shade, shade * 0.97, shade * 0.93); p.t = 0; p.life = life * rand(0.8, 1.2); p.a = from; p.b = to; p.k = alpha; p.s.material.opacity = 0; p.s.visible = true; p.lit = null; p.shade = shade; return p;
 }
 const SPARKS = 700;
-const sparkGeo = new THREE.BufferGeometry();
-const sparkPos = new Float32Array(SPARKS * 3), sparkCol = new Float32Array(SPARKS * 3);
-sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
-sparkGeo.setAttribute('color', new THREE.BufferAttribute(sparkCol, 3));
-const sparkPts = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ size: 0.05, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, map: TEX.glow }));
+// Sparks are streaks along the way they fly, white-hot at first; never thinner than ~1.4 pixels, or they'd twinkle.
+const sparkGeo = new THREE.InstancedBufferGeometry(), sparkPos = new Float32Array(SPARKS * 3).fill(-999), sparkVel = new Float32Array(SPARKS * 3), sparkCol = new Float32Array(SPARKS * 3);
+{ const q = new THREE.PlaneGeometry(1, 1); sparkGeo.index = q.index; sparkGeo.setAttribute('position', q.attributes.position); }
+for (const [k, a] of [['aP', sparkPos], ['aV', sparkVel], ['aCol', sparkCol]]) sparkGeo.setAttribute(k, new THREE.InstancedBufferAttribute(a, 3).setUsage(THREE.DynamicDrawUsage));
+sparkGeo.instanceCount = SPARKS;
+const sparkPts = new THREE.Mesh(sparkGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uPix: PIX },
+  vertexShader: `attribute vec3 aP, aV, aCol; uniform float uPix; varying vec3 vC; varying vec2 vQ;
+    void main() {
+      vQ = position.xy * 2.0; vec4 p = viewMatrix * vec4(aP, 1.0); if (aP.y < -900.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+      vec3 v = mat3(viewMatrix) * aV; float l = length(v.xy); vec2 a = l > 1e-3 ? v.xy / l : vec2(1.0, 0.0);
+      float w = 0.016, W = max(w, 2.8 * uPix / projectionMatrix[1][1] * -p.z); vC = aCol * (w / W);
+      p.xy += a * (position.x * (W + l * 0.026) - l * 0.013) + vec2(-a.y, a.x) * position.y * W; gl_Position = projectionMatrix * p;
+    }`,
+  fragmentShader: 'varying vec3 vC; varying vec2 vQ; void main() { float k = max(0.0, 1.0 - vQ.y * vQ.y) * smoothstep(-1.0, 0.7, vQ.x) * (1.0 - smoothstep(0.8, 1.0, vQ.x)); gl_FragColor = vec4(vC * k, 1.0); }' }));
 sparkPts.frustumCulled = false; scene.add(sparkPts);
 const sparks = Array.from({ length: SPARKS }, () => ({ p: V3(0, -999, 0), v: V3(), t: 1, life: 1, c: new THREE.Color() }));
 let sparkIdx = 0;
@@ -633,7 +661,7 @@ function glowAt(pos, color, size = 0.6, life = 0.14, k = 4) {
   const g = FX.sprites[FX.spi++ % FX.sprites.length];
   const z = zoomK(); size *= z; k *= Math.sqrt(z);
   g.s.position.copy(pos); g.col.copy(color).multiplyScalar(k); g.s.material.color.copy(g.col);
-  g.s.scale.setScalar(size); g.s.visible = true; g.t = 0; g.life = life; g.size = size;
+  g.s.scale.setScalar(size); g.s.visible = true; g.t = 0; g.life = life; g.size = size; g.plane.set(0, 1, 0, 1e4); return g;
 }
 function burst(pos, color, n = 12, speed = 6, life = 0.5, out = null) {   // out: the way the surface faces, sparks fly off it
   for (let i = 0; i < n; i++) {
@@ -645,12 +673,66 @@ function burst(pos, color, n = 12, speed = 6, life = 0.5, out = null) {   // out
 function explosionFx(pos, color, scale = 1) {
   if (typeof player !== 'undefined' && !player.dead) { const d = pos.distanceTo(player.pos); if (d < 30) padRumble(0.35, clamp(1.2 - d / 25, 0, 1), clamp(1 - d / 30, 0, 1)); }
   const fire = HOT.clone().lerp(color, 0.45);
-  glowAt(pos, fire, 3.6 * scale, 0.2, 4);
-  glowAt(pos, new THREE.Color(1, 0.9, 0.7), 2 * scale, 0.11, 6);
+  const foot = 0.02 - MAP.floorAt(pos.x, pos.z), big = Math.abs(pos.y + foot) < 3;   // the fireball fades into the floor it stands on
+  for (const g of [glowAt(pos, fire, 3.6 * scale, 0.2, 4), glowAt(pos, new THREE.Color(1, 0.9, 0.7), 2 * scale, 0.11, 6)]) if (big) g.plane.w = foot;
   burst(pos, fire, 55 * scale, 14 * scale, 0.6);
-  _floor.set(pos.x, MAP.floorAt(pos.x, pos.z), pos.z); for (let i = 0; i < (FX_HI.value ? 9 : 6); i++) puff(V3(pos.x + rand(-0.5, 0.5) * scale, pos.y + rand(0, 0.6) * scale, pos.z + rand(-0.5, 0.5) * scale), 0.8 * scale, rand(1.8, 2.8) * scale, 0.9, 0.24, null, 0.13, _floor);
+  _floor.set(pos.x, MAP.floorAt(pos.x, pos.z), pos.z); for (let i = 0; i < (FX_HI.value ? 9 : 6); i++) puff(V3(pos.x + rand(-0.5, 0.5) * scale, pos.y + rand(0, 0.6) * scale, pos.z + rand(-0.5, 0.5) * scale), 0.8 * scale, rand(1.8, 2.8) * scale, 0.9, 0.24, null, 0.13, _floor).lit = fire;
+  blast(pos, fire, scale);
   flash(pos, fire, 120 * scale, 0.22, 24 * scale);
 }
+// What an explosion does to the ground: a burn, a shockwave racing out over the floor and pieces thrown up that bounce. (No Math.random: see 02_marks.js.)
+const BLAST = { rings: [], ri: 0, bits: [], bi: 0, rnd: seeded(41), o: new THREE.Object3D(), live: false };
+scene.add(MARKS.flat);
+{
+  const g = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+  for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uC: { value: new THREE.Color() }, uQ: { value: 0 } }, vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec2 vP; uniform vec3 uC; uniform float uQ; void main() { float r = length(vP), w = mix(0.22, 0.05, uQ); gl_FragColor = vec4(uC * smoothstep(1.0 - w, 0.97, r) * (1.0 - smoothstep(0.97, 1.0, r)) * (1.0 - uQ) * (1.0 - uQ), 1.0); }' })); m.visible = false; layer(m.material, 6); scene.add(m); BLAST.rings.push({ m, t: 0, size: 5 }); }
+  const N = PHONE ? 24 : 72, geo = new THREE.IcosahedronGeometry(1, 0); geo.scale(1, 0.45, 0.7);
+  BLAST.mesh = new THREE.InstancedMesh(geo, giLit(new THREE.MeshStandardMaterial({ color: 0x2c2c36, metalness: 0.55, roughness: 0.6, flatShading: true })), N); BLAST.mesh.frustumCulled = false; BLAST.mesh.visible = false; scene.add(BLAST.mesh);
+  for (let i = 0; i < N; i++) BLAST.bits.push({ p: V3(), v: V3(), r: V3(), s: 0, t: 9, life: 1 });
+}
+function blast(pos, color, scale) {
+  const R = BLAST.rnd, down = V3(0, -1, 0), from = V3(pos.x, pos.y + 0.1, pos.z), t = rayWorld(from, down, 2.2);
+  if (t !== Infinity) {
+    const at = from.clone().addScaledVector(down, t), n = hitNormal(from, down, t); addMark(at, n, 1.75 * scale, 1);
+    const q = BLAST.rings[BLAST.ri++ % BLAST.rings.length]; q.t = 0; q.size = 3.4 * scale; q.m.position.copy(at).addScaledVector(n, 0.04); q.m.quaternion.setFromUnitVectors(V3(0, 1, 0), n); q.m.scale.setScalar(0.01); q.m.material.uniforms.uC.value.copy(color).multiplyScalar(0.8); q.m.visible = true;
+  }
+  for (let i = 0; i < 12; i++) { const b = BLAST.bits[BLAST.bi++ % BLAST.bits.length], a = R() * 6.283, k = (2.5 + 6 * R()) * scale; b.p.copy(from); b.v.set(Math.cos(a) * k, 3 + 6 * R(), Math.sin(a) * k); b.r.set(R() * 6, R() * 6, 6 + 14 * R()); b.s = 0.025 + 0.05 * R() * R(); b.t = 0; b.life = 1.2 + 0.9 * R(); }
+  BLAST.live = true;
+}
+function updateBlasts(dt) {
+  if (!BLAST.live) return; let any = false; const o = BLAST.o;
+  for (const q of BLAST.rings) if (q.m.visible) { q.t += dt; const a = q.t / 0.3; if (a >= 1) { q.m.visible = false; continue; } any = true; q.m.material.uniforms.uQ.value = a; q.m.scale.setScalar(q.size * (1 - (1 - a) ** 3)); }
+  BLAST.bits.forEach((b, i) => {
+    b.t += dt; const on = b.t < b.life; if (on) {
+      any = true; b.v.y -= 16 * dt; b.p.addScaledVector(b.v, dt); const f = MAP.floorAt(b.p.x, b.p.z) + b.s * 0.5;
+      if (b.p.y < f && b.p.y > f - 0.6 && MAP.floorUnder(b.p.x, b.p.z)) { b.p.y = f; b.v.y *= -0.38; if (b.v.y < 0.6) b.v.y = 0; b.v.x *= 0.6; b.v.z *= 0.6; b.r.z *= 0.55; }
+    }
+    o.position.copy(b.p); o.rotation.set(b.r.x + b.r.z * b.t, b.r.y, b.r.z * b.t * 0.7); o.scale.setScalar(on ? b.s * Math.min(1, (b.life - b.t) * 4) : 0); o.updateMatrix(); BLAST.mesh.setMatrixAt(i, o.matrix);
+  });
+  BLAST.mesh.instanceMatrix.needsUpdate = true; BLAST.mesh.visible = BLAST.live = any;
+}
+// Dust hanging in the air around you, seen mostly against the sun; never close to your eyes. Not in space, not in Undercity's rain, not on phones.
+const DUST = { on: { skydock: 0.8, spire: 1, tether: 0.7, asteroid: 1 }, u: { uT: { value: 0 }, uPix: PIX, uSunD: { value: V3() }, uK: { value: 1 } } };
+if (!PHONE) {
+  const r = seeded(5), g = new THREE.BufferGeometry(), a = new Float32Array(320 * 3).map(() => r()); g.setAttribute('position', new THREE.BufferAttribute(a, 3));
+  DUST.mesh = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: DUST.u,
+    vertexShader: `uniform float uT, uPix, uK; uniform vec3 uSunD; varying float vA;
+      void main() {
+        vec3 L = vec3(18.0, 9.0, 18.0), o = position * 6.283, w = position * L + vec3(uT * 0.10 + sin(uT * 0.31 + o.y) * 0.4, sin(uT * 0.23 + o.x) * 0.3 - uT * 0.03, uT * 0.05 + cos(uT * 0.27 + o.z) * 0.4);
+        w = mod(w - cameraPosition, L) - L * 0.5; float d = length(w); vec3 e = abs(w) / (L * 0.5);
+        vec4 p = viewMatrix * vec4(w + cameraPosition, 1.0); gl_Position = projectionMatrix * p;
+        float s = (0.007 + 0.010 * position.x) * projectionMatrix[1][1] / (2.0 * uPix * max(0.1, -p.z)), S = max(s, 2.6);
+        gl_PointSize = min(S, 12.0); vA = uK * (s * s) / (S * S) * smoothstep(2.0, 3.6, d) * smoothstep(1.0, 0.7, max(e.x, max(e.y, e.z))) * (0.25 + 1.6 * pow(max(dot(w / d, uSunD), 0.0), 3.0));
+      }`,
+    fragmentShader: 'varying float vA; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vec3(1.0, 0.72, 0.68) * vA * max(0.0, 1.0 - r * r), 1.0); }' }));
+  DUST.mesh.frustumCulled = false; scene.add(DUST.mesh);
+}
+function tickDust() {
+  if (!DUST.mesh) return; const k = DUST.on[MAP_ID] || 0, q = settings.quality; DUST.mesh.visible = k > 0 && (q === 'high' || q === 'ultra');
+  DUST.u.uT.value = gameTime; DUST.u.uK.value = k * zoomK(); DUST.u.uSunD.value.copy(sun.position).sub(sun.target.position).normalize();
+}
+function clearBlasts() { for (const q of BLAST.rings) q.m.visible = false; for (const b of BLAST.bits) b.t = 9; BLAST.mesh.visible = BLAST.live = false; }
 function ownTracer(t) {
   const { who, gun, side, ahead } = t.own; if (who.dead || who.weapon?.id !== gun || (who === SV && !specVMOn())) { t.own = null; return; }
   const was = who.side; who.side = side; const a = who.muzzlePos(V3()); who.side = was;   // the Gemini has fired its other gun by now
@@ -673,7 +755,8 @@ function updateFx(dt) {
     g.s.scale.setScalar(g.size * (1 + (1 - a) * 0.8));
   }
   for (const p of SMOKE) if (p.s.visible) {
-    p.t += dt; const q = p.t / p.life; if (q >= 1) { p.s.visible = false; continue; }
+    p.t += dt; if (p.lit) { const k = 1.7 * Math.exp(-p.t * 7), s = p.shade; p.s.material.color.setRGB(s + p.lit.r * k, s * 0.97 + p.lit.g * k, s * 0.93 + p.lit.b * k); if (k < 0.01) p.lit = null; }   // lit by the fire at first
+    const q = p.t / p.life; if (q >= 1) { p.s.visible = false; continue; }
     p.v.multiplyScalar(Math.exp(-2.5 * dt)); p.s.position.addScaledVector(p.v, dt); p.s.scale.setScalar(lerp(p.a, p.b, 1 - (1 - q) * (1 - q))); p.s.material.opacity = p.k * Math.min(1, q * 8) * (1 - q);
   }
   for (let i = 0; i < SPARKS; i++) {
@@ -683,10 +766,10 @@ function updateFx(dt) {
       const f = MAP.floorAt(s.p.x, s.p.z);
       if (s.p.y < f + 0.02 && MAP.floorUnder(s.p.x, s.p.z) && s.p.y > f - 0.5) { s.p.y = f + 0.02; s.v.y *= -0.35; s.v.x *= 0.6; s.v.z *= 0.6; }
       const a = Math.max(0, 1 - s.t / s.life);
-      const k = i * 3; sparkPos[k] = s.p.x; sparkPos[k + 1] = s.p.y; sparkPos[k + 2] = s.p.z; sparkCol[k] = s.c.r * a; sparkCol[k + 1] = s.c.g * a; sparkCol[k + 2] = s.c.b * a;
+      const k = i * 3; sparkVel[k] = s.v.x; sparkVel[k + 1] = s.v.y; sparkVel[k + 2] = s.v.z; sparkPos[k] = s.p.x; sparkPos[k + 1] = s.p.y; sparkPos[k + 2] = s.p.z; const hot = 5 * Math.max(0, a - 0.55), b = a * 1.5; sparkCol[k] = s.c.r * b + hot; sparkCol[k + 1] = s.c.g * b + hot * 0.85; sparkCol[k + 2] = s.c.b * b + hot * 0.6;
     } else if (sparkPos[i * 3 + 1] !== -999) { sparkPos[i * 3 + 1] = -999; sparkCol.set([0, 0, 0], i * 3); }
   }
-  sparkGeo.attributes.position.needsUpdate = sparkGeo.attributes.color.needsUpdate = true;
+  sparkGeo.attributes.aP.needsUpdate = sparkGeo.attributes.aV.needsUpdate = sparkGeo.attributes.aCol.needsUpdate = true; tickMarks(); updateBlasts(dt); tickDust();
   for (const f of FLASHES) { f.t += dt; f.light.intensity = f.t < f.life ? f.peak * (1 - f.t / f.life) : 0; }
 }
 
@@ -713,7 +796,7 @@ let envShot = null;
 function captureEnv() {
   cullProps(true);
   if (!world.skies) return;
-  const L = lookNow(), hide = [], sh = renderer.shadowMap;
+  const L = lookNow(), hide = [], sh = renderer.shadowMap; if (DUST.mesh) DUST.mesh.visible = false;
   for (const e of ENTITIES) if (e.model?.group?.visible) { e.model.group.visible = false; hide.push(e.model.group); }
   scene.environment = envFor(L.env); sh.autoUpdate = false; sh.needsUpdate = true;
   const shot = pmrem.fromScene(scene, 0, 0.1, 3000, { position: V3(...L.at) });

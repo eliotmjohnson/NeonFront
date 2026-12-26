@@ -9,7 +9,7 @@ const GRADES = {
   spire: { exposure: 1.05, contrast: 1.0, sat: 1.0, shadow: [1, 1, 1], light: [1, 1, 1], vig: 0.12, grain: 0.012, shafts: 0.004 },
   zenith: { exposure: 1.05, contrast: 1.0, sat: 1.0, shadow: [1, 1, 1], light: [1, 1, 1], vig: 0.12, grain: 0.012, shafts: 0 },
 };
-const POST = { sharpen: 0.3, aoRadius: 0.7, aoPower: 5.5, aoMin: 0.45, bloomFrom: 1.2, bloomSpread: 0.62, reflect: 0.55 };
+const POST = { sharpen: 0.3, aoRadius: 0.7, aoPower: 5.5, aoMin: 0.45, bloomFrom: 1.2, bloomSpread: 0.62, reflect: 0.55, lens: 0.5, lensFrom: 2.0 };
 
 const POST_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const postMat = (uniforms, fragmentShader, o = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: POST_VERT, fragmentShader, depthTest: false, depthWrite: false, ...o });
@@ -135,7 +135,7 @@ class CornerShadePass extends Pass {
     // Leaves readBuffer bound: the gun pass clears its depth. The smoothed (4x) picture is merged after every step drawn into it, ~1 ms each
     // on an M1 Pro; when your gun comes next, its own merge covers this one, so this one is left out (three.js merges only if samples > 0).
     this.quad.material = this.apply; r.setRenderTarget(readBuffer); const n = readBuffer.samples; if (this.gun?.enabled) readBuffer.samples = 0;
-    try { this.quad.render(r); } finally { readBuffer.samples = n; }
+    try { const m = readBuffer.samples; readBuffer.samples = 0; drawMarks(r, this.cam, readBuffer.depthTexture, u); readBuffer.samples = m; this.quad.render(r); } finally { readBuffer.samples = n; }
     r.autoClear = auto;
   }
   dispose() { for (const x of [this.a, this.b, this.la, this.lb, this.light, this.soft]) x.dispose(); this.trace.dispose(); this.blur.dispose(); this.apply.dispose(); this.quad.dispose(); }
@@ -159,12 +159,21 @@ class LightBloomPass extends Pass {
       { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
   }
   get texture() { return this.mips[0].texture; }
+  // The lens: the very brightest lights draw a faint streak across, wide and soft. Two blurs along one line on a tiny picture (1/8 size).
+  lens(r, from) {
+    const S = this.streak ||= { a: this.mips[2].clone(), b: this.mips[2].clone(), mat: postMat({ tSrc: this.u.tSrc, uStep: { value: 0 }, uFrom: { value: 0 } }, `varying vec2 vUv; uniform sampler2D tSrc; uniform float uStep, uFrom;
+      void main() { vec3 s = vec3(0.0); float w = 0.0; for (int i = -7; i <= 7; i++) { float f = float(i), k = exp(-f * f * 0.055); vec3 c = min(textureLod(tSrc, vUv + vec2(f * uStep, 0.0), 0.0).rgb, vec3(12.0)); float m = max(c.r, max(c.g, c.b)); s += c * k * (uFrom > 0.0 ? max(m - uFrom, 0.0) / max(m, 1e-3) : 1.0); w += k; } gl_FragColor = vec4(s / w, 1.0); }`) };
+    for (const t of [S.a, S.b]) if (t.width !== from.width || t.height !== from.height) t.setSize(from.width, from.height);
+    const u = S.mat.uniforms; u.uFrom.value = POST.lensFrom; u.uStep.value = 0.0045; this.u.tSrc.value = from.texture; drawQuad(r, this.quad, S.mat, S.a);
+    u.uFrom.value = 0; u.uStep.value = 0.03; this.u.tSrc.value = S.a.texture; drawQuad(r, this.quad, S.mat, S.b);
+  }
   setSize(w, h) { for (const m of this.mips) { w = Math.max(1, Math.round(w / 2)); h = Math.max(1, Math.round(h / 2)); m.setSize(w, h); } }
   step(r, mat, from, to) { this.u.tSrc.value = from.texture; this.u.uPx.value.set(1 / from.width, 1 / from.height); drawQuad(r, this.quad, mat, to); }
   render(r, writeBuffer, readBuffer) {
     const m = this.mips, auto = r.autoClear; r.autoClear = false;
     this.step(r, this.pick, readBuffer, m[0]);
     for (let i = 1; i < m.length; i++) this.step(r, this.down, m[i - 1], m[i]);
+    this.lensOn = !PHONE && (settings.quality === 'high' || settings.quality === 'ultra'); if (this.lensOn) this.lens(r, m[2]);
     for (let i = m.length - 1; i > 0; i--) this.step(r, this.up, m[i], m[i - 1]);
     r.autoClear = auto;
   }
@@ -178,11 +187,11 @@ class FinalPass extends Pass {
   constructor(bloomPass) {
     super(); this.needsSwap = false; this.bloom = bloomPass; this.grade = null; this.quad = new FullScreenQuad(null);
     const v3 = () => ({ value: new THREE.Vector3(1, 1, 1) });
-    this.uniforms = { tDiffuse: { value: null }, tBloom: { value: null }, uBloom: { value: 0 }, uPx: { value: new THREE.Vector2() }, uSharp: { value: POST.sharpen },
+    this.uniforms = { tDiffuse: { value: null }, tBloom: { value: null }, uBloom: { value: 0 }, tLens: { value: null }, uLens: { value: 0 }, uPx: { value: new THREE.Vector2() }, uSharp: { value: POST.sharpen },
       uExposure: { value: 1 }, uContrast: { value: 1 }, uSat: { value: 1 }, uShadow: v3(), uLight: v3(), uVig: { value: 0 }, uGrain: { value: 0 }, uSeed: { value: 0 },
       uHurt: { value: 0 }, uHit: { value: 0 }, uPulse: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1 } };
     this.material = postMat(this.uniforms, `
-      varying vec2 vUv; uniform sampler2D tDiffuse, tBloom; uniform vec2 uPx; uniform vec3 uShadow, uLight;
+      varying vec2 vUv; uniform sampler2D tDiffuse, tBloom, tLens; uniform float uLens; uniform vec2 uPx; uniform vec3 uShadow, uLight;
       uniform float uBloom, uSharp, uExposure, uContrast, uSat, uVig, uGrain, uSeed, uHurt, uHit, uPulse, uTime, uAspect;
       float hash(float n) { return fract(sin(n) * 43758.5453); }
       float noise1(float x) { float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
@@ -218,6 +227,7 @@ class FinalPass extends Pass {
           e = clamp(e + (e - (a + b + d + f) * 0.25) * uSharp, lo - (hi - lo) * 0.08, hi + (hi - lo) * 0.08);
           col = unsquash(clamp(e, 0.0, 0.998)) + textureLod(tBloom, vUv, 0.0).rgb * uBloom;
         }
+        if (uLens > 0.0) col += textureLod(tLens, vUv, 0.0).rgb * vec3(0.75, 0.8, 1.25) * uLens * smoothstep(0.03, 0.25, r);   // never over the crosshair
         col *= uExposure * (1.0 - uVig * smoothstep(0.35, 1.05, r));
         float l = dot(col, LUM);
         col = max(mix(vec3(l), col, mix(uSat, 1.0, min(uHurt + uHit, 1.0))), 0.0) * mix(uShadow, uLight, smoothstep(0.04, 0.6, l));
@@ -236,7 +246,7 @@ class FinalPass extends Pass {
   setSize(w, h) { this.uniforms.uPx.value.set(1 / w, 1 / h); }
   render(r, writeBuffer, readBuffer) {
     if (this.grade !== settings.map) this.useGrade(settings.map);
-    const u = this.uniforms; u.tDiffuse.value = readBuffer.texture; u.tBloom.value = this.bloom.texture; u.uBloom.value = this.bloom.enabled ? this.bloom.strength : 0; u.uSeed.value = (performance.now() * 0.06 | 0) % 97 * 13.7;
+    const u = this.uniforms; u.tDiffuse.value = readBuffer.texture; u.tBloom.value = this.bloom.texture; u.uBloom.value = this.bloom.enabled ? this.bloom.strength : 0; const L = this.bloom.enabled && this.bloom.lensOn; u.tLens.value = L ? this.bloom.streak.b.texture : null; u.uLens.value = L ? POST.lens * clamp(zoomK() * 2.5 - 1.5, 0, 1) : 0; u.uSeed.value = (performance.now() * 0.06 | 0) % 97 * 13.7;
     drawQuad(r, this.quad, this.material, null);
   }
   dispose() { this.material.dispose(); this.quad.dispose(); }
