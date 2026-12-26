@@ -149,7 +149,7 @@ function* bakeGI(L, albedo, sunDir, skySun, probe) {
   const t0 = performance.now(), M = giMats(), U = GI.b, W = MAP.w, H = MAP.h, best = settings.quality === 'ultra' || settings.quality === 'high', NX = W * 4, NZ = H * 4, NY = MAP_DEF.indoor ? 7 : MAP.T ? Math.ceil((Math.max(9.75, MAP.T.top + 1, ...BLOCKS.map(b => b.maxy + 0.75)) - MAP.low) / GI_S) : 13, r = renderer;
   const KIND = { '#': [1.5, 1.5, 5, 1], H: [1.5, 1.5, 9, 2], P: [1.5, 1.5, 2.5, 3], m: [1.2, 1.2, 1.9, 4], c: [1.275, 0.825, 1.05, 5], L: [0, 0, 0, 6], W: [0, 0, 0, 7], '~': [0, 0, 0, 8] }, md = new Float32Array(W * H * 4);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) md.set(KIND[MAP.at(x, y)] || [0, 0, 0, 0], (y * W + x) * 4);
-  const FT = MAP.T, fd = new Float32Array(W * H * 4); GI.u.uGIt.value = FT ? 1 : 0; GI.u.uGIy.value = MAP.low; U.uTop.value = 9.1;
+  const FT = MAP.T, fd = new Float32Array(W * H * 4); GI.u.uGIt.value = FT ? L.solid ? 2 : 1 : 0; GI.u.uGIy.value = MAP.low; U.uTop.value = 9.1;
   if (FT) { for (let i = 0; i < W * H; i++) fd.set([MAP.rows[(i / W) | 0][i % W] === '~' ? MAP.low - 4 : FT.b[i], FT.sx[i], FT.sz[i], Math.min(FT.roof[i], 1e4)], i * 4); for (const b of BLOCKS) { md[(b.cy * W + b.cx) * 4 + 2] = b.maxy; U.uTop.value = Math.max(U.uTop.value, b.maxy + 0.1, FT.top + 0.1); } }
   GI.u.tFlr.value?.dispose(); { const t = GI.u.tFlr.value = new THREE.DataTexture(fd, W, H, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; }
   for (const b of BLOCKS) if (b.barrier) md[(b.cy * W + b.cx) * 4 + 1] = (b.maxz - b.minz) / 2;
@@ -205,9 +205,14 @@ function giLit(mat, { world = false, gun = false, floor = false, strip = null, s
       #endif
       mat4 gM = uGIm * modelMatrix; vGP = (gM * gP).xyz; vGN = mat3(gM) * gN; }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      ${world ? '' : 'varying vec3 vGP; varying vec3 vGN; uniform mat4 uGIm;'} uniform vec4 uGIp0, uGIp1, uGIp2; uniform vec3 uStripN, uStripS; uniform sampler2D tFloorL; uniform vec2 uFloorS; ${gun ? 'uniform float uShow;' : ''} ${soldier ? 'uniform float uSold;' : ''} ${GI_GLSL}`)
+      ${world ? '' : 'varying vec3 vGP; varying vec3 vGN; uniform mat4 uGIm;'} uniform vec4 uGIp0, uGIp1, uGIp2; uniform vec3 uStripN, uStripS; uniform sampler2D tFloorL; uniform vec2 uFloorS; ${gun ? 'uniform float uShow;' : ''} ${soldier ? 'uniform float uSold;' : ''} ${/uniform[^;]*\btFlr\b/.test(sh.fragmentShader + GI_GLSL) ? '' : 'uniform sampler2D tFlr;'} ${GI_GLSL}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 nX = dFdx(normal), nY = dFdy(normal); roughnessFactor = sqrt(min(1.0, roughnessFactor * roughnessFactor + min(0.2, 0.35 * (dot(nX, nX) + dot(nY, nY))))); }   // bumps too fine to see blur the shine, or it sparkles`)
+      // Without shadows (Low) the sun would shine through every roof: on a bright white map that turned the rooms orange (Eliot's phone Low, 2026-12-26). There (uGIt 2) the roof's height, kept per cell, stops it.
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `$&
+        #ifndef USE_SHADOWMAP
+          if (uGIt > 1.5) { vec3 rP = ${P} + normalize(${N}) * 0.1; ivec2 rN = textureSize(tFlr, 0), rC = ivec2(floor(rP.xz / 3.0 + vec2(rN) * 0.5)); if (rC.x >= 0 && rC.y >= 0 && rC.x < rN.x && rC.y < rN.y) { float rH = texelFetch(tFlr, rC, 0).w; if (rH < 1e3 && rP.y < rH) directLight.color = vec3(0.0); } }
+        #endif`))
       .replace('#include <lights_fragment_maps>', `{
         vec3 gG = normalize(${N}), gW = inverseTransformDirection(geometryNormal, viewMatrix), gV = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
         ${gun ? 'gW = mat3(uGIm) * gW; gV = mat3(uGIm) * gV;' : ''}
