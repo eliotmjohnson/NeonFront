@@ -164,10 +164,11 @@ const MAT = {
 function lampCells() { const out = []; for (let y = 1; y < MAP.h - 1; y += 2) for (let x = 1; x < MAP.w - 1; x += 3) if (MAP.walkable(x, y)) out.push([x, y]); return out; }
 for (const [k, h] of [['deck'], ['wall', [4.4]], ['tower', [3.2, 8.82]], ['plat', [2.44]], ['cover']]) giLit(MAT[k], { world: true, floor: k === 'deck', strip: h });
 for (const k of ['fixture', 'ceiling', 'chrome']) giLit(MAT[k]);
-layer(MAT.deck, -4); layer(MAT.chrome, 2); layer(MAT.tower, 1); layer(MAT.plat, 1);
+layer(MAT.deck, -4); layer(MAT.chrome, 2); layer(MAT.tower, 1.5); layer(MAT.plat, 1.5);
 // How strongly glowing things light what's around them (their own brightness is GLOW: to a camera a lamp is far brighter than it looks).
 const SHINE = { strip: 32, edge: 14, seam: 3, ring: 22, pad: 1.4, banner: 1.4, lamp: 85 };
 // Surfaces that lie in the same place flicker unless one of them always wins. `layer(material, n)`: drawn as if n tiny steps nearer (below 0: further away), far too little to see.
+// One step or less is NOT enough (Undercity's lids flickered, 2026-12-26): keep things that share a place well apart, or better, leave a real gap of 1 cm. tests/coplanar.py checks.
 // The order everywhere: floor blocks -4, walls and plates 0, trim 3-5, light strips 7.
 function layer(mat, n) { mat.polygonOffset = true; mat.polygonOffsetUnits = -n; return mat; }
 // Light strips far away are thinner than a pixel and break up into dancing dashes: repeated ones never get thinner than 1.5 pixels, and as much dimmer as they got thicker.

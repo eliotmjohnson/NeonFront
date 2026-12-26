@@ -251,6 +251,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Eliot's rule for its looks**: in the bright rooms (Cradle, Showroom, Loading, Dispatch) the shiny white is the star, clean-room bright, and neon the seasoning; in the others (Vault, Parts, Casting, Paint, corridor) the opposite. One table: `FD_ZONE` in `02u_foundry.js`.
 - **White swallows light effects**: `LOOKS.<map>.solid` sets `BRIGHTMAP`: tracers, sparks, fireballs, hill and orbital ring are drawn as solid, deep colour there. Half see-through glows drown too (`uDense`). Anything new that adds light needs `solidMat` or its own case.
 - `LOOKS.floor` / `roof` set what the baked light bounces off floor and ceiling; `b.slim` lets light reach the faces of strongly cut blocks. The outside dome's wall starts on top of the roofs beside it, or it hangs into the rooms.
+- The filled corners inside the ring machine must stay out of the cells behind its gates (`fdFill`): they left 30 cm, and bots got caught 0.6 times a minute. `hop:stuck` per cell in whole matches shows such places; `traps.py` hardly did.
 - `tests/sides.py`: is one side stronger, who dies right after entering a room. `NF_NODRAW=1`: tests that only count start 3x faster without a graphics chip.
 - **Rounded corners are smooth on every map** (Eliot, 2026-12-26): corners with 3 steps or more get 8 (`cutCorners`); one or two steps are meant to be edges and stay: never round what was square. Costs 6-15% more triangles on Skydock, Spire, Tether, Undercity, nothing measurable for bullets
   or bodies; the graphics chip still has to be measured on his Mac.
@@ -514,6 +515,10 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; the full suite before shipping.
 
 ## Things to remember
+- **Invisible walls** (Eliot, 2026-12-26: Asteroid's ground crystals stopped shots in the gaps between their tips; 25% of the shots that hit one). Where what you see is much thinner than its block, the theme fills `b.parts` with convex pieces: shots and looks
+  test those (`rayParts`), bodies and grenades still the whole block. The look stays untouched. `tests/phantom.py` (in the suite): share of shots stopped by cover where nothing is drawn, every map, at most 6%.
+- **Flickering lids on Undercity's stands** (Eliot, 2026-12-26, black to stone in a ring): rim and lid at exactly one height, one `layer` step apart. That's too little: rounding beats it. Leave a real gap of 1 cm, or 3 steps and more. Rims are
+  one piece all round now (`slab` in `ucPod`). `coplanar.py` trusted any step and only looked from standing height; it now wants more than one step and also looks from the top of a jump. It then found spots on Tether, Skydock, Dreadnought and Foundry too.
 - **Nooks threw people across the map** (Eliot, 2026-12-25; every map, up to 5.6 m, on Asteroid once off the edge): sliding along a cut-off corner pressed the body into the next block, and `moveBody` then took that block's edge in the direction of travel, right through it. On maps with
   height the same slide could push you under a ramp and out of the world. A block may now only push back about as far as the step went; deeper means undo the slide. `tests/nooks.mjs` (in the suite, 9 s, no browser) tries every cell of every map.
 - **Review of 2026-12-25** (`tests/slips.py`, in the suite, plays each through the real loop): resuming ran 3x too fast for a moment (the pause screen's slow pictures counted as play); a trackpad flick swapped guns 40 times (one swap per scroll now);

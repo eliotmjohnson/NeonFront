@@ -10,7 +10,8 @@ HOOK = r'''
 window.__shapes = () => {
   const out = {}, rnd = seeded(5), R = (a, b) => a + (b - a) * rnd(), cut = BLOCKS.filter(b => b.cut); out.blocks = BLOCKS.length; out.cut = cut.length; out.kinds = { round: cut.filter(b => b.corners).length, tanks: cut.filter(b => b.tank).length, sloped: cut.filter(b => b.sloped).length };
   const depth = (b, x, y, z, r = 0) => { let f = Math.max(b.minx - r - x, x - b.maxx - r, b.minz - r - z, z - b.maxz - r, y - b.maxy, b.miny - y); if (b.cut) for (const q of b.cut) f = Math.max(f, q[0] * x + q[1] * y + q[2] * z - q[3] - r); return -f; };
-  const inAny = (x, y, z) => BLOCKS.some(b => depth(b, x, y, z) > 0);
+  const shot = (b, x, y, z) => { const f = depth(b, x, y, z); return b.parts && f > -1e-3 ? Math.min(f + 1e-3, Math.max(...b.parts.map(P => -Math.max(...P.map(q => q[0] * x + q[1] * y + q[2] * z - q[3]))))) : f; };   /* what stops a shot: b.parts instead of the whole block */
+  const inAny = (x, y, z) => BLOCKS.some(b => shot(b, x, y, z) > 0);
   /* maps with height: the floor's own height (0 on the flat maps) and roofs; near: how close a point is to either */
   const flo = (x, z) => MAP.T && MAP.floorUnder(x, z) ? MAP.floorAt(x, z) : 0, inRoofSlab = (x, y, z) => MAP.T && MAP.roofAt(x, z) < 1e3 && y > MAP.roofAt(x, z) && y < MAP.roofAt(x, z) + ROOF_T;
   const near = k => MAP.T && [[0, 0], [1e-3, 0], [-1e-3, 0], [0, 1e-3], [0, -1e-3]].some(([a, b]) => (MAP.floorUnder(k.x + a, k.z + b) && k.y < flo(k.x + a, k.z + b) + 1e-3) || inRoofSlab(k.x + a, k.y + 1e-3, k.z + b) || inRoofSlab(k.x + a, k.y - 1e-3, k.z + b));
@@ -20,7 +21,7 @@ window.__shapes = () => {
     const d = V3(cx + R(-1.6, 1.6) - o.x, R(MAP.T ? b.miny + 0.1 : 0.1, b.maxy) - o.y, cz + R(-1.6, 1.6) - o.z).normalize(), t = rayWorld(o, d, 8); let m = Infinity, r0 = 1e9; for (let s = 0; s < 8; s += 0.01) { const y = o.y + d.y * s; if (MAP.T) { const r1 = MAP.roofAt(o.x + d.x * s, o.z + d.z * s); if (s && r0 < 1e3 && r1 < r0 && y > r1) { m = s; break; } r0 = r1; }   /* between a higher and a lower roof the wall is closed */
       if (y < flo(o.x + d.x * s, o.z + d.z * s)) { if (MAP.floorUnder(o.x + d.x * s, o.z + d.z * s)) m = s; break; } if (inRoofSlab(o.x + d.x * s, y, o.z + d.z * s)) { m = s; break; } if (inAny(o.x + d.x * s, y, o.z + d.z * s)) { m = s; break; } }
     rays++; const e = t === m ? 0 : Math.abs(t - m); /* the march can step over a sliver thinner than its step */
-    if (!(e < 0.0101)) { const k = o.clone().addScaledVector(d, Math.min(t, 8)); /* stopping early is only right where it really touches a block */ if (!(t < m && (near(k) || BLOCKS.some(b => depth(b, k.x, k.y, k.z) > -1e-4)))) { wrong++; worst = Math.max(worst, Math.min(e, 99)); } }
+    if (!(e < 0.0101)) { const k = o.clone().addScaledVector(d, Math.min(t, 8)); /* stopping early is only right where it really touches a block */ if (!(t < m && (near(k) || BLOCKS.some(b => shot(b, k.x, k.y, k.z) > -1e-3)))) { wrong++; worst = Math.max(worst, Math.min(e, 99)); } }
     if (t < 8) { const n = hitNormal(o, d, t); if (Math.abs(n.length() - 1) > 1e-3 || n.dot(d) > 1e-6) badN++; if (Math.max(Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)) < 0.999) onCut++; } }
   Object.assign(out, { rays, wrong, worst, badN, onCut });
   /* bodies: pushed in a random direction, turning now and then */

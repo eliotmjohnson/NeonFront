@@ -302,6 +302,12 @@ function astMerge(list, mat, o = {}) {
 }
 const astAt = (x, y, z, sx, sy, sz, dir = null, spin = 0) => { const q = new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), spin); if (dir) q.premultiply(new THREE.Quaternion().setFromUnitVectors(V3(0, 1, 0), dir)); return new THREE.Matrix4().compose(V3(x, y, z), q, V3(sx, sy, sz)); };
 function astShard(k) { return (astShard.g ||= [0, 1, 2].map(i => { const r = seeded(60 + i), n = 6, ring = (y, s) => Array.from({ length: n }, (_, a) => [Math.cos(a * Math.PI / 3) * s * (0.86 + 0.2 * r()), y, Math.sin(a * Math.PI / 3) * s * (0.86 + 0.2 * r())]), A = ring(0, 0.8), B = ring(0.66 + 0.1 * r(), 1), C = [0.25 * (r() - 0.5), 1, 0.25 * (r() - 0.5)], p = []; const t = []; for (let a = 0; a < n; a++) { const b = (a + 1) % n; t.push(0, 0, 0, 0.7, 1, 0.7, 0, 0, 1, 0.7, 1, 0, 0, 0.7, 0.5, 1, 1, 0.7); p.push(...A[a], ...B[a], ...B[b], ...A[a], ...B[b], ...A[b], ...B[a], ...C, ...B[b]); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(t, 2)); g.computeVertexNormals(); return g; }))[k % 3]; }
+// The planes round a crystal, for shots: one through each of its faces, pushed out as far as its furthest corner on that side.
+function astPlanes(g, at) {
+  const P = g.attributes.position, v = Array.from({ length: P.count }, (_, i) => V3().fromBufferAttribute(P, i).applyMatrix4(at)), out = [], c = V3(); for (const q of v) c.addScaledVector(q, 1 / v.length);
+  for (let i = 0; i < v.length; i += 3) { const n = v[i + 1].clone().sub(v[i]).cross(v[i + 2].clone().sub(v[i])).normalize(); if (n.dot(V3().subVectors(v[i], c)) < 0) n.negate(); out.push([n.x, n.y, n.z, Math.max(...v.map(q => q.dot(n)))]); }
+  return out;
+}
 // A cluster growing at a point along dir. size: how long the longest is; flat: nothing passes this far out along dir.
 function astCluster(list, r, x, y, z, dir, size, count, spread = 0.55, max = Infinity) {
   for (let i = 0; i < count; i++) { const a = r() * 6.283, t = spread * Math.sqrt(r()) * (i ? 1 : 0.2), side = Math.abs(dir.y) > 0.9 ? V3(1, 0, 0) : V3(0, 1, 0), u = side.clone().cross(dir).normalize(), w = dir.clone().cross(u), d = dir.clone().addScaledVector(u, Math.cos(a) * t).addScaledVector(w, Math.sin(a) * t).normalize(); let l = size * (i ? 0.35 + 0.5 * r() : 1); const o = size * 0.22 * t / spread; l = Math.min(l, max / Math.max(0.3, d.dot(dir)));
@@ -321,8 +327,9 @@ function astProps() {
   for (const b of BLOCKS) { const cx = (b.minx + b.maxx) / 2, cz = (b.minz + b.maxz) / 2, south = cz > 0.01 || (Math.abs(cz) <= 0.01 && cx > 0), z = astZone(b.cx, b.cy), r = seeded(1 + Math.floor(astRnd(b.cx, b.cy, 50) * 1e6)), col = z === 'cavern' ? (astRnd(b.cx, b.cy, 6) < 0.6 ? cv : cc) : south ? cc : cv, C = col === cv ? NEON.violet : NEON.cyan;
     if (b.kind === 'H' && !astRig(b.cx, b.cy)) continue;
     if (b.cover === 'boulder' || (b.cover === 'bench' && z === 'cavern')) { rocks.push([astBoulder(b), I]); }
-    else if (b.cover === 'tank' && z === 'cavern') {   // seven crystals side by side fill the round block
-      for (let i = 0; i < 7; i++) { const a = i * Math.PI / 3 + 0.3, d = i ? 0.74 : 0, h = i ? 1.35 + 0.55 * r() : 1.93; col.push([astShard(i), astAt(cx + Math.cos(a) * d, b.miny - 0.1, cz + Math.sin(a) * d, 0.46, h, 0.46, V3(Math.cos(a) * d * 0.04, 1, Math.sin(a) * d * 0.04).normalize(), r() * 6)]); } lamp(cx, b.miny + 1.3, cz, C, 6, 14); }
+    else if (b.cover === 'tank' && z === 'cavern') {   // seven crystals side by side; shots go through the gaps between their tips (Eliot, 2026-12-26: there was an invisible wall), people don't
+      b.parts = [];
+      for (let i = 0; i < 7; i++) { const a = i * Math.PI / 3 + 0.3, d = i ? 0.74 : 0, h = i ? 1.35 + 0.55 * r() : 1.93; const at = astAt(cx + Math.cos(a) * d, b.miny - 0.1, cz + Math.sin(a) * d, 0.46, h, 0.46, V3(Math.cos(a) * d * 0.04, 1, Math.sin(a) * d * 0.04).normalize(), r() * 6); col.push([astShard(i), at]); b.parts.push(astPlanes(astShard(i), at)); } lamp(cx, b.miny + 1.3, cz, C, 6, 14); }
     else if (b.cover === 'tank') tanks.push([cx, b.miny + 0.95, cz, 1, 1, 1, 0]);
     else if (b.cover === 'cart') carts.push(b);
     else if (b.cover === 'bench') podParts(K, K, { ...b, kind: 'c', cut: b.cut }, 'space');

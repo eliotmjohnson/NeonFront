@@ -66,7 +66,7 @@ function fdMat() {
   if (fdMat.m) return fdMat.m;
   const g = modelMat(), lit = (c, k) => neonMat(c, k), glow = {}; for (const z in FD_ZONE) glow[z] = { neon: lit(FD_ZONE[z].neon, FD_ZONE[z].bright ? 1.7 : 2.6), two: lit(FD_ZONE[z].two, FD_ZONE[z].bright ? 1.5 : 2.4), lamp: lit(FD_ZONE[z].lamp.clone().lerp(new THREE.Color(1, 1, 1), 0.55), 0.55 + Math.min(1.4, FD_ZONE[z].k / 11)) };
   return fdMat.m = { ...g, glow,
-    wall: fdCoat(0xe6e9f1, 0.2, { seam: [1.5, 0] }), tall: fdCoat(0xe6e9f1, 0.2, { seam: [1.5, 1.25] }), plain: fdCoat(0xe6e9f1, 0.17), satin: fdCoat(0xb4bacb, 0.42, { seam: [0.75, 0] }), soft: fdCoat(0xc6cbd9, 0.5, { dirt: 0.5 }), under: fdCoat(0xc9cedc, 0.55, { dirt: 0.3 }),
+    wall: fdCoat(0xe6e9f1, 0.2, { seam: [1.5, 0] }), tall: fdCoat(0xe6e9f1, 0.2, { seam: [1.5, 1.25] }), plain: fdCoat(0xe6e9f1, 0.17), satin: fdCoat(0xb4bacb, 0.42, { seam: [0.75, 0] }), soft: fdCoat(0xc6cbd9, 0.5, { dirt: 0.5 }), under: fdCoat(0xc9cedc, 0.55, { dirt: 0.3, off: -2 }),
     floor: fdCoat(0xb9bfd0, 0.09, { env: 2.2, metal: 0.12,  floor: true, off: -4 }), ink: fdCoat(0x16181f, 0.3, { dirt: 0.4, off: 2 }), steel: fdCoat(0x9ea4b6, 0.28, { metal: 0.9, off: 3 }), rubber: fdCoat(0x1c1e26, 0.7, { dirt: 0.6, off: 1 }), slats: fdCoat(0x3a3f50, 0.4, { metal: 0.5, seam: [0.1, 0], off: 1 }),
     pane: layer(new THREE.MeshStandardMaterial({ color: 0x9fb2d8, metalness: 0, roughness: 0.05, transparent: true, opacity: 0.16, depthWrite: false, envMapIntensity: 1.6 }), 1),
     fluid: fdFluid(), screen: fdScreen(), print: fdPrint(), shell: fdShellMat() };

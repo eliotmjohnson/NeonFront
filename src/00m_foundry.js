@@ -11,6 +11,7 @@ function fdFill() {
   const out = [], [ox, oz] = FD_AT(), solid = (x, y) => '#H'.includes(MAP.at(x, y));
   for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) { if (!fdHall(x, y) || solid(x, y)) continue;
     const p = MAP.toWorld(x, y), dx = p.x - ox, dz = p.z - oz, far = Math.hypot(dx, dz), core = far > 3.5 && far < 5; if (!core && far < 15) continue;
+    if (core && [[Math.sign(dx), 0], [0, Math.sign(dz)]].some(([a, c]) => !solid(x + a, y + c))) continue;   // right behind a gate: filled, it left 30 cm to squeeze through, and bots got caught there
     const n = [dx / far, dz / far], R = core ? FD_R.core : FD_R.hall, sx = Math.sign(Math.round(n[0] * 1.6)), sz = Math.sign(Math.round(n[1] * 1.6));
     if (far + 1.5 * (Math.abs(n[0]) + Math.abs(n[1])) < R + 0.12) continue;
     if ([[sx, 0], [0, sz]].some(([a, c]) => (a || c) && !solid(x + a, y + c) && Math.hypot(x + a - FD_R.x, y + c - FD_R.y) > Math.hypot(x - FD_R.x, y - FD_R.y) && !fdHall(x + a, y + c))) continue;

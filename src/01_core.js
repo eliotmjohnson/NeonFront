@@ -430,6 +430,12 @@ setMapData(MAP_ID);
 
 // Ray vs world. Returns distance to the first solid hit (blocks or deck), or Infinity.
 // (Written out axis by axis on purpose: it runs hundreds of times a frame, and lists made per block cost phones a third of the bots' time.)
+// b.parts: what stops a shot (and a look) in this block instead of its whole shape, as a list of convex pieces, each a list of planes: a cluster of crystals has gaps between its tips.
+function rayParts(b, ox, oy, oz, dx, dy, dz, from, best) {
+  let hit = Infinity;
+  for (const P of b.parts) { let t0 = from, t1 = Math.min(best, hit); for (const q of P) { const c = q[0] * dx + q[1] * dy + q[2] * dz, e = q[3] - q[0] * ox - q[1] * oy - q[2] * oz; if (Math.abs(c) < 1e-9) { if (e < 0) { t0 = Infinity; break; } } else if (c < 0) t0 = Math.max(t0, e / c); else t1 = Math.min(t1, e / c); if (t0 > t1) break; } if (t0 <= t1) hit = t0; }
+  return hit;
+}
 function rayWorld(o, d, maxDist = 300) {
   const ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z, px = Math.abs(dx) < 1e-9, py = Math.abs(dy) < 1e-9, pz = Math.abs(dz) < 1e-9;
   let best = maxDist;
@@ -441,6 +447,7 @@ function rayWorld(o, d, maxDist = 300) {
     else { u = (b.minz - oz) / dz; v = (b.maxz - oz) / dz; if (u > v) { const w = u; u = v; v = w; } if (u > t0) t0 = u; if (v < t1) t1 = v; if (t0 > t1) continue; }
     if (py) { if (oy < b.miny || oy > b.maxy) continue; }
     else { u = (b.miny - oy) / dy; v = (b.maxy - oy) / dy; if (u > v) { const w = u; u = v; v = w; } if (u > t0) t0 = u; if (v < t1) t1 = v; if (t0 > t1) continue; }
+    if (b.parts) { const h = rayParts(b, ox, oy, oz, dx, dy, dz, t0, t1); if (h < best) best = h; continue; }
     if (b.cut) for (const q of b.cut) { const c = q[0] * dx + q[1] * dy + q[2] * dz, e = q[3] - q[0] * ox - q[1] * oy - q[2] * oz; if (Math.abs(c) < 1e-9) { if (e < 0) { t0 = Infinity; break; } } else if (c < 0) t0 = Math.max(t0, e / c); else t1 = Math.min(t1, e / c); }
     if (t0 <= t1 && t0 < best) best = t0;
   }
@@ -493,6 +500,7 @@ function hitNormal(o, d, t) {
   for (const b of BLOCKS) {
     const mn = [b.minx, b.miny, b.minz], mx = [b.maxx, b.maxy, b.maxz];
     if ([0, 1, 2].some(i => p[i] < mn[i] - 0.01 || p[i] > mx[i] + 0.01)) continue;
+    if (b.parts) { for (const P of b.parts) { if (P.some(q => q[0] * p[0] + q[1] * p[1] + q[2] * p[2] - q[3] > 0.01)) continue; for (const q of P) { if (q[0] * D[0] + q[1] * D[1] + q[2] * D[2] > -1e-6) continue; const off = Math.abs(q[0] * p[0] + q[1] * p[1] + q[2] * p[2] - q[3]); if (off < bd) { bd = off; best = q; } } } continue; }
     for (let i = 0; i < 3; i++) if (Math.abs(D[i]) > 1e-6) { const off = Math.abs(p[i] - (D[i] > 0 ? mn[i] : mx[i])); if (off < bd) { bd = off; best = [i, -Math.sign(D[i])]; } }
     if (b.cut) for (const q of b.cut) { if (q[0] * D[0] + q[1] * D[1] + q[2] * D[2] > -1e-6) continue; const off = Math.abs(q[0] * p[0] + q[1] * p[1] + q[2] * p[2] - q[3]); if (off < bd) { bd = off; best = q; } }
   }

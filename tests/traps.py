@@ -23,7 +23,7 @@ async def main():
         async def one(m,k):
             pg=await b.new_page(); pg.on('pageerror',lambda e:print('ERR',m,e)); await pg.goto(f'http://localhost:{PORT}/{PAGE}#map={m}&mode=hp'); await ready(pg); n=await pg.evaluate(f'__init({k},{PARTS})')
             while not await pg.evaluate('__step(3000)'):
-                if time.time()-t0>80: break
+                if time.time()-t0>int(os.environ.get('NF_SECS',80)): break   # NF_SECS=300 on a slow machine
             info[m,k]=(await pg.evaluate('__k'),n); res[m]+=await pg.evaluate('__bad'); await pg.close()
         await asyncio.gather(*(one(m,k) for m in maps for k in range(PARTS))); await b.close()
     for m in maps:

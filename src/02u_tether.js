@@ -8,7 +8,7 @@ GLOSS.tether = 0.7; GRADES.tether = { ...GRADES.skydock }; CORNERS.tether = { H:
 function tetherMat() {
   return tetherMat.m ||= (() => {
     const own = (color, metalness, roughness, scan) => giLit(worn(new THREE.MeshStandardMaterial({ color, metalness, roughness }), { scan }), { world: true }), still = (color, metalness, roughness) => giLit(new THREE.MeshStandardMaterial({ color, metalness, roughness, normalMap: MODEL_MAPS.s_steel_n, normalScale: new THREE.Vector2(0.4, 0.4) }), { off: 0.2 });
-    return { con: own(0x6c6b84, 0, 0.82, 'floor'), plate: layer(own(0x4d5376, 0.55, 0.5, 'steel'), 2), pale: layer(own(0x8a8da8, 0.6, 0.42, 'steel'), 4), dark: layer(own(0x23242f, 0.5, 0.55, 'steel'), 3), warn: own(0xb0641e, 0.3, 0.55, 'steel'),
+    return { con: own(0x6c6b84, 0, 0.82, 'floor'), plate: layer(own(0x4d5376, 0.55, 0.5, 'steel'), 2), pale: layer(own(0x8a8da8, 0.6, 0.42, 'steel'), 5.3), dark: layer(own(0x23242f, 0.5, 0.55, 'steel'), 4), warn: own(0xb0641e, 0.3, 0.55, 'steel'),
       box: [0, 1, 2, 3, 4].map(i => giLit(worn(new THREE.MeshStandardMaterial({ ...SURF.cover, metalness: 1, roughness: 1 }), { paint: 'tether' + i }), { world: true })),
       far: own(0x555b80, 0.5, 0.52, 'steel'), farDark: own(0x2a2b38, 0.5, 0.58, 'steel'), farPale: own(0x8f92ac, 0.65, 0.42, 'steel'), farWarn: own(0xb5641c, 0.3, 0.55, 'steel'), car: still(0x4a4f6c, 0.6, 0.45), carPale: still(0x8d90a8, 0.7, 0.4), coil: still(0x34343f, 0.35, 0.6), rope: still(0x565a70, 0.7, 0.45),
       cyan: neonMat(NEON.cyan, 3.2), violet: neonMat(NEON.violet, 4), pink: neonMat(NEON.red, 2.6), amber: neonMat(NEON.orange, 3), lamp: neonMat(new THREE.Color(0.86, 0.84, 1), 4.2), office: neonMat(new THREE.Color(1, 0.62, 0.42), 1.5), officeB: neonMat(new THREE.Color(0.35, 0.75, 1), 1.2) };
