@@ -271,13 +271,13 @@ function roofTops() {
   for (const o of world.mapRoot.children) {
     if (!o.isMesh || o.userData.model !== 'base') continue; const g = o.geometry, p = g.attributes.position, ix = g.index, n = ix ? ix.count : p.count; g.computeBoundingBox();
     for (let k = 0, K = o.isInstancedMesh ? o.count : 1; k < K; k++) {
-      o.updateMatrix(); m.copy(o.matrix); if (o.isInstancedMesh) { const t = new THREE.Matrix4(); o.getMatrixAt(k, t); m.multiply(t); } box.copy(g.boundingBox).applyMatrix4(m); if (box.max.y < low + 0.03 || box.min.y > high + 2.2) continue;
+      o.updateMatrix(); m.copy(o.matrix); if (o.isInstancedMesh) { const t = new THREE.Matrix4(); o.getMatrixAt(k, t); m.multiply(t); } box.copy(g.boundingBox).applyMatrix4(m); if (box.max.y < low + 0.03 || box.min.y > high + 12) continue;
       for (let t = 0; t < n; t += 3) {
         for (let c = 0; c < 3; c++) { v.fromBufferAttribute(p, ix ? ix.getX(t + c) : t + c).applyMatrix4(m); P[c * 3] = v.x * s + ox - 0.5; P[c * 3 + 1] = v.y; P[c * 3 + 2] = v.z * s + oz - 0.5; }
         if (Math.max(P[1], P[4], P[7]) < low + 0.03) continue;
         const ax = P[3] - P[0], az = P[5] - P[2], bx = P[6] - P[0], bz = P[8] - P[2], det = ax * bz - az * bx; if (Math.abs(det) < 1e-6) continue;
         for (let j = Math.max(0, Math.ceil(Math.min(P[2], P[5], P[8]))), J = Math.min(D - 1, Math.floor(Math.max(P[2], P[5], P[8]))); j <= J; j++) for (let i = Math.max(0, Math.ceil(Math.min(P[0], P[3], P[6]))), I = Math.min(W - 1, Math.floor(Math.max(P[0], P[3], P[6]))); i <= I; i++) {
-          const x = i - P[0], z = j - P[2], f = (x * bz - z * bx) / det, h = (z * ax - x * az) / det; if (f < -1e-4 || h < -1e-4 || f + h > 1.0001) continue; const y = P[1] + f * (P[4] - P[1]) + h * (P[7] - P[1]), q = j * W + i; if (y > base[q] + 0.03 && y < base[q] + 2.2 && y > H[q]) H[q] = y; }
+          const x = i - P[0], z = j - P[2], f = (x * bz - z * bx) / det, h = (z * ax - x * az) / det; if (f < -1e-4 || h < -1e-4 || f + h > 1.0001) continue; const y = P[1] + f * (P[4] - P[1]) + h * (P[7] - P[1]), q = j * W + i; if (y > base[q] + 0.03 && y < base[q] + 12 && y > H[q]) H[q] = y; }
       }
     }
   }

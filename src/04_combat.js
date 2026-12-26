@@ -323,20 +323,20 @@ class OrbitalStrike {
   constructor(caller, target) {
     this.caller = caller; this.team = caller.team; this.target = target.clone(); this.age = 0; this.fired = 0; this.next = caller.team === player.team ? 1.8 : 2.8; this.done = false;
     this.hostile = caller.team !== player.team; this.leadTime = this.next;
-    this.marker = new THREE.Mesh(markerGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1, 0.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.marker = new THREE.Mesh(markerGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 1, 0.2), transparent: true, blending: BRIGHTMAP.on ? THREE.NormalBlending : THREE.AdditiveBlending, depthWrite: false }));
     this.marker.scale.set(1, 240, 1); this.marker.position.set(target.x, target.y + 120, target.z); scene.add(this.marker);
     // Wide-area barrage: 18 lances over a 15 m radius, each with a 5.5 m blast.
     this.radius = 15; this.lances = 20; this.blast = 7; this.gap = 0.15;
     this.dangerRadius = this.radius + this.blast;
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(this.radius - 0.35, this.radius, 96), new THREE.MeshBasicMaterial({ color: this.hostile ? new THREE.Color(4, 0.25, 0.3) : new THREE.Color(3, 0.8, 0.15), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(this.radius - 0.35, this.radius, 96), new THREE.MeshBasicMaterial({ color: BRIGHTMAP.on ? (this.hostile ? new THREE.Color(1.1, 0.02, 0.05) : new THREE.Color(1.2, 0.35, 0.02)) : this.hostile ? new THREE.Color(4, 0.25, 0.3) : new THREE.Color(3, 0.8, 0.15), transparent: true, opacity: 0.9, blending: BRIGHTMAP.on ? THREE.NormalBlending : THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2; this.ring.position.set(target.x, target.y + 0.06, target.z); scene.add(this.ring);
     playAt('orbital', target, 1, 1, 200, { threat: this.hostile });
   }
   update(dt) {
     this.age += dt;
     const pulse = 0.5 + 0.5 * Math.sin(this.age * 25);
-    this.marker.material.color.setRGB(1, 0.25, 0.05).multiplyScalar(2 + 5 * pulse);
-    this.ring.material.opacity = 0.45 + 0.45 * pulse; this.ring.scale.setScalar(this.age < 0.4 ? this.age / 0.4 : 1);
+    this.marker.material.color.setRGB(1, 0.25, 0.05).multiplyScalar(BRIGHTMAP.on ? 1.2 : 2 + 5 * pulse);
+    this.ring.material.opacity = (BRIGHTMAP.on ? 0.7 : 0.45) + (BRIGHTMAP.on ? 0.3 : 0.45) * pulse; this.ring.scale.setScalar(this.age < 0.4 ? this.age / 0.4 : 1);
     if (this.fired < this.lances && this.age >= this.next) { this.lance(); this.next = this.age + this.gap; }
     if (this.fired >= this.lances) { this.marker.visible = false; this.ring.visible = false; if (this.age > 1.8 + this.lances * this.gap + 0.6) { this.done = true; scene.remove(this.marker); scene.remove(this.ring); } }
   }

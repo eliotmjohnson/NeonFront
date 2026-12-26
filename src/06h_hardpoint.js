@@ -36,7 +36,7 @@ function buildHills() {
     const center = min.clone().add(max).multiplyScalar(0.5); center.y = cells.length ? cells.reduce((q, c) => Math.min(q, c.y), 1e9) : 0; const w = max.x - min.x, d = max.z - min.z;
     // Visual: faint floor and a glowing line round it, in one colour that the state sets. Nothing stands up: the light walls it had hid enemies (Eliot, 2026-12-26).
     const grp = new THREE.Group(); grp.visible = false;
-    const floorMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    const floorMat = solidMat(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.1, depthWrite: false, fog: false }));
     const edgeMat = new THREE.MeshBasicMaterial({ fog: false, transparent: true, opacity: 0.85 });
     // Drawn 0.25 m inside the hill's edge: hill edges sit on cell boundaries, exactly where wall and cover faces
     // are, and coplanar surfaces z-fight (that was the flicker). Polygon offset keeps the floor off the deck too.
@@ -105,7 +105,8 @@ function hpVisuals(T) {
     if (hill === h) {
       col = HP.contested ? '#ff8a2a' : HP.owner === viewTeam() ? '#22d3ff' : HP.owner >= 0 ? '#ff3b4e' : '#f4f6ff';   // nobody on it: white (contested is orange)
       line = 0.85; floor = 0.1;
-    } else { col = '#8a96bd'; line = 0.6 + 0.25 * Math.sin(T * 2); floor = 0.03; }   // next / locked hill: dim, pulsing slate
+    } else { col = '#8a96bd'; line = 0.6 + 0.25 * Math.sin(T * 2); floor = 0.03; }
+    if (BRIGHTMAP.on) { floor *= 3; if (hill === h && HP.owner < 0 && !HP.contested) col = '#3b3f63'; else if (hill !== h) col = '#6d76a0'; }   // white on white can't be seen: dark slate there   // next / locked hill: dim, pulsing slate
     hill.floorMat.color.set(col); hill.edgeMat.color.set(col);
     hill.edgeMat.opacity = line; hill.floorMat.opacity = floor;
   }

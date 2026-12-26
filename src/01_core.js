@@ -348,6 +348,7 @@ const SLOPE = 0.32;   // how much is cut off the top edges of a sloped case (m)
 // so every path through the grid stays open. b.sloped: only cut higher up (for feet it's still the whole box). b.pod: cover drawn from its outline.
 // Every map gets this. Its style follows from the kind of map: dock (rounded, industrial), office (smooth round columns), space (angular hull plates).
 const mapStyle = (d = MAP_DEF) => d.theme || (d.space ? 'space' : d.indoor ? 'office' : 'dock');
+const ROUND = { old: false };   // old: the coarser curves from before, to compare
 const CORNERS = {   // [R, n] by kind of block; end: a wall that ends here
   dock: { H: [1.5, 4], P: [1.1, 3], '#': [0.9, 1], end: [1.3, 4] },
   office: { H: [1.4, 5], P: [1.1, 4], '#': [1.2, 5], end: [1.4, 6], m: [1.2, 5], mm: [0.9, 4], c: [0.7, 4] },
@@ -361,7 +362,9 @@ const cornerPts = (b, c) => { const cx = (c.sx > 0 ? b.maxx : b.minx) - c.sx * c
 function shapeBlocks() {
   NEAR_BLOCKS.clear(); BLOCK_AT.clear(); for (const b of BLOCKS) BLOCK_AT.set(b.cy * MAP.w + b.cx, b);
   const style = mapStyle(), Q = MAP_DEF.corners || CORNERS[style] || CORNERS.dock, open = (x, y) => !'#WHP'.includes(MAP.at(x, y));
+  // Corners that are round (3 steps or more) are made of 8, so the curve looks smooth. One or two steps are meant to be edges (ship armour, rock): they stay (Eliot, 2026-12-26).
   const cutCorners = (b, [R, n], ok) => {
+    if (n > 2 && !ROUND.old) n = Math.max(n, 8);
     b.corners = []; for (const sx of [1, -1]) for (const sz of [1, -1]) if (ok(sx, sz)) b.corners.push({ sx, sz, R, n });
     if (!b.corners.length) { b.corners = null; return; }
     b.cut = b.corners.flatMap(c => { const v = cornerPts(b, c); return v.slice(1).map((q, i) => { const a = (i + 0.5) / c.n * Math.PI / 2, nx = c.sx * Math.cos(a), nz = c.sz * Math.sin(a); return [nx, 0, nz, nx * q[0] + nz * q[1]]; }); });

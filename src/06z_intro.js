@@ -36,7 +36,7 @@ function rebuildBarriers() {
   barriers = [0, 1].map(team => {
   const grp = new THREE.Group(), tex = barrierTex();
   const mat = new THREE.MeshBasicMaterial({ map: tex, color: TEAM_COLOR[team].clone().multiplyScalar(0.85), transparent: true, opacity: 0.3,
-    side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    side: THREE.DoubleSide, depthWrite: false, blending: BRIGHTMAP.on ? THREE.NormalBlending : THREE.AdditiveBlending, fog: false });
   const edgeMat = neonMat(TEAM_COLOR[team], 2);
   // Skydock: front wall along gy=25 from gx 5..11, side wall along gx=5 from gy 25..27 (mirrored for Syndicate).
   const own = team === 1 ? MAP_DEF.enemy : null, walls = (own ? own.pen : MAP_DEF.pen).map(([a1, b1, a2, b2]) => [gridToWorld(a1, b1), gridToWorld(a2, b2)]);

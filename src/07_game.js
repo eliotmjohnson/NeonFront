@@ -322,7 +322,7 @@ const hud = {
       if (hs < 0.3) {
         const a = 1 - hs / 0.3, col = cp.hitKill ? `rgba(255,59,78,${a})` : cp.hitHead ? `rgba(255,200,61,${a})` : `rgba(255,255,255,${a})`;
         const i0 = 7, i1 = cp.hitKill ? 19 : 15; g.strokeStyle = col; g.lineWidth = cp.hitKill ? 3 : 2;
-        for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { g.beginPath(); g.moveTo(cx + sx * i0, cy + sy * i0); g.lineTo(cx + sx * i1, cy + sy * i1); g.stroke(); }
+        for (const under of BRIGHTMAP.on ? [1, 0] : [0]) for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { g.strokeStyle = under ? `rgba(0,0,0,${a * 0.6})` : col; g.lineWidth = (cp.hitKill ? 3 : 2) + under * 2; g.beginPath(); g.moveTo(cx + sx * i0, cy + sy * i0); g.lineTo(cx + sx * i1, cy + sy * i1); g.stroke(); }   // a dark edge on a white map
       }
       // Damage direction + grenade warnings
       for (const di of cp.dmgInd) {

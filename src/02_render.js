@@ -600,23 +600,28 @@ function buildSky() {
 // =====================================================================  effects pools
 const FX = { tracers: [], sprites: [], spi: 0, tri: 0 };
 // A sprite fades out where it touches the surface it came from (floor or wall), so there's no hard cut line. plane: that surface, as a uniform.
-function softFoot(mat, plane) {
+function softFoot(mat, plane, dense = { value: 0 }) {   // dense: 1 = a fuller glow, for a bright white map, whose glare drowns anything half see-through
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uPlane = plane;
+    sh.uniforms.uPlane = plane; sh.uniforms.uDense = dense;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvWP = (inverse(viewMatrix) * mvPosition).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform vec4 uPlane;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= smoothstep(0.0, 0.3, dot(uPlane.xyz, vWP) + uPlane.w);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform vec4 uPlane; uniform float uDense;').replace('#include <map_fragment>', '#include <map_fragment>\nif (uDense > 0.5) diffuseColor.a = 1.0 - pow(1.0 - min(1.0, diffuseColor.a), 3.0);\ndiffuseColor.a *= smoothstep(0.0, 0.3, dot(uPlane.xyz, vWP) + uPlane.w);');
   };
   mat.customProgramCacheKey = () => 'softfoot';
 }
+// On a bright white map light added to light can't be seen, so there (LOOKS.<map>.solid) tracers, sparks and markers are drawn as solid, strong colour instead.
+const BRIGHTMAP = { on: false, u: { value: 0 }, mats: [] };
+const solidMat = m => { BRIGHTMAP.mats.push(m); m.blending = BRIGHTMAP.on ? THREE.NormalBlending : THREE.AdditiveBlending; return m; };
+function setSolid(on) { BRIGHTMAP.on = on; BRIGHTMAP.u.value = on ? 1 : 0; for (const m of BRIGHTMAP.mats) m.blending = on ? THREE.NormalBlending : THREE.AdditiveBlending; }
+const solidCol = (c, k) => { const m = Math.max(c.r, c.g, c.b, 1e-4), l = Math.min(c.r, c.g, c.b) * 0.7; return c.setRGB((c.r - l) / (m - l) * k, (c.g - l) / (m - l) * k, (c.b - l) / (m - l) * k); };   // purer and no brighter than k
 const tracerGeo = new THREE.BoxGeometry(1, 1, 1);
 for (let i = 0; i < 64; i++) {
-  const m = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const m = new THREE.Mesh(tracerGeo, solidMat(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false })));
   m.visible = false; m.frustumCulled = false; scene.add(m);
   FX.tracers.push({ mesh: m, t: 0, life: 0.07, w: 0.02, col: new THREE.Color() });
 }
 for (let i = 0; i < 64; i++) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.glow, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-  const plane = { value: new THREE.Vector4(0, 1, 0, 1e4) }; softFoot(s.material, plane); s.visible = false; scene.add(s);
+  const s = new THREE.Sprite(solidMat(new THREE.SpriteMaterial({ map: TEX.glow, color: 0xffffff, depthWrite: false, transparent: true })));
+  const plane = { value: new THREE.Vector4(0, 1, 0, 1e4) }; softFoot(s.material, plane, BRIGHTMAP.u); s.visible = false; scene.add(s);
   FX.sprites.push({ s, plane: plane.value, t: 0, life: 0.15, size: 1, col: new THREE.Color() });
 }
 // Smoke and dust: soft grey, fading as it spreads. Thin on purpose: it must never hide anyone.
@@ -639,7 +644,7 @@ const sparkGeo = new THREE.InstancedBufferGeometry(), sparkPos = new Float32Arra
 { const q = new THREE.PlaneGeometry(1, 1); sparkGeo.index = q.index; sparkGeo.setAttribute('position', q.attributes.position); }
 for (const [k, a] of [['aP', sparkPos], ['aV', sparkVel], ['aCol', sparkCol]]) sparkGeo.setAttribute(k, new THREE.InstancedBufferAttribute(a, 3).setUsage(THREE.DynamicDrawUsage));
 sparkGeo.instanceCount = SPARKS;
-const sparkPts = new THREE.Mesh(sparkGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uPix: PIX },
+const sparkPts = new THREE.Mesh(sparkGeo, solidMat(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uPix: PIX, uSolid: BRIGHTMAP.u },
   vertexShader: `attribute vec3 aP, aV, aCol; uniform float uPix; varying vec3 vC; varying vec2 vQ;
     void main() {
       vQ = position.xy * 2.0; vec4 p = viewMatrix * vec4(aP, 1.0); if (aP.y < -900.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -647,7 +652,7 @@ const sparkPts = new THREE.Mesh(sparkGeo, new THREE.ShaderMaterial({ transparent
       float w = 0.016, W = max(w, 2.8 * uPix / projectionMatrix[1][1] * -p.z); vC = aCol * (w / W);
       p.xy += a * (position.x * (W + l * 0.026) - l * 0.013) + vec2(-a.y, a.x) * position.y * W; gl_Position = projectionMatrix * p;
     }`,
-  fragmentShader: 'varying vec3 vC; varying vec2 vQ; void main() { float k = max(0.0, 1.0 - vQ.y * vQ.y) * smoothstep(-1.0, 0.7, vQ.x) * (1.0 - smoothstep(0.8, 1.0, vQ.x)); gl_FragColor = vec4(vC * k, 1.0); }' }));
+  fragmentShader: 'uniform float uSolid; varying vec3 vC; varying vec2 vQ; void main() { float k = max(0.0, 1.0 - vQ.y * vQ.y) * smoothstep(-1.0, 0.7, vQ.x) * (1.0 - smoothstep(0.8, 1.0, vQ.x)); float m = max(vC.r, max(vC.g, vC.b)); gl_FragColor = uSolid > 0.5 ? vec4(vC / max(m, 1e-3) * vec3(1.0, 0.62, 0.62), min(1.0, m * k)) : vec4(vC * k, 1.0); }' })));
 sparkPts.frustumCulled = false; scene.add(sparkPts);
 const sparks = Array.from({ length: SPARKS }, () => ({ p: V3(0, -999, 0), v: V3(), t: 1, life: 1, c: new THREE.Color() }));
 let sparkIdx = 0;
@@ -660,14 +665,14 @@ function tracer(a, b, color, width = 0.02, life = 0.06, own = null) {
   t.mesh.position.lerpVectors(a, b, 0.5);
   t.mesh.lookAt(b);
   width *= 0.8; t.mesh.scale.set(width, width, len);
-  t.col.copy(color).multiplyScalar(5);
+  t.col.copy(color); if (BRIGHTMAP.on) { solidCol(t.col, 0.55); width *= 2; } else t.col.multiplyScalar(5);
   t.mesh.material.color.copy(t.col);
   t.mesh.visible = true; t.t = 0; t.life = life; t.w = width;
 }
 function glowAt(pos, color, size = 0.6, life = 0.14, k = 4) {
   const g = FX.sprites[FX.spi++ % FX.sprites.length];
   const z = zoomK(); size *= z; k *= Math.sqrt(z);
-  g.s.position.copy(pos); g.col.copy(color).multiplyScalar(k); g.s.material.color.copy(g.col);
+  g.s.position.copy(pos); g.col.copy(color); if (BRIGHTMAP.on) solidCol(g.col, 0.8); else g.col.multiplyScalar(k); g.s.material.color.copy(g.col); g.s.material.opacity = 1;
   g.s.scale.setScalar(size); g.s.visible = true; g.t = 0; g.life = life; g.size = size; g.plane.set(0, 1, 0, 1e4); return g;
 }
 function burst(pos, color, n = 12, speed = 6, life = 0.5, out = null) {   // out: the way the surface faces, sparks fly off it
@@ -681,11 +686,12 @@ function explosionFx(pos, color, scale = 1) {
   if (typeof player !== 'undefined' && !player.dead) { const d = pos.distanceTo(player.pos); if (d < 30) padRumble(0.35, clamp(1.2 - d / 25, 0, 1), clamp(1 - d / 30, 0, 1)); }
   const fire = HOT.clone().lerp(color, 0.45);
   const foot = 0.02 - MAP.floorAt(pos.x, pos.z), big = Math.abs(pos.y + foot) < 3;   // the fireball fades into the floor it stands on
-  for (const g of [glowAt(pos, fire, 3.6 * scale, 0.2, 4), glowAt(pos, new THREE.Color(1, 0.9, 0.7), 2 * scale, 0.11, 6)]) if (big) g.plane.w = foot;
+  const G = [glowAt(pos, fire, 3.6 * scale, 0.2, 4), glowAt(pos, new THREE.Color(1, 0.9, 0.7), 2 * scale, 0.11, 6)]; if (BRIGHTMAP.on) { G[0].col.setRGB(1.3, 0.3, 0.03); G[1].col.setRGB(2.4, 1.5, 0.5); }
+  for (const g of G) { g.s.material.color.copy(g.col); if (big) g.plane.w = foot; }
   burst(pos, fire, 55 * scale, 14 * scale, 0.6);
-  _floor.set(pos.x, MAP.floorAt(pos.x, pos.z), pos.z); for (let i = 0; i < (FX_HI.value ? 9 : 6); i++) puff(V3(pos.x + rand(-0.5, 0.5) * scale, pos.y + rand(0, 0.6) * scale, pos.z + rand(-0.5, 0.5) * scale), 0.8 * scale, rand(1.8, 2.8) * scale, 0.9, 0.24, null, 0.13, _floor).lit = fire;
+  _floor.set(pos.x, MAP.floorAt(pos.x, pos.z), pos.z); for (let i = 0; i < (FX_HI.value ? 9 : 6); i++) puff(V3(pos.x + rand(-0.5, 0.5) * scale, pos.y + rand(0, 0.6) * scale, pos.z + rand(-0.5, 0.5) * scale), 0.8 * scale, rand(1.8, 2.8) * scale, 0.9, BRIGHTMAP.on ? 0.4 : 0.24, null, 0.13, _floor).lit = fire;
   blast(pos, fire, scale);
-  flash(pos, fire, 120 * scale, 0.22, 24 * scale);
+  flash(pos, fire, (BRIGHTMAP.on ? 35 : 120) * scale, 0.22, 24 * scale);
 }
 // What an explosion does to the ground: a burn, a shockwave racing out over the floor and pieces thrown up that bounce. (No Math.random: see 02_marks.js.)
 const BLAST = { rings: [], ri: 0, bits: [], bi: 0, rnd: seeded(41), o: new THREE.Object3D(), live: false };
@@ -751,14 +757,14 @@ function updateFx(dt) {
   for (const t of FX.tracers) if (t.mesh.visible) {
     t.t += dt; const a = 1 - t.t / t.life;
     if (a <= 0) { t.mesh.visible = false; continue; }
-    t.mesh.material.color.copy(t.col).multiplyScalar(a);
+    if (BRIGHTMAP.on) t.mesh.material.opacity = Math.min(1, a * 2); else { t.mesh.material.color.copy(t.col).multiplyScalar(a); t.mesh.material.opacity = 1; }
     t.mesh.scale.x = t.mesh.scale.y = t.w * (0.4 + 0.6 * a);
     if (t.own) ownTracer(t);
   }
   for (const g of FX.sprites) if (g.s.visible) {
     g.t += dt; const a = 1 - g.t / g.life;
     if (a <= 0) { g.s.visible = false; continue; }
-    g.s.material.color.copy(g.col).multiplyScalar(a);
+    if (BRIGHTMAP.on) g.s.material.opacity = a; else g.s.material.color.copy(g.col).multiplyScalar(a);
     g.s.scale.setScalar(g.size * (1 + (1 - a) * 0.8));
   }
   for (const p of SMOKE) if (p.s.visible) {
@@ -835,7 +841,7 @@ function* applyMapLook() {
   hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2];
   sun.color.set(L.sun[0]); sun.intensity = L.sun[1]; sun.position.copy(sunNow()).multiplyScalar(120); fitShadow();
   SOLDIER_K.value = L.soldier || 0; rim.intensity = L.rim; bloom.strength = L.bloom; scene.fog.density = L.fog;
-  [MAT.deck.metalness, MAT.deck.roughness] = L.deck; for (const k in BASE_METAL) MAT[k].metalness = BASE_METAL[k] * L.metal;
+  [MAT.deck.metalness, MAT.deck.roughness] = L.deck; for (const k in BASE_METAL) MAT[k].metalness = BASE_METAL[k] * L.metal; setSolid(!!L.solid);
   stripU.uStripN.value.copy(NEON.red).multiplyScalar(1.6); stripU.uStripS.value.copy(NEON.cyan).multiplyScalar(1.6); rim.visible = L.rim > 0; yield* bakeLight(); lightQuality();
   for (const o of world.skies || []) o.visible = duskSky();
 }
