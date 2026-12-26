@@ -41,7 +41,7 @@ const TEAM_CSS = ['#22d3ff', '#ff3b4e'];
 // A phone or tablet whose main input is a finger (a laptop with a touch screen isn't one, but its touches still work).
 const PHONE = matchMedia('(hover: none) and (pointer: coarse)').matches;
 const INSTALLED = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;   // opened from the Home Screen
-const settings = { map: 'skydock', mode: 'tdm', infAmmo: true, padSens: 1, padAdsSens: 1, aimAssist: true, rumble: true, sens: 1, adsSens: 1, fov: PHONE ? 90 : 100, touchSens: 1, touchAdsSens: 0.7, touchAutoAds: false, touchAimFire: true, touchSize: 1, touchSeen: 0.55, battery: true, fpsCap: '60', volume: 0.8, camMotion: 1, invert: false, quality: PHONE ? 'medium' : 'high', difficulty: 'regular', primary: 'rifle', pistol: 'sidearm' };
+const settings = { map: 'skydock', mode: 'tdm', infAmmo: true, padSens: 1, padAdsSens: 1, aimAssist: true, rumble: true, sens: 1, adsSens: 1, fov: PHONE ? 90 : 100, touchSens: 1, touchAdsSens: 0.7, touchAutoAds: false, touchAimFire: true, touchSize: 1, touchSeen: 0.55, battery: true, showFps: false, fpsCap: '60', volume: 0.8, camMotion: 1, invert: false, quality: PHONE ? 'medium' : 'high', difficulty: 'regular', primary: 'rifle', pistol: 'sidearm' };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('neonfront.settings') || '{}')); } catch (e) { /* storage blocked */ }
 if (!['recruit', 'regular', 'veteran', 'master', 'varied'].includes(settings.difficulty)) settings.difficulty = 'regular';   // the old Trained tier is gone
 delete settings.learn; delete settings.saver; delete settings.fast60; if (settings.fpsCap !== 'off') settings.fpsCap = '60';

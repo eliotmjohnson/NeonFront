@@ -479,6 +479,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - Jump while crouched or prone only stands you up; the next press jumps. Out of a slide it still jumps (slide cancels).
 - Match end on a controller: the bottom bar is a normal menu (`navItems` with state `play` and `game.over`), left / right and A, X = main menu. The first 0.6 s ignores presses, because A is also crouch. `tests/endpad.py`.
 
+- **Show FPS** (Eliot, 2026-12-25; all platforms, off by default): `countFps`, just "60 FPS" in the bottom left corner during a match; counts pictures really drawn. `tests/showfps.py` (in the suite).
 - Field of view is the angle across, whatever the window's height (`viewAspect`, `vfov`; the first-person gun follows): a lower window only trims top and bottom. Phones keep the old 16:9 rule.
 - Desktop match display, top to bottom without touching: score, Hardpoint box, recon line, announcement (same order as on phones). In settings, the last item scrolls the page to its very end (`setNavFocus`), and every menu goes round the ends, held or not (Eliot; `navMove`).
 - Spire's intro camera glides along the open south hall (`crane`); it used to start in a hanging lamp and go through a pillar. Look at the frames after moving it.

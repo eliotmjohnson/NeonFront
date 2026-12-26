@@ -877,6 +877,14 @@ function deskStep(ts) {   // milliseconds between pictures; 0 = every one
 }
 // The menu's live map belongs in the space above the strip: frame it for that box, not for the whole screen it is drawn on.
 let menuBox = 0;
+// Show FPS: pictures really drawn, over the last half second.
+const fpsNow = { n: 0, t: 0 };
+function countFps() {
+  const on = settings.showFps && game.state === 'play', t = performance.now(); hud.show('fps', on);
+  if (!on) { fpsNow.t = 0; return; }
+  if (!fpsNow.t) { fpsNow.t = t; fpsNow.n = 0; return; }
+  fpsNow.n++; if (t - fpsNow.t >= 500) { hud.set('fps', `${Math.round(fpsNow.n * 1000 / (t - fpsNow.t))} FPS`); fpsNow.t = t; fpsNow.n = 0; }
+}
 function menuView() {
   const w = innerWidth, h = innerHeight, top = game.state === 'menu' ? document.querySelector('.strip').getBoundingClientRect().top : 0;
   const box = PHONE && top > 90 && top < h * 0.7 ? Math.round(top) : 0;
@@ -954,7 +962,7 @@ function frame(ts) {
   hud.update(); specHud();
   input.pressed.clear(); input.mdx = input.mdy = 0;
   if (PHONE) { cullProps(); if (settings.quality !== 'low' && !(game.state === 'play' && !phone60())) phoneShadows(); else renderer.shadowMap.autoUpdate = true; }
-  composer.render();
+  composer.render(); countFps();
   requestAnimationFrame(frame);
 }
 

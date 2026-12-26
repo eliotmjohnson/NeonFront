@@ -127,6 +127,7 @@ body.spectating #streak,body.spectating #reward,body.spectating #prog,body.spect
 #hpbox .hpbar{grid-column:1/-1;height:3px;background:#ffffff1a}#hpbox .hpbar i{display:block;height:100%;background:currentColor;width:100%}
 #hpbox.locked{color:#c9d2e6}
 #medal{left:50%;top:calc(50% + 50px);transform:translateX(-50%);font-size:30px;font-weight:700;color:var(--amber);white-space:nowrap}
+#fps{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:2px;font-size:11px;line-height:11px;font-weight:600;color:#fff;opacity:.75;text-shadow:0 1px 2px #000;pointer-events:none;font-variant-numeric:tabular-nums}
 #zonevig{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 0 6px #ff2a3a,inset 0 0 160px 60px rgba(255,30,50,.55);animation:zpulse .5s ease-in-out infinite alternate}
 @keyframes zpulse{from{opacity:.45}to{opacity:1}}
 #zonewarn{position:fixed;left:50%;top:30%;transform:translateX(-50%);text-align:center;pointer-events:none;text-shadow:0 0 12px #000,0 0 24px #ff1e32}
@@ -191,6 +192,7 @@ body.intro #hud,body.intro #overlay{display:none}
   <div id="medal" class="hp"></div>
   <div id="killpop" class="hp"><div class="a"></div><div class="b"></div><div class="c"></div></div>
   <div id="announce" class="hp"></div>
+  <div id="fps" class="hidden"></div>
   <div id="zonevig" class="hidden"></div>
   <div id="zonewarn" class="hidden"><div class="zt">⚠ ORBITAL STRIKE ⚠</div><div class="zs" id="zsub">GET OUT OF THE ZONE</div><div id="zarrow">▲</div><div class="zd" id="zdist"></div></div>
   <div id="toast" class="hp"></div>
@@ -371,6 +373,7 @@ body.intro #hud,body.intro #overlay{display:none}
     <label><span>Graphics<small>Go lower if the game stutters</small></span><select data-setting="quality"><option value="ultra">Ultra</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
     <label><span>Frame limit<small>60 keeps the computer cooler and quieter. Unlimited goes as fast as your screen</small></span><select data-setting="fpsCap"><option value="60">60</option><option value="off">Unlimited</option></select></label>
     <label class="chk"><span>Battery saver<small>A steady 30 frames a second: cooler and longer lasting. Off: up to 60, best with Graphics on Low</small></span><input data-setting="battery" type="checkbox"></label>
+    <label class="chk"><span>Show FPS<small>Frames a second, small in the bottom left corner during a match</small></span><input data-setting="showFps" type="checkbox"></label>
     <label><span>Field of view<small>Higher shows more at the sides, but everything looks smaller</small></span><b class="val" data-for="fov"></b><input data-setting="fov" type="range" min="80" max="120" step="1"></label>
     <label><span>Camera motion<small>Head bob, tilt and shake. Set to 0% if it makes you queasy</small></span><b class="val" data-for="camMotion"></b><input data-setting="camMotion" type="range" min="0" max="1.5" step="0.05"></label>
     <h3>Sound</h3>
