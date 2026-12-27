@@ -4,15 +4,19 @@
 const LH_PALM = V3(0.1, 1, 0.15), LH_FING = V3(0.72, 0.05, -0.7);
 const handBasis = (palm, fing) => { const y = palm.clone().normalize().negate(), z = fing.clone().addScaledVector(y, -fing.dot(y)).normalize().negate(); return new THREE.Matrix4().makeBasis(V3().crossVectors(y, z), y, z); };
 function handTurn(palm, fing) { const e = new THREE.Euler().setFromRotationMatrix(handBasis(palm, fing).multiply(handBasis(LH_PALM, LH_FING).invert())); return [e.x, e.y, e.z].map(THREE.MathUtils.radToDeg); }
+// Your gauntlets carry your team's paint: each piece keeps how it is built, Syndicate's red ones are made when first needed.
+const HAND_PARTS = []; let handTeam = 0;
+const handMesh = make => { const m = new THREE.Mesh(make(armorTints(0)), ARMOR_FP); HAND_PARTS.push({ m, make, geo: [m.geometry] }); return m; };
+function paintHands(team) { if (team === handTeam) return; handTeam = team; for (const p of HAND_PARTS) p.m.geometry = p.geo[team] ||= p.make(armorTints(team)); }
 {
-  const C = armorTints(0), side = { l: -1, r: 1 };
+  const side = { l: -1, r: 1 };
   // contact: the spot in the palm (metres from the wrist: right, up, back) that touches the gun at `at`.
   const fit = (hand, s, palm, fing, contact, at, curl, o) => {
-    const b = new GunBuilder(); b.frame = handBasis(palm, fing); gauntlet(b, ARMOR_FP, C, side[s], curl, o); const m = new THREE.Mesh(b.merged(), ARMOR_FP);
+    const m = handMesh(C => { const b = new GunBuilder(); b.frame = handBasis(palm, fing); gauntlet(b, ARMOR_FP, C, side[s], curl, o); return b.merged(); });
     m.position.copy(at).sub(contact.clone().applyMatrix4(handBasis(palm, fing))); hand.add(m); hand.userData.wrist = m.position.clone(); return m;
   };
   // Forearm from the wrist (at 0) back towards the elbow (+z).
-  const forearm = s => { const b = new GunBuilder(); b.frame = new THREE.Matrix4().makeBasis(V3(1, 0, 0), V3(0, 0, 1), V3(0, -1, 0)).setPosition(0, 0, 28.5); foreArmor(b, ARMOR_FP, C, side[s]); b.tint = C.dark; b.tube(ARMOR_FP, [0, 0, -31], [[0, 3], [2, 3.3], [30, 4.8], [48, 5.4]], 'u', 18); const m = new THREE.Mesh(b.merged(), ARMOR_FP); m.rotation.z = side[s] * 0.8; const g = new THREE.Group(); g.add(m); return g; };   // rolled so the painted plate and its light face you
+  const forearm = s => { const m = handMesh(C => { const b = new GunBuilder(); b.frame = new THREE.Matrix4().makeBasis(V3(1, 0, 0), V3(0, 0, 1), V3(0, -1, 0)).setPosition(0, 0, 28.5); foreArmor(b, ARMOR_FP, C, side[s]); b.tint = C.dark; b.tube(ARMOR_FP, [0, 0, -31], [[0, 3], [2, 3.3], [30, 4.8], [48, 5.4]], 'u', 18); return b.merged(); }); m.rotation.z = side[s] * 0.8; const g = new THREE.Group(); g.add(m); return g; };   // rolled so the painted plate and its light face you
   fit(VM.lh, 'l', LH_PALM, LH_FING, V3(0, -0.02, -0.075), V3(0, 0, 0), [0.75, 1.0, 0.7], { thumb: 0.35 });
   fit(VM.rh, 'r', V3(-1, 0, 0), V3(-0.05, 0.02, -1), V3(0, -0.018, -0.07), V3(0.014, 0.005, 0), [0.95, 1.35, 0.9], { trigger: 0.78, thumb: 0.6 });
   // With a gun in each hand the left one is the right one's mirror image.

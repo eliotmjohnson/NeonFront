@@ -214,6 +214,7 @@ body.intro #hud,body.intro #overlay{display:none}
 #result h1{margin:0;font-size:60px;line-height:1}
 #result p{margin:6px 0 0;color:#ece9e1;font-size:18px}
 #endbar{top:auto;z-index:31}
+#nextmap{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0b0716;color:#fff;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .35s,visibility 0s .35s}#nextmap.on{opacity:1;visibility:visible;transition:opacity .35s}#nextmap small{color:#b9b3cc;font-size:16px}#nextmap b{font-size:clamp(34px,6vw,64px);line-height:1.1}
 </style>
 <div id="cine" class="hidden"><i class="bar t"></i><i class="bar b"></i>
   <div id="ctitle"><span>SKYDOCK 9 · YEAR 3000</span><b id="cmode">TEAM DEATHMATCH</b><span id="climit">FIRST TO 75 · 6 V 6</span></div>
@@ -224,6 +225,7 @@ body.intro #hud,body.intro #overlay{display:none}
   <div id="count"></div><div id="countsub">HOLD FOR DEPLOYMENT</div>
 </div>
 <div id="fade"></div>
+<div id="nextmap" role="status"><small>Next match</small><b></b></div>
 <div id="result" class="hidden"><h1 id="rtitle">VICTORY</h1><p id="rsub"></p></div>
 
 <style>

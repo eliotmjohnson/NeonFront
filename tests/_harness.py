@@ -67,7 +67,7 @@ async def ready(pg, settle=300):
     for attempt in (1, 2):
         try:
             await pg.wait_for_function('window.__ready === 1', timeout=150000 if os.environ.get('NF_SOFTGL') else 30000, polling=100)
-            await pg.evaluate("document.getElementById('loading')?.classList.add('hidden')")   # it fades out over the first second
+            await pg.evaluate("window.__draw ??= [0, 0]; document.getElementById('loading')?.classList.add('hidden')")   # __draw: always Vanguard, first place (the game draws both at random); the loading screen fades out over the first second
             break
         except Exception:
             if attempt == 2: raise

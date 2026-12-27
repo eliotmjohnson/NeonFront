@@ -164,7 +164,7 @@ const MAT = {
 function lampCells() { const out = []; for (let y = 1; y < MAP.h - 1; y += 2) for (let x = 1; x < MAP.w - 1; x += 3) if (MAP.walkable(x, y)) out.push([x, y]); return out; }
 for (const [k, h] of [['deck'], ['wall', [4.4]], ['tower', [3.2, 8.82]], ['plat', [2.44]], ['cover']]) giLit(MAT[k], { world: true, floor: k === 'deck', strip: h });
 for (const k of ['fixture', 'ceiling', 'chrome']) giLit(MAT[k]);
-layer(MAT.deck, -4); layer(MAT.chrome, 2); layer(MAT.tower, 1.5); layer(MAT.plat, 1.5);
+layer(MAT.deck, -7); layer(MAT.wall, -3); layer(MAT.chrome, 2); layer(MAT.tower, 0); layer(MAT.plat, 0);   // three steps apart: two still flickered (2026-12-26)
 // How strongly glowing things light what's around them (their own brightness is GLOW: to a camera a lamp is far brighter than it looks).
 const SHINE = { strip: 32, edge: 14, seam: 3, ring: 22, pad: 1.4, banner: 1.4, lamp: 85 };
 // Surfaces that lie in the same place flicker unless one of them always wins. `layer(material, n)`: drawn as if n tiny steps nearer (below 0: further away), far too little to see.

@@ -26,6 +26,7 @@ function specVMOn() { const b = specTarget(); return !!b && !b.dead && !SPEC.thi
 function driveSpecVM(b, dt) {
   if (SV.bot !== b) { SV.bot = b; SV.lastFire = b.lastFire; SV.cur = -1; SV.wsrc = null; SV.ra = null; SV.reloading = false; SV.lastGren = b.grenades; SV.lastYaw = b.yaw; GSP.who = null; }
   // The gun it's really carrying, flashing in the bot's team colour.
+  paintHands(b.team);
   if (SV.wsrc !== b.weapon) { SV.cur = 0; SV.wsrc = b.weapon; SV.weapon = Object.assign({}, b.weapon, { tracer: b.weapon.tracer || TEAM_COLOR[b.team] }); Player.prototype.onSwitch.call(SV); }
   SV.ads = b.adsA || 0; SV.yaw = b.yaw; SV.vel.copy(b.vel); SV.onGround = b.onGround; SV.slide = gameTime < (b.slideUntil ?? -1); SV.crouch = b.stance === 'crouch'; SV.prone = b.stance === 'prone';
   // Bots' normal run is about player sprint speed, so only show the sprint pose when they're really flying and not fighting.

@@ -22,17 +22,19 @@ const game = {
     this.mode = modeId(); this.limit = MODES[this.mode].limit; this.length = MODES[this.mode].length; resetHP(); updateMapTexts();
     this.scores = [0, 0]; this.feed = []; this.rewards = []; this.recon = [-1, -1]; this.pings = []; this.intel.forEach(i => (i.t = -100));
     this.over = false; this.draw = false; this.start = gameTime; this.streak = 0; this.multi = 0; this.lastKill = -100; this.medalT = -100; this.announceT = -100;
+    // You are drawn into one of the teams, and into one of its six starting places (Eliot, 2026-12-26). In Syndicate, KRAIT makes room for you and ACE completes Vanguard. Spectate: always as Vanguard. Tests fix the draw (`window.__draw`).
+    const [side, place] = window.__draw || [this.spectate ? 0 : dice(2), dice(6)], me = this.roster[0]; me.team = player.team = side; paintHands(side);
+    this.roster[12].spare = side === 0; this.roster[11].spare = side === 1; this.place = place;
     // A fresh lobby every match: each bot gets a skill rank around the difficulty and a playstyle (names stay).
     setupLobby(this.roster);
     for (const r of this.roster) { r.k = r.a = r.d = r.s = r.streak = r.ht = 0; r.onHill = false; r.ent.dmgBy = new Map(); r.ent.pendingOrbital = false; r.respawnAt = -1; r.ent.dead = true; if (r.ent.model) r.ent.model.group.visible = false; }
     // Spectate: you sit out and the spare bot ACE plays your slot. Otherwise ACE sits out.
     for (const r of this.roster) { r.inactive = this.spectate ? !!r.player : !!r.spare; r.ent.inactive = r.inactive; }
-    // Everyone lines up in their team's corner pen for the intro and countdown (ACE first, in your spot, when spectating).
-    const slot = [0, 0];
-    const order = this.spectate ? [...this.roster.filter(r => r.spare), ...this.roster.filter(r => !r.spare)] : this.roster;
+    // Everyone lines up in their team's corner pen for the intro and countdown (ACE in your spot when spectating); whoever had your place takes the first one.
+    const slot = [0, 0], order = this.spectate ? [...this.roster.filter(r => r.spare), ...this.roster.filter(r => !r.spare)] : this.roster;
     for (const r of order) {
       if (r.inactive) { r.ent.spawn(V3(0, -200, 0), 0); r.ent.dead = true; r.ent.vel.set(0, 0, 0); if (r.ent.model) r.ent.model.group.visible = false; continue; }   // spawned once so its state is valid, then parked
-      const s = startSlot(r.team, slot[r.team]++); r.ent.spawn(s.pos.clone(), s.yaw);
+      const n = slot[r.team]++, s = startSlot(r.team, r.team !== side ? n : n === 0 ? place : n === place ? 0 : n); r.ent.spawn(s.pos.clone(), s.yaw);
     }
     $('result').classList.add('hidden');
     this.phase = 'intro'; this.phaseT = 0; this.skipT = -1; intro.begin();
@@ -141,7 +143,7 @@ const game = {
   },
   nextRewardAt() { return this.streak < 3 ? 3 : this.streak < 5 ? 5 : 0; },
   finish(draw, winner) {
-    this.over = true; this.draw = draw; this.winner = winner; this.end = gameTime;
+    this.over = true; this.draw = draw; this.winner = winner; this.end = gameTime; this.next = pickNextMap();
     play2D('kill');
     const my = viewTeam();
     $('rtitle').textContent = draw ? 'Draw' : game.spectate ? `${TEAM_NAME[winner]} won` : winner === my ? 'Match won' : 'Match lost';
@@ -154,12 +156,13 @@ const game = {
     const T = gameTime;
     if (!this.over && this.live && this.timeLeft() <= 0) { const [a, b] = this.scores; this.finish(a === b, a > b ? 0 : 1); }
     if (this.over) {
-      const left = Math.ceil(Math.max(0, 12 - (T - this.end)));
-      const rs = `${TEAM_NAME[0]} ${this.scores[0]} – ${this.scores[1]} ${TEAM_NAME[1]}`;
+      if (this.moving) return;   // on its way to the next map
+      this.next ||= pickNextMap(); const left = Math.ceil(Math.max(0, 12 - (T - this.end)));
+      const rs = `${TEAM_NAME[viewTeam()]} ${this.scores[viewTeam()]} – ${this.scores[1 - viewTeam()]} ${TEAM_NAME[1 - viewTeam()]}`;
       if ($('rsub').innerHTML !== rs) $('rsub').innerHTML = rs;
-      const nx = `Next match in ${left}`, eh = PAD.usingPad && PAD.active ? `${padGlyph('left')} ${padGlyph('right')} move &nbsp; ${KEYH('again')} select &nbsp; ${KEYH('menu')} main menu` : `${KEYH('again')} play again &nbsp; ${KEYH('loadout')} loadout &nbsp; ${KEYH('menu')} main menu`;
+      const nx = `Next match on ${MAPS[this.next].short || MAPS[this.next].name} in ${left}`, eh = PAD.usingPad && PAD.active ? `${padGlyph('left')} ${padGlyph('right')} move &nbsp; ${KEYH('again')} select &nbsp; ${KEYH('menu')} main menu` : `${KEYH('again')} play again &nbsp; ${KEYH('loadout')} loadout &nbsp; ${KEYH('menu')} main menu`;
       if ($('enext').textContent !== nx) $('enext').textContent = nx; if ($('ehint').dataset.h !== eh) { $('ehint').dataset.h = eh; $('ehint').innerHTML = eh; }
-      if (T - this.end > 12 || input.pressed.has('Enter')) { input.pressed.delete('Enter'); this.reset(); grabMouse(true); }
+      if (input.pressed.has('Enter')) { input.pressed.delete('Enter'); this.reset(); grabMouse(true); } else if (T - this.end > 12) nextMatch(this.next);
       return;
     }
     if (!this.live) return;
@@ -277,9 +280,9 @@ const hud = {
     const board = game.state === 'play' && (game.over || input.down.has('Tab'));
     this.show('board', board); this.show('boarddim', board); this.show('endbar', game.state === 'play' && game.over); this.show('score', !game.over);
     if (board) for (const team of [0, 1]) {
-      this.set(team ? 'bsh' : 'bvh', `${TEAM_NAME[team]} · ${game.scores[team]}`);
+      this.set(team !== my ? 'bsh' : 'bvh', `${TEAM_NAME[team]} · ${game.scores[team]}`);
       const rows = game.roster.filter(r => r.team === team && !r.inactive).sort((a, b) => b.s - a.s);
-      this.set(team ? 'bst' : 'bvt', `<tr><th>Callsign</th><th>Rank</th><th>K</th><th>A</th><th>D</th>${isHP() ? '<th>Time</th>' : ''}<th>Score</th></tr>` + rows.map(r => `<tr class="${r.player ? 'me' : ''}"><td>${this.esc(r.name)}</td><td>${r.ent.P ? Math.round(r.ent.P.rank * 100) : '—'}</td><td>${r.k}</td><td>${r.a || 0}</td><td>${r.d}</td>${isHP() ? `<td>${Math.floor((r.ht || 0) / 60)}:${String((r.ht || 0) % 60).padStart(2, '0')}</td>` : ''}<td>${r.s}</td></tr>`).join(''), 'html');
+      this.set(team !== my ? 'bst' : 'bvt', `<tr><th>Callsign</th><th>Rank</th><th>K</th><th>A</th><th>D</th>${isHP() ? '<th>Time</th>' : ''}<th>Score</th></tr>` + rows.map(r => `<tr class="${r.player ? 'me' : ''}"><td>${this.esc(r.name)}</td><td>${r.ent.P ? Math.round(r.ent.P.rank * 100) : '—'}</td><td>${r.k}</td><td>${r.a || 0}</td><td>${r.d}</td>${isHP() ? `<td>${Math.floor((r.ht || 0) / 60)}:${String((r.ht || 0) % 60).padStart(2, '0')}</td>` : ''}<td>${r.s}</td></tr>`).join(''), 'html');
     }
     this.draw();
   },
@@ -409,7 +412,7 @@ const hud = {
       if (r.team === p.team) {
         const a = clamp(1.25 - dist / 70, 0.45, 1);
         g.globalAlpha = a; g.font = '600 13px "Chakra Petch",sans-serif';
-        g.fillStyle = 'rgba(0,0,0,.55)'; g.fillText(r.name, sx + 1, sy - 6 + 1); g.fillStyle = TEAM_CSS[r.team]; g.fillText(r.name, sx, sy - 6);
+        g.fillStyle = 'rgba(0,0,0,.55)'; g.fillText(r.name, sx + 1, sy - 6 + 1); g.fillStyle = TEAM_CSS[0]; g.fillText(r.name, sx, sy - 6);   // on the HUD your side is always cyan
         g.beginPath(); g.moveTo(sx - 4, sy - 3); g.lineTo(sx + 4, sy - 3); g.lineTo(sx, sy + 2); g.closePath(); g.fill();
         continue;
       }
@@ -422,10 +425,10 @@ const hud = {
       const age = T - (e.tagT ?? -100); if (age > 0.45) continue;
       g.globalAlpha = age < 0.2 ? 1 : 1 - (age - 0.2) / 0.25;
       const s = 6.5;
-      g.fillStyle = TEAM_CSS[r.team]; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 1.5;
+      g.fillStyle = TEAM_CSS[1]; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 1.5;
       g.beginPath(); g.moveTo(sx, sy - 6 - s * 2); g.lineTo(sx + s, sy - 6 - s); g.lineTo(sx, sy - 6); g.lineTo(sx - s, sy - 6 - s); g.closePath(); g.stroke(); g.fill();
       g.font = '700 13px "Chakra Petch",sans-serif';
-      g.fillStyle = 'rgba(0,0,0,.6)'; g.fillText(r.name, sx + 1, sy - 6 - s * 2 - 3 + 1); g.fillStyle = TEAM_CSS[r.team]; g.fillText(r.name, sx, sy - 6 - s * 2 - 3);
+      g.fillStyle = 'rgba(0,0,0,.6)'; g.fillText(r.name, sx + 1, sy - 6 - s * 2 - 3 + 1); g.fillStyle = TEAM_CSS[1]; g.fillText(r.name, sx, sy - 6 - s * 2 - 3);
     }
     g.restore();
   },
@@ -587,7 +590,7 @@ $('quit').addEventListener('click', () => {
   if (!game.over && performance.now() - quitT > 4000) { quitT = performance.now(); $('quit').classList.add('warn'); $('quit').textContent = 'Press again to end it'; setTimeout(() => { if (performance.now() - quitT > 3900) calmQuit(); }, 4000); return; }
   calmQuit(); toMenu();
 });
-$('again').addEventListener('click', () => { if (game.over && game.state === 'play') { game.reset(); grabMouse(PAD.usingPad); } });
+$('again').addEventListener('click', () => { if (game.over && !game.moving && game.state === 'play') { game.reset(); grabMouse(PAD.usingPad); } });
 $('emenu').addEventListener('click', toMenu); $('eload').addEventListener('click', () => openLoadout());
 addEventListener('keydown', e => { if (e.code === 'KeyM' && game.state === 'play' && game.over) toMenu(); });
 // What the pause screen says about the match.
@@ -845,6 +848,20 @@ function switchMap(id) {
   settings.map = MAP_ID; saveSettings();
   saveLink();
   updateMapTexts();
+}
+// After a match (Eliot, 2026-12-26): Play again stays on this map; if the countdown runs out, the next match is on another one, drawn at random, none twice until all have been played.
+const playedMaps = new Set();
+function pickNextMap() {
+  playedMaps.add(MAP_ID); let L = Object.keys(MAPS).filter(id => !playedMaps.has(id)); if (!L.length) { playedMaps.clear(); playedMaps.add(MAP_ID); L = Object.keys(MAPS).filter(id => id !== MAP_ID); }
+  return L[dice(L.length)];
+}
+async function nextMatch(id) {   // a card with the map's name covers the picture while the map is built
+  if (game.moving) return; game.moving = true; const card = $('nextmap'); card.lastElementChild.textContent = MAPS[id].name; card.classList.add('on');
+  try {
+    await new Promise(r => setTimeout(r, 450));
+    if (game.state !== 'play' || !game.over) return;   // left for the menu, the loadout or the pause screen meanwhile
+    switchMap(id); for (const _ of warmUp()); game.reset(); grabMouse(true); wasPlay = false;   // wasPlay: the time the building took doesn't count as slow pictures
+  } finally { game.moving = false; setTimeout(() => card.classList.remove('on'), 120); }
 }
 renderer.domElement.addEventListener('click', () => { if (!TOUCH.on && game.state === 'play' && !game.over && !document.pointerLockElement) { try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } } });
 addEventListener('resize', resize);

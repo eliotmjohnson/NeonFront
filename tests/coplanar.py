@@ -1,17 +1,16 @@
 """Two surfaces in exactly the same place, facing the same way, with different colours or materials: they flicker as you move (Dreadnought's window sills, Eliot, 2026-12-25).
 Works on the triangles themselves, so it also finds them inside one merged mesh, which `twinkle.py --overlap` can't. Only places a player could see count.
-Usage: tests/coplanar.py [maps] [--plant] [--fine] [--strict] (--plant: puts one such pair in first, which must be found)."""
+Usage: tests/coplanar.py [maps] [--plant] [--fine] (--plant: puts one such pair in first, which must be found)."""
 import asyncio, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clips import page_html, ROOT
 from _harness import PAGE, PORT, serve, ready, CHROME_ARGS
 from _maps import MAPS, few
 from playwright.async_api import async_playwright
-STRICT = ['foundry']   # maps where level surfaces need 3 layer steps between them; `--strict`: all maps (still finds spots on Skydock, Undercity, Dreadnought and, most of all, Tether)
 LIMIT = 0.02   # square metres seen per place
 FINE = ['undercity']   # maps where surfaces up to 3.5 mm apart count too, and glowing signs (Eliot saw them flicker, 2026-12-25); elsewhere 0.5 mm. `--fine`: all maps
 HOOK = r"""
-window.__cop = (plant, fine, strict) => { const NEAR = fine ? 0.0035 : 0.0005;
+window.__cop = (plant, fine) => { const NEAR = fine ? 0.0035 : 0.0005;
   const planes = new Map(), v = V3(), a = V3(), b = V3(), c = V3(), n = V3(), M4 = new THREE.Matrix4(); let tris = 0;
   if (plant) { const p = MAP.toWorld(...(() => { for (let y = MAP.h >> 1; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) if (MAP.walkable(x, y)) return [x, y]; })()), q = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), g = new THREE.BufferGeometry(), P = q.attributes.position.array; g.setAttribute('position', new THREE.Float32BufferAttribute([...P, ...P], 3)); g.setAttribute('color', new THREE.Float32BufferAttribute([...P].map(() => 1).concat([...P].map(() => 0.2)), 3)); const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true })); o.position.set(p.x, MAP.floorAt(p.x, p.z) + 1, p.z); world.mapRoot.add(o); }
   world.mapRoot.updateMatrixWorld(true);
@@ -27,7 +26,7 @@ window.__cop = (plant, fine, strict) => { const NEAR = fine ? 0.0035 : 0.0005;
   const eyes = []; for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) if (MAP.walkable(x, y)) { const p = MAP.toWorld(x, y); p.y = MAP.floorAt(p.x, p.z) + 1.65; eyes.push(p); if (MAP.roofAt(p.x, p.z) > p.y + 2) { const q = p.clone(); q.y += 1.6; eyes.push(q); }   /* and at the top of a jump: lids of tall cover (Undercity's columns, 2026-12-26) */ }
   const seen = (p, n) => { const q = p.clone().addScaledVector(n, 0.02), near = eyes.map(e => [e.distanceTo(q), e]).filter(([d, e]) => d < 14 && V3().subVectors(e, q).dot(n) > 0.05).sort((x, y) => x[0] - y[0]).slice(0, 60); return near.some(([d, e]) => rayWorld(e, V3().subVectors(q, e).normalize(), d) > d - 0.08); };
   const name = q => { const m = q.m, k = Object.keys(MAT).find(k => MAT[k] === m); return (k || m.type.replace('Material', '') + '#' + (m.color ? m.color.getHexString() : '')) + (m.vertexColors ? '(' + q.col.slice(36) + ')' : ''); }, found = new Map();
-  for (const L of planes.values()) { if (L.length < 2 || L.every(q => q.col === L[0].col)) continue; const box = L.map(q => new THREE.Box3().setFromPoints(q.t)); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { { const A = L[i], B = L[j], gap = A.D0 - B.D0 + 0; if (A.col === B.col || Math.abs(gap) > NEAR) continue; const dp = A.po - B.po; if (Math.abs(gap) < 1e-5 ? Math.abs(dp) > (strict ? 2.99 : 1.01) /* one layer apart still flickered on Undercity, two on the edges of the Foundry roofs (2026-12-26) */ : (dp !== 0 && Math.sign(-dp) === Math.sign(gap))) continue; box[i].expandByScalar(0.004); if (!box[i].intersectsBox(box[j])) continue; } const s = share(L[i], L[j]); if (!s || s[0] < 0.004 || !seen(s[1], L[i].n)) continue;
+  for (const L of planes.values()) { if (L.length < 2 || L.every(q => q.col === L[0].col)) continue; const box = L.map(q => new THREE.Box3().setFromPoints(q.t)); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { { const A = L[i], B = L[j], gap = A.D0 - B.D0 + 0; if (A.col === B.col || Math.abs(gap) > NEAR) continue; const dp = A.po - B.po; if (Math.abs(gap) < 1e-5 ? Math.abs(dp) > 2.99 /* one layer apart still flickered on Undercity, two on the edges of the Foundry roofs (2026-12-26) */ : (dp !== 0 && Math.sign(-dp) === Math.sign(gap))) continue; box[i].expandByScalar(0.004); if (!box[i].intersectsBox(box[j])) continue; } const s = share(L[i], L[j]); if (!s || s[0] < 0.004 || !seen(s[1], L[i].n)) continue;
       const k = [name(L[i]), name(L[j])].sort().join(' = ') + ' gap ' + (Math.abs(L[i].D0 - L[j].D0) * 1000).toFixed(1) + 'mm layers ' + L[i].po + '/' + L[j].po + ' facing ' + L[i].n.toArray().map(q => q.toFixed(1)).join('/'), e = found.get(k) || { area: 0, n: 0, big: 0 }; e.area += s[0]; e.n++; if (s[0] > e.big) { e.big = s[0]; e.at = s[1].toArray().map(q => +q.toFixed(2)); } found.set(k, e); } }
   return { tris, list: [...found].sort((x, y) => y[1].area - x[1].area) }; };
 """
@@ -36,7 +35,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS)
         async def one(m):
-            pg = await b.new_page(viewport={'width': 960, 'height': 600}); pg.on('pageerror', lambda e: bad.append(f'{m}: {e}')); await pg.goto(f'http://localhost:{PORT}/{PAGE}#map={m}'); await ready(pg); r = await pg.evaluate(f"__cop({str(plant).lower()}, {str(m in FINE or '--fine' in sys.argv).lower()}, {str(m in STRICT or '--strict' in sys.argv).lower()})"); await pg.close()
+            pg = await b.new_page(viewport={'width': 960, 'height': 600}); pg.on('pageerror', lambda e: bad.append(f'{m}: {e}')); await pg.goto(f'http://localhost:{PORT}/{PAGE}#map={m}'); await ready(pg); r = await pg.evaluate(f"__cop({str(plant).lower()}, {str(m in FINE or '--fine' in sys.argv).lower()})"); await pg.close()
             l = [e for e in r['list'] if e[1]['area'] >= LIMIT]; print('PASS' if not l and r['tris'] > 1000 else 'FAIL', m, f"{r['tris']} triangles, {len(l)} kinds of surface in the same place"); [print(f"    {e['area']:.2f} m2 in {e['n']} spots, e.g. {e['at']}: {k}") for k, e in l[:12]]; (l or r['tris'] <= 1000) and bad.append(m)
         await few([one(m) for m in a], 4); await b.close()
     srv.terminate(); print('COPLANAR: ' + ('ALL PASS' if not bad else 'FAILED'), *bad); sys.exit(bool(bad))

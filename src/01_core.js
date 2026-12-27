@@ -34,6 +34,7 @@ function randomCone(dir, half, out = V3()) {
 
 const TEAM = { V: 0, S: 1 };
 const TEAM_NAME = ['VANGUARD', 'SYNDICATE'];
+const dice = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;   // for what is drawn once a match: Math.random is fixed in the tests that compare whole matches
 const TEAM_COLOR = [new THREE.Color(0.05, 0.78, 1.0), new THREE.Color(1.0, 0.14, 0.18)];
 const TEAM_CSS = ['#22d3ff', '#ff3b4e'];
 

@@ -25,7 +25,7 @@ MAP_FILES.foundry = {
   theme: 'foundry', ceiling: Infinity, indoor: false, laneX: 26, lopsided: true, roofH: { 1: 5.5, 2: 5.5, 3: 7, 5: 15 },
   start: { gx: [5, 3.7, 6.3, 7.5], gy: 38.6, back: [[4.3, 39.7], [5.7, 39.7]] }, pen: [[1, 37, 9, 37], [9, 37, 9, 41]],
   // Syndicate's pen, in its own place (other maps turn Vanguard's round).
-  enemy: { start: { gx: [32.6, 33.9, 31.3, 30.1], gy: 2.6, back: [[33.3, 1.5], [31.9, 1.5]] }, pen: [[29, 5, 39, 5], [29, 1, 29, 5]] },
+  enemy: { crane: [[37, 8.2, 5], [33.6, 6.2, 3.4]], start: { gx: [32.6, 33.9, 31.3, 30.1], gy: 2.6, back: [[33.3, 1.5], [31.9, 1.5]] }, pen: [[29, 5, 39, 5], [29, 1, 29, 5]] },
   crane: [[12.5, 30.6, 5.8], [8.6, 35.2, 3.6]], orbit: [84, 46],
   // The menu's walk (Eliot): off the gallery into the Cradle, round the ring, out through the Test Yard, Dispatch, the Showroom, Loading and the Paint Shop.
   tour: [[9.3, 18.6], [10.3, 19.6], [12, 21.4], [12.8, 23], [14.8, 23.6], [17.5, 24.2], [20.4, 24.7], [21.8, 23.5], [21.3, 21.6], [20.7, 19], [21.2, 16.4], [23, 15], [25.4, 15.2], [27.6, 17.2], [30.6, 19.6], [33.4, 20], [34.6, 22.5], [34.7, 26], [34.5, 29], [34.5, 31.2], [33.4, 34.1], [30, 34.6], [27.4, 34.4],

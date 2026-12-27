@@ -3,7 +3,6 @@
 // Positions are in grid units (a cell spans [x, x+1)); Syndicate is the 180° mirror of Vanguard, unless the map has `enemy: { start, pen }`.
 const INTRO_LEN = 6.6, COUNT_LEN = 5;   // the opening music is written to these and to the camera cuts at 2.2 and 4.6 s (`score` in tools/sfx_design.py)
 // Squad slots (order: YOU/lead, then squadmates) come from the active map, read fresh so map switches apply.
-const startGX = () => MAP_DEF.start.gx, startGY = () => MAP_DEF.start.gy;
 const gridToWorld = (gx, gy, out = V3()) => { out.set((gx - MAP.w / 2) * CELL, 0, (gy - MAP.h / 2) * CELL); out.y = MAP.floorAt(out.x, out.z); return out; };   // on the floor there
 function startSlot(team, i) {
   // Front row first (you lead), then the back row for squads larger than the front row.
@@ -66,44 +65,45 @@ function setBarriers(h01, t) {
 }
 
 // Your own body, only seen in the cutscene, plus a key light for the hero shots (always in the scene so shaders never recompile).
-let selfModel = null;
+let selfModel = null; const selfModels = [];   // one per team
 const keyLight = new THREE.PointLight(0xbfe9ff, 0, 9, 1.6); scene.add(keyLight);
 
 const intro = {
   tags: [],
   begin() {
-    if (!selfModel) selfModel = buildBotModel(0);
-    const s = startSlot(0, 0);
+    if (selfModel) selfModel.group.visible = false; const my = player.team; selfModel = selfModels[my] ||= buildBotModel(my);
+    const s = startSlot(my, game.place);
     selfModel.group.position.copy(s.pos); selfModel.group.rotation.y = s.yaw; selfModel.group.visible = !game.spectate;   // spectating: ACE stands in your spot
-    $('cyou').innerHTML = game.spectate ? '<span>SPECTATE · BOT TESTING</span><b>WATCHING</b>' : '<span>VANGUARD · OPERATOR</span><b>YOU</b>';
+    $('cyou').innerHTML = game.spectate ? '<span>SPECTATE · BOT TESTING</span><b>WATCHING</b>' : `<span>${TEAM_NAME[my]} · OPERATOR</span><b>YOU</b>`;
     setBarriers(1, 0);
     $('cine').classList.remove('hidden'); $('cine').classList.remove('off');
-    const squad = game.roster.filter(r => r.team === 0 && !r.inactive);
-    $('ctags').innerHTML = squad.map(r => `<div class="ctag"><b>${hud.esc(r.name)}</b><span>${r.player ? 'OPERATOR' : 'VANGUARD'}</span></div>`).join('');
+    const squad = game.roster.filter(r => r.team === player.team && !r.inactive);
+    $('ctags').innerHTML = squad.map(r => `<div class="ctag"><b>${hud.esc(r.name)}</b><span>${r.player ? 'OPERATOR' : TEAM_NAME[my]}</span></div>`).join('');
     this.tags = [...$('ctags').children];
-    $('cteam').innerHTML = `<b>${TEAM_NAME[0]}</b><span>${squad.map(r => hud.esc(r.name)).join(' · ')}</span>`;
+    $('cteam').innerHTML = `<b>${TEAM_NAME[my]}</b><span>${squad.map(r => hud.esc(r.name)).join(' · ')}</span>`;
   },
   // Camera shots. Each returns [position, lookAt].
   shot(t) {
-    const s = startSlot(0, 0), me = s.pos, fwd = dirFrom(s.yaw, 0);
-    const GX = startGX(), midGX = GX.reduce((a, b) => a + b, 0) / GX.length, center = gridToWorld(midGX, startGY()), Y = center.y; center.y += 1.4;
+    const my = player.team, own = my === 1 ? MAP_DEF.enemy : null, s = startSlot(my, game.place), me = s.pos, fwd = dirFrom(s.yaw, 0), k = my ? -1 : 1;   // k: Syndicate's end is Vanguard's after a half turn
+    const GX = (own ? own.start : MAP_DEF.start).gx, center = GX.reduce((c, _, i) => c.add(startSlot(my, i).pos), V3()).multiplyScalar(1 / GX.length), Y = center.y; center.y += 1.4;
     if (t < 2.2) {            // 1: high crane down over the arena onto the corner
       const a = t / 2.2, e = a * a * (3 - 2 * a);
-      if (MAP_DEF.crane) {   // indoors (or a map that says so: grid x, y, metres above 0): glide down the hall under the ceiling toward the squad
+      const crane = own ? own.crane : MAP_DEF.crane; if (crane) {   // indoors (or a map that says so: grid x, y, metres above 0): glide down the hall under the ceiling toward the squad
         const C = MAP.ceiling;
-        const [[ax, ay, ah = C - 1.9], [bx, by, bh = C - 1.4]] = MAP_DEF.crane, A = gridToWorld(ax, ay), B = gridToWorld(bx, by);
+        const [[ax, ay, ah = C - 1.9], [bx, by, bh = C - 1.4]] = crane, at = (x, y) => { const p = gridToWorld(x, y); return my && !own ? p.multiplyScalar(-1) : p; }, A = at(ax, ay), B = at(bx, by);
         return [V3(lerp(A.x, B.x, e), lerp(ah, bh, e), lerp(A.z, B.z, e)), center.clone().setY(Y + lerp(1.6, 1.3, e))];
       }
-      return [V3(lerp(14, -6, e), lerp(30, 15, e), lerp(-14, 10, e)), center.clone().setY(Y + lerp(4, 2, e))];
+      return [V3(k * lerp(14, -6, e), lerp(30, 15, e), k * lerp(-14, 10, e)), center.clone().setY(Y + lerp(4, 2, e))];
     }
     if (t < 4.6) {            // 2: low tracking dolly along the line, outside the barrier
       const a = (t - 2.2) / 2.4;
-      const x = lerp(center.x + 4, center.x - 8, a);
-      return [V3(x, Math.min(Y + lerp(3.0, 2.3, a), MAP.roofAt(x, center.z - 6.2) - 0.6), center.z - 6.2), V3(x - 1.5 + a * 3, Y + 1.15, center.z)];
+      const x = center.x + k * lerp(4, -8, a), z = center.z - 6.2 * k;
+      return [V3(x, Math.min(Y + lerp(3.0, 2.3, a), MAP.roofAt(x, z) - 0.6), z), V3(x + k * (a * 3 - 1.5), Y + 1.15, center.z)];
     }
     const a = clamp((t - 4.6) / 2.0, 0, 1), e = 1 - (1 - a) ** 3;   // 3: push in on you
     const side = V3(fwd.z, 0, -fwd.x);
-    const p = me.clone().addScaledVector(fwd, lerp(4.8, 1.7, e)).addScaledVector(side, lerp(1.6, 0.25, e)); p.y = me.y + lerp(1.2, 1.7, e);
+    const back = game.place >= GX.length;   // from the back row: start between the rows, or the camera goes through someone
+    const p = me.clone().addScaledVector(fwd, lerp(back ? 2.3 : 4.8, 1.7, e)).addScaledVector(side, lerp(back ? 0.7 : 1.6, 0.25, e)); p.y = me.y + lerp(1.2, 1.7, e);
     return [p, me.clone().setY(me.y + lerp(1.5, 1.66, e))];
   },
   update(t) {
@@ -121,7 +121,7 @@ const intro = {
     $('cteam').style.opacity = t >= 2.2 && t < 4.6 ? clamp(Math.min(t - 2.4, 4.5 - t) / 0.3, 0, 1) : 0;
     $('cyou').style.opacity = t >= 4.6 ? clamp(Math.min(t - 4.9, 6.2 - t) / 0.3, 0, 1) : 0;
     // Name tags over heads in the dolly shot.
-    const squad = game.roster.filter(r => r.team === 0 && !r.inactive);
+    const squad = game.roster.filter(r => r.team === player.team && !r.inactive);
     this.tags.forEach((el, i) => {
       const pos = (squad[i].player ? selfModel.group.position : squad[i].ent.pos).clone().add(V3(0, 2.35, 0)).project(camera);
       const on = t >= 2.4 && t < 4.5 && pos.z < 1 && Math.abs(pos.x) < 1.05;
