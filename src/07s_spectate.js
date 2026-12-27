@@ -77,7 +77,7 @@ function spectateCamera(dt) {
   if (SPEC.last !== b) { SPEC.last = b; SPEC.init = false; }
   // First person: hide the watched bot's own body (the camera is inside its head).
   for (const e of specBots()) if (e.model) e.model.group.visible = !e.dead && (e !== b || SPEC.third);
-  const eye = V3(b.pos.x, b.pos.y + (b.eye || 1.6), b.pos.z);
+  const eye = V3(b.pos.x, b.pos.y + (b.eye || 1.6) - viewLift(b), b.pos.z);
   if (!SPEC.init) { SPEC.yaw = b.yaw; SPEC.pitch = b.pitch || 0; SPEC.pos.copy(eye); SPEC.init = true; }
   // Light smoothing so bot head snaps read as quick turns instead of jitter.
   SPEC.yaw += wrapAngle(b.yaw - SPEC.yaw) * Math.min(1, dt * 20);

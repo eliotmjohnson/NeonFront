@@ -57,6 +57,7 @@ class Player extends Combatant {
     this.shake = 0;
   }
   spawn(pos, yaw) {
+    this.lift = 0;
     Object.assign(this, { dead: false, health: 100, lastDamage: -100, reloading: false, grenades: 2, nextFire: 0, nextMelee: 0, nextThrow: 0, switchReady: 0 });
     this.give(loadoutGuns());
     this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = yaw; this.pitch = 0; this.onGround = true;
@@ -378,7 +379,7 @@ class Player extends Combatant {
     this.eyeCur = damp(this.eyeCur, this.eye, 12, dt);
     const C = cameraRig(this, dt);
     const ry = this.yaw, rx = Math.cos(ry), rz = -Math.sin(ry);            // camera right vector on the ground
-    camera.position.set(this.pos.x + rx * C.x, this.pos.y + this.eyeCur + C.y, this.pos.z + rz * C.x);
+    camera.position.set(this.pos.x + rx * C.x, this.pos.y + this.eyeCur + C.y - viewLift(this), this.pos.z + rz * C.x);
     this.roll = damp(this.roll, this.slide ? -0.06 : 0, 8, dt);
     // Through the scope the whole view drifts, and shots go where it points. Lying down or crouching helps; holding your breath nearly stops it.
     this.swayA = damp(this.swayA || 0, scopeOn(this) ? (this.steady ? 0.05 : this.winded ? 1.7 : 1) * (this.prone ? 0.4 : this.crouch ? 0.7 : 1) : 0, 5, dt);

@@ -37,6 +37,9 @@ function camAccel(p, vBefore, dt) {
   if (p.onGround) c.dp.v += clamp(dv * 0.03, -0.05, 0.05);
 }
 
+// Going up a ledge: how far the view hangs back (moveBody), but never down into the ledge itself.
+function viewLift(e) { return Math.min(e.lift || 0, Math.max(0, (e.eyeCur ?? e.eye) - 0.3)); }
+
 function cameraRig(p, dt) {
   const c = camState(p), T = gameTime, M = settings.camMotion ?? 1;
   const sp = Math.hypot(p.vel.x, p.vel.z), grounded = p.onGround && !p.slide;

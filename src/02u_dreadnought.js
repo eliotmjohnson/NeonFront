@@ -267,10 +267,10 @@ function dnWindows(K) {
   for (const y of [0, MAP.h - 1]) for (let x = 0; x < MAP.w; x++) if (MAP.at(x, y) === 'W') {
     const p = MAP.toWorld(x, y), s = y ? -1 : 1, n = [0, 0, s], r = [s, 0, 0], top = MAP.T.roof[y * MAP.w + x] - p.y; K.at([p.x - r[0] * 1.5, p.y, p.z + s * 1.5], r, n, 3, 3);
     // Solid at the inner face of the cell: a sill you lean on, slanted frames, then the glass.
-    K.flat(M.back, 0, 3, 0, 0.94, -0.045).box(M.rib, 0, 3, 0, 0.16, -0.05, 0.04, 0.02); dnPlate(K, M.A, 0.05, 2.95, 0.18, 0.78, -0.05, 0.03, 0.12); K.box(M.C, 0, 3, 0.8, 0.94, -0.3, 0.045, 0.03).top(M.rib, 0, 3, -1.45, -0.27, 0.94);   // up to the pale lip, not under it: at the same height the two flickered
+    K.flat(M.back, 0, 3, 0, 0.94, -0.045).box(M.rib, 0, 3, 0, 0.16, -0.05, 0.04, 0.02); dnPlate(K, M.A, 0.05, 2.95, 0.18, 0.72, -0.05, 0.03, 0.12); K.box(M.C, 0, 3, 0.8, 0.94, -0.3, 0.045, 0.03).top(M.rib, 0, 3, -1.45, -0.2, 0.93);   // runs on under the pale lip, 1 cm lower: level with it, or ending where it begins, the seam flickered
     K.box(M.rib, 0, 3, top - 0.5, top, -1.5, 0.04, 0.03).put(M.rib, [[0, top - 0.5, 0], [3, top - 0.5, 0], [3, top - 0.5, -1.5], [0, top - 0.5, -1.5]], [0, -1, 0], [0]); dnStrip(K, y ? 2 : 0, 0, 3, top - 0.25);
-    for (const u of [0, 3]) K.box(M.rib, Math.max(0, u - 0.09), Math.min(3, u + 0.09), 0.94, top - 0.5, -1.5, -0.02, 0.03);
-    K.box(D, 0, 3, 2.9, 2.98, -1.5, -1.38, 0.01).pipe(S, 'u', 0, 3, 1.02, -0.06, 0.022, 8);
+    for (const u of [0, 3]) K.box(M.rib, Math.max(0, u - 0.105), Math.min(3, u + 0.105), 0.92, top - 0.5, -1.5, -0.02, 0.03);
+    K.box(D, 0, 3, 2.9, 2.98, -1.5, -1.38, 0.01);   // no thin rail over the bright ledge, and the frames 1.5 cm proud of the posts in them (0.09): both flickered (Eliot, 2026-12-27)
   }
 }
 

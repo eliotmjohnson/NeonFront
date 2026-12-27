@@ -657,14 +657,16 @@ function moveBody(e, dt) {
   // On maps with height no step takes your middle under a floor it wasn't under already (corners beside ramps; missing a ledge).
   if (MAP.T) { const under = (x, z) => MAP.floorUnder(x, z) && MAP.floorAt(x, z) > e.pos.y + STEP; if (under(e.pos.x, e.pos.z) && !under(x0, z0)) { e.pos.x = x0; e.pos.z = z0; e.vel.x = e.vel.z = 0; e.blocked = true; } }
   if (TOPS.on && e.pos.y > TOPS.low - STEP) { const t = topAt(e.pos.x, e.pos.z); if (t > e.pos.y + STEP && t > topAt(x0, z0)) { e.pos.x = x0; e.pos.z = z0; e.vel.x = e.vel.z = 0; e.blocked = true; } }   // too steep to walk up
-  const gh = groundHeight(e.pos.x, e.pos.z, r, e.pos.y);
-  if (e.onGround && e.pos.y - gh > (MAP.T ? 0.001 : 0.06) && e.pos.y - gh < STEP && e.vel.y <= 0) { e.pos.y = gh; } // stick down small steps
-  if ((e.onGround || MAP.T) && gh > e.pos.y && gh - e.pos.y <= STEP) e.pos.y = gh; // step up (on maps with height also in mid-jump, over the edge of a ledge)
+  // `lift`: how far the view still is below the body. A ledge puts you up to 45 cm higher at once; the view follows in about 0.2 s (Eliot, 2026-12-27). Looks only.
+  const gh = groundHeight(e.pos.x, e.pos.z, r, e.pos.y), y0 = e.pos.y, slope = Math.hypot(e.pos.x - x0, e.pos.z - z0) * 0.5 + 0.02; e.lift = (e.lift || 0) * Math.exp(-dt * 8);
+  const lifted = y => { if (Math.abs(e.pos.y - y) > slope) e.lift = clamp(e.lift + e.pos.y - y, -STEP, STEP); };   // small drops too; a ramp's own slope is no jump
+  if (e.onGround && e.pos.y - gh > (MAP.T ? 0.001 : 0.06) && e.pos.y - gh < STEP && e.vel.y <= 0) { e.pos.y = gh; lifted(y0); } // stick down small steps
+  if ((e.onGround || MAP.T) && gh > e.pos.y && gh - e.pos.y <= STEP) { e.pos.y = gh; lifted(y0); } // step up (on maps with height also in mid-jump, over the edge of a ledge)
   if (e.pos.y > gh + 0.001 || e.vel.y > 0) {
     e.vel.y -= 12.25 * dt;
     e.pos.y += e.vel.y * dt;
     const g2 = groundHeight(e.pos.x, e.pos.z, r, e.pos.y - e.vel.y * dt);
-    if (e.vel.y <= 0 && e.pos.y <= g2) { e.pos.y = g2; const wasAir = !e.onGround; e.vel.y = 0; e.onGround = true; if (wasAir) e.onLanded?.(); }
+    if (e.vel.y <= 0 && e.pos.y <= g2) { const y1 = e.pos.y; e.pos.y = g2; lifted(y1); const wasAir = !e.onGround; e.vel.y = 0; e.onGround = true; if (wasAir) e.onLanded?.(); }
     else e.onGround = false;
     const roof = MAP.T ? headRoom(e.pos.x, e.pos.z, r) : MAP.ceiling;
     if (e.pos.y + e.height > roof - 0.05) { e.pos.y = roof - 0.05 - e.height; if (e.vel.y > 0) e.vel.y = 0; }   // indoor ceiling
