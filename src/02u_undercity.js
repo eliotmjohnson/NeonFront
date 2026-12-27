@@ -95,20 +95,38 @@ function ucUpper() {
     if (r() < 0.4) { const wx = X + 108; C.fillStyle = '#77768a'; C.fillRect(wx, Y + 206, 48, 32); C.fillStyle = '#23222c'; C.beginPath(); C.arc(wx + 18, Y + 222, 12, 0, 7); C.fill(); } }
   const t = (g, s) => { const q = new THREE.CanvasTexture(g.canvas); q.wrapS = q.wrapT = THREE.RepeatWrapping; q.anisotropy = 8; q.colorSpace = THREE.SRGBColorSpace; return q; }; return { map: t(C), lit: t(E) };
 }
+// Whoever walks through the canal leaves rings: one per step, a bigger one for a landing, none while standing. The nearest 8 are drawn; not on phones. Looks only: bots don't notice them.
+const UC_WAKE = { n: { value: 0 }, at: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, list: [], who: new Map(), LIFE: 1.6 };
+const UC_WAKES = PHONE ? 'vec2 ucWake(vec2 p) { return vec2(0.0); }' : `uniform int uWkN; uniform vec4 uWk[8];
+  vec2 ucWake(vec2 p) { vec2 o = vec2(0.0); for (int i = 0; i < 8; i++) { if (i >= uWkN) break; vec4 k = uWk[i]; vec2 f = p - k.xy; float r = length(f), w = (r - 0.12 - k.z * 0.9) * 15.0; if (abs(w) < 6.28) o += f / max(r, 0.02) * sin(w) * (0.5 + 0.5 * cos(w * 0.5)) * k.w; } return o; }`;
+function ucWalk(dt) {
+  if (PHONE) return; const W = UC_WAKE, L = W.list, ring = (x, z, k) => { if (L.length > 47) L.shift(); L.push({ x, z, k, a: 0 }); };
+  for (const r of L) r.a += dt; while (L.length && L[0].a > W.LIFE) L.shift();
+  for (const e of ENTITIES) {
+    const h = e.dead || e.inactive ? 0 : MAP.floorAt(e.pos.x, e.pos.z); if (h > -1) { W.who.delete(e); continue; }
+    const s = W.who.get(e), x = e.pos.x, z = e.pos.z; if (e.pos.y > h + 0.12) { if (s) s.air = true; else W.who.set(e, { x, z, side: 1, air: true }); continue; }
+    if (!s) { W.who.set(e, { x, z, side: 1, air: false }); continue; }
+    if (s.air) { s.air = false; s.x = x; s.z = z; ring(x, z, 2); continue; }
+    const dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz); if (d < 0.95) continue; s.x = x; s.z = z; if (d > 3) continue;   // put somewhere else, not walked
+    s.side = -s.side; ring(x - dz / d * 0.13 * s.side, z + dx / d * 0.13 * s.side, e.crouch || e.prone ? 0.55 : 1);
+  }
+  const c = camera.position, near = L.map(r => [Math.hypot(r.x - c.x, r.z - c.z), r]).filter(q => q[0] < 24).sort((p, q) => p[0] - q[0]).slice(0, 8); W.n.value = near.length;
+  near.forEach(([, r], i) => W.at.value[i].set(r.x, r.z, r.a, 0.085 * r.k * (1 - r.a / W.LIFE) ** 1.5));
+}
 // The ground: wet and full of puddles under the open sky, dry under a roof; tiles in the stations and the shops.
 function ucFloor(mat) {
-  const was = mat.onBeforeCompile; mat.onBeforeCompile = (sh, r) => { was.call(mat, sh, r); sh.uniforms.uUcT = UC_T;
-    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform float uUcT; float ucWet = 0.0; vec2 ucTilt = vec2(0.0); ${UC_WET} ${UC_RIPPLE}\nvoid main() {`)
+  const was = mat.onBeforeCompile; mat.onBeforeCompile = (sh, r) => { was.call(mat, sh, r); sh.uniforms.uUcT = UC_T; if (!PHONE) { sh.uniforms.uWkN = UC_WAKE.n; sh.uniforms.uWk = UC_WAKE.at; }
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform float uUcT; float ucWet = 0.0; vec2 ucTilt = vec2(0.0); float ucCrest = 0.0; ${UC_WET} ${UC_RIPPLE} ${UC_WAKES}\nvoid main() {`)
       // Rings and waves (ucTilt) catch the light by themselves, brighter on one flank and darker on the other: they used to show only by bending that picture.
       // Canal and puddles see the map's one captured picture only blurred: enough for the waves to catch the light, without signs and windows that stand elsewhere. The signs around you are mirrored by ucMirror. The damp stone keeps its old shine: Eliot likes that floor as it was.
-      .replace('radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * gK;', 'radiance += getIBLRadiance(geometryViewDir, geometryNormal, max(material.roughness, ucWet * 0.34)) * gK * mix(1.0, 0.5, ucWet) * (1.0 + clamp(dot(ucTilt, normalize(vSP.xz - cameraPosition.xz + 1e-4)) * 45.0, -0.25, 4.0));').replace('#include <lights_physical_fragment>', `
+      .replace('radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * gK;', 'radiance += getIBLRadiance(geometryViewDir, geometryNormal, max(material.roughness, ucWet * 0.34)) * gK * mix(1.0, 0.5, ucWet) * (1.0 + clamp(dot(ucTilt, normalize(vSP.xz - cameraPosition.xz + 1e-4)) * 45.0, -0.25, 4.0)) + ucCrest * vec3(0.9, 2.4, 3.2);').replace('#include <lights_physical_fragment>', `
       if (aN.y > 0.6) {
         vec4 uF = uFlrOn > 0.5 ? texelFetch(tFlr, ivec2(clamp((vSP.xz * uOccS + 0.5) * vec2(textureSize(tFlr, 0)), vec2(0.0), vec2(textureSize(tFlr, 0)) - 1.0)), 0) : vec4(0.0, 0.0, 0.0, 1e4); vec3 flatN = normalize((viewMatrix * vec4(normalize(vSN), 0.0)).xyz);
         if (uF.w > 1e3) {
           bool water = uF.x < -1.0 && vSP.y < -0.5;   /* the rim's own edge looks up the canal's cell beside it: only wet if it lies that low */
           float deep = water ? 1.0 : ucPuddle(vSP.xz) * smoothstep(0.93, 0.99, normalize(vSN).y), near = 1.0 - smoothstep(9.0, 20.0, length(vViewPosition));
           diffuseColor.rgb *= mix(0.62, 0.34, deep); metalnessFactor *= 1.0 - deep * 0.8; roughnessFactor = mix(clamp(roughnessFactor * 0.62, 0.24, 0.6), 0.05, deep); normal = normalize(mix(normal, flatN, 0.35 + 0.63 * deep));
-          if (water) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.010, 0.026, 0.034), 0.72); vec2 w = vec2(sin(vSP.z * 5.0 + uUcT * 1.3) + sin(vSP.x * 3.1 - uUcT) + sin((vSP.x + vSP.z) * 7.3 + uUcT * 1.9) * 0.6, cos(vSP.x * 4.3 + uUcT) + cos((vSP.x - vSP.z) * 6.1 - uUcT * 1.6) * 0.6) * 0.022; ucTilt += w * 0.35; normal = normalize(normal + (viewMatrix * vec4(w.x, 0.0, w.y, 0.0)).xyz); }
+          if (water) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.010, 0.026, 0.034), 0.72); vec2 w = vec2(sin(vSP.z * 5.0 + uUcT * 1.3) + sin(vSP.x * 3.1 - uUcT) + sin((vSP.x + vSP.z) * 7.3 + uUcT * 1.9) * 0.6, cos(vSP.x * 4.3 + uUcT) + cos((vSP.x - vSP.z) * 6.1 - uUcT * 1.6) * 0.6) * 0.022; ucTilt += w * 0.35; vec2 k = ucWake(vSP.xz); ucTilt += k; ucCrest = max(dot(k, normalize(vSP.xz - cameraPosition.xz + 1e-4)), 0.0); w += k; normal = normalize(normal + (viewMatrix * vec4(w.x, 0.0, w.y, 0.0)).xyz); }
           if (near > 0.0 && deep > 0.05) { vec2 w = ucRipple(vSP.xz, uUcT) * 0.05 * deep * near; ucTilt += w; normal = normalize(normal + (viewMatrix * vec4(w.x, 0.0, w.y, 0.0)).xyz); }
           ucWet = deep;
           vec3 dN = fwidth(normal); roughnessFactor = sqrt(roughnessFactor * roughnessFactor + min(dot(dN, dN) * 0.5, 0.12));   /* ripples finer than a pixel blur the shine instead of sparkling */
@@ -150,22 +168,23 @@ function ucCardMat() {
 function ucMirrorMat(planeY) {
   giMats();
   return new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,   // both sides: a mirror image is turned inside out, and as a back side it was never drawn (until 2026-12-27)
-    uniforms: { tA: { value: ucMat().atlas }, uT: UC_T, uP: { value: planeY }, tWear: { value: WEAR }, tFlr: GI.u.tFlr, tMap: GI.b.tMap, uDim: { value: new THREE.Vector2(MAP.w, MAP.h) } }, defines: PHONE ? { STEPS: 5, TAPS: 3 } : { STEPS: 9, TAPS: 5 },
+    uniforms: { tA: { value: ucMat().atlas }, uT: UC_T, uWkN: UC_WAKE.n, uWk: UC_WAKE.at, uP: { value: planeY }, tWear: { value: WEAR }, tFlr: GI.u.tFlr, tMap: GI.b.tMap, uDim: { value: new THREE.Vector2(MAP.w, MAP.h) } }, defines: PHONE ? { STEPS: 5, TAPS: 3 } : { STEPS: 9, TAPS: 5 },
     vertexShader: `attribute vec4 aUV, aCol; uniform float uT, uP; varying vec3 vQ, vCol; flat varying vec3 vC, vR, vN; flat varying vec4 vUV; flat varying vec2 vS;
       void main() { ${UC_FLICK} mat4 M = modelMatrix * instanceMatrix; vC = M[3].xyz; vS = vec2(length(M[0].xyz), length(M[1].xyz)); vR = M[0].xyz / vS.x; vN = M[2].xyz; vUV = aUV;
         vec2 grow = vec2(vS.x * 0.5 + 0.35, vS.y * 0.5 + clamp((vC.y - uP) * 0.3, 0.35, 1.4)); vec3 W = vC + vR * position.x * 2.0 * grow.x; W.y += position.y * 2.0 * grow.y; W.y = max(uP * 2.0 - W.y, -1e3); W.y = min(W.y, uP - 0.02);
         vec3 E = cameraPosition; float t = (E.y - uP) / (E.y - W.y); vQ = E + (W - E) * t; vQ.y = uP;
         gl_Position = E.y < uP + 0.05 || distance(E.xz, vC.xz) > 48.0 || dot(E - vC, vN) < -3.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(vQ, 1.0); }`,
-    fragmentShader: `precision highp float; uniform sampler2D tA, tWear, tFlr, tMap; uniform vec2 uDim; uniform float uP, uT; varying vec3 vQ, vCol; flat varying vec3 vC, vR, vN; flat varying vec4 vUV; flat varying vec2 vS; ${UC_WET} ${UC_RIPPLE}
+    fragmentShader: `precision highp float; uniform sampler2D tA, tWear, tFlr, tMap; uniform vec2 uDim; uniform float uP, uT; varying vec3 vQ, vCol; flat varying vec3 vC, vR, vN; flat varying vec4 vUV; flat varying vec2 vS; ${UC_WET} ${UC_RIPPLE} ${UC_WAKES}
       void main() {
         ivec2 c = ivec2(floor(vQ.xz / 3.0 + uDim * 0.5)); if (c.x < 0 || c.y < 0 || c.x >= int(uDim.x) || c.y >= int(uDim.y)) discard; vec4 f = texelFetch(tFlr, c, 0); if (abs(f.x + 0.06 * step(f.x, -1.0) - uP) > 0.09 || abs(f.y) + abs(f.z) > 0.01) discard;
         vec3 E = cameraPosition, d = normalize(vQ - E); bool water = uP < -1.0; float deep = water ? 1.0 : ucPuddle(vQ.xz), dry = f.w < 1e3 ? 0.35 : 1.0; if (f.w < 1e3) deep = 0.0; if (deep < 0.01) discard;   /* only water mirrors; the damp stone stays as it was */
-        /* the same waves and rings as on the water itself (ucFloor), so the rain breaks the pictures up */ vec2 rp = ucRipple(vQ.xz, uT) * 0.05 * (1.0 - smoothstep(9.0, 20.0, distance(vQ, E))); if (water) rp += vec2(sin(vQ.z * 5.0 + uT * 1.3) + sin(vQ.x * 3.1 - uT) + sin((vQ.x + vQ.z) * 7.3 + uT * 1.9) * 0.6, cos(vQ.x * 4.3 + uT) + cos((vQ.x - vQ.z) * 6.1 - uT * 1.6) * 0.6) * 0.011;
+        /* the same waves and rings as on the water itself (ucFloor), so the rain breaks the pictures up */ vec2 rp = ucRipple(vQ.xz, uT) * 0.05 * (1.0 - smoothstep(9.0, 20.0, distance(vQ, E))); if (water) rp += vec2(sin(vQ.z * 5.0 + uT * 1.3) + sin(vQ.x * 3.1 - uT) + sin((vQ.x + vQ.z) * 7.3 + uT * 1.9) * 0.6, cos(vQ.x * 4.3 + uT) + cos((vQ.x - vQ.z) * 6.1 - uT * 1.6) * 0.6) * 0.011 + ucWake(vQ.xz);
         vec3 R = reflect(d, normalize(vec3(rp.x, 1.0, rp.y))); R.y = max(R.y, 0.02);
         float dn = dot(R, vN); if (dn > -0.02) discard; float t = dot(vC - vQ, vN) / dn; if (t < 0.0) discard; vec3 H = vQ + R * t - vC; vec2 q = vec2(dot(H, vR) / vS.x, H.y / vS.y);
         float far = t * length(R.xz); vec3 s = vec3(0.0); float w = 0.0, spread = 0.5 + 0.16 * t / vS.y;
         vec2 e = max(abs(q) - 0.5, 0.0) * vS;   // outside the card itself: only the soft part
-        vec2 u = clamp(q + 0.5, 0.03, 0.97); vec3 sharp = max(e.x, e.y) > 0.0 ? vec3(0.0) : textureLod(tA, vUV.xy + u * vUV.zw, 1.0 + clamp(log2(max(far, 1.0) * 0.25), 0.0, 3.0)).rgb;
+        vec2 px = fwidth(q) * vUV.zw * vec2(textureSize(tA, 0)); float fine = clamp(log2(max(max(px.x, px.y), 1.0)), 0.0, 6.0);   // slats finer than a pixel blur instead of making stripes
+        vec2 u = clamp(q + 0.5, 0.03, 0.97); vec3 sharp = max(e.x, e.y) > 0.0 ? vec3(0.0) : textureLod(tA, vUV.xy + u * vUV.zw, max(1.0 + clamp(log2(max(far, 1.0) * 0.25), 0.0, 3.0), fine)).rgb;
         for (int i = 0; i < TAPS; i++) { float k = (float(i) + 0.5) / float(TAPS); vec2 v = vec2(clamp(q.x + 0.5, 0.1, 0.9), k); s += textureLod(tA, vUV.xy + v * vUV.zw, 5.0).rgb; }
         s /= float(TAPS); vec2 soft = vec2(0.06, clamp((vC.y - uP) * 0.15, 0.04, 0.7)); s *= exp(-dot(e / soft, e / soft)) * 2.6; float edge = smoothstep(0.0, 0.12, 0.62 - abs(q.x) * step(0.5, abs(q.x))); s *= edge;
         vec3 col = (sharp + s * 0.06) * deep;
@@ -461,7 +480,7 @@ function ucSigns() {
 }
 THEMES.undercity = {
   look: 'undercity', plain: true, sun: V3(0.24, 0.93, 0.28).normalize(), sky: false, models: ucModels, pod(K, X, b) { const was = MODEL.chunk; MODEL.chunk = 48; try { ucPod(K, X, b); } finally { MODEL.chunk = was; } }, signs: ucSigns, scenery: ucScenery,
-  update(dt) { UC_T.value = (UC_T.value + dt) % 3600; if (ucFish.mesh) ucFish.mesh.rotation.y += dt * 0.35; if (ucRain.mesh && ucRain.q !== settings.quality && !PHONE) { ucRain.q = settings.quality; ucRain.mesh.geometry.instanceCount = UC_DROPS[settings.quality] || 1300; } },
+  update(dt) { UC_T.value = (UC_T.value + dt) % 3600; ucWalk(dt); if (ucFish.mesh) ucFish.mesh.rotation.y += dt * 0.35; if (ucRain.mesh && ucRain.q !== settings.quality && !PHONE) { ucRain.q = settings.quality; ucRain.mesh.geometry.instanceCount = UC_DROPS[settings.quality] || 1300; } },
   // Hard walls close on both sides: quick, hard slaps in the street, then a short roll up between the houses; shops are small and tight.
   room: { level: 0.75, slap: 1.1, slapHz: 3600,
     tight: { len: 0.34, low: 0.3, high: 0.26, pre: 0.002, seed: 71, early: [[0.004, 1.2], [0.008, 1.1], [0.013, 0.8], [0.02, 0.5]] },

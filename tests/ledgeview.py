@@ -1,4 +1,4 @@
-"""Double-jumping onto things from right in front of them: the view must glide up, not jump (it once rose 45 cm in one picture on maps with height). Also: the wet ground of Undercity mirrors its signs.
+"""Double-jumping onto things from right in front of them: the view must glide up, not jump (it once rose 45 cm in one picture on maps with height). Also: the wet ground of Undercity mirrors its signs, and walkers leave rings in its canal.
 --off: without the glide; must fail."""
 import asyncio, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -15,6 +15,8 @@ window.__j = off => { composer.render = () => {}; document.getElementById('play'
         const y = camera.position.y, own1 = Math.abs(player.vel.y - v0) / 60, own = Math.max(own1, own0); own0 = own1; if (was !== null) { const d = y - was; if (i > 8 && Math.abs(d - d0) - own > peak) { peak = Math.abs(d - d0) - own; window.__why = [i, wait, 'y ' + player.pos.y.toFixed(2), 'vy ' + v0.toFixed(1) + ' > ' + player.vel.y.toFixed(1), 'd ' + d0.toFixed(3) + ' > ' + d.toFixed(3), 'lift ' + (player.lift || 0).toFixed(2), 'cam ' + JSON.stringify(player.cam.dy)].join(', '); } d0 = d; } was = y; top = Math.max(top, player.pos.y); }   /* own: what the jump or landing itself changes, in this picture or the one before (you touch down partway through one) */
       if (top >= b.maxy - 0.05) { up++; if (peak > worst) { worst = peak; seen.why = window.__why; } } }
     if (up) { seen[k] = 1; out.push([k, +(worst * 100).toFixed(1), seen.why]); } } input.down.clear(); return out; };
+window.__wake = () => { composer.render = () => {}; const go = (key, n) => { UC_WAKE.list.length = 0; UC_WAKE.who.clear(); player.spawn(V3(-4.5, MAP.floorAt(-4.5, -43.5), -43.5), Math.PI); player.health = 1e6; input.down.clear(); if (key) input.down.add(key); let most = 0; for (let i = 0; i < n; i++) { gameTime += 1 / 60; player.update(1 / 60); themeNow().update(1 / 60); most = Math.max(most, UC_WAKE.n.value); } input.down.clear(); return most; };
+  const walk = go('KeyW', 60), stand = go('', 60); for (let i = 0; i < 120; i++) themeNow().update(1 / 60); return [walk, stand, UC_WAKE.n.value, player.pos.y]; };
 window.__wet = () => { const M = world.mapRoot.children.filter(o => o.userData.ucMirror); game.state = 'x'; vmPass.enabled = false; camera.position.set(-4.5, 0.4, -43.5); camera.rotation.set(-0.3, 3.34, 0); camera.updateMatrixWorld(true); const gl = renderer.getContext(), pic = on => { M.forEach(o => (o.visible = on)); const t = performance.now; performance.now = () => 1000; composer.render(); performance.now = t; const w = renderer.domElement.width, h = Math.floor(renderer.domElement.height / 2), a = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
   const a = pic(true), b = pic(false); let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] + a[i + 1] + a[i + 2] - b[i] - b[i + 1] - b[i + 2] > 60) n++; return n / (a.length / 4); };
 '''
@@ -25,7 +27,9 @@ async def main():
         async def one(m):
             pg = await b.new_page(viewport={'width': 640, 'height': 360}); pg.on('pageerror', lambda e: out.append(f'FAIL {m}: page error {e}')); await pg.goto(f'http://localhost:{PORT}/{PAGE}#map={m}&mode=tdm'); await ready(pg)
             if m == 'undercity': w = await pg.evaluate('__wet()'); out.append(f"{'PASS' if w > 0.02 else 'FAIL'} the canal mirrors the signs and lines above it ({w:.1%} of the water)")
-            r = await pg.evaluate(f'__j({off})'); ok = r and max(q[1] for q in r) < 14; out.append(f"{'PASS' if ok else 'FAIL'} {m}: the view's biggest jump, cm, over " + ', '.join(f'{k} {v}' for k, v, _ in r)); [out.append('     ' + q[0] + ': ' + str(q[2])) for q in r or [] if q[1] >= 14]; await pg.close()
+            r = await pg.evaluate(f'__j({off})')
+            if m == 'undercity': k = await pg.evaluate('__wake()'); out.append(f"{'PASS' if k[0] >= 3 and k[1] == 0 and k[2] == 0 else 'FAIL'} walking through the canal leaves rings, standing none, and they fade (walking {k[0]}, standing {k[1]}, later {k[2]})")
+            ok = r and max(q[1] for q in r) < 14; out.append(f"{'PASS' if ok else 'FAIL'} {m}: the view's biggest jump, cm, over " + ', '.join(f'{k} {v}' for k, v, _ in r)); [out.append('     ' + q[0] + ': ' + str(q[2])) for q in r or [] if q[1] >= 14]; await pg.close()
         await asyncio.gather(*[one(m) for m in ('skydock', 'undercity', 'tether', 'dreadnought')]); await b.close()
     srv.terminate(); bad = any(x.startswith('FAIL') for x in out); print('\n'.join(out)); print('LEDGE VIEW: ' + ('FAILED' if bad else 'ALL PASS')); return bad
 sys.exit(asyncio.run(main()))
