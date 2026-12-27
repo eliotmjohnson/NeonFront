@@ -9,7 +9,7 @@ const GRADES = {
   spire: { exposure: 1.186, contrast: 1.24, sat: 1.14, shadow: [0.80, 0.90, 1.18], light: [1.07, 1.0, 0.95], vig: 0.2, grain: 0.012, shafts: 0.004 },
   zenith: { exposure: 1.186, contrast: 1.24, sat: 1.14, shadow: [0.80, 0.90, 1.18], light: [1.07, 1.0, 0.95], vig: 0.2, grain: 0.012, shafts: 0 },
 };
-const POST = { sharpen: 0.3, aoRadius: 0.7, aoPower: 5.5, aoMin: 0.45, bloomFrom: 1.2, bloomSpread: 0.62, reflect: 0.55, lens: 0.5, lensFrom: 2.0 };
+const POST = { sharpen: 0.3, aoRadius: 0.7, aoPower: 5.5, aoMin: 0.45, bloomFrom: 1.2, bloomSpread: 0.62, reflect: 0.55, polishSize: 0.75, lens: 0.5, lensFrom: 2.0 };
 
 const POST_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const postMat = (uniforms, fragmentShader, o = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: POST_VERT, fragmentShader, depthTest: false, depthWrite: false, ...o });
@@ -42,7 +42,7 @@ class CornerShadePass extends Pass {
         ivec2 c = ivec2(gl_FragCoord.xy) & 3; float turn = float((c.x * 4 + c.y * 7 + (c.x ^ c.y) * 5) & 15) / 16.0, sum = 0.0;
         for (int i = 0; i < AO_TAPS; i++) {
           float k = (float(i) + 0.3 + 0.7 * turn) / float(AO_TAPS), g = (float(i) * 0.381966 + turn) * 6.28318;
-          vec3 v = at(uv0 + vec2(cos(g), sin(g)) * span * k) - P; float vv = dot(v, v);
+          vec3 v = at(clamp(uv0 + vec2(cos(g), sin(g)) * span * k, uPx * 0.5, 1.0 - uPx * 0.5)) - P; float vv = dot(v, v);   // (never past the picture's edge: that drew a dark rim)
           sum += max(dot(v, N) - 0.012 - 0.0015 * z, 0.0) / sqrt(vv + 1e-4) * clamp(1.0 - vv / (uRadius * uRadius), 0.0, 1.0);
         }
         float ao = max(uMin, 1.0 - uPower * sum / float(AO_TAPS));
@@ -66,7 +66,7 @@ class CornerShadePass extends Pass {
         vec2 uv0 = (floor(vUv / uPx - 0.25) + 0.5) * uPx; float z = viewZ(uv0); vec3 P = at(uv0, z), eye = uCam[3].xyz, W = (uCam * vec4(P, 1.0)).xyz, dir = normalize(W - eye), add = vec3(0.0);
         ivec2 c = ivec2(gl_FragCoord.xy) & 3; float turn = (float((c.x * 4 + c.y * 7 + (c.x ^ c.y) * 5) & 15) + 0.5) / 16.0;
         if (uReflect > 0.0 && z < 50.0 && abs(mod(W.y + 0.6, uStep) - 0.6) < 0.03 && dir.y < -0.01) {
-          float ga = turn * 40.2; vec3 R = normalize((uView * vec4(vec3(dir.x, -dir.y, dir.z) + vec3(cos(ga), 0.0, sin(ga)) * mix(0.05, 0.008, uPolish) * sqrt(turn), 0.0)).xyz);   // rough metal: slightly scattered
+          float ga = turn * 40.2; vec3 R = normalize((uView * vec4(vec3(dir.x, -dir.y, dir.z) + vec3(cos(ga), 0.0, sin(ga)) * mix(0.05, 0.002, uPolish) * sqrt(turn), 0.0)).xyz);   // rough metal: slightly scattered
            float t = 0.12, dt = 0.18, was = 0.0;
           for (int i = 0; i < REF_STEPS; i++) {
             float s = t + dt * turn; vec3 Q = P + R * s; if (Q.z > -0.06) break;
@@ -74,7 +74,7 @@ class CornerShadePass extends Pass {
             float gap = -Q.z - viewZ(q);
             if (gap > 0.0 && gap < 0.25 + dt * 1.5) {
               float lo = was, hi = s;
-              for (int j = 0; j < 4; j++) { float m = (lo + hi) * 0.5; Q = P + R * m; if (-Q.z > viewZ(Q.xy / (uTan * -Q.z) * 0.5 + 0.5)) hi = m; else lo = m; }
+              for (int j = 0; j < 9; j++) { if (j > 3 && uPolish < 0.5) break; float m = (lo + hi) * 0.5; Q = P + R * m; if (-Q.z > viewZ(Q.xy / (uTan * -Q.z) * 0.5 + 0.5)) hi = m; else lo = m; }
               Q = P + R * hi; q = Q.xy / (uTan * -Q.z) * 0.5 + 0.5; vec2 e = min(q, 1.0 - q);
               float fres = 0.05 + 0.95 * pow(1.0 + dir.y, 5.0);
               // Polished: what is mirrored takes the place of part of the floor's own colour, so dark things show too.
@@ -112,14 +112,14 @@ class CornerShadePass extends Pass {
   }
   // taps: samples per pixel (0 = off); fine: full size instead of half; shafts: floor reflections and sun shafts; polish: reflections of a smooth floor (High too).
   setQuality(taps, fine, shafts, polish = false) {
-    const extra = shafts || polish, grow = !!extra !== this.extra; this.enabled = taps > 0; this.fine = !!fine; this.extra = !!extra; this.shafts = !!shafts; this.polish = !!polish; if (grow && this.size) this.setSize(...this.size);
+    const extra = shafts || polish, fineLight = polish && shafts ? POST.polishSize : 0.5, grow = !!extra !== this.extra || fineLight !== this.lightSize; this.lightSize = fineLight; this.enabled = taps > 0; this.fine = !!fine; this.extra = !!extra; this.shafts = !!shafts; this.polish = !!polish; if (grow && this.size) this.setSize(...this.size);
     if (taps && this.trace.defines.AO_TAPS !== taps) { this.trace.defines.AO_TAPS = taps; this.trace.needsUpdate = true; }
     if (('LIGHT' in this.apply.defines) !== this.extra) { if (extra) this.apply.defines.LIGHT = 1; else delete this.apply.defines.LIGHT; this.apply.needsUpdate = true; }
   }
   setSize(w, h) {
     this.size = [w, h]; const hx = Math.max(1, Math.ceil(w / 2)), hy = Math.max(1, Math.ceil(h / 2)), x = this.fine ? w : hx, y = this.fine ? h : hy;
     this.a.setSize(x, y); this.b.setSize(x, y); this.u.uPx.value.set(1 / w, 1 / h); this.u.uHalf.value.set(1 / x, 1 / y);
-    this.la.setSize(this.extra ? hx : 1, this.extra ? hy : 1); this.lb.setSize(this.extra ? hx : 1, this.extra ? hy : 1); this.u.uLPx.value.set(1 / hx, 1 / hy);
+    const k = this.lightSize || 0.5, lx = this.extra ? Math.ceil(w * k) : 1, ly = this.extra ? Math.ceil(h * k) : 1; this.la.setSize(lx, ly); this.lb.setSize(lx, ly); this.u.uLPx.value.set(1 / lx, 1 / ly);   // a polished floor on Ultra: finer
   }
   render(r, writeBuffer, readBuffer) {
     const u = this.u, P = this.cam.projectionMatrix.elements, auto = r.autoClear; r.autoClear = false;

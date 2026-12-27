@@ -109,8 +109,8 @@ function resize() {
   const pr = Math.max(0.5, Math.min(devicePixelRatio || 1, q.pr, budget) * perf.scale);
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false); PIX.value = 1 / Math.max(1, h * pr);
-  composer.setPixelRatio(pr);
-  composer.setSize(w, h);
+  // Whole pixels, as the canvas has: three.js would hand on 2214.4 x 1387.6, and the corner shading, half a pixel out at one place, drew a faint dark T over the screen.
+  composer.setPixelRatio(1); composer.setSize(Math.floor(w * pr), Math.floor(h * pr));
   camera.aspect = vmCamera.aspect = w / h; hurtPass.uniforms.uAspect.value = w / h;
   vmCamera.fov = 2 * Math.atan(Math.tan(29 * Math.PI / 180) * FOV_ASPECT / viewAspect()) * 180 / Math.PI;   // your gun keeps its size too (58 at 16:9)
   camera.updateProjectionMatrix(); vmCamera.updateProjectionMatrix();
