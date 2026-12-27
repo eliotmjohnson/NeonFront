@@ -191,10 +191,10 @@ class FinalPass extends Pass {
     const v3 = () => ({ value: new THREE.Vector3(1, 1, 1) });
     this.uniforms = { tDiffuse: { value: null }, tBloom: { value: null }, uBloom: { value: 0 }, tLens: { value: null }, uLens: { value: 0 }, uPx: { value: new THREE.Vector2() }, uSharp: { value: POST.sharpen },
       uExposure: { value: 1 }, uContrast: { value: 1 }, uSat: { value: 1 }, uShadow: v3(), uLight: v3(), uVig: { value: 0 }, uGrain: { value: 0 }, uSeed: { value: 0 },
-      uHurt: { value: 0 }, uHit: { value: 0 }, uPulse: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1 }, uZone: { value: 0 }, uPage: { value: new THREE.Vector2(1, 1) } };   // uZone: an orbital's red warning, phones only (computers: #zonevig)
+      uHurt: { value: 0 }, uHit: { value: 0 }, uPulse: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1 }, uZone: { value: 0 }, uWhite: { value: 0 }, uPage: { value: new THREE.Vector2(1, 1) } };   // uZone: an orbital's red warning, phones only (computers: #zonevig)
     this.material = postMat(this.uniforms, `
       varying vec2 vUv; uniform sampler2D tDiffuse, tBloom, tLens; uniform float uLens; uniform vec2 uPx; uniform vec3 uShadow, uLight;
-      uniform float uBloom, uSharp, uExposure, uContrast, uSat, uVig, uGrain, uSeed, uHurt, uHit, uPulse, uTime, uAspect;${PHONE ? ' uniform float uZone; uniform vec2 uPage;' : ''}
+      uniform float uBloom, uSharp, uExposure, uContrast, uSat, uVig, uGrain, uSeed, uHurt, uHit, uPulse, uTime, uAspect;${PHONE ? ' uniform float uZone, uWhite; uniform vec2 uPage;' : ''}
       float hash(float n) { return fract(sin(n) * 43758.5453); }
       float noise1(float x) { float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
       float grain(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -242,7 +242,9 @@ ${PHONE ? `          #ifdef SMOOTH   // a phone's Low: edges are found in the fi
         col *= uExposure * (1.0 - uVig * smoothstep(0.35, 1.05, r));
         float l = dot(col, LUM);
         col = max(mix(vec3(l), col, mix(uSat, 1.0, min(uHurt + uHit, 1.0))), 0.0) * mix(uShadow, uLight, smoothstep(0.04, 0.6, l));
-        col = 0.18 * pow(col / 0.18, vec3(uContrast));
+${PHONE ? `        // White rooms stay white on a phone's Low (Eliot, 2026-12-27): the grade's cool shadows and half contrast left them blue-grey. Only pale, lit pixels; neon and dark rooms keep their colour.
+        if (uWhite > 0.0) { float M = max(col.r, max(col.g, col.b)), w = uWhite * (1.0 - smoothstep(0.34, 0.78, 1.0 - min(col.r, min(col.g, col.b)) / max(M, 1e-4))) * smoothstep(0.05, 0.22, l); col = mix(col, dot(col, LUM) * vec3(0.97, 1.0, 1.06), 0.6 * w) * (1.0 + 0.28 * w); }
+` : ''}        col = 0.18 * pow(col / 0.18, vec3(uContrast));
         col = clamp(film(col), 0.0, 1.0);
         col = mix(col * 12.92, 1.055 * pow(max(col, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, col));   // to sRGB
 ${PHONE ? `        if (uZone > 0.0) { vec2 q = min(vUv, 1.0 - vUv) * uPage, k = smoothstep(vec2(-90.0), vec2(170.0), q); float a = min(q.x, q.y) < 5.0 ? 1.0 : 0.6 * (1.0 - k.x * k.y); col = mix(col, vec3(1.0, 0.13, 0.2), a * uZone); }
@@ -260,7 +262,7 @@ ${PHONE ? `        if (uZone > 0.0) { vec2 q = min(vUv, 1.0 - vUv) * uPage, k = 
   setSize(w, h) { this.uniforms.uPx.value.set(1 / w, 1 / h); this.uniforms.uPage.value.set(innerWidth, innerHeight); }
   render(r, writeBuffer, readBuffer) {
     if (this.grade !== settings.map) this.useGrade(settings.map);
-    const u = this.uniforms; u.tDiffuse.value = readBuffer.texture; u.tBloom.value = this.bloom.texture; u.uBloom.value = this.bloom.enabled ? this.bloom.strength : 0; const L = this.bloom.enabled && this.bloom.lensOn; u.tLens.value = L ? this.bloom.streak.b.texture : null; u.uLens.value = L ? POST.lens * clamp(zoomK() * 2.5 - 1.5, 0, 1) : 0; u.uSeed.value = (performance.now() * 0.06 | 0) % 97 * 13.7;
+    const u = this.uniforms; u.uWhite.value = phoneLow() ? GRADES[settings.map]?.white || 0 : 0; u.tDiffuse.value = readBuffer.texture; u.tBloom.value = this.bloom.texture; u.uBloom.value = this.bloom.enabled ? this.bloom.strength : 0; const L = this.bloom.enabled && this.bloom.lensOn; u.tLens.value = L ? this.bloom.streak.b.texture : null; u.uLens.value = L ? POST.lens * clamp(zoomK() * 2.5 - 1.5, 0, 1) : 0; u.uSeed.value = (performance.now() * 0.06 | 0) % 97 * 13.7;
     drawQuad(r, this.quad, this.material, null);
   }
   dispose() { this.material.dispose(); this.quad.dispose(); }
