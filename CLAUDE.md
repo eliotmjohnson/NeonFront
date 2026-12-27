@@ -523,8 +523,11 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - Spire's intro camera glides along the open south hall (`crane`); it used to start in a hanging lamp and go through a pillar. Look at the frames after moving it.
 
 - **Next match** (Eliot, 2026-12-26): Play again stays on the map; if the countdown runs out, the next one is on a random other map, none twice until all were played (`pickNextMap`, `nextMatch`; the end screen names it, a card covers the building). `tests/nextmap.py`.
+- **Changing maps hands the old one's memory back** (2026-12-27; matters since maps change by themselves): `worldSteps` disposes every shape of the old map (shared ones are simply sent again); after 24 changes 2,166 shapes were left on the graphics chip, now it stays flat.
+  A map's own pictures must be painted once and kept (`astMarks`, `SIGN_TEX`), or disposed. Things in `scene` instead of `mapRoot` (barriers, orbital ring) clean up themselves. Don't dispose materials: their shaders would be built again mid-match. `tests/mapmemory.py` lists what is left behind.
+  A test's fixed names (`window.__xxx`) can clash with a hook's: `__draw` was already `weapons.py`'s, and that test silently stopped with an error.
 - **You are drawn into either team and one of its six starting places every match** (same day; `game.reset`). His rule: you really are that team (armour, hands, signs, squad, end of the map keep the team's own colour); only the HUD stays as ever: your side left and cyan, enemy names and diamonds red.
-  In Syndicate KRAIT makes room and ACE completes Vanguard, so no bot changes team. Never write "team 0" for the player: `player.team`, `viewTeam()`. Spectate is always Vanguard. Tests are pinned to Vanguard, first place (`window.__draw`, set by `ready`). `tests/teamdraw.py` (`--shots`).
+  In Syndicate KRAIT makes room and ACE completes Vanguard, so no bot changes team. Never write "team 0" for the player: `player.team`, `viewTeam()`. Spectate is always Vanguard. Tests are pinned to Vanguard, first place (`window.__teamDraw`, set by `ready`). `tests/teamdraw.py` (`--shots`).
 
 ## Rules for bot changes
 - Difficulty (Recruit, Regular, Veteran, Master, Varied) sets the lobby's average rank; every bot runs the same brain, with a gun that fits its playstyle.

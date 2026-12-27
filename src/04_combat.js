@@ -338,8 +338,9 @@ class OrbitalStrike {
     this.marker.material.color.setRGB(1, 0.25, 0.05).multiplyScalar(BRIGHTMAP.on ? 1.2 : 2 + 5 * pulse);
     this.ring.material.opacity = (BRIGHTMAP.on ? 0.7 : 0.45) + (BRIGHTMAP.on ? 0.3 : 0.45) * pulse; this.ring.scale.setScalar(this.age < 0.4 ? this.age / 0.4 : 1);
     if (this.fired < this.lances && this.age >= this.next) { this.lance(); this.next = this.age + this.gap; }
-    if (this.fired >= this.lances) { this.marker.visible = false; this.ring.visible = false; if (this.age > 1.8 + this.lances * this.gap + 0.6) { this.done = true; scene.remove(this.marker); scene.remove(this.ring); } }
+    if (this.fired >= this.lances) { this.marker.visible = false; this.ring.visible = false; if (this.age > 1.8 + this.lances * this.gap + 0.6) { this.done = true; this.remove(); } }
   }
+  remove() { scene.remove(this.marker, this.ring); this.ring.geometry.dispose(); }   // the ring's shape is its own; the material stays, or its shader would be built again at the next strike
   lance() {
     // Spread evenly over the disc (sunflower pattern + jitter) so nowhere inside the ring is safe.
     const k = this.fired + 0.5, a = k * 2.39996 + rand(-0.3, 0.3), d = this.radius * Math.sqrt(k / this.lances) * rand(0.85, 1);
@@ -363,6 +364,6 @@ function updateExplosives(dt) {
 }
 function clearExplosives() {
   for (const g of GRENADES) scene.remove(g.mesh);
-  for (const s of STRIKES) scene.remove(s.marker, s.ring);
+  for (const s of STRIKES) s.remove();
   GRENADES.length = 0; STRIKES.length = 0; clearMarks(); clearBlasts();
 }

@@ -867,7 +867,7 @@ function* warmUp(whole = !PHONE) {   // whole: the map's materials too
       const now = todo.slice(i, i + 4); for (const [o, m] of now) { o.layers.mask = m; o.frustumCulled = false; }
       renderer.setRenderTarget(composer.readBuffer); renderer.render(scene, camera); for (const [o] of now) o.layers.mask = 0; yield;
     }
-  } finally { for (const [o, m, f] of all) { o.layers.mask = m; o.frustumCulled = f; } sh.autoUpdate = auto; renderer.setRenderTarget(null); for (const o of hidden) o.visible = false; scene.remove(...extra); }
+  } finally { for (const [o, m, f] of all) { o.layers.mask = m; o.frustumCulled = f; } sh.autoUpdate = auto; renderer.setRenderTarget(null); for (const o of hidden) o.visible = false; scene.remove(...extra); strike.remove(); }
   const on = composer.passes.map(p => p.enabled);
   for (let i = 1; i <= on.length; i++) { if (!on[i - 1]) continue; composer.passes.forEach((p, k) => { p.enabled = on[k] && k < i; }); composer.render(); yield; }
   composer.passes.forEach((p, k) => { p.enabled = on[k]; }); resize();
@@ -875,8 +875,8 @@ function* warmUp(whole = !PHONE) {   // whole: the map's materials too
 // Tear down the current map's scenery and build the active one.
 function rebuildWorld() { for (const _ of worldSteps()); }
 function* worldSteps() {
-  clearModels(); world.props = null;
-  for (const o of [...world.mapRoot.children]) { world.mapRoot.remove(o); if (o.isInstancedMesh) o.dispose?.(); }
+  // Hand the old map's shapes back to the graphics chip at once. Shapes that are kept for later (`unitBox`, props) may go too: three.js sends them again when they are next drawn.
+  world.mapRoot.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); world.mapRoot.clear(); world.props = null;
   world.pylons = []; world.pads = []; world.cars = []; world.padMesh = null; world.city = world.caps = world.traffic = null;
   GI.emit.length = 0; bakeCorners(); buildArena(); roofTops(); const Th = themeNow(); if (MAP_DEF.space) buildSpace(); else if (!Th?.scenery) buildCity(); const more = Th?.scenery?.(); if (more?.next) yield* more; yield; yield* applyMapLook(); twinMaterials(); if (PHONE) tunePhone(); captureEnv();
 }

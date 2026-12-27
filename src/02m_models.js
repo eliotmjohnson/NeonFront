@@ -318,4 +318,3 @@ function buildModels(M = MAP) {
   sync(); let last = settings.quality;
   solid.onBeforeRender = () => { if (settings.quality !== last && solid.parent === root) { last = settings.quality; queueMicrotask(() => { if (solid.parent === root) sync(); }); } };
 }
-function clearModels() { for (const o of world.mapRoot.children) if (o.userData.model && o.geometry !== unitBox) o.geometry.dispose(); }

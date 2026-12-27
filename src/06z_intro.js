@@ -30,7 +30,7 @@ function barrierTex() {
 }
 let BARRIER_H = 4.6, barriers = [];
 function rebuildBarriers() {
-  for (const b of barriers) scene.remove(b);
+  for (const b of barriers) { scene.remove(b); for (const c of b.children) if (c.material.map) { c.geometry.dispose(); c.material.map.dispose(); } }
   const s0 = startSlot(0, 0).pos; BARRIER_H = Math.min(4.6, MAP.roofAt(s0.x, s0.z) - s0.y - 0.3);
   barriers = [0, 1].map(team => {
   const grp = new THREE.Group(), tex = barrierTex();

@@ -22,8 +22,8 @@ const game = {
     this.mode = modeId(); this.limit = MODES[this.mode].limit; this.length = MODES[this.mode].length; resetHP(); updateMapTexts();
     this.scores = [0, 0]; this.feed = []; this.rewards = []; this.recon = [-1, -1]; this.pings = []; this.intel.forEach(i => (i.t = -100));
     this.over = false; this.draw = false; this.start = gameTime; this.streak = 0; this.multi = 0; this.lastKill = -100; this.medalT = -100; this.announceT = -100;
-    // You are drawn into one of the teams, and into one of its six starting places (Eliot, 2026-12-26). In Syndicate, KRAIT makes room for you and ACE completes Vanguard. Spectate: always as Vanguard. Tests fix the draw (`window.__draw`).
-    const [side, place] = window.__draw || [this.spectate ? 0 : dice(2), dice(6)], me = this.roster[0]; me.team = player.team = side; paintHands(side);
+    // You are drawn into one of the teams, and into one of its six starting places (Eliot, 2026-12-26). In Syndicate, KRAIT makes room for you and ACE completes Vanguard. Spectate: always as Vanguard. Tests fix the draw (`window.__teamDraw`).
+    const [side, place] = window.__teamDraw || [this.spectate ? 0 : dice(2), dice(6)], me = this.roster[0]; me.team = player.team = side; paintHands(side);
     this.roster[12].spare = side === 0; this.roster[11].spare = side === 1; this.place = place;
     // A fresh lobby every match: each bot gets a skill rank around the difficulty and a playstyle (names stay).
     setupLobby(this.roster);
