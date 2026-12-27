@@ -13,8 +13,9 @@ const game = {
     this.roster = [{ name: 'YOU', team: 0, player: true, ent: player }];
     ALLY_NAMES.forEach(n => this.roster.push({ name: n, team: 0, ent: new Bot(0, n) }));
     ENEMY_NAMES.forEach(n => this.roster.push({ name: n, team: 1, ent: new Bot(1, n) }));
-    this.roster.push({ name: 'ACE', team: 0, spare: true, ent: new Bot(0, 'ACE') });   // takes your slot in Spectate
-    this.roster.forEach((r, i) => { r.ent.rosterIndex = i; ENTITIES.push(r.ent); });
+    this.roster.push({ name: 'ACE', team: 0, spare: true, ent: new Bot(0, 'ACE') });
+    this.roster.forEach((r, i) => { r.home = i === 12 ? 0 : i > 5 ? i - 6 : i;   // each bot's own starting place, 0-5 (ACE has Vanguard's first)
+      r.ent.rosterIndex = i; ENTITIES.push(r.ent); });
     this.reset();
   },
   reset() {
@@ -22,19 +23,19 @@ const game = {
     this.mode = modeId(); this.limit = MODES[this.mode].limit; this.length = MODES[this.mode].length; resetHP(); updateMapTexts();
     this.scores = [0, 0]; this.feed = []; this.rewards = []; this.recon = [-1, -1]; this.pings = []; this.intel.forEach(i => (i.t = -100));
     this.over = false; this.draw = false; this.start = gameTime; this.streak = 0; this.multi = 0; this.lastKill = -100; this.medalT = -100; this.announceT = -100;
-    // You are drawn into one of the teams, and into one of its six starting places (Eliot, 2026-12-26). In Syndicate, KRAIT makes room for you and ACE completes Vanguard. Spectate: always as Vanguard. Tests fix the draw (`window.__teamDraw`).
-    const [side, place] = window.__teamDraw || [this.spectate ? 0 : dice(2), dice(6)], me = this.roster[0]; me.team = player.team = side; paintHands(side);
-    this.roster[12].spare = side === 0; this.roster[11].spare = side === 1; this.place = place;
+    // You are drawn into one of the teams, and into one of its six starting places (Eliot, 2026-12-26). The bot whose place that is sits out (his idea). Spectate: always Vanguard's first, ACE's. Tests fix the draw (`window.__teamDraw`).
+    const [side, place] = window.__teamDraw || (this.spectate ? [0, 0] : [dice(2), dice(6)]), me = this.roster[0]; me.team = player.team = side; paintHands(side);
+    this.place = me.home = place; for (const r of this.roster) r.spare = !r.player && r.team === side && r.home === place;
     // A fresh lobby every match: each bot gets a skill rank around the difficulty and a playstyle (names stay).
     setupLobby(this.roster);
     for (const r of this.roster) { r.k = r.a = r.d = r.s = r.streak = r.ht = 0; r.onHill = false; r.ent.dmgBy = new Map(); r.ent.pendingOrbital = false; r.respawnAt = -1; r.ent.dead = true; if (r.ent.model) r.ent.model.group.visible = false; }
-    // Spectate: you sit out and the spare bot ACE plays your slot. Otherwise ACE sits out.
+    // Spectate: you sit out and the bot of your place (ACE) plays. Otherwise that bot sits out.
     for (const r of this.roster) { r.inactive = this.spectate ? !!r.player : !!r.spare; r.ent.inactive = r.inactive; }
-    // Everyone lines up in their team's corner pen for the intro and countdown (ACE in your spot when spectating); whoever had your place takes the first one.
-    const slot = [0, 0], order = this.spectate ? [...this.roster.filter(r => r.spare), ...this.roster.filter(r => !r.spare)] : this.roster;
+    // Everyone lines up in their team's corner pen for the intro and countdown; every bot has its own place.
+    const order = this.spectate ? [...this.roster.filter(r => r.spare), ...this.roster.filter(r => !r.spare)] : this.roster;
     for (const r of order) {
       if (r.inactive) { r.ent.spawn(V3(0, -200, 0), 0); r.ent.dead = true; r.ent.vel.set(0, 0, 0); if (r.ent.model) r.ent.model.group.visible = false; continue; }   // spawned once so its state is valid, then parked
-      const n = slot[r.team]++, s = startSlot(r.team, r.team !== side ? n : n === 0 ? place : n === place ? 0 : n); r.ent.spawn(s.pos.clone(), s.yaw);
+      const s = startSlot(r.team, r.home); r.ent.spawn(s.pos.clone(), s.yaw);
     }
     $('result').classList.add('hidden');
     this.phase = 'intro'; this.phaseT = 0; this.skipT = -1; intro.begin();
