@@ -1,7 +1,7 @@
 // =====================================================================  Foundry: how it looks (layout: 00m_foundry.js)
 // White lacquer, frosted glass and neon. Every wall, machine and crate is an outline (its solid shape) with a profile swept along it, so corners are really round and the shine
 // runs round them; seams, joints and scuffs are drawn in the shader in real metres. Light comes from lamps you can see. Each part of the factory has its own neon and brightness.
-LOOKS.foundry = { env: 'foundry', at: [-34, 2.6, -8], envK: 1, hemi: [0xaab4ff, 0x8890b0, 1], sun: [0xff9b7d, 5], rim: 0, bloom: 0.42, fog: 0.0026, deck: [0, 0.2], metal: 0.3, lamp: 0, bounce: [0, 0], skyK: 4.5, fill: [0.02, 0.02, 0.035], floor: [0.42, 0.43, 0.48], roof: [0.4, 0.41, 0.46], solid: true, mirror: true };
+LOOKS.foundry = { env: 'foundry', polish: true, at: [-34, 2.6, -8], envK: 1, hemi: [0xaab4ff, 0x8890b0, 1], sun: [0xff9b7d, 5], rim: 0, bloom: 0.42, fog: 0.0026, deck: [0, 0.2], metal: 0.3, lamp: 0, bounce: [0, 0], skyK: 4.5, fill: [0.02, 0.02, 0.035], floor: [0.42, 0.43, 0.48], roof: [0.4, 0.41, 0.46], solid: true, mirror: true };
 PALETTE.foundry = { wall: 0xd4d8e4, tower: 0xd4d8e4, plat: 0xc8cddb, cover: 0xb9bfd2 };
 GLOSS.foundry = 0;
 GRADES.foundry = { exposure: 0.95, contrast: 1.3, sat: 1.2, shadow: [0.88, 0.93, 1.12], light: [1.0, 1.0, 1.0], vig: 0.18, grain: 0.011, shafts: 0.004 };
@@ -60,7 +60,7 @@ function fdCoat(color, rough, { metal = 0, seam = [0, 0], floor = false, off = 0
           vec2 d = fdTilt + (texture2D(tScanN, wUv / 2.3).rg - 0.5) * 0.05 * near + (texture2D(tWear, wUv * 0.6).ba - 0.5) * 0.012;   // hairline scratches up close, and the faint waves of sprayed paint
           normal = normalize(normal + (viewMatrix * vec4(T * d.x + B * d.y, 0.0)).xyz); }`);
   };
-  m.customProgramCacheKey = () => `fd${+floor}${v(seam)}${dirt}`; return layer(giLit(m, { world: true, floor }), off);
+  m.customProgramCacheKey = () => `fd${+floor}${v(seam)}${dirt}`; return layer(giLit(m, { world: true, floor, polish: floor }), off);
 }
 function fdMat() {
   if (fdMat.m) return fdMat.m;
@@ -133,8 +133,8 @@ const fdPanel = (v0, v1, d, g = -0.05, r = 0.03) => fdProfile([[v0, g], [v0, d, 
 // Level lid over an outline (convex).
 function fdLid(K, mat, poly, y, inset = 0, up = 1) { const cx = poly.reduce((s, q) => s + q[0], 0) / poly.length, cz = poly.reduce((s, q) => s + q[1], 0) / poly.length, P = poly.map(q => { const l = Math.hypot(q[0] - cx, q[1] - cz) || 1, k = 1 - inset / l; return [cx + (q[0] - cx) * k, y, cz + (q[1] - cz) * k]; }); fdPut(K, mat, P, P.map(() => [0, up, 0]), P.map(q => [q[0], q[2]])); }
 // The open sides of a block as runs of path points: pieces that meet at a gentle angle share a normal, so round is round. see(seg, mid): false leaves a piece out.
-function fdRuns(b, see) {
-  const S = blockSegs(b).map(s => ({ ...s, a: s.o, b: [s.o[0] + s.r[0] * s.l, 0, s.o[2] + s.r[2] * s.l], mid: [s.o[0] + s.r[0] * s.l / 2, s.o[2] + s.r[2] * s.l / 2] })).filter(s => s.l > 0.01 && see(s)), used = new Set(), runs = [], near = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]) < 0.01;
+function fdRuns(b, see, part = s => [s]) {
+  const S = blockSegs(b).flatMap(part).map(s => ({ ...s, a: s.o, b: [s.o[0] + s.r[0] * s.l, 0, s.o[2] + s.r[2] * s.l], mid: [s.o[0] + s.r[0] * s.l / 2, s.o[2] + s.r[2] * s.l / 2] })).filter(s => s.l > 0.01 && see(s)), used = new Set(), runs = [], near = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]) < 0.01;
   for (const s0 of S) { if (used.has(s0)) continue; let run = [s0]; used.add(s0); for (;;) { const t = S.find(s => !used.has(s) && near(s.a, run[run.length - 1].b)); if (!t) break; used.add(t); run.push(t); } for (;;) { const t = S.find(s => !used.has(s) && near(s.b, run[0].a)); if (!t) break; used.add(t); run.unshift(t); } runs.push(run); }
   return runs.map(run => { const closed = run.length > 2 && near(run[0].a, run[run.length - 1].b), path = []; let u = Math.abs(run[0].r[0]) > Math.abs(run[0].r[2]) ? run[0].a[0] * Math.sign(run[0].r[0]) : run[0].a[2] * Math.sign(run[0].r[2]);
     const join = (p, q) => { const c = p.n[0] * q.n[0] + p.n[2] * q.n[2]; if (c < 0.6) return null; if (p.l > q.l * 2.2) return p.n; if (q.l > p.l * 2.2) return q.n; const v = [p.n[0] + q.n[0], 0, p.n[2] + q.n[2]], l = Math.hypot(v[0], v[2]); return [v[0] / l, 0, v[2] / l]; };
@@ -198,8 +198,12 @@ function fdFeature(K, X, f, h, q, o, r, n, wide, hole) {
 function fdWallProfile(h, belt) {
   const P = { foot: fdBand(-0.02, 0.14, -0.05), low: fdPanel(0.13, belt - 0.09, 0), channel: fdBand(belt - 0.1, belt + 0.1, -0.05), up: [], top: fdBand(h - 0.26, h, -0.05) }; let v = belt + 0.09; const end = h - 0.24, n = Math.max(1, Math.round((end - v) / 2.6)), s = (end - v) / n; for (let i = 0; i < n; i++) P.up.push(...fdPanel(v + i * s + (i ? 0.02 : 0), v + (i + 1) * s, 0)); P.up.push(...(n > 1 ? Array.from({ length: n - 1 }, (_, i) => fdBand(v + (i + 1) * s - 0.01, v + (i + 1) * s + 0.03, -0.05)).flat() : [])); return P;
 }
+const FD_HALL_Y = -1.25;   // the hall's floor; its high light lines run level all round, also above the gallery (measured from there they came out of the dome)
 function fdWall(K, X, b) {
-  const m = fdMat(), F = new Map(), runs = fdRuns(b, s => { const f = fdFront(b, s); if (f) F.set(s, f); return !!f; });
+  const m = fdMat(), F = new Map(), runs = fdRuns(b, s => { let f = fdFront(b, s);
+    // Where two pieces of the round hall don't quite meet, a sliver of a side stays open: too narrow to look out of, but you could see through it.
+    if (!f && b.round && s.l < 0.4) { const [ox, oz] = FD_AT(), X = s.mid[0] + s.n[0] * 0.02, Z = s.mid[1] + s.n[2] * 0.02; if (Math.hypot(X - ox, Z - oz) < FD_R.hall + 1.2) f = { x: Math.floor(MAP.gx(X)), y: Math.floor(MAP.gy(Z)), zone: 'cradle', lo: b.miny, roof: b.maxy }; }
+    if (f) F.set(s, f); return !!f; }, b.round ? s => fdOpen(b, s) : undefined);
   for (const path of runs) {
     if (b.round) fdRound(path, -1);
     // Pieces of one run can stand on different floors (beside a ramp): each is swept by itself, with the run's normals.
@@ -209,14 +213,15 @@ function fdWall(K, X, b) {
       const back = [s.mid[0] - s.n[0] * 1.6, s.mid[1] - s.n[2] * 1.6], thick = MAP.at(Math.floor(MAP.gx(back[0])), Math.floor(MAP.gy(back[1]))) === '#', niche = long && thick && f.lo === MAP.toWorld(f.x, f.y).y && !fdDoorNear(f.x, f.y) && q < { showroom: 0.62, cradle: 0.5, loading: 0.22, dispatch: 0.3, vault: 0.75, paint: 0.5, parts: 0.4, spine: 0.25, casting: 0.2 }[f.zone];
       fdSweep(K, m.ink, piece, P.foot, f.lo); fdSweep(K, m.ink, piece, P.channel, f.lo); fdSweep(K, m.ink, piece, P.top, f.lo);
       if (niche) { const w = f.zone === 'vault' ? 2.2 : 1.5, v0 = f.lo + 0.32, v1 = f.lo + 2.5, u = s.l / 2, split = (t0, t1, prof) => { const L = t => ({ x: a.x + (e.x - a.x) * t, z: a.z + (e.z - a.z) * t, n: [a.n[0] + (e.n[0] - a.n[0]) * t, a.n[1] + (e.n[1] - a.n[1]) * t], u: a.u + (e.u - a.u) * t }); fdSweep(K, m.plain, [{ ...L(t0), gap: true }, L(t1)], prof, f.lo); }, t0 = 0.5 - w / 2 / s.l, t1 = 0.5 + w / 2 / s.l;
-        split(0, t0, P.low); split(t1, 1, P.low); split(t0, t1, fdPanel(0.13, 0.32, 0)); const mid = [s.mid[0], 0, s.mid[1]]; fdChamber(K, mid, s.r, s.n, w, v0, v1, f.zone, q); K.at(o, s.r, s.n, 1, 1).frame(m.steel, u - w / 2 - 0.03, u + w / 2 + 0.03, 0.29, 2.53, 0.05, -0.04, 0.03);
+        split(0, t0, P.low); split(t1, 1, P.low); split(t0, t1, fdPanel(0.13, 0.32, 0)); split(t0, t1, fdPanel(2.515, Math.min(belt, h - 0.8) - 0.09, 0));   // below and above the window
+        const mid = [s.mid[0], 0, s.mid[1]]; fdChamber(K, mid, s.r, s.n, w, v0, v1, f.zone, q); K.at(o, s.r, s.n, 1, 1).frame(m.steel, u - w / 2 - 0.03, u + w / 2 + 0.03, 0.29, 2.53, 0.05, -0.04, 0.03);
       } else fdSweep(K, long ? m.plain : m.wall, piece, P.low, f.lo);
       fdSweep(K, h > 8 ? m.tall : m.wall, piece, P.up, f.lo);
       if (long && !niche && !hall) { K.at(o, s.r, s.n, 1, 1); fdFeature(K, X, f, h, fdRnd(b.cx * 2 + s.n[0], b.cy * 2 + s.n[2], 3), o, s.r, s.n, s.l); }
       if (long) { X.at(o, s.r, s.n, 1, 1); for (const u of [0.1, s.l - 0.1]) for (const v of [0.26, 1.4, Math.min(belt, h - 0.8) - 0.22]) X.bolt(m.steel, u, v, 0.001, 0.016, 0.006); }
       const by = f.lo + Math.min(belt, h - 0.8); fdTubePath(piece, by, -0.02, f.zone, { two: hall ? false : fdRnd(b.cx, b.cy, 9) < 0.12, k: 22, reach: hall ? 14 : 10 });
       if (!FD_ZONE[f.zone].bright && !out && h > 4) fdTubePath(piece, hi - 0.13, -0.02, f.zone, { two: true, k: 20, reach: 10, w: 0.05 });
-      if (hall) { fdTubePath(piece, f.lo + 8.4, 0.02, 'cradle', { two: true, k: 26, reach: 16, w: 0.05, mirror: false }); fdTubePath(piece, f.lo + 15.95, -0.02, 'cradle', { k: 30, reach: 16, w: 0.06, mirror: false }); }
+      if (hall) { fdTubePath(piece, FD_HALL_Y + 8.4, 0.02, 'cradle', { two: true, k: 26, reach: 16, w: 0.05, mirror: false }); fdTubePath(piece, FD_HALL_Y + 15.95, -0.02, 'cradle', { k: 30, reach: 16, w: 0.06, mirror: false }); }
     });
   }
 }
@@ -264,13 +269,22 @@ function fdPod(K, X, b) {
   }
   const poly = blockPoly(b); if (h > 1.5) { fdLid(K, m.soft, poly, b.maxy - 0.002); } else { fdLid(K, m.rubber, poly, b.maxy - 0.012, 0.05); }
 }
+// The stretches of a ring or hall block's side that no other one stands against.
+function fdOpen(b, s) {
+  const gone = []; for (const c of BLOCKS) { if (c === b || !(b.ring ? c.ring : !c.ring && c.maxy > b.maxy - 0.5)) continue; const px = s.o[0] + s.n[0] * 0.02, pz = s.o[2] + s.n[2] * 0.02; let t0 = 0, t1 = s.l;
+    for (const [nx, nz, d] of [[1, 0, c.maxx], [-1, 0, -c.minx], [0, 1, c.maxz], [0, -1, -c.minz], ...(c.cut || []).map(q => [q[0], q[2], q[3]])]) { const at = nx * px + nz * pz - d, k = nx * s.r[0] + nz * s.r[2]; if (Math.abs(k) < 1e-6) { if (at > 0) t1 = -1; } else if (k > 0) t1 = Math.min(t1, -at / k); else t0 = Math.max(t0, -at / k); }
+    if (t1 - t0 > 0.005) gone.push([t0, t1]); }
+  const out = []; let t = 0; for (const [p, q] of [...gone.sort((x, y) => x[0] - y[0]), [s.l, s.l]]) { if (p - t > 0.02) out.push({ ...s, o: [s.o[0] + s.r[0] * t, 0, s.o[2] + s.r[2] * t], l: p - t }); t = Math.max(t, q); } return out;
+}
 // The ring machine. Outside white plates between three rings of light, with tall dark slots; inside a bright core.
 function fdRing(K, X, b) {
-  const m = fdMat(), lo = b.miny, runs = fdRuns(b, s => { const X = s.mid[0] + s.n[0] * 0.1, Z = s.mid[1] + s.n[2] * 0.1; return !BLOCKS.some(c => c !== b && c.ring && X > c.minx && X < c.maxx && Z > c.minz && Z < c.maxz && !(c.cut || []).some(q => q[0] * X + q[2] * Z > q[3])); }), [ox, oz] = FD_AT();
+  // Neighbours cover sides only in part: what stays open of each is drawn, to the centimetre (judging a side by its middle left 22 slits you could see through).
+  const m = fdMat(), lo = b.miny, runs = fdRuns(b, () => true, s => fdOpen(b, s)), [ox, oz] = FD_AT();
   for (const path of runs) for (let i = 1; i < path.length; i++) { const e = path[i]; if (e.gap) continue; const a = path[i - 1], piece = [{ ...a, gap: true }, { ...e }], mx = (a.x + e.x) / 2 - ox, mz = (a.z + e.z) / 2 - oz, l = Math.hypot(mx, mz), nx = (a.n[0] + e.n[0]) / 2, nz = (a.n[1] + e.n[1]) / 2, dot = (nx * mx + nz * mz) / l, inner = dot < -0.7 && l < 7, outer = dot > 0.7; if (inner) fdRound(piece, -1); else if (outer && l > 9.9) fdRound(piece, 1);
+    { const [p, q] = piece, L = Math.hypot(q.x - p.x, q.z - p.z), x = (q.x - p.x) / L * 0.004, z = (q.z - p.z) / L * 0.004; p.x -= x; p.z -= z; p.u -= 0.004; q.x += x; q.z += z; q.u += 0.004; }   // sections of the circle meet to a few mm only: a hair of overlap, or the joint shows as a broken line
     fdSweep(K, m.ink, piece, fdBand(-0.02, 8.9, -0.05), lo); fdSweep(K, m.wall, piece, fdPanel(0.16, 2.5, 0, -0.05, 0.08), lo); fdSweep(K, m.tall, piece, fdPanel(2.72, 3.5, 0.02, -0.05, 0.06), lo); fdSweep(K, m.tall, piece, fdPanel(5.9, 6.9, 0.02, -0.05, 0.06), lo);
     fdSweep(K, m.plain, piece, fdProfile([[7.1, -0.05], [7.1, 0.03, 0.06], [9, 0.03, 0.9], [9, -1.1]]), lo);
-    { const L = Math.hypot(e.x - a.x, e.z - a.z), n = Math.max(1, Math.round(L / 0.5)), R = [(e.x - a.x) / L, 0, (e.z - a.z) / L], N = [R[2] * (nx * R[2] - nz * R[0] > 0 ? 1 : -1), 0, -R[0] * (nx * R[2] - nz * R[0] > 0 ? 1 : -1)]; K.at([a.x, lo, a.z], R, N, 1, 1); for (let k = 0; k < n; k++) { const u0 = L * k / n, u1 = L * (k + 1) / n; K.box(m.plain, u0, u0 + 0.12, 3.5, 5.9, -0.05, 0.03, 0.02); K.box(outer ? m.glow.cradle.neon : m.glow.cradle.two, u0 + 0.22, u1 - 0.1, 3.66, 5.74, -0.05, -0.045, 0); } if (L > 0.6 && (inner || outer)) emitLight(V3(a.x + N[0] * 0.1, lo + 4.7, a.z + N[2] * 0.1), V3(e.x + N[0] * 0.1, lo + 4.7, e.z + N[2] * 0.1), V3(...N), inner ? FD_PINK : NEON.cyan, 1, inner ? 3 : 1.2, 15); }
+    { const L = Math.hypot(e.x - a.x, e.z - a.z), n = L < 0.36 ? 0 : Math.max(1, Math.round(L / 0.5)), R = [(e.x - a.x) / L, 0, (e.z - a.z) / L], N = [R[2] * (nx * R[2] - nz * R[0] > 0 ? 1 : -1), 0, -R[0] * (nx * R[2] - nz * R[0] > 0 ? 1 : -1)]; K.at([a.x, lo, a.z], R, N, 1, 1); if (!n) K.box(m.plain, 0, L, 3.5, 5.9, -0.05, 0.03, 0.02); for (let k = 0; k < n; k++) { const u0 = L * k / n, u1 = L * (k + 1) / n; K.box(m.plain, u0, u0 + 0.12, 3.5, 5.9, -0.05, 0.03, 0.02); K.box(outer ? m.glow.cradle.neon : m.glow.cradle.two, u0 + 0.22, u1 - 0.1, 3.66, 5.74, -0.05, -0.045, 0); } if (L > 0.6 && (inner || outer)) emitLight(V3(a.x + N[0] * 0.1, lo + 4.7, a.z + N[2] * 0.1), V3(e.x + N[0] * 0.1, lo + 4.7, e.z + N[2] * 0.1), V3(...N), inner ? FD_PINK : NEON.cyan, 1, inner ? 3 : 1.2, 15); }
     for (const [v, two] of [[2.61, false], [7, true]]) fdTubePath(piece, lo + v, 0, 'cradle', { two: inner ? !two : two, k: 26, reach: 15, w: 0.07 });
   }
   fdLid(K, m.soft, blockPoly(b), b.maxy - 0.01, 0.4);
@@ -372,7 +386,8 @@ function fdModels(K, X, M) {
   fdLedges(K); fdCeilings(K); fdInlay();
   for (const o of world.mapRoot.children) if (o.material === MAT.deck) o.material = m.floor;
   // Roofs (each cell's slab), the walls' tops, and the outside: only seen from the yard, the menu and the air.
-  const slab = instanced(unitBox, m.under, roofSlabs()); slab.userData.model = 'base'; slab.userData.roof = true;
+  const slab = instanced(unitBox, m.under, roofSlabs().filter(q => q[1] < 15)); slab.userData.model = 'base'; slab.userData.roof = true;
+  { const [ox, oz] = FD_AT(), g = new THREE.CylinderGeometry(30.45, 30.45, ROOF_T, 96); const disc = instanced(g, m.under, [[ox, 15 + ROOF_T / 2, oz, 1, 1, 1]]); disc.userData.model = 'base'; disc.userData.roof = true; }   // the hall's is round like the drum: the corners of square ones stuck out of it (Eliot, 2026-12-26)
   for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) { const i = y * M.w + x, p = M.toWorld(x, y), b = BLOCK_AT.get(i), top = MAP.T.roof[i] < 1e3 ? MAP.T.roof[i] + ROOF_T : b?.maxy ?? 0; if (b?.kind === '#' && MAP.T.roof[i] > 1e3) fdLid(K, m.soft, blockPoly(b), b.maxy);
     for (const [dx, dy] of DIRS4) { if (x + dx >= 0 && y + dy >= 0 && x + dx < M.w && y + dy < M.h) continue; const s = [dy, 0, -dx], o = [p.x + dx * 1.5 - s[0] * 1.5, 0, p.z + dy * 1.5 - s[2] * 1.5], u = s[0] ? o[0] * s[0] : o[2] * s[2], path = [{ x: o[0], z: o[2], n: [dx, dy], u, gap: true }, { x: o[0] + s[0] * 3, z: o[2] + s[2] * 3, n: [dx, dy], u: u + 3 }];
       fdSweep(K, m.ink, path, fdBand(-46, top, -0.06)); for (let v = top; v > -44; v -= 6) { fdSweep(K, m.tall, path, fdPanel(v - 3.9, v - 0.1, 0.03, -0.06, 0.08)); if (fdRnd(x + v, y, 8) < 0.55) fdSweep(K, fdRnd(x, y + v, 9) < 0.5 ? m.glow.loading.lamp : m.glow.paint.lamp, path, fdBand(v - 5.6, v - 4.4, -0.05)); (fdList.tubes[(x + y) % 40 < 20 ? 'loading' : 'casting'] ||= { zone: (x + y) % 40 < 20 ? 'loading' : 'casting', l: [] }).l.push([[path[0].x + dx * 0.02, v - 4.1, path[0].z + dy * 0.02], [path[1].x + dx * 0.02, v - 4.1, path[1].z + dy * 0.02], 0.09]); } } }
@@ -386,7 +401,7 @@ function* fdScenery() {
     for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, b = (i + 1) / n * Math.PI * 2, h = low(i), p = (q, y) => [ox + Math.cos(q) * r, y, oz + Math.sin(q) * r], m = q => [Math.cos(q), 0, Math.sin(q)]; for (const [q, y] of [[a, h], [a, 14.4], [b, 14.4], [a, h], [b, 14.4], [b, h]]) { P.push(...p(q, y)); N.push(...m(q)); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); mapAdd(new THREE.Mesh(g, shellMat)); }
   B.turned(shellMat, [[r, 14.4], [r + 0.5, 14.6], [r + 0.5, 15.9], [r - 1, 16.3], [r * 0.8, 18.4], [r * 0.5, 20], [r * 0.2, 20.7], [0, 20.8]], ox, 0, oz, 72); for (const [R, y] of [[r + 0.08, 9.5], [r + 0.56, 15.3]]) { const g = new THREE.TorusGeometry(R, 0.09, 6, 96); g.rotateX(Math.PI / 2); B.add(y > 12 ? m.glow.cradle.neon : m.glow.cradle.two, g, new THREE.Matrix4().setPosition(ox, y, oz)); }
-  for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; B.beam(shellMat, [ox + Math.cos(a) * (r + 0.1), 15.95, oz + Math.sin(a) * (r + 0.1)], [ox + Math.cos(a) * r * 0.5, 20.15, oz + Math.sin(a) * r * 0.5], 0.3, 0.3); }
+  { const line = [[r - 0.9, 16.33], [r * 0.8, 18.42], [r * 0.5, 20.02]]; for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, at = ([q, y]) => [ox + Math.cos(a) * q, y, oz + Math.sin(a) * q]; for (let k = 0; k < 2; k++) B.beam(shellMat, at(line[k]), at(line[k + 1]), 0.3, 0.3); } }   // ribs along the dome's curve
   // Roof lights and air units.
   for (let y = 2; y < MAP.h - 1; y += 3) for (let x = 2; x < MAP.w - 1; x += 4) { const R = MAP.T.roof[y * MAP.w + x], p = MAP.toWorld(x, y); if (R > 9 || Math.hypot(p.x - ox, p.z - oz) > r + 2 === false || [-1, 1].some(d => MAP.T.roof[y * MAP.w + x + d] !== R)) continue; const t = R + ROOF_T; if (fdRnd(x, y, 12) < 0.55) { B.box(m.plain, p.x, t + 0.2, p.z, 4.4, 0.4, 1.6); B.box(m.glow[fdZone(x, y)].lamp, p.x, t + 0.42, p.z, 4, 0.06, 1.2); } else { B.box(m.soft, p.x, t + 0.7, p.z, 2.6, 1.4, 2.2); B.add(m.ink, new THREE.CylinderGeometry(0.8, 0.8, 0.1, 24), new THREE.Matrix4().setPosition(p.x, t + 1.43, p.z)); } }
   for (const q of B.meshes()) mapAdd(q); yield;

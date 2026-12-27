@@ -193,7 +193,7 @@ function* bakeGI(L, albedo, sunDir, skySun, probe) {
 const stripU = { uStripN: { value: new THREE.Color() }, uStripS: { value: new THREE.Color() } };   // light a strip throws along its own wall (north, south)
 const SOLDIER_K = { value: 0 };   // LOOKS.<map>.soldier: a faint light edge on soldiers, so nobody disappears against the walls of a dark map
 const GUN_SHOW = { value: 0 };   // 1 on the loadout screen: guns stand in neutral studio light there, not in the map's
-function giLit(mat, { world = false, gun = false, floor = false, strip = null, soldier = false, off = 0.375 } = {}) {
+function giLit(mat, { world = false, gun = false, floor = false, strip = null, soldier = false, polish = false, off = 0.375 } = {}) {
   const was = mat.onBeforeCompile, key = Object.hasOwn(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey() : '';
   mat.onBeforeCompile = (sh, r) => {
     const lite = phoneLow(); was?.call(mat, sh, r); Object.assign(sh.uniforms, GI.u, stripU, { uShow: GUN_SHOW, uSold: SOLDIER_K });
@@ -222,10 +222,12 @@ function giLit(mat, { world = false, gun = false, floor = false, strip = null, s
         ${soldier ? 'reflectedLight.indirectDiffuse += uSold * vec3(0.62, 0.68, 1.0) * (0.05 + 0.6 * pow(1.0 - clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0), 2.0));' : ''}
         // Reflections: the map's captured surroundings, as bright as it is around here.
         vec3 gK = clamp(giShade(gA, gB, gC, gV) / max(giShade(uGIp0, uGIp1, uGIp2, gV), vec3(1e-3)), 0.4, 2.5); float gL = dot(gK, vec3(0.3, 0.5, 0.2)); gK = mix(vec3(gL), gK, 0.6);${gun ? ' gK = mix(gK, vec3(1.0), uShow);' : ''}
+        ${polish ? `// A polished floor: the light that really comes from that side, without any shapes. Never the map's one captured picture: its lamps and windows stand elsewhere. What stands there is mirrored later, out of the finished picture (CornerShadePass).
+        radiance += giShade(gA, gB, gC, gV) * 0.31831 * envMapIntensity;` : `
         #ifdef USE_ENVMAP
           radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * gK;
-        #endif
-        ${lite ? '' : `// A sheen from the side most light comes from, which the blurred surroundings can't give.
+        #endif`}
+        ${lite || polish ? '' : `// A sheen from the side most light comes from, which the blurred surroundings can't give.
         vec3 gD = gA.yzw * 0.3 + gB.yzw * 0.5 + gC.yzw * 0.2; float gM = length(gD) + 1e-5; gD /= gM;
         float gS = clamp(gM / max(gA.x * 0.3 + gB.x * 0.5 + gC.x * 0.2, 1e-4), 0.0, 1.0);
         vec3 gT = ${gun ? 'transpose(mat3(uGIm)) * gD' : 'gD'}; gT = normalize((viewMatrix * vec4(gT, 0.0)).xyz);
@@ -240,6 +242,6 @@ function giLit(mat, { world = false, gun = false, floor = false, strip = null, s
         }` : ''}
       }`);
   };
-  mat.customProgramCacheKey = () => `${key}|gi${+world}${+gun}${+floor}${strip || ''}|${off}${phoneLow() ? '|lite' : ''}`;
+  mat.customProgramCacheKey = () => `${key}|gi${+world}${+gun}${+floor}${strip || ''}|${off}${phoneLow() ? '|lite' : ''}${polish ? '|polish' : ''}`;
   return mat;
 }

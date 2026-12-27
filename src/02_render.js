@@ -242,10 +242,12 @@ function shadowQuality(q) {
     scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => (m.needsUpdate = true)); });
   }
 }
+// A polished floor (LOOKS.<map>.polish) mirrors the picture from High up; phones never.
+const polished = () => !PHONE && !!lookNow().polish && ['high', 'ultra'].includes(settings.quality);
 function applyQuality() {
   const q = QUALITY[settings.quality]; shadowQuality(q);
   if (PHONE) { const n = phoneLow() ? 0 : 4; for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== n) { t.samples = n; t.dispose(); } finalPass.smooth(!n); }
-  bloom.enabled = q.bloom; aoPass.setQuality(q.ao, q.fine, q.extra);
+  bloom.enabled = q.bloom; aoPass.setQuality(q.ao, q.fine, q.extra, polished());
   spaceQuality(); surfaceQuality(); lightQuality();
   if (world.city) world.city.count = world.caps.count = Math.min(q.city, world.cityMax);
   resize(); if (!envShot) captureEnv();
@@ -843,7 +845,7 @@ function* applyMapLook() {
   sun.color.set(L.sun[0]); sun.intensity = L.sun[1]; sun.position.copy(sunNow()).multiplyScalar(120); fitShadow();
   SOLDIER_K.value = L.soldier || 0; rim.intensity = L.rim; bloom.strength = L.bloom; scene.fog.density = L.fog;
   [MAT.deck.metalness, MAT.deck.roughness] = L.deck; for (const k in BASE_METAL) MAT[k].metalness = BASE_METAL[k] * L.metal; setSolid(!!L.solid);
-  stripU.uStripN.value.copy(NEON.red).multiplyScalar(1.6); stripU.uStripS.value.copy(NEON.cyan).multiplyScalar(1.6); rim.visible = L.rim > 0; yield* bakeLight(); lightQuality();
+  stripU.uStripN.value.copy(NEON.red).multiplyScalar(1.6); stripU.uStripS.value.copy(NEON.cyan).multiplyScalar(1.6); rim.visible = L.rim > 0; yield* bakeLight(); lightQuality(); { const q = QUALITY[settings.quality]; aoPass.setQuality(q.ao, q.fine, q.extra, polished()); }
   for (const o of world.skies || []) o.visible = duskSky();
 }
 // Start-up on a computer: prepares every material, texture and screen effect a few at a time, on a tiny picture, so the loading

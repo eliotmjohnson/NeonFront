@@ -253,6 +253,14 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - `LOOKS.floor` / `roof` set what the baked light bounces off floor and ceiling; `b.slim` lets light reach the faces of strongly cut blocks. The outside dome's wall starts on top of the roofs beside it, or it hangs into the rooms.
 - **Low draws no shadows, so the sun shines through every roof**: on white that turned the rooms orange on his phone's Low. `giLit` stops it by the roof height kept per cell (`uGIt` 2, set by `LOOKS.solid`). Look at Low on every roofed map.
 - The filled corners inside the ring machine must stay out of the cells behind its gates (`fdFill`): they left 30 cm, and bots got caught 0.6 times a minute. `hop:stuck` per cell in whole matches shows such places; `traps.py` hardly did.
+- **The floor mirrors what is really there** (Eliot, 2026-12-26: the reflections had nothing to do with the room): the shine came from one picture taken at one spot of the map, so its lamps and windows showed up everywhere (and tinted the white walls pink and cyan). `polish` in `giLit` now gives a smooth
+  floor only the baked light from that side, without shapes; what stands there is mirrored out of the finished picture (`uPolish` in `CornerShadePass`, `LOOKS.<map>.polish`; computers, High and Ultra): it replaces part of the floor's colour, so dark things show too. +0-0.3 ms on High, Ultra got 0.4 faster.
+  Lamps and tubes off screen: the painted ones (`fdMirrors`, not on Low). Phones and Low get no more than that: speed first (his wish). A second drawing of the room from below was tried: cost 2.5 ms at any resolution (it's the geometry), High went over 16.7. Never use the captured picture on a smooth floor.
+  The other maps' floors were compared with a true mirror: rough metal, nothing false to see; Undercity's puddles mirror the real signs.
+- **Foundry from above** (same day): square roof cells stuck out of the round drum (now a disc), the hall's light lines followed the gallery's floor and came out of the dome (`FD_HALL_Y`). The menu walks through the map (`tour`), as on Spire and Dreadnought. When moving points, look for walls within 0.75 m of the curve.
+- **Slits in round walls** (same day, his find in the ring): blocks cover each other's sides in part, and a side was drawn or left out by its middle alone. `fdOpen` draws just the open stretches, in the ring and the hall; the panel above each display window was missing too.
+  `tests/slivers.py` (in the suite, `--plant` must fail). In `seethrough.py` Foundry's display windows count as looks through a wall: look at the pictures there, or use `--narrow`.
+- Test pages never run `updateTraffic`: the flying cars all sit at the map's centre there (a bright box). Not a fault of the game.
 - `tests/sides.py`: is one side stronger, who dies right after entering a room. `NF_NODRAW=1`: tests that only count start 3x faster without a graphics chip; `NF_NODRAW=2`: no pictures at all; `NF_PAGES=n`: at most n pages at a time (timeouts on a slow machine are usually too many pages).
 - **Rounded corners are smooth on every map** (Eliot, 2026-12-26): corners with 3 steps or more get 8 (`cutCorners`); one or two steps are meant to be edges and stay: never round what was square. Costs 6-15% more triangles on Skydock, Spire, Tether, Undercity, nothing measurable for bullets
   or bodies; the graphics chip still has to be measured on his Mac.
@@ -646,7 +654,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - A material that looks up its map cell by position gets the neighbour's at the very edge: Undercity's canal rim was painted as water, pixel by pixel. Check the height too.
 
 ## Planned next
-- Foundry: Eliot plays it live. Balance between the sides was last measured before the final changes (Vanguard won 42% in TDM, 60% in Hardpoint, 60 matches each: rough); frame rate on his Mac and phone, glare in the Showroom.
+- Foundry: Eliot plays it live. Balance (2026-12-26, 200 matches each): Vanguard won 41% in TDM (likely 34-48), 53% in Hardpoint; the Cradle kills 9% within 3 s of walking in, Paint Shop 23%, Showroom 21%; frame rate on his Mac and phone, glare in the Showroom.
 - New maps checked 2026-12-23: 40 full matches, no errors. Open: fights on Dreadnought are rather long range; Gemini 0.66-0.86 K/D (weak beyond 22 m on purpose). Judge both by Eliot's playtest.
 - Live since 2026-12-23, at his word: graphics overhaul and reshaped maps, then phone support, the androids and reshaped guns, the loading screen and the loadout changes.
 - Eliot plays a match with the final sounds and levels: does the grenade beep warn him in time, is his own gun too dominant?

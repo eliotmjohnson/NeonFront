@@ -27,7 +27,7 @@ class CornerShadePass extends Pass {
     this.a = new THREE.WebGLRenderTarget(4, 4, o); this.b = new THREE.WebGLRenderTarget(4, 4, o);
     this.u = { tDepth: { value: null }, tColor: { value: null }, tAO: { value: null }, uClip: { value: new THREE.Vector2() }, uTan: { value: new THREE.Vector2() }, uPx: { value: new THREE.Vector2() }, uHalf: { value: new THREE.Vector2() },
       uRadius: { value: POST.aoRadius }, uPower: { value: POST.aoPower }, uMin: { value: POST.aoMin },
-      tShadow: { value: null }, tLight: { value: null }, uLPx: { value: new THREE.Vector2() }, uStep: { value: 1e6 }, uCam: { value: null }, uView: { value: null }, uShadowM: { value: null }, uSun: { value: V3() }, uSunC: { value: new THREE.Color() }, uReflect: { value: 0 }, uShafts: { value: 0 } };
+      tShadow: { value: null }, tLight: { value: null }, uLPx: { value: new THREE.Vector2() }, uStep: { value: 1e6 }, uCam: { value: null }, uView: { value: null }, uShadowM: { value: null }, uSun: { value: V3() }, uSunC: { value: new THREE.Color() }, uReflect: { value: 0 }, uPolish: { value: 0 }, uShafts: { value: 0 } };
     this.fine = false; this.extra = false;
     this.trace = postMat(this.u, `varying vec2 vUv; uniform vec2 uTan, uPx; uniform float uRadius, uPower, uMin; ${AO_Z}
       // (snapped to the middle of a depth pixel: anything between two pixels draws stripes on flat walls)
@@ -59,14 +59,14 @@ class CornerShadePass extends Pass {
     // sun's shadow map), half size, both only add light.
     const L = { depthBuffer: false, type: THREE.HalfFloatType };
     this.la = new THREE.WebGLRenderTarget(4, 4, L); this.lb = new THREE.WebGLRenderTarget(4, 4, L);
-    this.light = postMat(this.u, `varying vec2 vUv; uniform sampler2D tColor, tShadow; uniform vec2 uTan, uPx; uniform mat4 uCam, uView, uShadowM; uniform vec3 uSun, uSunC; uniform float uReflect, uShafts, uStep; ${AO_Z}
+    this.light = postMat(this.u, `varying vec2 vUv; uniform sampler2D tColor, tShadow; uniform vec2 uTan, uPx; uniform mat4 uCam, uView, uShadowM; uniform vec3 uSun, uSunC; uniform float uReflect, uShafts, uStep, uPolish; ${AO_Z}
       #include <packing>
       vec3 at(vec2 uv, float z) { return vec3((uv * 2.0 - 1.0) * uTan * z, -z); }
       void main() {
         vec2 uv0 = (floor(vUv / uPx - 0.25) + 0.5) * uPx; float z = viewZ(uv0); vec3 P = at(uv0, z), eye = uCam[3].xyz, W = (uCam * vec4(P, 1.0)).xyz, dir = normalize(W - eye), add = vec3(0.0);
         ivec2 c = ivec2(gl_FragCoord.xy) & 3; float turn = (float((c.x * 4 + c.y * 7 + (c.x ^ c.y) * 5) & 15) + 0.5) / 16.0;
         if (uReflect > 0.0 && z < 50.0 && abs(mod(W.y + 0.6, uStep) - 0.6) < 0.03 && dir.y < -0.01) {
-          float ga = turn * 40.2; vec3 R = normalize((uView * vec4(vec3(dir.x, -dir.y, dir.z) + vec3(cos(ga), 0.0, sin(ga)) * 0.05 * sqrt(turn), 0.0)).xyz);   // rough metal: slightly scattered
+          float ga = turn * 40.2; vec3 R = normalize((uView * vec4(vec3(dir.x, -dir.y, dir.z) + vec3(cos(ga), 0.0, sin(ga)) * mix(0.05, 0.008, uPolish) * sqrt(turn), 0.0)).xyz);   // rough metal: slightly scattered
            float t = 0.12, dt = 0.18, was = 0.0;
           for (int i = 0; i < REF_STEPS; i++) {
             float s = t + dt * turn; vec3 Q = P + R * s; if (Q.z > -0.06) break;
@@ -77,6 +77,8 @@ class CornerShadePass extends Pass {
               for (int j = 0; j < 4; j++) { float m = (lo + hi) * 0.5; Q = P + R * m; if (-Q.z > viewZ(Q.xy / (uTan * -Q.z) * 0.5 + 0.5)) hi = m; else lo = m; }
               Q = P + R * hi; q = Q.xy / (uTan * -Q.z) * 0.5 + 0.5; vec2 e = min(q, 1.0 - q);
               float fres = 0.05 + 0.95 * pow(1.0 + dir.y, 5.0);
+              // Polished: what is mirrored takes the place of part of the floor's own colour, so dark things show too.
+              if (uPolish > 0.5) { add = (min(textureLod(tColor, q, 0.0).rgb, vec3(5.0)) - textureLod(tColor, uv0, 0.0).rgb) * (0.14 + 0.6 * pow(1.0 + dir.y, 3.0)) * smoothstep(0.0, 0.12, min(e.x, e.y)) * exp(-hi * 0.025) * smoothstep(50.0, 30.0, z); break; }
               add = min(textureLod(tColor, q, 0.0).rgb, vec3(5.0)) * fres * uReflect * smoothstep(0.0, 0.1, min(e.x, e.y)) * exp(-hi * 0.16) * smoothstep(50.0, 30.0, z); break;
             }
             was = s; t += dt; dt *= REF_GROW;
@@ -104,18 +106,18 @@ class CornerShadePass extends Pass {
         if (z > 60.0) { gl_FragColor = vec4(add, 1.0); return; }
         vec2 f = vUv / uHalf - 0.5, b = floor(f), q = f - b; float s = 0.0, w = 0.0;
         for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) { vec2 o = vec2(x, y), t = textureLod(tAO, (b + o + 0.5) * uHalf, 0.0).rg, m = mix(1.0 - q, q, o); float k = (m.x * m.y + 0.01) / (0.02 + abs(t.g - z) / z); s += t.r * k; w += k; }
-        vec3 c = textureLod(tColor, vUv, 0.0).rgb;
+        vec3 c = textureLod(tColor, vUv, 0.0).rgb; add = max(add, -0.4 * c);
         gl_FragColor = vec4(add, mix(s / w, 1.0, smoothstep(0.7, 1.4, max(c.r, max(c.g, c.b)))));   // picture x shade + added light
       }`, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   }
-  // taps: samples per pixel (0 = off); fine: full size instead of half; extra: floor reflections and sun shafts.
-  setQuality(taps, fine, extra) {
-    this.enabled = taps > 0; this.fine = !!fine; this.extra = !!extra;
+  // taps: samples per pixel (0 = off); fine: full size instead of half; shafts: floor reflections and sun shafts; polish: reflections of a smooth floor (High too).
+  setQuality(taps, fine, shafts, polish = false) {
+    const extra = shafts || polish, grow = !!extra !== this.extra; this.enabled = taps > 0; this.fine = !!fine; this.extra = !!extra; this.shafts = !!shafts; this.polish = !!polish; if (grow && this.size) this.setSize(...this.size);
     if (taps && this.trace.defines.AO_TAPS !== taps) { this.trace.defines.AO_TAPS = taps; this.trace.needsUpdate = true; }
     if (('LIGHT' in this.apply.defines) !== this.extra) { if (extra) this.apply.defines.LIGHT = 1; else delete this.apply.defines.LIGHT; this.apply.needsUpdate = true; }
   }
   setSize(w, h) {
-    const hx = Math.max(1, Math.ceil(w / 2)), hy = Math.max(1, Math.ceil(h / 2)), x = this.fine ? w : hx, y = this.fine ? h : hy;
+    this.size = [w, h]; const hx = Math.max(1, Math.ceil(w / 2)), hy = Math.max(1, Math.ceil(h / 2)), x = this.fine ? w : hx, y = this.fine ? h : hy;
     this.a.setSize(x, y); this.b.setSize(x, y); this.u.uPx.value.set(1 / w, 1 / h); this.u.uHalf.value.set(1 / x, 1 / y);
     this.la.setSize(this.extra ? hx : 1, this.extra ? hy : 1); this.lb.setSize(this.extra ? hx : 1, this.extra ? hy : 1); this.u.uLPx.value.set(1 / hx, 1 / hy);
   }
@@ -124,8 +126,8 @@ class CornerShadePass extends Pass {
     u.tDepth.value = readBuffer.depthTexture; u.tColor.value = readBuffer.texture; u.uClip.value.set(this.cam.near, this.cam.far); u.uTan.value.set(1 / P[0], 1 / P[5]);
     u.tAO.value = u.tLight.value = null;
     if (this.extra) {
-      const map = sun.castShadow && sun.shadow.map; u.uCam.value = this.cam.matrixWorld; u.uView.value = this.cam.matrixWorldInverse; u.uShadowM.value = sun.shadow.matrix;
-      u.tShadow.value = map ? map.texture : null; u.uShafts.value = map ? (GRADES[settings.map] || GRADES.skydock).shafts : 0; u.uReflect.value = POST.reflect; u.uStep.value = MAP.T ? 1.25 : 1e6;   // floors lie on steps of 1.25 m
+      const map = this.shafts && sun.castShadow && sun.shadow.map; u.uCam.value = this.cam.matrixWorld; u.uView.value = this.cam.matrixWorldInverse; u.uShadowM.value = sun.shadow.matrix;
+      u.tShadow.value = map ? map.texture : null; u.uShafts.value = map ? (GRADES[settings.map] || GRADES.skydock).shafts : 0; u.uReflect.value = POST.reflect; u.uPolish.value = this.polish ? 1 : 0; u.uStep.value = MAP.T ? 1.25 : 1e6;   // floors lie on steps of 1.25 m
       u.uSun.value.copy(sun.position).sub(sun.target.position).normalize(); u.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity);
       drawQuad(r, this.quad, this.light, this.la); u.tAO.value = this.la.texture; drawQuad(r, this.quad, this.soft, this.lb); u.tAO.value = null;
     }
