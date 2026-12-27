@@ -4,7 +4,7 @@
 LOOKS.foundry = { env: 'foundry', polish: true, at: [-34, 2.6, -8], envK: 1, hemi: [0xaab4ff, 0x8890b0, 1], sun: [0xff9b7d, 5], rim: 0, bloom: 0.42, fog: 0.0026, deck: [0, 0.2], metal: 0.3, lamp: 0, bounce: [0, 0], skyK: 4.5, fill: [0.02, 0.02, 0.035], floor: [0.42, 0.43, 0.48], roof: [0.4, 0.41, 0.46], solid: true, mirror: true };
 PALETTE.foundry = { wall: 0xd4d8e4, tower: 0xd4d8e4, plat: 0xc8cddb, cover: 0xb9bfd2 };
 GLOSS.foundry = 0;
-GRADES.foundry = { exposure: 0.95, contrast: 1.3, sat: 1.2, shadow: [0.88, 0.93, 1.12], light: [1.0, 1.0, 1.0], vig: 0.18, grain: 0.011, shafts: 0.004, white: 1 };   // white: see uWhite in 02_post.js
+GRADES.foundry = { exposure: 0.95, contrast: 1.3, sat: 1.2, shadow: [0.88, 0.93, 1.12], light: [1.0, 1.0, 1.0], vig: 0.18, grain: 0.011, shafts: 0.004 };
 const FD_PINK = new THREE.Color(1, 0.1, 0.42), FD_ICE = new THREE.Color(0.72, 0.85, 1), FD_WHITE = new THREE.Color(0.98, 0.985, 1), FD_T = { value: 0 };
 // Each part of the factory: its neon, a second colour, its lamps' tint and strength.
 // Eliot's rule: in the bright rooms the white is the star and the neon the seasoning (thin lines that hardly tint anything); in the others it's the other way round (`bright`).
@@ -65,17 +65,27 @@ function fdCoat(color, rough, { metal = 0, seam = [0, 0], floor = false, off = 0
 // A phone's Low (Eliot, 2026-12-27: you couldn't tell the floor is shiny): the floor follows its own mirrored ray through the map's grid, at most FD_GLOSS.cells cells far. No extra pass, no second drawing:
 // walls, machines, cover, pillars, the round hall and the ring appear where they really stand, lit by the baked light there. The lamps and tubes are fdMirrors' job. Soldiers aren't mirrored.
 // tG per cell: half width, half depth, top, round corners (bits 1-8, + 16 x radius in dm). Half width -1: only what lies inside the ring's circles is solid; -2: only what lies outside the hall's.
-const FD_GLOSS = { cells: 7, u: { tG: { value: null }, uGd: { value: new THREE.Vector2() }, uGo: { value: new THREE.Vector2() } } };
+const FD_GLOSS = { cells: 2, u: { tG: { value: null }, tLamp: { value: null }, tNeon: { value: null }, uGd: { value: new THREE.Vector2() }, uGo: { value: new THREE.Vector2() } } };
 function fdGlossMap() {
   const d = new Float32Array(MAP.w * MAP.h * 4), U = FD_GLOSS.u;
   for (const b of BLOCKS) { const i = (b.cy * MAP.w + b.cx) * 4, c = b.corners || []; d.set(b.ring ? [-1, 0, b.maxy, 0] : b.round ? [-2, 0, b.maxy, 0] : [(b.maxx - b.minx) / 2, (b.maxz - b.minz) / 2, b.maxy, c.reduce((s, q) => s + (q.sx > 0 ? 1 : 2) * (q.sz > 0 ? 1 : 4), 0) + 16 * Math.round((c[0]?.R || 0) * 10)], i); }
   U.tG.value?.dispose(); (U.tG.value = new THREE.DataTexture(d, MAP.w, MAP.h, THREE.RGBAFormat, THREE.FloatType)).needsUpdate = true; U.uGd.value.set(MAP.w, MAP.h); U.uGo.value.set(...FD_AT());
 }
+// All ceiling lamps seen from above, 8 x 8 points per cell: one look-up tells a floor pixel whether its mirrored ray ends in one.
+function fdLampMap() {
+  const N = 8, W = MAP.w * N, H = MAP.h * N, d = new Uint8Array(W * H * 4), px = CELL / N;
+  for (const q of fdList.cards) { if (q.n[1] > -0.5) continue; const [x, y, z] = q.c, cell = Math.floor(MAP.gy(z)) * MAP.w + Math.floor(MAP.gx(x)); if (Math.abs(MAP.T.roof[cell] - y) > 1) continue;
+    const u = x / px + W / 2, v = z / px + H / 2, R = q.w / 2 / px + 1.5; for (let j = Math.max(0, Math.floor(v - R)); j <= Math.min(H - 1, v + R); j++) for (let i = Math.max(0, Math.floor(u - R)); i <= Math.min(W - 1, u + R); i++) {
+      const a = (i + 0.5 - u) * px, b = (j + 0.5 - v) * px, up = q.up || [0, 1, 0], cover = (p, h) => clamp((h / 2 + px * 0.75 - Math.abs(p)) / (px * 1.5), 0, 1), k = cover(a * q.r[0] + b * q.r[2], q.w) * cover(a * up[0] + b * up[2], q.h); if (k > 0) ['r', 'g', 'b'].forEach((c, n) => { const o = (j * W + i) * 4 + n; d[o] = Math.max(d[o], Math.min(255, k * q.col[c] * 100)); }); } }
+  // Each cell's neon, for the light lines on what stands there.
+  const e = new Uint8Array(MAP.w * MAP.h * 4); for (let i = 0; i < MAP.w * MAP.h; i++) e.set(FD_ZONE[fdZone(i % MAP.w, (i / MAP.w) | 0)].neon.toArray().map(c => Math.min(255, c * 255)), i * 4);
+  const U = FD_GLOSS.u; U.tNeon.value?.dispose(); (U.tNeon.value = new THREE.DataTexture(e, MAP.w, MAP.h)).needsUpdate = true; U.tLamp.value?.dispose(); const t = U.tLamp.value = new THREE.DataTexture(d, W, H); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+}
 function fdGloss(mat) {
   const was = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => {
-    was.call(mat, sh, r); if (!phoneLow()) return; Object.assign(sh.uniforms, FD_GLOSS.u);
-    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform highp sampler2D tG; uniform vec2 uGd, uGo;
+    was.call(mat, sh, r); if (!phoneLow() || FD_GLOSS.cells < 0) return; Object.assign(sh.uniforms, FD_GLOSS.u);
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform highp sampler2D tG; uniform sampler2D tLamp, tNeon; uniform vec2 uGd, uGo;
       // Where the ray o + d t meets a circle: x going in, y coming out.
       vec2 fdCirc(vec2 o, vec2 d, float R) { float a = dot(d, d), b = dot(o, d), q = b * b - a * (dot(o, o) - R * R); if (q < 0.0) return vec2(1e6, -1e6); q = sqrt(q); return vec2(-b - q, -b + q) / a; }
       // What the ray meets. w: how far (1e6: nothing); n: the way it faces; h: height above its foot; tall: how tall it is (0: a ceiling).
@@ -100,17 +110,19 @@ function fdGloss(mat) {
         }
         return 1e6;
       }
-      void main() {`).replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= vec3(1.09, 1.02, 0.89);   // the lacquer itself is a touch blue: neutral here').replace('#include <opaque_fragment>', `{ vec3 v = vSP - cameraPosition; float far = length(v); v /= far;
+      void main() {`).replace('#include <opaque_fragment>', `{ vec3 v = vSP - cameraPosition; float far = length(v); v /= far;
         if (fN.y > 0.999 && far < 34.0) {
-          float k = 0.15 + 0.6 * pow(1.0 + v.y, 3.0); vec2 w = (texture2D(tWear, vSP.xz * 0.6).ba - 0.5) * 0.012; vec3 n, d = normalize(vec3(v.x + w.x, max(-v.y, 0.004), v.z + w.y)); float h, tall, t = fdMeet(vSP + vec3(0.0, 0.004, 0.0), d, n, h, tall);
+          float k = 0.15 + 0.6 * pow(1.0 + v.y, 3.0); vec2 w = (texture2D(tWear, vSP.xz * 0.6).ba - 0.5) * 0.012; vec3 n, d = normalize(vec3(v.x + w.x, max(-v.y, 0.004), v.z + w.y)); float h = 9.0, tall = 0.0, t = ${FD_GLOSS.cells ? 'fdMeet(vSP + vec3(0.0, 0.004, 0.0), d, n, h, tall)' : '1e6'};
+          if (tall < 0.5 || t > 1e5) { t = 1e6; float up = texelFetch(tFlr, ivec2(floor(vSP.xz / 3.0 + uGd * 0.5)), 0).w - vSP.y; if (up < 20.0) { vec2 a = d.xz * up / d.y; outgoingLight += textureLod(tLamp, (vSP.xz + a) / (uGd * 3.0) + 0.5, 0.0).rgb * 2.55 * (k + 0.1) * (1.0 - fdLine) * smoothstep(19.0, 11.0, length(a)); } }
           if (t < 1e5) { vec3 H = vSP + d * t; vec4 a, b, c; giAt(H + n * 0.4, a, b, c); vec3 col = giShade(a, b, c, n) * 0.31831 * (tall > 0.0 ? 0.76 : 0.42);
             // The profile of what stands there, by its height: dark foot, dark channels with a light line in them, the machines' darker middle.
             float e = 0.012 + 0.0025 * (far + t), dark = 1.0 - smoothstep(0.14 - e, 0.14 + e, h); vec2 ch = tall > 3.0 ? vec2(tall > 12.0 ? 3.0 : 2.72, 0.1) : tall > 2.2 ? vec2(1.78, 0.06) : tall > 1.5 ? vec2(0.67, 0.05) : tall < 1.2 ? vec2(0.8, 0.06) : vec2(-9.0, 0.0); dark = max(dark, (1.0 - smoothstep(ch.y - e, ch.y + e, abs(h - ch.x))) * step(0.0, ch.x));
             if (tall > 2.2 && tall < 3.0) { dark = max(dark, 1.0 - smoothstep(0.06 - e, 0.06 + e, abs(h - 0.92))); dark = max(dark, 0.55 * smoothstep(0.98 - e, 0.98 + e, h) * (1.0 - smoothstep(1.72 - e, 1.72 + e, h))); }
-            col *= 1.0 - 0.94 * dark; outgoingLight = mix(outgoingLight, col, k * (1.0 - fdLine) * smoothstep(34.0, 24.0, far) * smoothstep(14.5, 8.5, t)); } } }   // fades out before the last cell: a ray cut off there left a jagged edge
+            vec2 li = vec2(abs(h - ch.x), abs(h - 0.92)); float glow = (1.0 - smoothstep(0.02, 0.09 + e, tall > 2.2 && tall < 3.0 ? min(li.x, li.y) : li.x)) * step(0.0, ch.x);
+            col = col * (1.0 - 0.94 * dark) + texelFetch(tNeon, ivec2(floor((H.xz + n.xz * 0.3) / 3.0 + uGd * 0.5)), 0).rgb * 2.4 * glow; outgoingLight = mix(outgoingLight, col, k * (1.0 - fdLine) * smoothstep(34.0, 24.0, far) * smoothstep(${((FD_GLOSS.cells - 1) * 2.1 + 0.8).toFixed(1)}, ${((FD_GLOSS.cells - 1) * 1.2 + 0.4).toFixed(1)}, t)); } } }   // fades out before the last cell: a ray cut off there left a jagged edge
       #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => key + (phoneLow() ? '|gloss' : ''); return mat;
+  mat.customProgramCacheKey = () => key + (phoneLow() && FD_GLOSS.cells >= 0 ? '|gloss' + FD_GLOSS.cells : ''); return mat;
 }
 function fdMat() {
   if (fdMat.m) return fdMat.m;
@@ -419,20 +431,19 @@ function fdHallTop() {
 }
 
 // ---- the mirror in the floor: every lamp and tube once more under the lacquer, sharp close to where it stands and softer further off, hidden by what stands in between
-const FD_SHINE = { value: 0 };   // 1: a phone's Low, where lamps and tubes are most of what shows that the floor shines
 function fdMirrorMat(planeY) {
-  giMats(); return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uShine: FD_SHINE, uP: { value: planeY }, tWear: { value: WEAR }, tFlr: GI.u.tFlr, tMap: GI.b.tMap, uDim: { value: new THREE.Vector2(MAP.w, MAP.h) } }, defines: { STEPS: PHONE ? 4 : 9 },
+  giMats(); return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uP: { value: planeY }, tWear: { value: WEAR }, tFlr: GI.u.tFlr, tMap: GI.b.tMap, uDim: { value: new THREE.Vector2(MAP.w, MAP.h) } }, defines: { STEPS: PHONE ? 4 : 9 },
     vertexShader: `attribute vec3 aC, aR, aU, aCol; attribute vec2 aS; uniform float uP; varying vec3 vQ; flat varying vec3 vC, vR, vU, vCol; flat varying vec2 vS;
       void main() { vC = aC; vR = aR; vU = aU; vS = aS; vCol = aCol; float far = distance(cameraPosition, aC); vec2 g = aS * 0.5 + 0.10 + min(1.2, 0.05 * far); vec3 W = aC + aR * position.x * 2.0 * g.x + aU * position.y * 2.0 * g.y; W.y = min(uP * 2.0 - W.y, uP - 0.02);
         vec3 E = cameraPosition; float t = (E.y - uP) / (E.y - W.y); vQ = E + (W - E) * t; vQ.y = uP; gl_Position = E.y < uP + 0.05 || distance(E.xz, aC.xz) > 45.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(vQ, 1.0); }`,
-    fragmentShader: `precision highp float; uniform sampler2D tWear, tFlr, tMap; uniform vec2 uDim; uniform float uP, uShine; varying vec3 vQ; flat varying vec3 vC, vR, vU, vCol; flat varying vec2 vS;
+    fragmentShader: `precision highp float; uniform sampler2D tWear, tFlr, tMap; uniform vec2 uDim; uniform float uP; varying vec3 vQ; flat varying vec3 vC, vR, vU, vCol; flat varying vec2 vS;
       float edge(float x, float a, float s) { return 0.5 * (tanh(clamp((x + a) / s, -9.0, 9.0)) - tanh(clamp((x - a) / s, -9.0, 9.0))); }
       void main() { ivec2 c = ivec2(floor(vQ.xz / 3.0 + uDim * 0.5)); if (c.x < 0 || c.y < 0 || c.x >= int(uDim.x) || c.y >= int(uDim.y)) discard; vec4 f = texelFetch(tFlr, c, 0); if (abs(f.x - uP) > 0.05 || abs(f.y) + abs(f.z) > 0.01) discard;
         vec3 d = normalize(vQ - cameraPosition); vec2 wv = (texture2D(tWear, vQ.xz * 0.6).ba - 0.5) * 0.03; vec3 R = normalize(vec3(d.x + wv.x, -d.y, d.z + wv.y)), n = cross(vR, vU); float dn = dot(R, n); if (abs(dn) < 0.01) discard; float t = dot(vC - vQ, n) / dn; if (t < 0.0) discard;
         vec3 H = vQ + R * t - vC; float s = 0.018 + 0.05 * t; vec2 e = vec2(edge(dot(H, vR), vS.x * 0.5, s), edge(dot(H, vU), vS.y * 0.5, s * 1.4)); float k = e.x * e.y; if (k < 0.004) discard;
         for (int i = 0; i < STEPS; i++) { float q = (float(i) + 0.5) / float(STEPS) * 0.94; vec3 g = vQ + R * t * q; ivec2 a = ivec2(floor(g.xz / 3.0 + uDim * 0.5)); if (a.x < 0 || a.y < 0 || a.x >= int(uDim.x) || a.y >= int(uDim.y)) continue; vec4 m = texelFetch(tMap, a, 0); if (m.a > 0.5 && m.a < 5.5 && g.y < m.b && all(lessThan(abs(g.xz - (vec2(a) + 0.5 - uDim * 0.5) * 3.0), m.rg - 0.12))) { k = 0.0; break; } }
         vec2 sm = abs(fract(vQ.xz / 1.5 + 0.5) - 0.5) * 1.5; k *= smoothstep(0.003, 0.02, min(sm.x, sm.y));
-        gl_FragColor = vec4(vCol * k * (0.05 + 0.95 * pow(1.0 - clamp(-d.y, 0.0, 1.0), 4.0) + 0.16 * uShine) * smoothstep(45.0, 26.0, length(vC.xz - cameraPosition.xz)), 1.0); }` });
+        gl_FragColor = vec4(vCol * k * (0.05 + 0.95 * pow(1.0 - clamp(-d.y, 0.0, 1.0), 4.0)) * smoothstep(45.0, 26.0, length(vC.xz - cameraPosition.xz)), 1.0); }` });
 }
 function fdMirrors() {
   world.fdMirror = []; for (const y of [0, -1.25, 1.25, 2.5]) { const near = fdList.cards.filter(q => { if (q.c[1] < y + 0.05) return false; const z = fdZone(Math.floor(MAP.gx(q.c[0] + q.n[0] * 0.2)), Math.floor(MAP.gy(q.c[2] + q.n[2] * 0.2))); return y === 0 ? z !== 'cradle' : y === 1.25 ? ['vault', 'showroom', 'yard'].includes(z) : z === 'cradle' || (z === 'spine' && y < 0); }); if (!near.length) continue;
@@ -480,12 +491,12 @@ function* fdScenery() {
   const tubes = (set, h) => { for (const k in set) { const s = set[k], one = h ? s.l : s.l.map(([a, b, w]) => { const d = b.map((v, i) => v - a[i]), L = Math.hypot(...d), up = Math.abs(d[1]) > L * 0.9; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, up ? w : L + 0.01, up ? L : w, w, up ? 0 : -Math.atan2(d[2], d[0])]; }); const q = instanced(unitBox, s.two ? fdMat().glow[s.zone].two : fdMat().glow[s.zone].neon, one, false); q.userData.model = 'base'; } };
   tubes(fdList.tubes); tubes(fdList.inlay, true);
   if (fdList.shells.length) { const q = instanced(fdShellGeo(true), m.shell, fdList.shells, false); q.userData.model = 'base'; q.userData.roof = true; }
-  fdMirrors(); if (PHONE) fdGlossMap();
+  fdMirrors(); if (PHONE) { fdGlossMap(); fdLampMap(); }
 }
 THEMES.foundry = {
   look: 'foundry', plain: true, trim: false, sky: true, models: fdModels, pod(K, X, b) { fdPod(K, X, b); }, scenery: fdScenery,
   signs() { const put = (t, sub, x, y, z, turn) => { const s = teamSign(TEAM_NAME[t], sub, TEAM_CSS[t], 7, 1.7, 0); s.position.set(x, y, z); s.rotation.y = turn; mapAdd(s); emitLight(V3(x - 3.4, y, z), V3(x + 3.4, y, z), V3(0, 0, Math.cos(turn)), t ? NEON.red : NEON.cyan, 1.4, SHINE.banner, 14); }; put(0, 'LOADING BAY', (5.5 - MAP.w / 2) * CELL, 4.5, (41 - MAP.h / 2) * CELL - 0.2, Math.PI); put(1, 'CASTING HALL', (33 - MAP.w / 2) * CELL, 4.5, (1 - MAP.h / 2) * CELL + 0.2, 0); },
-  update(dt) { FD_T.value = (FD_T.value + dt) % 3600; if (fdMove.ring) fdMove.ring.rotation.y += dt * 0.035; if (fdMove.big) fdMove.big.rotation.y = -Math.PI / 2 - 0.35 + Math.sin(FD_T.value * 0.12) * 0.12; const on = PHONE || settings.quality !== 'low'; FD_SHINE.value = phoneLow() ? 1 : 0; for (const q of world.fdMirror || []) q.visible = on; },
+  update(dt) { FD_T.value = (FD_T.value + dt) % 3600; if (fdMove.ring) fdMove.ring.rotation.y += dt * 0.035; if (fdMove.big) fdMove.big.rotation.y = -Math.PI / 2 - 0.35 + Math.sin(FD_T.value * 0.12) * 0.12; const on = settings.quality !== 'low'; for (const q of world.fdMirror || []) q.visible = on; },
   // Hard, smooth walls: short and bright in the rooms, a long clear ring in the great hall and under the open sky.
   room: { level: 0.7, slap: 1, slapHz: 4200,
     tight: { len: 0.55, low: 0.45, high: 0.42, pre: 0.002, seed: 101, early: [[0.005, 1.2], [0.01, 1], [0.017, 0.8], [0.027, 0.5]] },
