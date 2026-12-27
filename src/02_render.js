@@ -168,9 +168,12 @@ layer(MAT.deck, -7); layer(MAT.wall, -3); layer(MAT.chrome, 2); layer(MAT.tower,
 // How strongly glowing things light what's around them (their own brightness is GLOW: to a camera a lamp is far brighter than it looks).
 const SHINE = { strip: 32, edge: 14, seam: 3, ring: 22, pad: 1.4, banner: 1.4, lamp: 85 };
 // Surfaces that lie in the same place flicker unless one of them always wins. `layer(material, n)`: drawn as if n tiny steps nearer (below 0: further away), far too little to see.
-// One step or less is NOT enough (Undercity's lids flickered, 2026-12-26): keep things that share a place well apart, or better, leave a real gap of 1 cm. tests/coplanar.py checks.
+// A few fixed steps are not enough up close: the graphics chip rounds positions by a share of the distance, worth 3-30 steps there. That was the flicker Eliot kept finding (measured 2026-12-27).
+// So each step also moves the surface 0.02 mm per metre towards you (LAYER, in the vertex shader). Not by polygonOffsetFactor: that grows with the slant, and what lies behind an edge then peeks past it as dots.
+// Still keep things that share a place 3 steps apart, or better, leave a real gap of 1 cm. tests/zfight.py and tests/coplanar.py check.
 // The order everywhere: floor blocks -4, walls and plates 0, trim 3-5, light strips 7.
-function layer(mat, n) { mat.polygonOffset = true; mat.polygonOffsetUnits = -n; return mat; }
+THREE.ShaderChunk.project_vertex += '\n#ifdef LAYER\n  gl_Position.z += projectionMatrix[ 3 ][ 2 ] * LAYER;\n#endif';
+function layer(mat, n) { mat.polygonOffset = true; mat.polygonOffsetUnits = -n; if (!mat.isShaderMaterial) (mat.defines ||= {}).LAYER = `( ${(n * 2e-5).toFixed(7)} )`; return mat; }
 // Light strips far away are thinner than a pixel and break up into dancing dashes: repeated ones never get thinner than 1.5 pixels, and as much dimmer as they got thicker.
 const PIX = { value: 1 / 900 };   // one over the picture's height in pixels
 function neonMat(color, k) {
@@ -334,8 +337,9 @@ function buildArena(M = MAP, off = V3(), decor = false) {
   for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) {
     const c = M.at(x, y), p = M.toWorld(x, y).add(off);
     if (!M.hasFloor(x, y)) continue;
-    if (M === MAP && MAP.T) { const i = y * M.w + x, down = MAP.high - MAP.low + 4; if (!MAP.T.sx[i] && !MAP.T.sz[i]) {   // a thin slab on a block that stands 5 cm back where the floor drops, behind the panels of the step
-        deck.push([p.x, p.y - 0.05, p.z, CELL, 0.1, CELL]); const b = (dx, dy) => { const X = x + dx, Y = y + dy, j = Y * M.w + X; return M.at(X, Y) !== '#' && (!M.hasFloor(X, Y) || MAP.T.b[j] < MAP.T.b[i] - 0.01 || MAP.T.sx[j] || MAP.T.sz[j]) ? 0.05 : 0; }, l = b(-1, 0), e = b(1, 0), n = b(0, -1), t = b(0, 1);
+    if (M === MAP && MAP.T) { const i = y * M.w + x, down = MAP.high - MAP.low + 4; if (!MAP.T.sx[i] && !MAP.T.sz[i]) {   // a thin slab on a block that stands 7 cm back where the floor drops, behind the panels of the step
+        const b = (dx, dy) => { const X = x + dx, Y = y + dy, j = Y * M.w + X; return (M.at(X, Y) !== '#' || BLOCK_AT.get(j)?.round) && (!M.hasFloor(X, Y) || MAP.T.b[j] < MAP.T.b[i] - 0.01 || MAP.T.sx[j] || MAP.T.sz[j]) ? 0.07 : 0; }, l = b(-1, 0), e = b(1, 0), n = b(0, -1), t = b(0, 1), k = c === '#' || c === 'H' ? 1 : 0;   // inside a wall the slab stands back too: its edge lay in the wall's face
+        deck.push([p.x + (l - e) / 2 * k, p.y - 0.05, p.z + (n - t) / 2 * k, CELL - (l + e) * k, 0.1, CELL - (n + t) * k]);
         deck.push([p.x + (l - e) / 2, p.y - 0.1 - down / 2, p.z + (n - t) / 2, CELL - l - e, down, CELL - n - t]);
       } }
     else deck.push([p.x, p.y - 2, p.z, CELL, 4, CELL]);

@@ -145,7 +145,7 @@ function podParts(K, X, b, style) {
   const m = modelMat(), S = m.steel, D = m.dark, i = MODEL.in, h = b.maxy, up = (mat, P, v) => K.at([b.minx, 0, b.minz], [1, 0, 0], [0, 0, 1], 3, 3).put(mat, P.map(q => [q[0] - b.minx, v, q[1] - b.minz]), [0, 1, 0], [0]);
   if (style === 'office') {
     const O = officeMat(), lip = b.kind === 'm' ? 1.76 : 0.96, dark = lip - 0.09;
-    for (const { o, r, n, l } of blockSegs(b)) { const j = 0.007; K.at(o, r, n, 3, 5).box(D, 0, l, 0, 0.11, -i * 2, -0.03, 0).flat(O.back, -0.02, l + 0.02, 0.1, h, -i); slatRow(K, O.slat, 0, l, 0.1, dark, -i, 0, 0.15); if (b.kind === 'm') K.box(D, -j, l + j, 0.88, 0.99, -i, 0.004, 0).flat(O.line, -j, l + j, 0.92, 0.95, 0.006); K.put(D, [[0, 0.1, -0.03], [l, 0.1, -0.03], [l, 0.1, 0], [0, 0.1, 0]], [0, -1, 0]).box(O.trim, -j, l + j, dark - 0.02, dark, -i, 0.006, 0).box(O.stone, -j, l + j, lip, h, -i - 0.02, 0.03, 0); }
+    for (const { o, r, n, l } of blockSegs(b)) { const j = 0.007; K.at(o, r, n, 3, 5).box(D, 0, l, 0, 0.11, -i * 2, -0.03, 0).flat(O.back, -0.02, l + 0.02, 0.1, h, -i); slatRow(K, O.slat, 0, l, 0.1, dark, -i, 0, 0.15); if (b.kind === 'm') K.box(D, -j, l + j, 0.88, 0.99, -i, 0.004, 0).flat(O.line, -j, l + j, 0.92, 0.95, 0.014); K.put(D, [[0, 0.1, -0.03], [l, 0.1, -0.03], [l, 0.1, 0], [0, 0.1, 0]], [0, -1, 0]).box(O.trim, -j, l + j, dark - 0.02, dark, -i, 0.006, 0).box(O.stone, -j, l + j, lip, h, -i - 0.02, 0.03, 0); }
     return up(O.stone, blockPoly(b), h);
   }
   const W = MAT.plat, T = MAT.tower;
@@ -158,7 +158,7 @@ function podParts(K, X, b, style) {
   const e = SLOPE, v1 = h - e, Q = Math.SQRT1_2;
   for (const { o, r, n, l } of blockSegs(b)) {
     K.at(o, r, n, 3, 2.5).flat(D, 0, l, 0, v1, -i).box(D, 0, l, 0, 0.1, -i, 0.02, 0.004).box(S, 0, l, v1 - 0.045, v1, -i, 0.004, 0).put(D, [[0, v1, 0], [l, v1, 0], [l - e, h, -e], [e, h, -e]], [0, Q, Q]);
-    const c = Math.max(1, Math.round(l / 0.85)), w = (l - 0.1) / c; for (let k = 0; k < c; k++) { const a = 0.05 + k * w + 0.012, z = 0.05 + (k + 1) * w - 0.012, f = 0.004, up2 = t => [v1 + e * t + f, -e * t + f]; K.box(W, a, z, 0.12, v1 - 0.06, -i, 0); const [y0, z0] = up2(0.1), [y1, z1] = up2(0.9), s0 = e * 0.1, s1 = e * 0.9; K.put(T, [[Math.max(a, s0 + 0.02), y0, z0], [Math.min(z, l - s0 - 0.02), y0, z0], [Math.min(z, l - s1 - 0.02), y1, z1], [Math.max(a, s1 + 0.02), y1, z1]], [0, Q, Q]); }
+    const c = Math.max(1, Math.round(l / 0.85)), w = (l - 0.1) / c; for (let k = 0; k < c; k++) { const a = 0.05 + k * w + 0.012, z = 0.05 + (k + 1) * w - 0.012, f = 0.014, up2 = t => [v1 + e * t + f, -e * t + f]; K.box(W, a, z, 0.12, v1 - 0.06, -i, 0); const [y0, z0] = up2(0.1), [y1, z1] = up2(0.9), s0 = e * 0.1, s1 = e * 0.9; K.put(T, [[Math.max(a, s0 + 0.02), y0, z0], [Math.min(z, l - s0 - 0.02), y0, z0], [Math.min(z, l - s1 - 0.02), y1, z1], [Math.max(a, s1 + 0.02), y1, z1]], [0, Q, Q]); }
     if (l > 2) for (const u of [l * 0.27, l * 0.73]) K.box(D, u - 0.14, u + 0.14, 0.32, 0.5, -i, 0.006, 0.006).pipe(S, 'u', u - 0.1, u + 0.1, 0.41, 0.014, 0.012, 8);
   }
   up(T, [[b.minx + e, b.minz + e], [b.maxx - e, b.minz + e], [b.maxx - e, b.maxz - e], [b.minx + e, b.maxz - e]], h);
@@ -197,7 +197,7 @@ function teamSign(name, sub, css, w, h, posts) {   // faces +z; the middle of it
   [[-w / 2 + c, -h / 2], [w / 2, -h / 2], [w / 2, h / 2 - c], [w / 2 - c, h / 2], [-w / 2, h / 2], [-w / 2, -h / 2 + c]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y));
   add(new THREE.ExtrudeGeometry(s, { depth: 0.14, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 1 }), m.dark, 0, 0, -0.17);
   const th = w / 4, halo = add(new THREE.PlaneGeometry(w, th), new THREE.MeshBasicMaterial({ map: T.panel, color: new THREE.Color(0.75, 0.75, 0.75), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0, 0.012); halo.renderOrder = 1;
-  const side = new THREE.MeshStandardMaterial({ color: 0x15161d, metalness: 0.6, roughness: 0.5, map: T.face, alphaTest: 0.5 }), face = new THREE.MeshBasicMaterial({ map: T.face, alphaTest: 0.5, color: new THREE.Color(css).lerp(new THREE.Color(1, 1, 1), 0.55).multiplyScalar(1.15) });
+  const side = new THREE.MeshStandardMaterial({ color: 0x15161d, metalness: 0.6, roughness: 0.5, map: T.face, alphaTest: 0.5 }), face = layer(new THREE.MeshBasicMaterial({ map: T.face, alphaTest: 0.5, color: new THREE.Color(css).lerp(new THREE.Color(1, 1, 1), 0.55).multiplyScalar(1.15) }), 4);
   const d = Math.max(0.05, h * 0.028); for (let i = 1; i <= 5; i++) add(new THREE.PlaneGeometry(w, th), i < 5 ? side : face, 0, 0, 0.03 + d * i / 5);
   for (const y of [-h / 2 + 0.05, h / 2 - 0.05]) add(new THREE.BoxGeometry(w - 2 * c, 0.05, 0.07), m.steel, 0, y, 0.02);
   if (posts) for (const x of [-w * 0.32, w * 0.32]) { for (const dx of [-0.16, 0.16]) add(new THREE.CylinderGeometry(0.05, 0.05, h + posts, 10), m.steel, x + dx, -posts / 2, -0.3); for (let y = -h / 2 - posts + 0.25; y < h / 2; y += 0.55) { const q = add(new THREE.CylinderGeometry(0.025, 0.025, 0.63, 6), m.steel, x, y + 0.27, -0.3); q.rotation.z = Math.round(y / 0.55) % 2 ? 0.54 : -0.54; } add(new THREE.BoxGeometry(0.7, 0.06, 0.4), m.dark, x, -h / 2 - posts + 0.03, -0.3); }

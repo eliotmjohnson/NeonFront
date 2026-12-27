@@ -8,7 +8,7 @@ js='\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/0*.js')))
 hook='''window.__boom = () => {
   if (!game.roster.length) game.setup();
   game.state = 'play'; game.phase = 'live'; intro.hide();
-  const en = ENTITIES.filter(e => e.team === 1);
+  const en = ENTITIES.filter(e => e.team === 1).slice(0, 4);
   player.spawn(V3(-37.5, 0, 28.5), 0);
   const out = {};
   // Grenade on open floor in the middle lane of Skydock (row 9 open lane is broken; use row 23 lane)

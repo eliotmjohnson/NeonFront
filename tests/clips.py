@@ -49,8 +49,7 @@ def page_html(hook=HOOK):
     lines = js.split('\n'); imports = [l for l in lines if l.startswith('import ')]; body = '\n'.join(l for l in lines if not l.startswith('import '))
     if os.environ.get('NF_NODRAW') == '2': hook = 'composer.render = () => {};\n' + hook   # 2: no pictures at all, for tests that play hundreds of frames but only look at menus and numbers
     body = body.replace('/*TEST_HOOK*/', hook).replace('requestAnimationFrame(frame);\n', '')
-    if os.environ.get('NF_NODRAW'):   # tests that only count (no pictures): no light bake, no warm-up; a page starts 3x faster on a machine without a GPU
-        for k in ('function* bakeGI(L, albedo, sunDir, skySun, probe) {', 'function* warmUp(whole = !PHONE) {'): assert body.count(k) == 1; body = body.replace(k, k + ' return;')
+    # NF_NODRAW=1 (no light bake, no warm-up) is done in _harness.py, for every test
     html = src.replace('<!--SCRIPT-->', '<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script><script type="module">\n' + '\n'.join(imports) + '\n{\n' + body + '\nwindow.__ready = 1;\n}\n</script>')
     return re.sub(r'<link[^>]*fonts\.googleapis[^>]*>', '', html)
 

@@ -18,6 +18,8 @@ hook='''window.__wallhack = (mode, secs) => {
   Combatant.prototype.damage = function (amount, source, ...rest) { if (source && source.team !== this.team && amount > 0) lastHit.set(source, T()); return origDamage.call(this, amount, source, ...rest); };
   const eyeOf = e => V3(e.pos.x, e.pos.y + (e.eye || 1.6), e.pos.z);
   const seenBy = (team, e) => ENTITIES.some(t => t.team === team && !t.dead && t.pos.y > -20 && (lineClear(eyeOf(t), V3(e.pos.x, e.pos.y + (e.eye || 1.6) - 0.1, e.pos.z)) || lineClear(eyeOf(t), V3(e.pos.x, e.pos.y + Math.min(1.0, e.height - 0.15), e.pos.z))));
+  /* the test's own look, never the bots' canSee: that one is under test (broken on purpose it went unnoticed, 2026-12-27). Nobody below the floor counts as seen */
+  const sees = (b, e) => { if (e.pos.y < -1.5 && fallen(e)) return false; const o = eyeOf(b); return [(e.eye || 1.6) - 0.1, Math.min(1.0, e.height - 0.15)].some(h => lineClear(o, V3(e.pos.x, e.pos.y + h, e.pos.z))); };
   function why(team, e) {
     if (seenBy(team, e)) return 'seen';
     if (T() - (e.lastFire ?? -9) < 1.0) return 'gunfire (minimap ping / heard)';
@@ -42,7 +44,7 @@ hook='''window.__wallhack = (mode, secs) => {
     return origShare.call(this, p);
   };
   const origFind = Bot.prototype.findTarget;
-  Bot.prototype.findTarget = function () { const t = origFind.call(this); if (t) { R.targets++; if (!this.canSee(t)) R.badTargets++; } return t; };
+  Bot.prototype.findTarget = function () { const t = origFind.call(this); if (t) { R.targets++; if (!sees(this, t)) R.badTargets++; } return t; };
 
   settings.mode = mode; if (!game.roster.length) game.setup(); else game.reset(); game.state = 'play';
   const dt = 1 / 60, hist = [];
@@ -62,11 +64,11 @@ hook='''window.__wallhack = (mode, secs) => {
         if (e.team === b.team || e.dead || e.pos.y < -20) continue;
         const k = TEAM_INTEL[b.team].get(e), informed = (k && T() - k.t < 10 && k.p.distanceTo(e.pos) < 6) || (T() - b.lastKnownT < 10 && b.lastKnown.distanceTo(e.pos) < 6) || (T() - game.intel[b.team].t < 10 && game.intel[b.team].p.distanceTo(e.pos) < 6);
         if (informed || T() - (e.lastFire ?? -9) < 2) continue;
-        if (b.focus) { R.focusChecks++; if (Math.hypot(b.focus.x - e.pos.x, b.focus.z - e.pos.z) < 1.2 && !b.canSee(e)) R.focusSus++;
+        if (b.focus) { R.focusChecks++; if (Math.hypot(b.focus.x - e.pos.x, b.focus.z - e.pos.z) < 1.2 && !sees(b, e)) R.focusSus++;
           const old = hist.length > 60 ? hist[hist.length - 61].get(e) : null;
           if (old) { R.aimBaseChecks = (R.aimBaseChecks || 0) + 1; if (Math.hypot(b.focus.x - old.x, b.focus.z - old.z) < 1.2) R.aimBaseSus = (R.aimBaseSus || 0) + 1; } }
         if (b.state === 'hunt' && b.pathGoal && !(isHP() && activeHill() && inHill({ pos: V3(b.pathGoal.x, 0, b.pathGoal.z) }, activeHill()))) { R.huntChecks++; const ep = b.name + '>' + e.name + '@' + b.pathGoal.x.toFixed(0) + ',' + b.pathGoal.z.toFixed(0);   /* one hunt: same bot, enemy and goal */   // walking onto the hill is the objective, not a hunt
-          if (Math.hypot(b.pathGoal.x - e.pos.x, b.pathGoal.z - e.pos.z) < 2 && !b.canSee(e)) { R.huntSus++; (R.susEp = R.susEp || new Set()).add(ep); }
+          if (Math.hypot(b.pathGoal.x - e.pos.x, b.pathGoal.z - e.pos.z) < 2 && !sees(b, e)) { R.huntSus++; (R.susEp = R.susEp || new Set()).add(ep); }
           const old = hist.length > 60 ? hist[hist.length - 61].get(e) : null;   // where this enemy was 30 s ago
           if (old) { R.baseChecks++; if (Math.hypot(b.pathGoal.x - old.x, b.pathGoal.z - old.z) < 2) { R.baseSus++; (R.baseEp = R.baseEp || new Set()).add(ep); } } }
       }

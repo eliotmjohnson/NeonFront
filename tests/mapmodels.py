@@ -5,7 +5,7 @@
 import argparse, asyncio, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clips import page_html  # noqa: E402
-from _harness import PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
+from _harness import few, PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 HOOK = r'''
 QUALITY.ultra ||= { ...QUALITY.high };
@@ -57,6 +57,6 @@ async def main():
     open(f'{d}/{PAGE}', 'w').write(page_html(HOOK)); srv = serve()
     async with async_playwright() as pw:
         br = await pw.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS)
-        ok = [await one(br, m, a.tag, True) for m in VIEWS] if a.cost else await asyncio.gather(*[one(br, m, a.tag) for m in VIEWS]); await br.close()
+        ok = [await one(br, m, a.tag, True) for m in VIEWS] if a.cost else await few(*[one(br, m, a.tag) for m in VIEWS]); await br.close()
     srv.terminate(); print('mapmodels: all checks passed' if all(ok) else 'mapmodels: FAILURES'); sys.exit(not all(ok))
 asyncio.run(main())

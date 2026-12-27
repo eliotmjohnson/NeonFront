@@ -257,7 +257,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   floor only the baked light from that side, without shapes; what stands there is mirrored out of the finished picture (`uPolish` in `CornerShadePass`, `LOOKS.<map>.polish`; computers, High and Ultra): it replaces part of the floor's colour, so dark things show too. +0-0.3 ms on High, Ultra got 0.4 faster.
   Lamps and tubes off screen: the painted ones (`fdMirrors`, not on a computer's Low). A phone's High gets no more than that: speed first (his wish); its Low has its own way, see below. A second drawing of the room from below was tried: cost 2.5 ms at any resolution (it's the geometry), High went over 16.7. Never use the captured picture on a smooth floor.
   The other maps' floors were compared with a true mirror: rough metal, nothing false to see; Undercity's didn't (see 2026-12-27).
-- **A phone's Low has a shiny floor too, as cheap as possible** (Eliot, 2026-12-27; Low only, he has yet to judge it on his phone): `fdGloss`, inside the floor's own shader, no extra pass. One look-up in a map of all ceiling lamps seen from above (`fdLampMap`), and the mirrored ray through the map's grid for just 2 cells (`FD_GLOSS.cells`, `fdMeet`):
+- **A phone's Low has a shiny floor too, as cheap as possible** (Eliot, 2026-12-27; Low only, he has yet to judge it on his phone): `fdGloss`, inside the floor's own shader, no extra pass. One look-up in a map of all ceiling lamps seen from above (`fdLampMap`), and the mirrored ray through the map's grid for just 3 cells (`FD_GLOSS.cells`, `fdMeet`; faded out by 2.9 m. With 2 cells squares at a corner mirrored nothing, his find; and the lamps now follow the ceiling where the ray ends, else they broke off in doorways):
   blocks show near their foot, with their light lines. +2-4% a picture drawn in software; not measured on a real phone. The first version (7 cells, plus the `fdMirrors` layers) cost up to 36%: the overlapping see-through layers were the dear part, not the ray. Lamps aren't hidden by what stands further off; soldiers aren't mirrored.
   Lamps and light lines blur with distance and are ~4 times as strong as on the phone's High when you look down (High is true to life there, 5%, and easy to miss). Crisper looked like stickers, blurrier made the lamps vanish.
   New block shapes must go into `fdGlossMap`. Time versions one at a time: two jobs at once gave nonsense.
@@ -272,7 +272,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Slits in round walls** (same day, his find in the ring): blocks cover each other's sides in part, and a side was drawn or left out by its middle alone. `fdOpen` draws just the open stretches, in the ring and the hall; the panel above each display window was missing too.
   `tests/slivers.py` (in the suite, `--plant` must fail). In `seethrough.py` Foundry's display windows count as looks through a wall: look at the pictures there, or use `--narrow`.
 - Test pages never run `updateTraffic`: the flying cars all sit at the map's centre there (a bright box). Not a fault of the game.
-- `tests/sides.py`: is one side stronger, who dies right after entering a room. `NF_NODRAW=1`: tests that only count start 3x faster without a graphics chip; `NF_NODRAW=2`: no pictures at all; `NF_PAGES=n`: at most n pages at a time (timeouts on a slow machine are usually too many pages).
+- `tests/sides.py`: is one side stronger, who dies right after entering a room. `NF_NODRAW=1`: tests that only count start 2x faster (3x without a graphics chip); `NF_NODRAW=2`: no pictures at all; `NF_PAGES=n`: at most n pages at a time (timeouts on a slow machine are usually too many pages).
 - **Rounded corners are smooth on every map** (Eliot, 2026-12-26): corners with 3 steps or more get 8 (`cutCorners`); one or two steps are meant to be edges and stay: never round what was square. Costs 6-15% more triangles on Skydock, Spire, Tether, Undercity, nothing measurable for bullets
   or bodies; the graphics chip still has to be measured on his Mac.
 - **You stand on the roofs you see** (Eliot sank into Skydock's caps): `roofTops` turns the models on walls and towers into a height grid (`TOPS`, `topAt`), for feet only. `tests/caps.py` (in the suite; `--off` must fail). Its height limit was once 2.2 m, and one still sank into the big domes and tanks.
@@ -364,8 +364,13 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 ## Tests (headless Chrome via Playwright)
 - One-time setup: `python3 -m venv .venv && .venv/bin/pip install playwright` and `cd tests && npm install` (installs
   three.js for the test pages). Run tests with `.venv/bin/python`. The tests use the installed Google Chrome.
-- Full suite: `tests/suite.sh` (about 45 s: one test per CPU core, slowest first; prints the slowest tests). Run it
-  before shipping bot/gameplay changes. `wallhack.sh` runs its 5 parts at once.
+- **The runner** (`tests/run.py`, reworked 2026-12-27; Eliot: testing was far too slow, and must not blast the Mac): runs only what a change can have broken. Each test lists the files it depends on (`AREAS`), map tests run map by map, and a pass is
+  remembered (`tests/out/passed.json`) until one of those files, the test or Chrome changes; comments don't count. One map's files: ~20 of 156 runs, instead of everything (9 min before). `run.py --list` shows what would run; `run.py foundry`, `run.py weapons slips`;
+  `--quick` while working (shared changes on two maps only); `--all` ignores what passed. `tests/suite.sh` is the same thing. Before going live, plain `tests/run.py` must say ALL PASS. Failures: `tests/out/log_<test>.txt`.
+  - What slowed it was memory, not the processor: a game page takes about 1 GB, and "5 tests at once" were 15 pages and more, so the Mac swapped (and `audiolive` and `zenith` failed for no reason). All tests together now have at most 4 pages open (`slots`, `NF_PAGES`; `few` in a test, never a bare `asyncio.gather` over pages).
+  - Tests that only count set `draw=False`: no light bake, pages start almost twice as fast. A page that crashes or doesn't load gets one more try, alone; a FAIL never does.
+  - `tests/expect.py`: about 30 tests only printed numbers and could never fail. A new test needs PASS / FAIL lines or an entry there, and an entry in `run.py`. If a test starts using files its area leaves out, change its area.
+  - Prove a test by breaking the game in a copy. The wall-hack test asked the bots' own `canSee` whether they could see: it now looks for itself (`sees`). Bots have two separate wall checks (`canSee`, `exposure`): breaking only one gives them nothing.
 - Tests render on the GPU (Metal) via `CHROME_ARGS` in `tests/_harness.py`; software rendering (SwiftShader) made the
   suite CPU-bound (89 s+, spectate alone 34-81 s). `NF_SOFTGL=1` switches back to software.
 - Key tests:
@@ -421,9 +426,8 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   - `tests/spec.py`: Spectate mode. `tests/hpsim.py`: Hardpoint bot matches.
 - `tests/maps.py`: every map, the same checks; `tests/same.py`: with fixed random numbers, whole matches and pictures of a new build against a saved one; `tests/_maps.py`: the one list of maps.
 - `tests/shaders.py` (in the suite): every shader builds, every map and quality, computer and phone. One that doesn't just leaves its things invisible: a fix once hid every soldier, on Low only. `--plant` must fail.
-- `tests/coplanar.py` (surfaces in the same place), `tests/framelimit.py`: in the suite.
-- `tests/soldiers.py` (stances, falls, head in the hit area), `tests/mapmodels.py` (nothing stands out of its block), `tests/menus.py`: in the suite. The suite runs 5 tests at a time:
-  with more, `audiolive`, `menus` and `opening` time out; rerun those alone before believing a failure.
+- `tests/coplanar.py` (surfaces in the same place), `tests/zfight.py` (surfaces too close to tell apart), `tests/framelimit.py`: in the suite.
+- `tests/soldiers.py` (stances, falls, head in the hit area), `tests/mapmodels.py` (nothing stands out of its block), `tests/menus.py`: in the suite.
 - Test output (screenshots saved with a bare file name, clips) goes to `tests/out/` (git-ignored; `_harness.py`
   redirects `page.screenshot`), so the project folder stays clean.
 - Each test builds its own page from `src/` with a test hook injected at `/*TEST_HOOK*/`, and drives the game with
@@ -472,6 +476,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `shell.html` | Page layout, HUD, menus, CSS |
 | `tools/build.py` | Builds `index.html` from `src/` |
 | `tools/dev.py` | Dev server; `--record` saves how you move (`tools/record.js`, never in the live build) |
+| `tests/run.py` | Runs the tests a change can have broken |
 | `tools/arena.py` | Whole bot matches, headless, several at once (for `brainduel.py` and `moveprofile.py`) |
 | `tools/moveprofile.py` | Your movement next to the bots', in numbers |
 | `tools/models.py`, `tools/assets/` | Packs the movement, props and scans; the scripts that prepared them |
@@ -547,9 +552,14 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   how well. Misses must come from where the crosshair is, not hidden accuracy rolls (Eliot's design rules).
 - Bots get no wall-hack information. Any new knowledge source needs a legal reason and must pass `tests/wallhack.sh`.
 - Bot AI must play the objective per mode (Hardpoint: hill, anchors, rotations; TDM: kills, callouts).
-- After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; the full suite before shipping.
+- After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; `tests/run.py` before shipping.
 
 ## Things to remember
+- **Flicker, the cause behind most of it** (Eliot, 2026-12-27: "solve this flicker crap for good"; ~300 weak spots on all 8 maps): `layer()` only moved a surface by fixed tiny steps, but up close the graphics chip's rounding is worth 3-30 of them. Every step now also
+  moves the surface 0.02 mm per metre of distance towards you (`LAYER`, added to three.js's `project_vertex`). Not with `polygonOffsetFactor`: that grows with the slant and showed dots along panel edges and floor joints.
+  A layer must never work against the real order (a dark part a few mm behind a panel but layered in front flickers from far away). Best is a real gap of 1 cm or more, 1.5 cm for things seen from 70 m.
+  `tests/zfight.py [maps] [--n=views] [--plant]` (in the suite; `--plant` must fail): walks each map, shakes every surface's depth a little and lists the pairs whose winner changes. Run it on every new or changed map. It can't see thin lines that twinkle (`twinkle.py`).
+- A line laid on the floor must be split where the floor's height changes, and circles kept to their own floor (`fdInlay`): Foundry's hung in the air off the gallery.
 - **A faint dark T stuck to the screen, on every map** (Eliot, 2026-12-26; his screenshot settled it): the pixel budget gave sizes like 2225.05 x 1393.23, three.js passed the fraction on, and the corner shading was half a pixel out in one column and one row. `resize` now hands on whole pixels.
   A dark rim at the edges came from looking past the picture. `tests/screenlines.py` (in the suite): 90 window sizes; `--plant` must fail. Round test windows (1440x900) hid it: his is 1728 wide, full screen. For a fault you can't find, ask for a screenshot early and boost its contrast.
 - **Invisible walls** (Eliot, 2026-12-26: Asteroid's ground crystals stopped shots in the gaps between their tips; 25% of the shots that hit one). Where what you see is much thinner than its block, the theme fills `b.parts` with convex pieces: shots and looks
@@ -563,7 +573,6 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - Screens that can't reach 50 fps (iPhone in Low Power Mode, 48 / 50 Hz) lost resolution for nothing. Before a drop, `beatProbe` lets 4 beats pass without drawing: if those are as slow, it's the screen (`perf.hz`). Measured again after every resume. Not tried on a real iPhone.
 - A decision with an end time (`windup`) must be ended where it is used, not only where it was made: cover skipped `nadeCheck`, and bots stared at a grenade spot for up to 4.7 s.
 - A change that wins can still make the bots worse to play against: count each playstyle's plans before and after, not only wins.
-- The suite right after other heavy runs gives timeouts (weapons, audio, audiolive, opening): `JOBS=3 tests/suite.sh` on a quiet Mac took no longer and passed.
 - One wall-hack run failed on hunts onto hidden enemies (Dreadnought HP, 5 hunts); 9 repeats each of the new and old bots gave 0-2. Repeat that match before believing it; the strict counts must be 0 every time.
 - A test that crashes prints no FAIL: `holes.py` had an indentation error for several suite runs and only an odd extra line in the output showed it. Look for `Error` and for each test's own ALL PASS line.
 - **Flicker and twinkling** (Eliot, 2026-12-23: ramp sides, "twinkly textures" in the showcase shots). `tests/twinkle.py --overlap` finds surfaces in the same place, `tests/twinkle.py --save` pixels that jump back and forth, `tests/holes.py`
@@ -577,7 +586,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Tracers of the gun on your screen** (same day; `ownTracer`) start at the muzzle again every frame until they fade: fixed in the world they were left up to ~230 pixels beside the gun while strafing. `muzzlePos` also corrects for the gun's own lens (`vmCamera`).
 - Moving scenery must not loop by jumping: Tether's cable cars popped up at 46 m (Eliot, 2026-12-24). `tetherCar`: they wait over the clamps, ride out of sight, shrink only where they're a speck, and come back down.
 - A slide that locks back must have barrel under it (the Gemini's muzzle seemed to float).
-- Raised floor blocks (`02_render.js`) are a thin slab on a body 5 cm back at the edges, so a theme's ledge panels aren't buried in them.
+- Raised floor blocks (`02_render.js`) are a thin slab on a body 7 cm back at the edges, so a theme's ledge panels aren't buried in them.
 - Controller menus: `tests/padreach.py` proves every button on every menu can be reached. Done in the loadout stood left of the guns, so "down" went round to the top; it now counts as wide as its bar (`navRow`).
 - The sound board builds without the looks files: `tools/sounds.py` picks each new map's `room` out of its `02u_` file. It died silently on the new maps, because the game's saved map is shared with it.
 - Undercity's signs have no English (Eliot, 2026-12-24: eerier): shop signs, blades and machines are written in the city's own script (`UC_SCRIPT`, 24 letters). New signs there use `glyph` / `word`. The two team signs stay readable, his choice; `ucFree` keeps balconies, air conditioners and hanging signs away from them.

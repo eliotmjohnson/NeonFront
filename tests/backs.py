@@ -28,7 +28,7 @@ async def main():
     if '--plant' in sys.argv: was = html; html = html.replace('R <= low + 0.05', 'R > 0'); assert html != was
     open(f'{ROOT}/tests/{PAGE}', 'w').write(html); srv = serve(); bad = 0
     async with async_playwright() as p:
-        b = await p.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS); sem = asyncio.Semaphore(4)
+        b = await p.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS); sem = asyncio.Semaphore(int(os.environ.get('NF_PAGES', 4)))
         async def one(m, k):
             async with sem:
                 pg = await b.new_page(viewport={'width': 320, 'height': 200}); await pg.goto(f'http://localhost:{PORT}/{PAGE}#map={m}'); await ready(pg); r = await pg.evaluate(f'__backs({k}, 4)'); await pg.close(); return r

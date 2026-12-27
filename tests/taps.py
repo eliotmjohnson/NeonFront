@@ -2,7 +2,7 @@
 import asyncio, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clips import page_html  # noqa: E402
-from _harness import PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
+from _harness import few, PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 HOOK = r'''
 window.__fps = () => { const o = game.state; game.state = 'play'; const f = phoneFps(); game.state = o; return f; }; window.__s = () => settings.battery + ' ' + settings.quality + ' ' + settings.infAmmo; window.__state = () => document.querySelectorAll('.dd.open').length;
@@ -35,6 +35,6 @@ async def main():
         async def desk():
             pg = await b.new_page(viewport={'width': 1280, 'height': 720}); await pg.goto(f'http://localhost:{PORT}/{PAGE}'); await ready(pg); await pg.evaluate('__open()'); await pg.evaluate("__show('infAmmo')"); r = await pg.evaluate("__box('infAmmo', 'row')")
             await pg.mouse.click(r[0] + 40, r[1] + r[3] / 2); must((await pg.evaluate('__s()')).endswith('false') and await pg.evaluate("document.querySelectorAll('.ddback').length") == 0, 'computer: the whole row still switches, nothing added')
-        await asyncio.gather(phone(951, 669), phone(852, 393), phone(430, 932), desk()); await b.close()
+        await few(phone(951, 669), phone(852, 393), phone(430, 932), desk()); await b.close()
     srv.terminate(); bad = [x for x in out if x.startswith('FAIL')]; print('\n'.join(out)); print('TAPS: ' + ('FAILED' if bad else 'ALL PASS')); return bool(bad)
 sys.exit(asyncio.run(main()))

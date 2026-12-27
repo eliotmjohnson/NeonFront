@@ -11,7 +11,7 @@ HASHES = [f'#map={m}&mode={q}' for q in ('tdm', 'hp') for m in MAPS]
 
 
 async def few(jobs, n=6):
-    gate = asyncio.Semaphore(n)
+    gate = asyncio.Semaphore(min(n, int(os.environ.get('NF_PAGES', 99))))   # run.py says how many pages a test may have open
     async def go(j):
         async with gate: return await j
     return await asyncio.gather(*map(go, jobs))

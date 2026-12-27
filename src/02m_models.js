@@ -154,7 +154,7 @@ function towerSide(K, X, x, y, L, R, A = 0, B = CELL) {
   for (let k = 0; k < 3; k++) { const p = u0 + k * w; K.box(W, p + 0.006, p + w - 0.006, 0.33, 2.02, -i, 0.004).box(W, p + 0.006, p + w - 0.006, 2.04, 3.08, -i, 0.004); for (const v of [0.42, 1.93, 2.13, 2.99]) for (const u of [p + 0.06, p + w - 0.06]) X.bolt(S, u, v, 0.004); }
   if (q < 0.6) K.flat(G, u0, u1, 3.33, 5.3, -i + 0.003).louvre(W, u0 + 0.05, u1 - 0.05, 3.42, 5.22, -i + 0.004, 0.008, 14).frame(D, u0, u1, 3.33, 5.3, 0.07, -i, 0.022).box(D, (u0 + u1) / 2 - 0.03, (u0 + u1) / 2 + 0.03, 3.4, 5.23, -i, 0.016);
   else K.box(W, u0, u1, 3.33, 5.3, -i, 0.004);
-  K.box(D, A, B, 5.34, 5.46, -i, 0.03).sheet(W, u0, u1, 5.48, 8.66, -i, 0.004, 0.24);
+  K.box(D, A, B, 5.34, 5.46, -i, 0.02).sheet(W, u0, u1, 5.48, 8.66, -i, 0.004, 0.24);
   K.pipe(S, 'v', 0.3, 8.68, u1 - 0.1, 0.012, 0.03, 9); for (let v = 1; v < 8.6; v += 1.5) K.box(D, u1 - 0.15, u1 - 0.05, v, v + 0.045, -i, 0.044, 0.004);
 }
 // ---- platforms, 2.5 m: beams on posts, ribbed infill, a non-slip nosing round the top

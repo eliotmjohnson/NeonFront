@@ -79,7 +79,7 @@ async def main(a):
                 if np.percentile(loud(dec(r['out'])[:, :2], .4), 90) > -30: break
                 print(f'({m}: nothing happened near the listener, match {k + 1})')
             return m, r
-        for m, r in await few([match(m) for m in MAPS], 3):
+        for m, r in await few([match(m) for m in MAPS], 3) if a.part != 'mix' else []:
             x = dec(r['out']); sf.write(f'{OUT}/audio/match_{m}.wav', x[:, :2], 44100); st = loud(x[:, :2], .4)
             pk, pre = np.abs(x[:, :2]).max(), np.abs(x[:, 2:]); over = 100 * (pre.max(1) > .8).mean()
             print(f"{m}: peak {pk:.2f}  into the clipper {pre.max():.2f}, over 0.8 for {over:.3f}% of the time  loudness: typical {np.median(st):.0f} dB, busy {np.percentile(st, 90):.0f} dB, loudest {st.max():.0f} dB  voices avg {r['vavg']} max {r['vmax']}  listener cost {r['ms']} ms {r['err']}")
@@ -101,6 +101,7 @@ async def main(a):
                 e = (x ** 2).mean(1); i = np.argmax(e > e.max() * .05); d = sg.sosfilt(sg.butter(2, 700 / 22050, 'high', output='sos'), x, axis=0)[i:i + 3500]; sp = (np.abs(np.fft.rfft(x[i:i + 17640], axis=0)) ** 2).sum(1); fr = np.fft.rfftfreq(17640, 1 / 44100)
                 o[nm] = (loud(x, .125).max(), db(e[i + 11025:i + 44100].mean()) - db(e[i:i + 4410].mean()), db((d[:, 0] ** 2).sum()) - db((d[:, 1] ** 2).sum()), 100 * sp[fr > 2000].sum() / sp.sum(), share, dec60)
             await pg.close(); return mp, small, mean, wall, far, o
+        if a.part == 'match': await b.close(); srv.terminate(); print('FAILED: ' + '; '.join(fails) if fails else 'audio: all checks passed'); return bool(fails)
         jobs = [firefight(0), firefight(1)] + [rooms(m, s) for m in ('skydock', 'spire', 'zenith') for s in (0, 1)]; res = await few(jobs, int(os.environ.get('NF_PAGES') or 8))
         for own, o in res[:2]:
             print('against a firefight' + (' while you fire' if own else '') + ':')
@@ -114,4 +115,4 @@ async def main(a):
         T = {(m, s): o['own'][5] for m, s, *_, o in res[2:]}; check(T['spire', 0] < T['skydock', 0] < T['zenith', 0] and T['zenith', 0] > 2 * T['spire', 0], 'each map has its own reverb: ' + ', '.join(f'{m} {T[m, 0]:.1f} s' for m in ('spire', 'skydock', 'zenith')))
         await b.close()
     srv.terminate(); print('FAILED: ' + '; '.join(fails) if fails else 'audio: all checks passed'); return bool(fails)
-ap = argparse.ArgumentParser(); ap.add_argument('--secs', type=float, default=12); sys.exit(asyncio.run(main(ap.parse_args())))
+ap = argparse.ArgumentParser(); ap.add_argument('part', nargs='?', help='match: only the matches (one per map); mix: only the firefights and rooms'); ap.add_argument('--secs', type=float, default=12); sys.exit(asyncio.run(main(ap.parse_args())))

@@ -65,7 +65,8 @@ function fdCoat(color, rough, { metal = 0, seam = [0, 0], floor = false, off = 0
 // A phone's Low (Eliot, 2026-12-27: you couldn't tell the floor is shiny): the floor follows its own mirrored ray through the map's grid, at most FD_GLOSS.cells cells far. No extra pass, no second drawing:
 // walls, machines, cover, pillars, the round hall and the ring appear where they really stand, lit by the baked light there. Lamps come from fdLampMap, blurrier the further away; about 4 times as strong as on High when you look down (fdMirrors: true to life, easy to miss). Soldiers aren't mirrored.
 // tG per cell: half width, half depth, top, round corners (bits 1-8, + 16 x radius in dm). Half width -1: only what lies inside the ring's circles is solid; -2: only what lies outside the hall's.
-const FD_GLOSS = { cells: 2, u: { tG: { value: null }, tLamp: { value: null }, tNeon: { value: null }, uGd: { value: new THREE.Vector2() }, uGo: { value: new THREE.Vector2() } } };
+// Three cells: a ray that passes a corner crosses its own square, the one beside it and the one behind the corner. With two, that last square never showed (Eliot, 2026-12-27).
+const FD_GLOSS = { cells: 3, u: { tG: { value: null }, tLamp: { value: null }, tNeon: { value: null }, uGd: { value: new THREE.Vector2() }, uGo: { value: new THREE.Vector2() } } };
 function fdGlossMap() {
   const d = new Float32Array(MAP.w * MAP.h * 4), U = FD_GLOSS.u;
   for (const b of BLOCKS) { const i = (b.cy * MAP.w + b.cx) * 4, c = b.corners || []; d.set(b.ring ? [-1, 0, b.maxy, 0] : b.round ? [-2, 0, b.maxy, 0] : [(b.maxx - b.minx) / 2, (b.maxz - b.minz) / 2, b.maxy, c.reduce((s, q) => s + (q.sx > 0 ? 1 : 2) * (q.sz > 0 ? 1 : 4), 0) + 16 * Math.round((c[0]?.R || 0) * 10)], i); }
@@ -106,27 +107,29 @@ function fdGloss(mat) {
             if (hit < 1e5) { float y = o.y + d.y * hit; if (y < b.z && y < f.w) { n = vec3(k.x, 0.0, k.y); h = y - o.y; tall = min(b.z, f.w) - o.y; return hit; } }
           }
           if (o.y + d.y * end > f.w) return max((f.w - o.y) / d.y, at);   // the ceiling
-          if (side.x < side.y) { side.x += 3.0 * id.x; c.x += s.x; } else { side.y += 3.0 * id.y; c.y += s.y; } at = end;
+          if (side.x < side.y) { side.x += 3.0 * id.x; c.x += s.x; } else { side.y += 3.0 * id.y; c.y += s.y; } at = end; if (at > 2.9) return 1e6;   // faded out by then
         }
         return 1e6;
       }
       void main() {`).replace('#include <opaque_fragment>', `{ vec3 v = vSP - cameraPosition; float far = length(v); v /= far;
         if (fN.y > 0.999 && far < 34.0) {
           float k = 0.15 + 0.6 * pow(1.0 + v.y, 3.0); vec2 w = (texture2D(tWear, vSP.xz * 0.6).ba - 0.5) * 0.012; vec3 n, d = normalize(vec3(v.x + w.x, max(-v.y, 0.004), v.z + w.y)); float h = 9.0, tall = 0.0, t = ${FD_GLOSS.cells ? 'fdMeet(vSP + vec3(0.0, 0.004, 0.0), d, n, h, tall)' : '1e6'};
-          if (tall < 0.5 || t > 1e5) { t = 1e6; float up = texelFetch(tFlr, ivec2(floor(vSP.xz / 3.0 + uGd * 0.5)), 0).w - vSP.y; if (up < 20.0) { vec2 a = d.xz * up / d.y; outgoingLight += textureLod(tLamp, (vSP.xz + a) / (uGd * 3.0) + 0.5, clamp(log2(0.2 * up / d.y), 0.0, 2.0)).rgb * 2.55 * (k + 0.06) * (1.0 - fdLine) * smoothstep(19.0, 11.0, length(a)); } }
+          if (tall < 0.5 || t > 1e5) { t = 1e6; float up = texelFetch(tFlr, ivec2(floor(vSP.xz / 3.0 + uGd * 0.5)), 0).w - vSP.y; vec2 a = d.xz * up / d.y; float up2 = texelFetch(tFlr, ivec2(floor((vSP.xz + a) / 3.0 + uGd * 0.5)), 0).w - vSP.y;   // the ceiling where the ray ends counts, not the one above this floor: streaks broke off in every doorway
+            if (abs(up2 - up) > 0.1) { up = up2; a = d.xz * up / d.y; up2 = texelFetch(tFlr, ivec2(floor((vSP.xz + a) / 3.0 + uGd * 0.5)), 0).w - vSP.y; } if (up < 20.0 && abs(up2 - up) < 0.1) { outgoingLight += textureLod(tLamp, (vSP.xz + a) / (uGd * 3.0) + 0.5, clamp(log2(0.2 * up / d.y), 0.0, 2.0)).rgb * 2.55 * (k + 0.06) * (1.0 - fdLine) * smoothstep(19.0, 11.0, length(a)); } }
           if (t < 1e5) { vec3 H = vSP + d * t; vec4 a, b, c; giAt(H + n * 0.4, a, b, c); vec3 col = giShade(a, b, c, n) * 0.31831 * (tall > 0.0 ? 0.76 : 0.42);
             // The profile of what stands there, by its height: dark foot, dark channels with a light line in them, the machines' darker middle.
             float e = 0.012 + 0.0025 * (far + t), dark = 1.0 - smoothstep(0.14 - e, 0.14 + e, h); vec2 ch = tall > 3.0 ? vec2(tall > 12.0 ? 3.0 : 2.72, 0.1) : tall > 2.2 ? vec2(1.78, 0.06) : tall > 1.5 ? vec2(0.67, 0.05) : tall < 1.2 ? vec2(0.8, 0.06) : vec2(-9.0, 0.0); dark = max(dark, (1.0 - smoothstep(ch.y - e, ch.y + e, abs(h - ch.x))) * step(0.0, ch.x));
             if (tall > 2.2 && tall < 3.0) { dark = max(dark, 1.0 - smoothstep(0.06 - e, 0.06 + e, abs(h - 0.92))); dark = max(dark, 0.55 * smoothstep(0.98 - e, 0.98 + e, h) * (1.0 - smoothstep(1.72 - e, 1.72 + e, h))); }
             vec2 li = vec2(abs(h - ch.x), abs(h - 0.92)); float glow = (1.0 - smoothstep(0.0, 0.1 + 0.07 * t + e, tall > 2.2 && tall < 3.0 ? min(li.x, li.y) : li.x)) * step(0.0, ch.x);
-            col = col * (1.0 - 0.94 * dark) + texelFetch(tNeon, ivec2(floor((H.xz + n.xz * 0.3) / 3.0 + uGd * 0.5)), 0).rgb * 1.7 * glow; outgoingLight = mix(outgoingLight, col, k * (1.0 - fdLine) * smoothstep(34.0, 24.0, far) * smoothstep(${((FD_GLOSS.cells - 1) * 2.1 + 0.8).toFixed(1)}, ${((FD_GLOSS.cells - 1) * 1.2 + 0.4).toFixed(1)}, t)); } } }   // fades out before the last cell: a ray cut off there left a jagged edge
+            col = col * (1.0 - 0.94 * dark) + texelFetch(tNeon, ivec2(floor((H.xz + n.xz * 0.3) / 3.0 + uGd * 0.5)), 0).rgb * 1.7 * glow; outgoingLight = mix(outgoingLight, col, k * (1.0 - fdLine) * smoothstep(34.0, 24.0, far) * smoothstep(2.9, 1.6, t)); } } }   // fades out before the last cell: a ray cut off there left a jagged edge
       #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => key + (phoneLow() && FD_GLOSS.cells >= 0 ? '|gloss' + FD_GLOSS.cells : ''); return mat;
 }
 function fdMat() {
   if (fdMat.m) return fdMat.m;
-  const g = modelMat(), lit = (c, k) => neonMat(c, k), glow = {}; for (const z in FD_ZONE) glow[z] = { neon: lit(FD_ZONE[z].neon, FD_ZONE[z].bright ? 1.7 : 2.6), two: lit(FD_ZONE[z].two, FD_ZONE[z].bright ? 1.5 : 2.4), lamp: lit(FD_ZONE[z].lamp.clone().lerp(new THREE.Color(1, 1, 1), 0.55), 0.55 + Math.min(1.4, FD_ZONE[z].k / 11)) };
+  const g = modelMat(), lit = (c, k) => neonMat(c, k), glow = {}; Object.keys(FD_ZONE).forEach((z, i) => glow[z] = { neon: layer(lit(FD_ZONE[z].neon, FD_ZONE[z].bright ? 1.7 : 2.6), 7.75 + i * 1.5), two: layer(lit(FD_ZONE[z].two, FD_ZONE[z].bright ? 1.5 : 2.4), 7 + i * 1.5),   // each room's tubes in their own order: they meet end to end in the doorways
+    lamp: lit(FD_ZONE[z].lamp.clone().lerp(new THREE.Color(1, 1, 1), 0.55), 0.55 + Math.min(1.4, FD_ZONE[z].k / 11)) });
   return fdMat.m = { ...g, glow,
     wall: fdCoat(0xe6e9f1, 0.2, { seam: [1.5, 0] }), tall: fdCoat(0xe6e9f1, 0.2, { seam: [1.5, 1.25] }), plain: fdCoat(0xe6e9f1, 0.17), satin: fdCoat(0xb4bacb, 0.42, { seam: [0.75, 0] }), soft: fdCoat(0xc6cbd9, 0.5, { dirt: 0.5 }), under: fdCoat(0xc9cedc, 0.55, { dirt: 0.3, off: -2 }),
     floor: fdGloss(fdCoat(0xb9bfd0, 0.09, { env: 2.2, metal: 0.12,  floor: true, off: -4 })), ink: fdCoat(0x16181f, 0.3, { dirt: 0.4, off: 2 }), steel: fdCoat(0x9ea4b6, 0.28, { metal: 0.9, off: 3 }), rubber: fdCoat(0x1c1e26, 0.7, { dirt: 0.6, off: 1 }), fins: fdCoat(0x343949, 0.45, { metal: 0.4, seam: [0.5, 0], off: 1 }), slats: fdCoat(0x3a3f50, 0.4, { metal: 0.5, seam: [0.1, 0], off: 1 }),
@@ -246,13 +249,13 @@ function fdFeature(K, X, f, h, q, o, r, n, wide, hole) {
   if (q < 0.2) {   // a display in a dark frame, a small one under it
     K.box(D, mid - 0.92, mid + 0.92, 1.12, 2.3, 0, 0.034, 0.02); card(m.screen, mid - 0.86, mid + 0.86, 1.18, 2.24, 0.036, FD_PIC.screen(seed)); K.box(S, mid - 0.3, mid + 0.3, 0.95, 1.02, 0, 0.04, 0.01); card(m.print, mid + 0.35, mid + 0.9, 0.9, 1.07, 0.006, FD_PIC.text(seed), [0.12, 0.13, 0.2]);
   } else if (q < 0.36) {   // air: fine slats in a rounded frame
-    K.box(m.plain, mid - 0.95, mid + 0.95, 0.42, 1.5, 0, 0.03, 0.02).flat(D, mid - 0.86, mid + 0.86, 0.51, 1.41, 0.031).louvre(m.satin, mid - 0.86, mid + 0.86, 0.52, 1.4, 0.032, 0.044, 14); card(m.print, mid - 0.95, mid - 0.3, 1.62, 1.82, 0.005, FD_PIC.text(seed), [0.14, 0.15, 0.22]);
+    K.box(m.plain, mid - 0.95, mid + 0.95, 0.42, 1.5, 0, 0.02, 0.016).flat(D, mid - 0.86, mid + 0.86, 0.51, 1.41, 0.023).louvre(m.satin, mid - 0.86, mid + 0.86, 0.52, 1.4, 0.032, 0.046, 14); card(m.print, mid - 0.95, mid - 0.3, 1.62, 1.82, 0.005, FD_PIC.text(seed), [0.14, 0.15, 0.22]);
   } else if (q < 0.5) {   // pipes in three sizes, held by clamps
     K.flat(D, mid - 0.55, mid + 0.55, 0.16, 2.5, 0.004); for (const [u, w, t] of [[-0.36, 0.034, S], [-0.12, 0.034, m.plain], [0.1, 0.022, S], [0.24, 0.022, m.plain], [0.38, 0.022, S]]) K.pipe(t, 'v', 0.16, 2.5, mid + u, 0.008, w, 10); for (const v of [0.5, 1.35, 2.2]) K.box(m.plain, mid - 0.5, mid + 0.5, v, v + 0.07, 0, 0.045, 0.008);
   } else if (q < 0.7) {   // a letter as big as a person, in the room's colour
     card(m.print, mid - 0.95, mid + 0.95, 0.42, 2.32, 0.003, FD_PIC.big(seed), tint);
   } else if (q < 0.82) {   // a hatch
-    K.box(m.plain, mid - 0.62, mid + 0.62, 0.3, 2.34, 0, 0.026, 0.02).box(D, mid - 0.54, mid + 0.54, 0.38, 2.26, 0.0, 0.028, 0.004).box(m.satin, mid - 0.52, mid + 0.52, 0.4, 2.24, 0.0, 0.036, 0.02).box(D, mid + 0.3, mid + 0.42, 1.2, 1.5, 0.03, 0.038, 0.004).pipe(S, 'v', 1.22, 1.48, mid + 0.36, 0.036, 0.009, 7); card(m.print, mid - 0.45, mid + 0.2, 1.85, 2.05, 0.038, FD_PIC.text(seed), tint);
+    K.box(m.plain, mid - 0.62, mid + 0.62, 0.3, 2.34, 0, 0.018, 0.016).box(D, mid - 0.54, mid + 0.54, 0.38, 2.26, 0.0, 0.028, 0.004).box(m.satin, mid - 0.52, mid + 0.52, 0.4, 2.24, 0.0, 0.041, 0.012).box(D, mid + 0.3, mid + 0.42, 1.2, 1.5, 0.03, 0.045, 0.004).pipe(S, 'v', 1.22, 1.48, mid + 0.36, 0.041, 0.009, 7); card(m.print, mid - 0.45, mid + 0.2, 1.85, 2.05, 0.043, FD_PIC.text(seed), tint);
     fdTube(at(mid - 0.5, 2.3, 0.032), at(mid + 0.5, 2.3, 0.032), z, { two: true, w: 0.02, lit: false, mirror: false });
   } else { card(m.print, mid - 0.6, mid + 0.1, 1.5, 1.72, 0.004, FD_PIC.text(seed), [0.14, 0.15, 0.22]); if (q > 0.92) { K.box(D, mid + 0.3, mid + 0.62, 1.25, 1.75, 0, 0.03, 0.02); card(m.screen, mid + 0.33, mid + 0.59, 1.5, 1.7, 0.032, FD_PIC.screen(seed)); } }
 }
@@ -283,7 +286,7 @@ function fdWall(K, X, b) {
       fdSweep(K, h > 8 ? m.tall : m.wall, piece, P.up, f.lo);
       if (long && !niche && !hall) { K.at(o, s.r, s.n, 1, 1); fdFeature(K, X, f, h, fdRnd(b.cx * 2 + s.n[0], b.cy * 2 + s.n[2], 3), o, s.r, s.n, s.l); }
       if (long) { X.at(o, s.r, s.n, 1, 1); for (const u of [0.1, s.l - 0.1]) for (const v of [0.26, 1.4, Math.min(belt, h - 0.8) - 0.22]) X.bolt(m.steel, u, v, 0.001, 0.016, 0.006); }
-      for (const [p, k] of [[a, -1], [e, 1]]) { const t = BLOCK_AT.get(Math.floor(MAP.gy(p.z + s.r[2] * k * 0.2 - s.n[2] * 0.2)) * MAP.w + Math.floor(MAP.gx(p.x + s.r[0] * k * 0.2 - s.n[0] * 0.2))); if (t && t !== b && Math.abs(t.maxy - b.maxy) > 0.05) fdEnd(K, m.ink, { ...p, x: p.x - s.r[0] * k * 0.003, z: p.z - s.r[2] * k * 0.003 }, s.r, f.lo, hi, 0); }
+      for (const [p, k] of [[a, -1], [e, 1]]) { const t = BLOCK_AT.get(Math.floor(MAP.gy(p.z + s.r[2] * k * 0.2 - s.n[2] * 0.2)) * MAP.w + Math.floor(MAP.gx(p.x + s.r[0] * k * 0.2 - s.n[0] * 0.2))); if (t && t !== b && Math.abs(t.maxy - b.maxy) > 0.05) fdEnd(K, m.ink, { ...p, x: p.x - s.r[0] * k * 0.012, z: p.z - s.r[2] * k * 0.012 }, s.r, f.lo, hi, 0); }
       const by = f.lo + Math.min(belt, h - 0.8); fdTubePath(piece, by, -0.02, f.zone, { two: hall ? false : fdRnd(b.cx, b.cy, 9) < 0.12, k: 22, reach: hall ? 14 : 10 });
       if (!FD_ZONE[f.zone].bright && !out && h > 4) fdTubePath(piece, hi - 0.13, -0.02, f.zone, { two: true, k: 20, reach: 10, w: 0.05 });
       if (hall) { fdTubePath(piece, FD_HALL_Y + 8.4, 0.02, 'cradle', { two: true, k: 26, reach: 16, w: 0.05, mirror: false }); fdTubePath(piece, FD_HALL_Y + 15.95, -0.02, 'cradle', { k: 30, reach: 16, w: 0.06, mirror: false }); }
@@ -322,7 +325,7 @@ function fdPod(K, X, b) {
   for (const path of runs) {
     fdSweep(K, m.ink, path, fdBand(-0.02, h - 0.06, -0.05), lo);
     if (h > 1.5 && round) {   // a tank: glowing bath behind a glass belt
-      const c = (q < 0.6 ? Z.neon : Z.two).clone().multiplyScalar(1.25); fdSweep(K, m.plain, path, fdPanel(0.12, 0.5, 0.02, -0.05, 0.05), lo); fdSweep(K, m.fluid, path, fdBand(0.5, 1.34, -0.045), lo, c.toArray()); fdSweep(K, m.pane, path, fdBand(0.5, 1.34, 0), lo); fdSweep(K, m.plain, path, fdProfile([[1.34, -0.05], [1.34, 0.02, 0.04], [h, 0.02, 0.2], [h, -0.42]]), lo); fdSweep(K, m.steel, path, fdBand(0.9, 0.94, 0.012), lo);
+      const c = (q < 0.6 ? Z.neon : Z.two).clone().multiplyScalar(1.25); fdSweep(K, m.plain, path, fdPanel(0.12, 0.5, 0.02, -0.05, 0.05), lo); fdSweep(K, m.fluid, path, fdBand(0.5, 1.34, -0.03), lo, c.toArray()); fdSweep(K, m.pane, path, fdBand(0.5, 1.34, 0), lo); fdSweep(K, m.plain, path, fdProfile([[1.34, -0.05], [1.34, 0.02, 0.04], [h, 0.02, 0.2], [h, -0.42]]), lo); fdSweep(K, m.steel, path, fdBand(0.9, 0.94, 0.012), lo);
       const p = [...blockPoly(b)].reduce((s, v) => [s[0] + v[0], s[1] + v[1]], [0, 0]).map(v => v / blockPoly(b).length); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, d = (r, t) => [p[0] + Math.cos(t) * r, lo + 0.92, p[1] + Math.sin(t) * r]; emitLight(V3(...d(1.16, a)), V3(...d(1.16, a + 1.04)), V3(Math.cos(a + 0.5), 0, Math.sin(a + 0.5)), c, 0.7, 2.6, 7); }
     } else if (h > 1.5) {   // a cabinet
       fdSweep(K, m.plain, path, fdPanel(0.12, 0.62, 0, -0.05, 0.05), lo); fdSweep(K, m.satin, path, fdPanel(0.72, 1.36, -0.015, -0.05, 0.02), lo); fdSweep(K, m.plain, path, fdProfile([[1.46, -0.05], [1.46, 0.02, 0.04], [h, 0.02, 0.1], [h, -0.3]]), lo); fdTubePath(path, lo + 0.67, -0.01, z, { k: 20, reach: 7, w: 0.026 }); fdTubePath(path, lo + 1.41, -0.01, z, { two: true, lit: false, w: 0.022, mirror: false });
@@ -352,7 +355,7 @@ function fdRing(K, X, b) {
     { const [p, q] = piece, L = Math.hypot(q.x - p.x, q.z - p.z), x = (q.x - p.x) / L * 0.004, z = (q.z - p.z) / L * 0.004; p.x -= x; p.z -= z; p.u -= 0.004; q.x += x; q.z += z; q.u += 0.004; }   // sections of the circle meet to a few mm only: a hair of overlap, or the joint shows as a broken line
     fdSweep(K, m.ink, piece, fdBand(-0.02, 8.9, -0.05), lo); fdSweep(K, m.wall, piece, fdPanel(0.16, 2.5, 0, -0.05, 0.08), lo); fdSweep(K, m.tall, piece, fdPanel(2.72, 3.5, 0.02, -0.05, 0.06), lo); fdSweep(K, m.tall, piece, fdPanel(5.9, 6.9, 0.02, -0.05, 0.06), lo);
     fdSweep(K, m.plain, piece.map(mitre), fdProfile([[7.1, -0.05], [7.1, 0.03, 0.06], [9, 0.03, 0.5], [9, -0.55], [8.4, -0.55]]), lo);
-    { const L = Math.hypot(e.x - a.x, e.z - a.z), n = L < 0.36 ? 0 : Math.max(1, Math.round(L / 0.5)), R = [(e.x - a.x) / L, 0, (e.z - a.z) / L], N = [R[2] * (nx * R[2] - nz * R[0] > 0 ? 1 : -1), 0, -R[0] * (nx * R[2] - nz * R[0] > 0 ? 1 : -1)]; K.at([a.x, lo, a.z], R, N, 1, 1); if (!n) K.box(m.plain, 0, L, 3.5, 5.9, -0.05, 0.03, 0.02); for (let k = 0; k < n; k++) { const u0 = L * k / n, u1 = L * (k + 1) / n; K.box(m.plain, u0, u0 + 0.12, 3.5, 5.9, -0.05, 0.03, 0.02); K.box(outer ? m.glow.cradle.neon : m.glow.cradle.two, u0 + 0.22, u1 - 0.1, 3.66, 5.74, -0.05, -0.045, 0); } if (L > 0.6 && (inner || outer)) emitLight(V3(a.x + N[0] * 0.1, lo + 4.7, a.z + N[2] * 0.1), V3(e.x + N[0] * 0.1, lo + 4.7, e.z + N[2] * 0.1), V3(...N), inner ? FD_PINK : NEON.cyan, 1, inner ? 3 : 1.2, 15); }
+    { const L = Math.hypot(e.x - a.x, e.z - a.z), n = L < 0.36 ? 0 : Math.max(1, Math.round(L / 0.5)), R = [(e.x - a.x) / L, 0, (e.z - a.z) / L], N = [R[2] * (nx * R[2] - nz * R[0] > 0 ? 1 : -1), 0, -R[0] * (nx * R[2] - nz * R[0] > 0 ? 1 : -1)]; K.at([a.x, lo, a.z], R, N, 1, 1); if (!n) K.box(m.plain, 0, L, 3.5, 5.9, -0.05, 0.03, 0.02); for (let k = 0; k < n; k++) { const u0 = L * k / n, u1 = L * (k + 1) / n; K.box(m.plain, u0, u0 + 0.12, 3.5, 5.9, -0.05, 0.03, 0.02); K.box(outer ? m.glow.cradle.neon : m.glow.cradle.two, u0 + 0.22, u1 - 0.1, 3.66, 5.74, -0.05, -0.03, 0); } if (L > 0.6 && (inner || outer)) emitLight(V3(a.x + N[0] * 0.1, lo + 4.7, a.z + N[2] * 0.1), V3(e.x + N[0] * 0.1, lo + 4.7, e.z + N[2] * 0.1), V3(...N), inner ? FD_PINK : NEON.cyan, 1, inner ? 3 : 1.2, 15); }
     for (const [v, two] of [[2.61, false], [7, true]]) fdTubePath(piece, lo + v, 0, 'cradle', { two: inner ? !two : two, k: 26, reach: 15, w: 0.07 });
   }
   fdLid(K, m.soft, blockPoly(b), b.maxy - 0.55);   // whole, sunk behind the rim: pulled in from the edge, the pieces left open triangles between them
@@ -391,14 +394,17 @@ function fdLedges(K) {
       q(m.plain, p => p[2], p => p[3], -0.01); q(m.ink, p => p[2], p => Math.min(p[3], p[2] + 0.12), 0); q(m.ink, p => Math.max(p[2], p[3] - 0.2), p => Math.max(p[2], p[3] - 0.1), 0); q(m.plain, p => Math.max(p[2], p[3] - 0.08), p => p[3], 0.02);
       const v = P.map(p => at(p, Math.max(p[2] + 0.03, p[3] - 0.15), 0.01)), z = fdZone(x, y); for (let k = 0; k < 4; k++) { const a = v[0].map((w, c) => w + (v[1][c] - w) * k / 4), b = v[0].map((w, c) => w + (v[1][c] - w) * (k + 1) / 4); fdSlope(K, a, b, 0.045, n, z); } return; }
     const u = r[0] ? o[0] * r[0] : o[2] * r[2], path = [{ x: o[0], z: o[2], n: [n[0], n[2]], u, gap: true }, { x: o[0] + r[0] * CELL, z: o[2] + r[2] * CELL, n: [n[0], n[2]], u: u + CELL }], z = fdZone(x, y), h = hi - lo;
-    fdSweep(K, m.ink, path, fdBand(-0.02, h, -0.04), lo); fdSweep(K, m.wall, path, fdPanel(0.14, h - 0.2, 0, -0.04, 0.04), lo); fdSweep(K, m.plain, path, fdProfile([[h - 0.1, -0.04], [h - 0.1, 0.03, 0.02], [h, 0.03, 0.03], [h, -0.2]]), lo); fdTubePath(path, hi - 0.15, 0.0, z, { two: true, k: 26, reach: 8, w: 0.045 }); });
+    fdSweep(K, m.ink, path, fdBand(-0.02, h, -0.04), lo); fdSweep(K, m.wall, path, fdPanel(0.14, h - 0.2, 0, -0.04, 0.04), lo); fdSweep(K, m.plain, path, fdProfile([[h - 0.115, -0.04], [h - 0.115, 0.03, 0.02], [h + 0.012, 0.03, 0.03], [h + 0.012, -0.2], [h - 0.01, -0.2]]), lo); fdTubePath(path, hi - 0.15, 0.0, z, { two: true, k: 26, reach: 8, w: 0.045 }); });
 }
 // Lines of light set in the floor: round the ring and along the hall's wall, and the ways through the rooms. [zone, points in grid cells]
 const FD_LINES = [['loading', [15, 30.5], [2, 30.5]], ['loading', [9.5, 38], [15, 38]], ['spine', [25.4, 11], [25.4, 28]], ['spine', [28.6, 12], [28.6, 27]], ['paint', [3.5, 11], [3.5, 28]], ['parts', [19.5, 1], [19.5, 10]], ['casting', [24, 5.5], [38, 5.5]], ['casting', [35, 5.5], [35, 9]], ['showroom', [16, 31.5], [29, 31.5]], ['showroom', [16, 38.5], [29, 38.5]], ['yard', [33, 10], [33, 30]], ['yard', [35.5, 24], [35.5, 31]], ['dispatch', [31, 34.5], [38, 34.5]], ['vault', [1, 5], [14, 5]]];
 function fdInlay() {
-  const put = (a, b, z, two) => { const L = Math.hypot(b[0] - a[0], b[2] - a[2]), c = [(a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2], x = Math.floor(MAP.gx(c[0])), y = Math.floor(MAP.gy(c[2])), i = y * MAP.w + x; if (!MAP.walkable(x, y) || MAP.T.sx[i] || MAP.T.sz[i]) return; for (const b of blocksNear(c[0], c[2])) if (c[0] > b.minx - 0.3 && c[0] < b.maxx + 0.3 && c[2] > b.minz - 0.3 && c[2] < b.maxz + 0.3 && !(b.cut && cutClear(b, c[0], c[2], 0.3))) return;
+  // A piece that starts on one floor and ends on another is cut shorter, never laid at one height across both: it hung in the air beside the gallery (Eliot, 2026-12-27).
+  const put = (a, b, z, two, cut = 0, low = false) => { const at = k => MAP.floorAt(a[0] + (b[0] - a[0]) * k, a[2] + (b[2] - a[2]) * k), h = at(0); if ([0.25, 0.5, 0.75, 1].some(k => Math.abs(at(k) - h) > 0.02)) { if (cut < 5) { const m = a.map((v, i) => (v + b[i]) / 2); put(a, m, z, two, cut + 1, low); put(m, b, z, two, cut + 1, low); } return; } if (low && h > -1) return;   // the circles lie on the hall's own floor only
+   
+    const L = Math.hypot(b[0] - a[0], b[2] - a[2]), c = [(a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2], x = Math.floor(MAP.gx(c[0])), y = Math.floor(MAP.gy(c[2])), i = y * MAP.w + x; if (!MAP.walkable(x, y) || MAP.T.sx[i] || MAP.T.sz[i]) return; for (const b of blocksNear(c[0], c[2])) if (c[0] > b.minx - 0.3 && c[0] < b.maxx + 0.3 && c[2] > b.minz - 0.3 && c[2] < b.maxz + 0.3 && !(b.cut && cutClear(b, c[0], c[2], 0.3))) return;
     const f = MAP.floorAt(c[0], c[2]); (fdList.inlay[z + (two ? '2' : '')] ||= { zone: z, two, l: [] }).l.push([c[0], f + 0.004, c[2], L + 0.004, 0.012, 0.045, -Math.atan2(b[2] - a[2], b[0] - a[0])]); emitLight(V3(a[0], f, a[2]), V3(b[0], f, b[2]), null, two ? FD_ZONE[z].two : FD_ZONE[z].neon, 0.1, FD_ZONE[z].bright ? 2 : 7, 1.0, true); };
-  const [ox, oz] = FD_AT(); for (const [R, two] of [[11.6, false], [21.6, false]]) { const n = Math.round(R * 6.2832 / 1.2); for (let i = 0; i < n; i++) { const p = k => [ox + Math.cos(k / n * Math.PI * 2) * R, 0, oz + Math.sin(k / n * Math.PI * 2) * R]; const a = p(i); if (MAP.floorAt(a[0], a[2]) < -1) put(a, p(i + 1), 'cradle', two); } }
+  const [ox, oz] = FD_AT(); for (const [R, two] of [[11.6, false], [21.6, false]]) { const n = Math.round(R * 6.2832 / 1.2); for (let i = 0; i < n; i++) { const p = k => [ox + Math.cos(k / n * Math.PI * 2) * R, 0, oz + Math.sin(k / n * Math.PI * 2) * R]; const a = p(i); if (MAP.floorAt(a[0], a[2]) < -1) put(a, p(i + 1), 'cradle', two, 0, true); } }
   for (const [z, a, b] of FD_LINES) { const A = [(a[0] - MAP.w / 2) * CELL, 0, (a[1] - MAP.h / 2) * CELL], B = [(b[0] - MAP.w / 2) * CELL, 0, (b[1] - MAP.h / 2) * CELL], L = Math.hypot(B[0] - A[0], B[2] - A[2]), n = Math.round(L / 1.5), at = k => A.map((v, i) => v + (B[i] - v) * k / n), off = [(B[2] - A[2]) / L * 0.16, 0, (A[0] - B[0]) / L * 0.16]; for (let i = 0; i < n; i++) for (const s of [-1, 1]) { const q = v => v.map((w, j) => w + off[j] * s); put(q(at(i)), q(at(i + 1)), z, false); } }
 }
 
@@ -453,7 +459,7 @@ function fdMirrors() {
 
 // ---- the whole map
 // The lit edge of a roof at height q, over a wall.
-function fdEave(K, path, s, q) { const m = fdMat(); fdSweep(K, m.ink, path, fdBand(q, q + ROOF_T, 0.005)); fdSweep(K, m.plain, path, fdPanel(q + 0.22, q + ROOF_T, 0.02)); fdSweep(K, m.plain, path, fdPanel(q - 0.01, q + 0.12, 0.04, -0.05, 0.02)); fdTubePath(path, q + 0.17, 0.02, 'yard', { lit: false, w: 0.04 }); for (const p of path) fdEnd(K, m.ink, p, s, q, q + ROOF_T, 0.02, -0.02); }
+function fdEave(K, path, s, q) { const m = fdMat(); fdSweep(K, m.ink, path, fdBand(q, q + ROOF_T, 0.005)); fdSweep(K, m.plain, path, fdPanel(q + 0.22, q + ROOF_T, 0.035)); fdSweep(K, m.plain, path, fdPanel(q - 0.01, q + 0.12, 0.04, -0.05, 0.02)); fdTubePath(path, q + 0.17, 0.02, 'yard', { lit: false, w: 0.04 }); for (const p of path) fdEnd(K, m.ink, p, s, q, q + ROOF_T, 0.02, -0.02); }
 function fdModels(K, X, M) {
   for (const k of ['cards', 'lamps', 'shells']) fdList[k].length = 0; fdList.tubes = {}; fdList.inlay = {}; const m = fdMat();
   for (const b of BLOCKS) { const k = b.kind; if (b.ring) fdRing(K, X, b); else if (k === '#' || k === 'R') fdWall(K, X, b); else if (k === 'H') fdPillar(K, X, b); else if (k === 'P') fdMachine(K, X, b); }

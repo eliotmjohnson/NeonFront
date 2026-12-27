@@ -2,7 +2,7 @@
 # each test process serves tests/ itself on its own port (bound at import, so two tests can never collide), writes
 # its own page file, and waits for the game page to finish starting (window.__ready, set at the end of the injected
 # script) instead of sleeping a fixed 4 s.
-import asyncio, atexit, functools, http.server, os, sys, threading
+import asyncio, atexit, functools, http.server, io, os, sys, threading
 
 # Chrome flags for every test: render on the Mac's GPU (Metal). Software rendering (SwiftShader) is several times
 # slower and made the suite CPU-bound; NF_SOFTGL=1 switches back to it (e.g. on a machine without a GPU).
@@ -29,6 +29,14 @@ _DIR = os.path.dirname(os.path.abspath(__file__))
 
 class _Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
+
+    # NF_NODRAW=1: tests that only count (no pictures) get pages without the light bake and the warm-up; they start almost twice as fast.
+    def send_head(self):
+        if not os.environ.get('NF_NODRAW') or PAGE not in self.path: return super().send_head()
+        s = open(f'{_DIR}/{PAGE}', encoding='utf-8').read()
+        for k in ('function* bakeGI(L, albedo, sunDir, skySun, probe) {', 'function* warmUp(whole = !PHONE) {'):
+            assert s.count(k) == 1, k; s = s.replace(k, k + ' return;')
+        b = s.encode(); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); return io.BytesIO(b)
 
 
 class _Server(http.server.ThreadingHTTPServer):

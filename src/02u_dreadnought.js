@@ -127,7 +127,7 @@ function dnHigh(K, X, x, y, A, B, v0, v1, team) {
   for (const [lo, hi] of [[5.35, 8.7], [9.1, 11.4]]) band(lo, hi, (l, u) => { for (const [s, e] of [[A, A + 0.15], [B - 0.15, B]]) K.box(M.rib, s, e, l, u, -i, 0.12, 0.05); });
   band(5.4, 8.65, (l, u) => {
     if (l < 5.5 && q < 0.34) {   // a control room looking down into the hangar
-      dnPlate(K, M.A, a, b, l, 6.0, -i, 0.03, 0.12); dnPlate(K, M.rib, a, b, 6.03, 7.75, -i, 0.05, 0.2); const g = new THREE.Color(1, 0.72, 0.45); K.flat(M.back, a + 0.16, b - 0.16, 6.2, 7.58, 0.052); { const f = cellRnd(x, y, 23) * 0.5; dnPic(K, M.room, a + 0.16, b - 0.16, 6.2, 7.58, 0.056, [f, 0, f + 0.5, 1]); } for (const t of [0.33, 0.66]) K.box(D, lerp(a, b, t) - 0.03, lerp(a, b, t) + 0.03, 6.14, 7.62, 0.05, 0.075, 0.01); K.box(D, a + 0.12, b - 0.12, 6.72, 6.77, 0.05, 0.07, 0.008); K.box(M.C, a - 0.02, b + 0.02, 7.78, 7.92, -i, 0.3, 0.05); dnPlate(K, M.A, a, b, 7.95, u, -i, 0.03, 0.12);
+      dnPlate(K, M.A, a, b, l, 6.0, -i, 0.03, 0.12); dnPlate(K, M.rib, a, b, 6.03, 7.75, -i, 0.035, 0.2); const g = new THREE.Color(1, 0.72, 0.45); K.flat(M.back, a + 0.16, b - 0.16, 6.2, 7.58, 0.052); { const f = cellRnd(x, y, 23) * 0.5; dnPic(K, M.room, a + 0.16, b - 0.16, 6.2, 7.58, 0.063, [f, 0, f + 0.5, 1]); } for (const t of [0.33, 0.66]) K.box(D, lerp(a, b, t) - 0.03, lerp(a, b, t) + 0.03, 6.14, 7.62, 0.05, 0.075, 0.01); K.box(D, a + 0.12, b - 0.12, 6.72, 6.77, 0.05, 0.07, 0.008); K.box(M.C, a - 0.02, b + 0.02, 7.78, 7.92, -i, 0.3, 0.05); dnPlate(K, M.A, a, b, 7.95, u, -i, 0.03, 0.12);
       const { o, r, n } = K; emitLight(V3(o[0] + r[0] * a, o[1] + 6.9, o[2] + r[2] * a), V3(o[0] + r[0] * b, o[1] + 6.9, o[2] + r[2] * b), V3(...n), g, 1.2, 4, 12);
     } else { const s = l + (u - l) * (0.42 + 0.2 * cellRnd(x, y, 22)), l1 = l === v0 ? l + 0.02 : l; dnPlate(K, M.A, a, c - 0.012, l1, s, -i, 0.03, 0.18, 9); dnPlate(K, M.A, c + 0.012, b, l1, s, -i, 0.03, 0.18, 6); dnPlate(K, q > 0.72 ? (team ? M.teal : M.red) : M.B, a, b, s + 0.03, u, -i, 0.025, 0.2); if (u - s > 0.7 && q <= 0.72) dnPlate(K, M.A, a + 0.3, b - 0.3, s + 0.25, u - 0.22, 0.025, 0.06, 0.14); }
   });
@@ -136,8 +136,8 @@ function dnHigh(K, X, x, y, A, B, v0, v1, team) {
   band(11.4, 12, (l, u) => K.box(M.rib, A, B, l, u, -i, 0.22, 0.05));
   band(4.45, 4.95, () => dnStrip(K, team, A, B, 4.7, 1.3));
   // Over a door: a hazard beam and the lintel's plates.
-  if (v0 < 4.3) { K.box(M.rib, A, B, v0, v0 + 0.3, -i, 0.04, 0.02); K.box(M.haz, A, B, v0 + 0.06, v0 + 0.24, 0.02, 0.043, 0); dnPlate(K, M.C, A + 0.06, B - 0.06, v0 + 0.33, 4.6, -i, 0.03, 0.12); }
-  if (v0 > 6.5 && v0 < 7.5) K.box(M.rib, A, B, v0, v0 + 0.35, -i, 0.04, 0.02).box(M.haz, A, B, v0 + 0.08, v0 + 0.27, 0.02, 0.043, 0);
+  if (v0 < 4.3) { K.box(M.rib, A, B, v0, v0 + 0.3, -i, 0.035, 0.02); K.box(M.haz, A, B, v0 + 0.06, v0 + 0.24, 0.02, 0.047, 0); dnPlate(K, M.C, A + 0.06, B - 0.06, v0 + 0.33, 4.6, -i, 0.03, 0.12); }
+  if (v0 > 6.5 && v0 < 7.5) K.box(M.rib, A, B, v0, v0 + 0.35, -i, 0.035, 0.02).box(M.haz, A, B, v0 + 0.08, v0 + 0.27, 0.02, 0.047, 0);
 }
 
 // ---- the parts of the map, one by one
@@ -160,7 +160,7 @@ function dnHeaders(K, X) {
       const p = MAP.toWorld(x, y), n = [dx, 0, dy], r = [dy, 0, -dx], o = [p.x + (n[0] - r[0]) * 1.5, 0, p.z + (n[2] - r[2]) * 1.5]; for (const k of [K, X]) k.at(o, r, n, 3, 3);
       DN.casters.push([p.x + dx * 1.4, (lo + hi) / 2, p.z + dy * 1.4, dx ? 0.2 : 3, hi - lo, dx ? 3 : 0.2]);
       if (hi > 11) dnHigh(K, X, x, y, 0, CELL, lo, hi, y < 19 ? 0 : 2);
-      else { const z = DN.zone(Y1 + 0.5); K.flat(M.back, 0, CELL, lo, hi, -0.05).box(M.rib, 0, CELL, lo, lo + 0.22, -0.05, 0.04, 0.02).box(M.haz, 0, CELL, lo + 0.05, lo + 0.17, 0.02, 0.043, 0); if (hi - lo > 1) { dnPlate(K, M.A, 0.05, CELL - 0.05, lo + 0.25, hi - 0.5, -0.05, 0.015, 0.12); dnStrip(K, z, 0, CELL, hi - 0.38, 0.7); } K.box(M.rib, 0, CELL, hi - 0.24, hi, -0.05, 0.03, 0.02); }
+      else { const z = DN.zone(Y1 + 0.5); K.flat(M.back, 0, CELL, lo, hi, -0.05).box(M.rib, 0, CELL, lo, lo + 0.22, -0.05, 0.035, 0.02).box(M.haz, 0, CELL, lo + 0.05, lo + 0.17, 0.02, 0.047, 0); if (hi - lo > 1) { dnPlate(K, M.A, 0.05, CELL - 0.05, lo + 0.25, hi - 0.5, -0.05, 0.015, 0.12); dnStrip(K, z, 0, CELL, hi - 0.38, 0.7); } K.box(M.rib, 0, CELL, hi - 0.24, hi, -0.05, 0.03, 0.02); }
     } }
 }
 // Ceilings: beams level with the solid underside, everything else set up into the roof between them. In the hangar, trusses hang below.
@@ -336,7 +336,7 @@ function dnCraft() {
     const Z = 4.5; K.at([s > 0 ? -4.5 : -3, 0, s * Z], r, n, 3, 3).flat(M.back, 0, 1.5, 0, 1.3, -i).box(D, 0, 1.5, 0, 0.6, -i, -0.02, 0.01).box(M.rib, 0.45, 1.05, 0.06, 0.7, -i, 0.03, 0.03); dnPlate(K, M.hull, 0.01, 1.49, 0.72, 1.296, -i, 0.0, 0.04); K.box(D, 0.2, 1.3, 0.93, 1.09, 0, 0.02, 0.01).flat(M.glow[1], 0.28, 1.22, 0.995, 1.025, 0.022);
     { const l = 1.5 / Q, N = [Q, 0, s * Q], RR = s > 0 ? [Q, 0, -Q] : [-Q, 0, -Q]; K.at(s > 0 ? [-3, 0, 4.5] : [-1.5, 0, -3], RR, N, 3, 3).flat(M.back, 0, l, 0, 1.3, -i).box(D, 0, l, 0, 0.6, -i, -0.02, 0.01).box(M.rib, 0.75, 1.35, 0.06, 0.7, -i, 0.03, 0.03); dnPlate(K, M.red, 0.01, l - 0.01, 0.72, 1.296, -i, 0.0, 0.04); }
     K.at([s > 0 ? -1.5 : -1.5, 0, s > 0 ? 3 : -1.5], [0, 0, -1], [1, 0, 0], 3, 3).flat(M.back, 0, 1.5, 0, 1.3, -i).box(D, 0, 1.5, 0, 0.6, -i, -0.02, 0.01); dnPlate(K, M.hull, 0.01, 1.49, 0.72, 1.296, -i, 0, 0.04);
-    K.at([-4.5, 0, s > 0 ? 1.5 : -4.5], [0, 0, 1], [-1, 0, 0], 3, 3).flat(M.back, 0, 3, 0, 1.3, -i).box(D, 0, 3, 0, 0.6, -i, -0.02, 0.01); dnPlate(K, M.B, 0.02, 2.98, 0.72, 1.296, -i, 0, 0.06); K.flat(m.gap, 0.4, 2.6, 0.84, 1.18, 0.003).louvre(M.C, 0.42, 2.58, 0.86, 1.16, 0.003, 0.03, 4);
+    K.at([-4.5, 0, s > 0 ? 1.5 : -4.5], [0, 0, 1], [-1, 0, 0], 3, 3).flat(M.back, 0, 3, 0, 1.3, -i).box(D, 0, 3, 0, 0.6, -i, -0.02, 0.01); dnPlate(K, M.B, 0.02, 2.98, 0.72, 1.296, -i, 0, 0.06); K.flat(m.gap, 0.4, 2.6, 0.84, 1.18, 0.013).louvre(M.C, 0.42, 2.58, 0.86, 1.16, 0.015, 0.04, 4);
     // Wing top: panels following the sweep, a hatch, a walkway line.
     K.at([-4.5, 0, 0], [1, 0, 0], [0, 0, 1], 3, 3); const P = (l, v, mat) => K.put(mat, l.map(([a, b]) => [a, v, s * b]), [0, 1, 0], [0]); P([[0, 1.5], [3, 1.5], [3, 3], [1.5, 4.5], [0, 4.5]], 1.3, M.rib); P([[0.05, 1.55], [1.7, 1.55], [1.7, 2.7], [0.05, 2.7]], 1.31, M.hull); P([[1.76, 1.55], [2.95, 1.55], [2.95, 2.92], [2.6, 3.27], [1.76, 3.27]], 1.31, M.hull); P([[0.05, 2.76], [1.7, 2.76], [1.7, 4.15], [1.42, 4.43], [0.05, 4.43]], 1.31, M.hull); P([[1.76, 3.33], [2.54, 3.33], [1.76, 4.11]], 1.31, M.red); P([[0.3, 3.0], [1.2, 3.0], [1.2, 3.5], [0.3, 3.5]], 1.318, M.B);
   }
@@ -348,7 +348,7 @@ function dnCraft() {
   K.at([1.5, 0, 1.5], [0, 0, -1], [1, 0, 0], 3, 3).put(M.canopy, [[0, 1.74, 0], [3, 1.74, 0], [3, 1.9, 0], [2.4, 2.5, 0], [0.6, 2.5, 0], [0, 1.9, 0]], [0, 0, 1]).box(M.hull, 1.46, 1.54, 1.76, 2.49, 0, 0.02, 0.008); K.at([4.5, 0, 0.25], [0, 0, -1], [1, 0, 0], 3, 3).box(M.rib, 0, 0.5, 0, 1.22, -0.05, 0, 0.01).flat(M.glow[1], 0.12, 0.38, 0.8, 0.86, 0.004);
   K.at([-4.5, 0, -1.5], [0, 0, 1], [-1, 0, 0], 3, 3).put(M.back, [[0, 0, -0.06], [3, 0, -0.06], [3, 1.9, -0.06], [2.75, 2.14, -0.06], [0.25, 2.14, -0.06], [0, 1.9, -0.06]], [0, 0, 1]).box(D, 0, 3, 0, 0.55, -0.06, -0.01, 0.01).box(M.rib, 0, 3, 0.58, 0.72, -0.06, 0.03, 0.02).box(M.rib, 0.2, 2.8, 1.98, 2.12, -0.06, 0.01, 0.02);
   for (const c of [0.78, 2.22]) for (let k = 0; k < 16; k++) { const t0 = k / 16 * 6.2832, t1 = (k + 1) / 16 * 6.2832, t = (t0 + t1) / 2, P = (a, r, o) => [c + Math.cos(a) * r, 1.36 + Math.sin(a) * r, o]; K.put(M.C, [P(t0, 0.58, 0.03), P(t1, 0.58, 0.03), P(t1, 0.5, 0.045), P(t0, 0.5, 0.045)], [Math.cos(t) * 0.18, Math.sin(t) * 0.18, 0.98]).put(M.C, [P(t0, 0.58, -0.06), P(t1, 0.58, -0.06), P(t1, 0.58, 0.03), P(t0, 0.58, 0.03)], [Math.cos(t), Math.sin(t), 0]).put(D, [P(t0, 0.5, 0.045), P(t1, 0.5, 0.045), P(t1, 0.34, -0.05), P(t0, 0.34, -0.05)], [-Math.cos(t) * 0.5, -Math.sin(t) * 0.5, 0.7]); K.put(M.soft[1], [P(t0, 0.34, -0.05), P(t1, 0.34, -0.05), [c, 1.36, -0.05]], [0, 0, 1]); }
-  dnMerge(K); const at = DN.ship.map(([x, y, d]) => { const p = MAP.toWorld(x, y); return [p.x, p.y, p.z, 1, 1, 1, d > 0 ? 0 : Math.PI]; }); for (const [mat, g] of K.geometries()) { const q = instanced(g, mat, at); q.castShadow = false; q.userData.model = 'base'; }
+  dnMerge(K); const at = DN.ship.map(([x, y, d]) => { const p = MAP.toWorld(x, y); return [p.x, p.y, p.z, 1, 1, 1, d > 0 ? 0 : Math.PI]; }); for (const [mat, g] of K.geometries()) { const q = instanced(g, mat === M.back ? (M.shipBack ||= layer(giLit(new THREE.MeshStandardMaterial({ color: 0x0d0e16, metalness: 0.2, roughness: 0.9, envMapIntensity: 0.3 })), 2)) : mat, at); q.castShadow = false; q.userData.model = 'base'; }
   for (const [x, , z, , , , t] of at) { const s = t ? -1 : 1; emitLight(V3(x - s * 4.6, 1.36, z - 1.2), V3(x - s * 4.6, 1.36, z + 1.2), V3(-s, 0, 0), NEON.violet, 0.7, 5, 8); }
 }
 

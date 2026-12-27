@@ -155,7 +155,7 @@ function mergeGeo(list) {
   for (const g of parts) { pos.set(g.attributes.position.array, o); o += g.attributes.position.array.length; }
   const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.computeVertexNormals(); return out;
 }
-const glowMat = (color, k) => new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(k), fog: false });
+const glowMat = (color, k) => layer(new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(k), fog: false }), 7);
 const ENGINE = new THREE.Color(0.55, 0.78, 1);
 
 // A body through a row of outlines: rings = [[x, y, z] ...] each, the same number of points, tail (+z) to nose (-z); closed at both ends.
@@ -202,7 +202,7 @@ function buildWarship() {
     if (rnd() < 0.55) { const l = rr(1.5, 4), d = rr(0.8, 2.2); for (const s of [-1, 1]) dark.push(T(0.9, d, 0.8, d * 0.8, l, s * (w / 2 + 1.7), h * 0.02 + rr(-1, -0.4) * 1.2 - 0.8, z)); } }
   for (const s of [-1, 1]) for (const [a, b, x] of [[0, -100, 0.09], [-4, -70, 0.17]]) { const [w0, h0] = at(a), [w1, h1] = at(b), r = 0.45; dark.push(loft([[w0, h0, a], [w1, h1, b]].map(([w, h, z]) => [[r, -r], [r, r], [-r, r], [-r, -r]].map(([u, v]) => [s * w * x + u, -h / 2 - 1.8 + v, z])))); }   // pipe runs
   ship.add(new THREE.Mesh(mergeGeo(G), hullMat(0x7d828a, new THREE.Color(1.5, 1.15, 0.75), 0.3)));
-  ship.add(new THREE.Mesh(mergeGeo(dark), hullMat(0x5a5e66, new THREE.Color(0, 0, 0), 0)));
+  ship.add(new THREE.Mesh(mergeGeo(dark), layer(hullMat(0x5a5e66, new THREE.Color(0, 0, 0), 0), 3)));
   ship.add(new THREE.Mesh(mergeGeo(glow), glowMat(ENGINE, 2.2)));
   ship.add(new THREE.Mesh(mergeGeo(lamps), glowMat(ENGINE, 1.5)));
   ship.add(new THREE.Mesh(mergeGeo(warm), glowMat(new THREE.Color(1, 0.8, 0.55), 1.5)));
@@ -245,7 +245,7 @@ function buildSpaceRoot() {
   const st = space.station = new THREE.Group(); root.add(st); let into = st;
 
   // The space elevator: a glowing cable from the reactor down to the planet, with climber cars on it.
-  const DROP = PLANET_ALT + 60, steel = layer(new THREE.MeshStandardMaterial({ color: 0x59616f, metalness: 0.8, roughness: 0.4, envMapIntensity: 0.5, fog: false }), 4);
+  const DROP = PLANET_ALT + 60, steel = layer(new THREE.MeshStandardMaterial({ color: 0x59616f, metalness: 0.8, roughness: 0.4, envMapIntensity: 0.5, fog: false }), 0);
   const bell = new THREE.Mesh(new THREE.CylinderGeometry(13, 4, 26, 8, 1), steel); bell.position.y = -17; bell.rotation.y = Math.PI / 8; st.add(bell);
   const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.35, DROP, 10, 1, true), glowMat(NEON.cyan, 1.3)); cable.position.y = -28 - DROP / 2; st.add(cable);
   for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3, rail = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.12, DROP, 6, 1, true), steel); rail.position.set(Math.cos(a) * 3.4, -28 - DROP / 2, Math.sin(a) * 3.4); st.add(rail); }
@@ -260,7 +260,7 @@ function buildSpaceRoot() {
   for (const s of [-1, 1]) {
     for (const z of [-33, 0, 33]) {
       spars.push([s * 74, -3.2, z, 52, 0.7, 0.7]);
-      for (const dz of [-6, 6]) { panels.push([s * 84, -3, z + dz, 38, 0.25, 10]); frames.push([s * 84, -3.05, z + dz, 38.8, 0.18, 10.6]); }
+      for (const dz of [-6, 6]) { panels.push([s * 84, -3, z + dz, 38, 0.5, 10]); frames.push([s * 84, -3, z + dz, 38.8, 0.18, 10.6]); }
     }
     spars.push([0, -3.4, s * 74, 0.9, 0.9, 40], [s * 10, 3, s * 90, 0.5, 22, 0.5], [0, -3.4, s * 92, 26, 0.9, 0.9], [-s * 10, 0, s * 90, 0.4, 14, 0.4]);
   }

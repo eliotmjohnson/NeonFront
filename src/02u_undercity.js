@@ -205,10 +205,10 @@ function ucTown(M) {
 // One side of a building cell. u runs along it from A to B; heights are above street level (0), whatever stands in front starts at `lo`.
 function ucFront(K, X, s) {
   const m = ucMat(), { r, n } = K, { x, y, A, B, L, R, lo, b, from } = s, i = MODEL.in, C = m.con[b.con], q = ucRnd(x * 2 + n[0], y * 2 + n[2]), q2 = ucRnd(x * 2 + n[0], y * 2 + n[2], 5), w = B - A, mid = (A + B) / 2, at = (u, v, d) => [K.o[0] + r[0] * u + n[0] * d, v, K.o[2] + r[2] * u + n[2] * d], neon = b.accent;
-  const top = s.cap || 9, end = (a, c, v0, v1) => K.box(C, a, c, v0, v1, -i, 0.03, 0.02);
+  const top = s.cap || 9, end = (a, c, v0, v1) => K.box(C, a, c, v0, v1, -i, 0.045, 0.02);
   // --- above the shops: cornice, two floors, then the painted floors to the top
   if (top > 5) {
-    K.flat(C, A - s.eA, B + s.eB, Math.max(3.4, from), 9, -i).box(C, A, B, 3.5, 3.72, -i, 0.04, 0.02).box(m.dark, A, B, 6.28, 6.42, -i, 0.04, 0.012).box(C, A, B, 8.84, 9, -i, 0.12, 0.02);
+    K.flat(C, A - s.eA, B + s.eB, Math.max(3.4, from), 9, -i).box(C, A, B, 3.5, 3.72, -i, 0.04, 0.02).box(m.dark, A, B, 6.28, 6.42, -i, 0.025, 0.012).box(C, A, B, 8.84, 9, -i, 0.12, 0.02);
     if (L) end(A, A + 0.22, 3.72, 8.84); if (R) end(B - 0.22, B, 3.72, 8.84);
     if (w > 1.6) for (const f of [3.72, 6.42]) { const wins = b.wide || w < 2.4 ? [[mid, 1.7]] : [[mid - 0.68, 0.9], [mid + 0.68, 0.9]]; wins.forEach(([u, ww], k) => { const h = 1.45, v = f + 0.62 + h / 2, z = ucRnd(x * 5 + n[0] + k, y * 5 + n[2] + f, 6); ucList.wins.push({ at: at(u, v, 0), n, w: ww, h }); const c = at(u, v, -0.035);
         if (z < 0.42) ucCard('win', Math.floor(z * 331), c, r, n, ww - 0.1, h - 0.1, { k: 0.45 + 0.75 * ucRnd(x + k, y, 7), mirror: z < 0.3 }); else ucList.glass.push({ c, r, n, w: ww - 0.1, h: h - 0.1, u: [0, 0, 1, 1], k: 1, tint: [1, 1, 1] });
@@ -217,7 +217,7 @@ function ucFront(K, X, s) {
     if (q2 < 0.16 && w > 2.4) K.pipe(m.steel, 'v', 5.2, Math.min(t - 1, 24), A + 0.42, 0.1, 0.07, 8).pipe(m.dark, 'v', 5.2, Math.min(t - 1, 24), A + 0.64, 0.08, 0.05, 7);
     if (q2 > 0.5 && w > 2) ucTube(at(A + 0.02, 8.7, 0.06), at(B - 0.02, 8.7, 0.06), neon, { n, k: 2.6, light: 16, reach: 11 });
   }
-  if (from > 3) { if (from < 4 && w > 2 && !s.canopy) ucCard('fascia', x * 5 + y * 7 + 3, at(mid, 3.86, 0.035), r, n, 2.6, 0.6, { k: 1.5, light: 6, color: neon }); return; }   // over a shop's doorway
+  if (from > 3) { if (from < 4 && w > 2 && !s.canopy) ucCard('fascia', x * 5 + y * 7 + 3, at(mid, 4.02, 0.035), r, n, 2.6, 0.56, { k: 1.5, light: 6, color: neon }); return; }   // over a shop's doorway
   // --- street level
   if (s.base < lo - 0.01 && !s.canal) return void K.flat(C, A - s.eA, B + s.eB, s.base, 3.5, -i).box(m.tile[b.con % 3], A, B, s.base, 3.5, -i, 0.012, 0.004);   // beside a ramp: down to its low end (from its middle, you saw under the wall)
   const v0 = Math.max(lo, 0), H = 3.5; K.flat(C, A - s.eA, B + s.eB, s.base, H, -i).box(m.dark, A, B, v0, v0 + 0.28, -i, 0.035, 0.015);
@@ -237,7 +237,7 @@ function ucFront(K, X, s) {
     K.box(T, a, (a + c) / 2 - 0.55, z, v1, -i, 0.012, 0.004).box(T, (a + c) / 2 + 0.55, c, z, v1, -i, 0.012, 0.004).box(T, (a + c) / 2 - 0.55, (a + c) / 2 + 0.55, 2.3, v1, -i, 0.012, 0.004); const d = (a + c) / 2; K.frame(m.steel, d - 0.55, d + 0.55, z - 0.1, 2.3, 0.06, -i, 0.03).box(tin, d - 0.49, d + 0.49, z - 0.04, 2.24, -i, -0.012, 0.01).box(m.dark, d - 0.3, d + 0.3, 1.45, 2.0, -0.012, 0.0, 0.008).pipe(m.steel, 'v', 1.0, 1.35, d + 0.38, 0.02, 0.014, 8).box(m.dark, d + 0.7, d + 0.9, 1.3, 1.6, 0.012, 0.035, 0.008);
     ucTube(at(d - 0.4, 2.42, 0.035), at(d + 0.4, 2.42, 0.035), UC_WARM, { n, k: 3, light: 16, d: 0.05, reach: 7 }); ucList.tubes.push({ a: at(d + 0.75, 1.52, 0.037), b: at(d + 0.85, 1.52, 0.037), color: neon, k: 2, d: 0.02 });
   } else if (q < 0.84) {   // vending machines set into the wall
-    const c0 = Math.floor(q * 733), k = W > 2.2 ? 2 : 1, ww = 1.02; K.box(T, a, c, z, v1, -i, 0.0, 0.004); for (let j = 0; j < k; j++) { const u = (a + c) / 2 + (j - (k - 1) / 2) * 1.1; K.box(m.dark, u - ww / 2, u + ww / 2, v0 + 0.06, 2.2, -i, 0.036, 0.02); ucCard('vend', c0 + j, at(u, 1.14, 0.04), r, n, ww - 0.1, 1.98, { k: 1.05, light: 2.6, color: [UC_PINK, UC_CYAN, UC_VIOLET][(c0 + j) % 3], reach: 8 }); }
+    const c0 = Math.floor(q * 733), k = W > 2.2 ? 2 : 1, ww = 1.02; K.box(T, a, c, z, v1, -i, -0.012, 0.004); for (let j = 0; j < k; j++) { const u = (a + c) / 2 + (j - (k - 1) / 2) * 1.1; K.box(m.dark, u - ww / 2, u + ww / 2, v0 + 0.06, 2.2, -i, 0.036, 0.02); ucCard('vend', c0 + j, at(u, 1.14, 0.04), r, n, ww - 0.1, 1.98, { k: 1.05, light: 2.6, color: [UC_PINK, UC_CYAN, UC_VIOLET][(c0 + j) % 3], reach: 8 }); }
   } else {   // machinery: meters, risers, an extractor
     K.box(T, a, c, z, 1.3, -i, 0.012, 0.004).box(m.steel, a, c, 1.3, 1.35, -i, 0.03, 0.006); const d = a + W * 0.55; K.flat(m.gap, d, c, 1.5, 2.5, -i + 0.003).frame(m.dark, d, c, 1.5, 2.5, 0.06, -i, 0.02).louvre(tin, d + 0.06, c - 0.06, 1.56, 2.44, -i + 0.004, 0.004, 9);
     for (const [u, rad, t] of [[0.16, 0.045, m.steel], [0.32, 0.035, m.dark], [0.46, 0.045, m.steel]]) K.pipe(t, 'v', z, H, a + u, -0.002, rad, 9); for (const v of [0.8, 1.9, 2.9]) K.box(m.dark, a + 0.07, a + 0.55, v, v + 0.05, -i, 0.044, 0.004);
@@ -262,16 +262,16 @@ function ucBlade(K, m, at, u, i, v) {   // an upright sign on two brackets, lit 
   const col = [UC_CYAN, UC_VIOLET, UC_PINK][i % 3]; ucCard('blade', i, at(u + 0.066, v + h / 2, d), [-n[0], 0, -n[2]], [r[0], 0, r[2]], w - 0.06, h - 0.06, { k: 1.6, light: 14, color: col, reach: 15 }); ucCard('blade', i, at(u - 0.066, v + h / 2, d), [n[0], 0, n[2]], nn, w - 0.06, h - 0.06, { k: 1.6, light: 14, color: col, reach: 15 });
 }
 function ucQuay(K, X, m, A, B, at, q) {   // walls along the canal: bare concrete, buttresses, pipes, a line of light low over the water
-  const c = m.con[3]; K.box(c, A + 0.05, A + 0.3, 0.28, 3.4, -MODEL.in, 0.04, 0.03).box(c, B - 0.3, B - 0.05, 0.28, 3.4, -MODEL.in, 0.04, 0.03).box(m.dark, A, B, 2.5, 2.62, -MODEL.in, 0.035, 0.012);
+  const c = m.con[3]; K.box(c, A + 0.05, A + 0.3, 0.28, 3.4, -MODEL.in, 0.04, 0.03).box(c, B - 0.3, B - 0.05, 0.28, 3.4, -MODEL.in, 0.04, 0.03).box(m.dark, A, B, 2.5, 2.62, -MODEL.in, 0.02, 0.012);
   if (q < 0.5) K.pipe(m.steel, 'u', A, B, 2.05, -0.008, 0.05, 9).pipe(m.dark, 'u', A, B, 1.88, -0.008, 0.035, 8); else if (B - A > 2) { K.flat(m.gap, A + 0.8, B - 0.8, 0.7, 1.9, -0.044).frame(m.dark, A + 0.8, B - 0.8, 0.7, 1.9, 0.07, -0.05, 0.03); for (let u = A + 0.98; u < B - 0.85; u += 0.16) K.pipe(m.steel, 'v', 0.76, 1.84, u, 0, 0.018, 7); }
   ucTube(at(A + 0.3, 0.42, 0.03), at(B - 0.3, 0.42, 0.03), UC_CYAN, { n: K.n, k: 2.2, light: 12, d: 0.03 });
 }
 // Inside a shop: tiles, shelves and lit displays on the walls between floor and ceiling.
 function ucInside(K, X, s) {
   const m = ucMat(), { r, n } = K, { x, y, A, B, b } = s, i = MODEL.in, q = ucRnd(x * 2 + n[0], y * 2 + n[2], 11), W = B - A, at = (u, v, d) => [K.o[0] + r[0] * u + n[0] * d, v, K.o[2] + r[2] * u + n[2] * d], T = m.tile[(b.con + 1) % 3], mid = (A + B) / 2;
-  K.flat(T, A - s.eA, B + s.eB, 0, 3.5, -i).box(m.dark, A, B, 0, 0.2, -i, 0.03, 0.01).box(m.dark, A, B, 3.3, 3.5, -i, 0.03, 0.01); if (W < 2) return void K.box(T, A, B, 0.2, 3.3, -i, 0, 0);
+  K.flat(T, A - s.eA, B + s.eB, 0, 3.5, -i).box(m.dark, A, B, 0, 0.2, -i, 0.03, 0.01).box(m.dark, A, B, 3.3, 3.5, -i, 0.03, 0.01); if (W < 2) return void K.box(T, A, B, 0.2, 3.3, -i, -0.012, 0);
   if (q < 0.5) { K.frame(m.dark, A + 0.1, B - 0.1, 0.5, 2.9, 0.07, -i, 0.035); const u = UC_AT.shop[Math.floor(q * 90) % 4], h = 2.26, w = W - 0.34, k = h / w; ucList.cards.push({ c: at(mid, 1.7, -0.03), r, n, w, h, u: [u[0], u[1] + u[3] * (1 - k) / 2, u[2], u[3] * k], k: 0.8, tint: [1, 1, 1], flick: 0 }); for (const f of [0.95, 1.4, 1.85, 2.3]) K.box(m.dark, A + 0.17, B - 0.17, f, f + 0.03, -0.03, 0.03, 0); emitLight(V3(...at(A + 0.3, 1.8, 0.05)), V3(...at(B - 0.3, 1.8, 0.05)), V3(...n), [UC_PINK, UC_CYAN, UC_WARM, UC_VIOLET][Math.floor(q * 90) % 4], 1, 2, 9); }
-  else { K.box(T, A + 0.01, B - 0.01, 0.22, 2.2, -i, 0, 0.004).box(m.steel, A, B, 2.2, 2.26, -i, 0.03, 0.006); if (q < 0.75) { K.box(m.dark, mid - 1.1, mid + 1.1, 2.4, 3.0, -i, 0.03, 0.015); ucCard('fascia', x * 5 + y * 7 + Math.floor(q * 9), at(mid, 2.7, 0.034), r, n, 2.1, 0.5, { k: 1.3, light: 5, color: b.accent, mirror: false }); } else for (const v of [2.55, 2.75, 2.9]) K.pipe(v > 2.6 ? m.steel : m.dark, 'u', A, B, v, -0.01, 0.03, 8); }
+  else { K.box(T, A + 0.01, B - 0.01, 0.22, 2.2, -i, -0.012, 0.004).box(m.steel, A, B, 2.2, 2.26, -i, 0.03, 0.006); if (q < 0.75) { K.box(m.dark, mid - 1.1, mid + 1.1, 2.4, 3.0, -i, 0.03, 0.015); ucCard('fascia', x * 5 + y * 7 + Math.floor(q * 9), at(mid, 2.7, 0.034), r, n, 2.1, 0.5, { k: 1.3, light: 5, color: b.accent, mirror: false }); } else for (const v of [2.55, 2.75, 2.9]) K.pipe(v > 2.6 ? m.steel : m.dark, 'u', A, B, v, -0.01, 0.03, 8); }
 }
 
 // ---- ledges: the canal's stone banks, the platforms' tiled fronts

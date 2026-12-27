@@ -3,7 +3,7 @@
 import asyncio, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clips import page_html  # noqa: E402
-from _harness import PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
+from _harness import few, PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 HOOK = r'''
 window.__j = off => { composer.render = () => {}; document.getElementById('play').click(); intro.end(); game.phase = 'live'; const out = [], seen = {};
@@ -30,6 +30,6 @@ async def main():
             r = await pg.evaluate(f'__j({off})')
             if m == 'undercity': k = await pg.evaluate('__wake()'); out.append(f"{'PASS' if k[0] >= 3 and k[1] == 0 and k[2] == 0 else 'FAIL'} walking through the canal leaves rings, standing none, and they fade (walking {k[0]}, standing {k[1]}, later {k[2]})")
             ok = r and max(q[1] for q in r) < 14; out.append(f"{'PASS' if ok else 'FAIL'} {m}: the view's biggest jump, cm, over " + ', '.join(f'{k} {v}' for k, v, _ in r)); [out.append('     ' + q[0] + ': ' + str(q[2])) for q in r or [] if q[1] >= 14]; await pg.close()
-        await asyncio.gather(*[one(m) for m in ('skydock', 'undercity', 'tether', 'dreadnought')]); await b.close()
+        await few(*[one(m) for m in ('skydock', 'undercity', 'tether', 'dreadnought')]); await b.close()
     srv.terminate(); bad = any(x.startswith('FAIL') for x in out); print('\n'.join(out)); print('LEDGE VIEW: ' + ('FAILED' if bad else 'ALL PASS')); return bad
 sys.exit(asyncio.run(main()))
