@@ -63,7 +63,7 @@ function fdCoat(color, rough, { metal = 0, seam = [0, 0], floor = false, off = 0
   m.customProgramCacheKey = () => `fd${+floor}${v(seam)}${dirt}`; return layer(giLit(m, { world: true, floor, polish: floor }), off);
 }
 // A phone's Low (Eliot, 2026-12-27: you couldn't tell the floor is shiny): the floor follows its own mirrored ray through the map's grid, at most FD_GLOSS.cells cells far. No extra pass, no second drawing:
-// walls, machines, cover, pillars, the round hall and the ring appear where they really stand, lit by the baked light there. The lamps and tubes are fdMirrors' job. Soldiers aren't mirrored.
+// walls, machines, cover, pillars, the round hall and the ring appear where they really stand, lit by the baked light there. Lamps come from fdLampMap, blurrier the further away; about 4 times as strong as on High when you look down (fdMirrors: true to life, easy to miss). Soldiers aren't mirrored.
 // tG per cell: half width, half depth, top, round corners (bits 1-8, + 16 x radius in dm). Half width -1: only what lies inside the ring's circles is solid; -2: only what lies outside the hall's.
 const FD_GLOSS = { cells: 2, u: { tG: { value: null }, tLamp: { value: null }, tNeon: { value: null }, uGd: { value: new THREE.Vector2() }, uGo: { value: new THREE.Vector2() } } };
 function fdGlossMap() {
@@ -79,7 +79,7 @@ function fdLampMap() {
       const a = (i + 0.5 - u) * px, b = (j + 0.5 - v) * px, up = q.up || [0, 1, 0], cover = (p, h) => clamp((h / 2 + px * 0.75 - Math.abs(p)) / (px * 1.5), 0, 1), k = cover(a * q.r[0] + b * q.r[2], q.w) * cover(a * up[0] + b * up[2], q.h); if (k > 0) ['r', 'g', 'b'].forEach((c, n) => { const o = (j * W + i) * 4 + n; d[o] = Math.max(d[o], Math.min(255, k * q.col[c] * 100)); }); } }
   // Each cell's neon, for the light lines on what stands there.
   const e = new Uint8Array(MAP.w * MAP.h * 4); for (let i = 0; i < MAP.w * MAP.h; i++) e.set(FD_ZONE[fdZone(i % MAP.w, (i / MAP.w) | 0)].neon.toArray().map(c => Math.min(255, c * 255)), i * 4);
-  const U = FD_GLOSS.u; U.tNeon.value?.dispose(); (U.tNeon.value = new THREE.DataTexture(e, MAP.w, MAP.h)).needsUpdate = true; U.tLamp.value?.dispose(); const t = U.tLamp.value = new THREE.DataTexture(d, W, H); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  const U = FD_GLOSS.u; U.tNeon.value?.dispose(); (U.tNeon.value = new THREE.DataTexture(e, MAP.w, MAP.h)).needsUpdate = true; U.tLamp.value?.dispose(); const t = U.tLamp.value = new THREE.DataTexture(d, W, H); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
 }
 function fdGloss(mat) {
   const was = mat.onBeforeCompile, key = mat.customProgramCacheKey();
@@ -113,13 +113,13 @@ function fdGloss(mat) {
       void main() {`).replace('#include <opaque_fragment>', `{ vec3 v = vSP - cameraPosition; float far = length(v); v /= far;
         if (fN.y > 0.999 && far < 34.0) {
           float k = 0.15 + 0.6 * pow(1.0 + v.y, 3.0); vec2 w = (texture2D(tWear, vSP.xz * 0.6).ba - 0.5) * 0.012; vec3 n, d = normalize(vec3(v.x + w.x, max(-v.y, 0.004), v.z + w.y)); float h = 9.0, tall = 0.0, t = ${FD_GLOSS.cells ? 'fdMeet(vSP + vec3(0.0, 0.004, 0.0), d, n, h, tall)' : '1e6'};
-          if (tall < 0.5 || t > 1e5) { t = 1e6; float up = texelFetch(tFlr, ivec2(floor(vSP.xz / 3.0 + uGd * 0.5)), 0).w - vSP.y; if (up < 20.0) { vec2 a = d.xz * up / d.y; outgoingLight += textureLod(tLamp, (vSP.xz + a) / (uGd * 3.0) + 0.5, 0.0).rgb * 2.55 * (k + 0.1) * (1.0 - fdLine) * smoothstep(19.0, 11.0, length(a)); } }
+          if (tall < 0.5 || t > 1e5) { t = 1e6; float up = texelFetch(tFlr, ivec2(floor(vSP.xz / 3.0 + uGd * 0.5)), 0).w - vSP.y; if (up < 20.0) { vec2 a = d.xz * up / d.y; outgoingLight += textureLod(tLamp, (vSP.xz + a) / (uGd * 3.0) + 0.5, clamp(log2(0.2 * up / d.y), 0.0, 2.0)).rgb * 2.55 * (k + 0.06) * (1.0 - fdLine) * smoothstep(19.0, 11.0, length(a)); } }
           if (t < 1e5) { vec3 H = vSP + d * t; vec4 a, b, c; giAt(H + n * 0.4, a, b, c); vec3 col = giShade(a, b, c, n) * 0.31831 * (tall > 0.0 ? 0.76 : 0.42);
             // The profile of what stands there, by its height: dark foot, dark channels with a light line in them, the machines' darker middle.
             float e = 0.012 + 0.0025 * (far + t), dark = 1.0 - smoothstep(0.14 - e, 0.14 + e, h); vec2 ch = tall > 3.0 ? vec2(tall > 12.0 ? 3.0 : 2.72, 0.1) : tall > 2.2 ? vec2(1.78, 0.06) : tall > 1.5 ? vec2(0.67, 0.05) : tall < 1.2 ? vec2(0.8, 0.06) : vec2(-9.0, 0.0); dark = max(dark, (1.0 - smoothstep(ch.y - e, ch.y + e, abs(h - ch.x))) * step(0.0, ch.x));
             if (tall > 2.2 && tall < 3.0) { dark = max(dark, 1.0 - smoothstep(0.06 - e, 0.06 + e, abs(h - 0.92))); dark = max(dark, 0.55 * smoothstep(0.98 - e, 0.98 + e, h) * (1.0 - smoothstep(1.72 - e, 1.72 + e, h))); }
-            vec2 li = vec2(abs(h - ch.x), abs(h - 0.92)); float glow = (1.0 - smoothstep(0.02, 0.09 + e, tall > 2.2 && tall < 3.0 ? min(li.x, li.y) : li.x)) * step(0.0, ch.x);
-            col = col * (1.0 - 0.94 * dark) + texelFetch(tNeon, ivec2(floor((H.xz + n.xz * 0.3) / 3.0 + uGd * 0.5)), 0).rgb * 2.4 * glow; outgoingLight = mix(outgoingLight, col, k * (1.0 - fdLine) * smoothstep(34.0, 24.0, far) * smoothstep(${((FD_GLOSS.cells - 1) * 2.1 + 0.8).toFixed(1)}, ${((FD_GLOSS.cells - 1) * 1.2 + 0.4).toFixed(1)}, t)); } } }   // fades out before the last cell: a ray cut off there left a jagged edge
+            vec2 li = vec2(abs(h - ch.x), abs(h - 0.92)); float glow = (1.0 - smoothstep(0.0, 0.1 + 0.07 * t + e, tall > 2.2 && tall < 3.0 ? min(li.x, li.y) : li.x)) * step(0.0, ch.x);
+            col = col * (1.0 - 0.94 * dark) + texelFetch(tNeon, ivec2(floor((H.xz + n.xz * 0.3) / 3.0 + uGd * 0.5)), 0).rgb * 1.7 * glow; outgoingLight = mix(outgoingLight, col, k * (1.0 - fdLine) * smoothstep(34.0, 24.0, far) * smoothstep(${((FD_GLOSS.cells - 1) * 2.1 + 0.8).toFixed(1)}, ${((FD_GLOSS.cells - 1) * 1.2 + 0.4).toFixed(1)}, t)); } } }   // fades out before the last cell: a ray cut off there left a jagged edge
       #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => key + (phoneLow() && FD_GLOSS.cells >= 0 ? '|gloss' + FD_GLOSS.cells : ''); return mat;
