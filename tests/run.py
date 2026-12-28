@@ -56,7 +56,7 @@ t('nextmap', 'all', MAPS, draw=False); t('teamdraw', 'all', MAPS, draw=False, sl
 t('zenith', 'body', ['zenith'], draw=False, slots=2); t('weapons', 'all', draw=False, slots=2)
 t('audio', 'sound', 'each', draw=False, args=['match']); t('audiomix', 'sound', ['skydock', 'spire', 'zenith'], draw=False, slots=2, cmd=[PY, 'audio.py', 'mix'])
 t('audiolive', 'sound', draw=False, slots=4); t('audioload', 'sound', ['skydock', 'spire'], draw=False); t('opening', 'sound', draw=False, slots=2); t('music', 'sound', draw=False); t('rhythm', 'all')
-t('soldiers', 'all'); t('movement', 'all', args=['--quick'])
+t('soldiers', 'all'); t('grips', 'all', draw=False); t('movement', 'all', args=['--quick'])
 for n in ('showfps', 'framelimit', 'warntext', 'slips', 'menus', 'switch'): t(n, 'all', MAPS if n in ('warntext', 'switch') else ['skydock', 'spire', 'zenith', 'asteroid'], slots=2 if n in ('slips', 'menus') else 1)
 for n in ('endpad', 'padreach', 'taps', 'pro2', 'spec', 'sim2', 'sim3b', 'bunch', 'diff2', 'boom', 'borb', 'gr2', 'cam2', 'hp', 'over', 'stance', 'pshot', 'rl', 'rate', 'cad', 'tags2', 'zone', 'pad4', 'pad5', 'pad8', 'dd', 's6', 'mm2'): t(n, draw=False)
 for n in ('sim2_sp', 'ui3', 'pad2', 's6sp', 'tourrate'): t(n, maps=['skydock', 'spire'], draw=False)

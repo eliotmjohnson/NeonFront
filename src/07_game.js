@@ -348,7 +348,7 @@ const hud = {
   },
   // The full-screen scope: black all round, a fine cross with range marks and a red dot, blurred edge.
   scopeView(g, cp, cx, cy) {
-    if (!cp.weapon || cp.weapon.scope !== 'full' || cp.ads < 0.7) return;
+    if (!cp.weapon || heldGun(cp).scope !== 'full' || cp.ads < 0.7) return;
     const on = scopeOn(cp), R = cy * 0.86;
     if (!on) { g.fillStyle = `rgba(0,0,0,${clamp((cp.ads - 0.7) / 0.23, 0, 1) * 0.85})`; g.fillRect(0, 0, this.w, this.h); return; }
     g.fillStyle = '#000'; g.beginPath(); g.rect(0, 0, this.w, this.h); g.arc(cx, cy, R, 0, Math.PI * 2, true); g.fill();
@@ -551,14 +551,14 @@ function grabMouse(quiet) {
 function pause() {
   if (game.state !== 'play') return;
   hud.show('boarddim', false);
-  game.state = 'paused'; input.fire = input.ads = false; player.chargeT = -1; input.down.clear(); syncSettingsUI(); syncPause(); showControls(false);
+  game.state = 'paused'; input.fire = input.ads = false; player.chargeT = -1; player.shotWant = 0; input.down.clear(); syncSettingsUI(); syncPause(); showControls(false);
   $('pause').classList.remove('hidden'); $('hud').classList.add('hidden'); $('cine').classList.add('hidden'); $('fade').style.opacity = 0; hud.show('death', false); hud.show('board', false); hud.show('endbar', false);
 }
 // Esc is left to the browser (it releases the mouse / leaves fullscreen); it never opens the menu.
 // P opens and closes the pause menu. Losing the mouse just asks you to click back in.
 document.addEventListener('pointerlockchange', () => {
   input.locked = !!document.pointerLockElement;
-  if (!input.locked && !TOUCH.on && game.state === 'play' && !game.over && !PAD.usingPad && !game.spectate) { input.fire = input.ads = false; player.chargeT = -1; hud.toast('Click to grab the mouse again · P to pause'); }
+  if (!input.locked && !TOUCH.on && game.state === 'play' && !game.over && !PAD.usingPad && !game.spectate) { input.fire = input.ads = false; player.chargeT = -1; player.shotWant = 0; hud.toast('Click to grab the mouse again · P to pause'); }
 });
 addEventListener('keydown', e => {
   if (e.code === 'KeyP' && game.state === 'play') { e.preventDefault(); document.exitPointerLock?.(); pause(); return; }

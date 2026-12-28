@@ -874,9 +874,9 @@ function* warmUp(whole = !PHONE) {   // whole: the map's materials too
       renderer.setRenderTarget(composer.readBuffer); renderer.render(scene, camera); for (const [o] of now) o.layers.mask = 0; yield;
     }
   } finally { for (const [o, m, f] of all) { o.layers.mask = m; o.frustumCulled = f; } sh.autoUpdate = auto; renderer.setRenderTarget(null); for (const o of hidden) o.visible = false; scene.remove(...extra); strike.remove(); }
-  const on = composer.passes.map(p => p.enabled), gun = vmPass.enabled; dofPass.amt = 1; if (dofPass.enabled) on[composer.passes.indexOf(vmPass)] = true;   // the sights' blur has shaders of its own
+  const on = composer.passes.map(p => p.enabled), gun = vmPass.enabled; dofPass.amt = 1; dofPass.whole = true; if (dofPass.enabled) on[composer.passes.indexOf(vmPass)] = true;   // the sights' blur has shaders of its own
   for (let i = 1; i <= on.length; i++) { if (!on[i - 1]) continue; composer.passes.forEach((p, k) => { p.enabled = on[k] && k < i; }); composer.render(); yield; }
-  composer.passes.forEach((p, k) => { p.enabled = on[k]; }); vmPass.enabled = gun; dofPass.amt = 0; resize();
+  composer.passes.forEach((p, k) => { p.enabled = on[k]; }); vmPass.enabled = gun; dofPass.amt = 0; dofPass.whole = false; resize();
 }
 // Tear down the current map's scenery and build the active one.
 function rebuildWorld() { for (const _ of worldSteps()); }

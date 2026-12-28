@@ -76,9 +76,9 @@ class Combatant {
   }
   switchTo(i) {
     if (this.dead || i === this.cur || !this.weapons[i]) return;
-    this.reloading = false; this.cur = i; this.switchReady = gameTime + (this.weapon.swap || 0.35); this.spin = 0; this.chargeT = -1;
+    this.reloading = false; this.cur = i; this.switchReady = gameTime + (this.weapon.swap || 0.35); this.spin = 0; this.chargeT = -1; this.shotWant = 0;
     this.isPlayer ? play2D('swap') : null;
-    this.onSwitch?.();
+    this.onSwitch?.(true);
   }
 
   // Guns that run on heat: `mag` counts down as the heat goes up, in fractions while it cools. There's no reload (Eliot): it cools by itself as soon as you

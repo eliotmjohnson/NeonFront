@@ -231,7 +231,7 @@ Object.assign(Bot.prototype, {
       if (this.chargeT >= 0) { const a = this.chargeA(); if (a < 1 && !(hurt && a < 0.5)) return; this.chargeT = -1; this.botShot(a >= 1); this.nextFire = Math.max(this.nextFire, T + 0.2); return; }
     }
     if (single) {   // one pull per shot, at the speed this player can click and settle
-      if (this.botShot()) { E.waitT = E.clickAt = 0; this.nextFire = Math.max(this.nextFire, T + lerp(0.25, 0.13, this.P.rank) * rand(0.85, 1.3) * (sniper ? 1.3 : 1)); }
+      if (this.botShot()) { E.waitT = E.clickAt = 0; this.nextFire = Math.max(this.nextFire, T + lerp(0.25, 0.13, this.P.rank) * rand(0.85, 1.3) * (sniper ? 1.3 : 1), w.botGap ? T + w.botGap : 0); }   // botGap: bots keep the pistols' old pace
       this.firing = true; return;
     }
     if (L > (w.burst || 45)) {   // very far: bursts for disciplined players, hold the trigger for the rest

@@ -162,6 +162,9 @@ class GunBuilder {
   // Round part: a profile of [distance along, radius] turned round an axis ('f' forward, 'u' up). Going back inward makes a bore.
   tube(mat, [f, r, u], prof, axis = 'f', seg = 28) {
     if (this.lod) { if (Math.max(...prof.map(p => p[1])) < 0.75 * this.lod && prof.at(-1)[0] - prof[0][0] < 8) return this; seg = this.lod > 1 ? 6 : Math.max(6, Math.min(12, seg >> 1)); } else if (this.fine < 1) seg = Math.max(6, Math.round(seg * this.fine));
+    // Barrels and other long tubes that begin in the open get a back wall, short rings an inside wall: without them you looked right through the gun
+    // (Eliot, 2026-12-27, the Hornet). Not above the rail: sights stay open.
+    if (axis === 'f' && u <= -2.5 && prof[0][1] > 0) { const len = prof.at(-1)[0] - prof[0][0]; if (len > 3) prof = [[prof[0][0], 0], ...prof]; else if (len > 0.3 && prof[1][0] === prof[0][0] && prof.at(-1)[1] > 0) prof = [...prof, prof[0]]; }
     const at = (l, rad, a) => axis === 'r' ? [r + l, u + Math.cos(a) * rad, -f + Math.sin(a) * rad] : axis === 'f' ? [r + Math.cos(a) * rad, u + Math.sin(a) * rad, -f - l] : [r + Math.cos(a) * rad, u + l, -f + Math.sin(a) * rad];
     for (let i = 1; i < prof.length; i++) {
       const [l0, r0] = prof[i - 1], [l1, r1] = prof[i], L = Math.hypot(l1 - l0, r1 - r0) || 1, way = axis === 'r' && prof.at(-1)[0] < prof[0][0] ? -1 : 1, nl = -(r1 - r0) / L * way, nr = (l1 - l0) / L * way, edge = Math.abs(nl) > 0.3 && Math.abs(nr) > 0.3 ? Math.min(1, (0.3 / L) ** 1.5) : 0, shade = edge ? 1 : nr < 0 ? 0.3 : 0.95;
@@ -228,22 +231,25 @@ function foreArmor(b, M, C, s) {
 }
 // A hand in an armoured glove: wrist at 0, fingers forward, back of the hand up; side: -1 left, 1 right. curl: how far each finger joint
 // is bent (radians); trigger: the index finger stays straighter. Adds to b in the frame it already has.
-function gauntlet(b, M, C, side, curl, { trigger = 0, thumb = 0.5 } = {}) {
-  const base = b.frame ? b.frame.clone() : new THREE.Matrix4(), t = -side, m4 = new THREE.Matrix4(), paint = c => { b.tint = c; b.lamp = false; return b; };
+// pose: 17 numbers, three joints for each finger from the index on, then the thumb (sideways, round, three joints), in radians.
+const FINGER_L = [3.9, 4.4, 4.1, 3.3], handPose = (curl, { trigger = 0, thumb = 0.5 } = {}) => [...[0, 1, 2, 3].flatMap(i => curl.map((c, j) => c * (i === 0 ? 1 - trigger : 1) * (j ? 1 : 1 + i * 0.06))), 0.75, -1.1, 0.15, thumb, thumb * 0.8];
+const fingerLens = i => (i === 4 ? [3.6, 3.1, 2.5] : [1, 0.68, 0.55].map(k => FINGER_L[i] * k)), _bt = new THREE.Matrix4();
+// Where the three bones of finger i (4: thumb) are, for a hand at `base` (centimetres).
+function fingerBones(base, side, i, pose) {
+  const t = -side, th = i === 4, b = pose.slice(i * 3, th ? 17 : i * 3 + 3), at = th ? [2.6, t * 3.4, -0.7] : [9.4 - (i === 3 ? 0.7 : 0), t * (3.2 - i * 2.1), 0], T = base.clone().multiply(_bt.makeTranslation(at[1], at[2], -at[0])).multiply(_bt.makeRotationY(th ? -t * b[0] : -t * (1 - i * 0.7) * 0.05));
+  if (th) T.multiply(_bt.makeRotationZ(t * b[1])); return fingerLens(i).map((l, j) => { T.multiply(_bt.makeRotationX(-b[j + (th ? 2 : 0)])); const M = T.clone(); T.multiply(_bt.makeTranslation(0, 0, -l)); return M; });
+}
+function gauntlet(b, M, C, side, pose) {   // returns which bone each corner hangs on (0: the palm)
+  const base = b.frame ? b.frame.clone() : new THREE.Matrix4(), t = -side, paint = c => { b.tint = c; b.lamp = false; return b; }, tag = [], mark = k => { const n = b.b.get(M).p.length / 3; while (tag.length < n) tag.push(k); };
   if (b.lod) { paint(C.dark).box(M, [4.4, 0, 0], [10, 8, 4]).box(M, [10.6, 0, -2.8], [4, 7.6, 6.4], { pitch: -30 }).box(M, [6, t * 4.2, -2.6], [5, 2.4, 4]); return; }
   paint(C.dark).loft(M, [[-1, 0, 0, 3, 2.3], [1.5, 0, 0, 3.7, 2.2], [6, t * 0.1, 0, 4.4, 1.9], [9.4, 0, 0, 4.3, 1.6], [10.2, 0, 0, 3.8, 1]], { axis: 'f', pow: 3, seg: 18, sub: 2 });
-  paint(C.armor).slab(M, [[-2.8, 1.4], [2.8, 1.4], [3.7, 5], [3.7, 8], [2.6, 9.2], [-2.6, 9.2], [-3.7, 8], [-3.7, 5]].map(([r, f]) => [f, r]), 2.1, 1.3, { axis: 'u', bevel: 0.4, round: 0.8 });
+  paint(C.armor).slab(M, [[-2.8, 1.4], [2.8, 1.4], [3.7, 5], [3.7, 8], [2.6, 9.2], [-2.6, 9.2], [-3.7, 8], [-3.7, 5]].map(([r, f]) => [f, r]), 2.1, 1.3, { axis: 'u', bevel: 0.4, round: 0.8 }); mark(0);
   // One finger bone after another, each turned from the last; a plate rides on its back.
-  const chain = (at, yaw, roll, bends, lens, w) => {
-    let T = new THREE.Matrix4().makeTranslation(at[1], at[2], -at[0]).multiply(m4.makeRotationY(-yaw)).multiply(new THREE.Matrix4().makeRotationZ(roll));
-    lens.forEach((l, i) => {
-      T.multiply(new THREE.Matrix4().makeRotationX(-bends[i])); b.frame = base.clone().multiply(T); const r = w * (1 - i * 0.1);
-      paint(C.dark).tube(M, [0, 0, 0], b.fine < 1 ? [[-r * 0.5, r * 0.6], [0, r], [l, r * 0.9], [l + r * 0.5, 0]] : [[-r * 0.8, 0], [-r * 0.6, r * 0.62], [0, r], [l - 0.2, r * 0.94], [l + r * 0.35, r * 0.6], [l + r * 0.55, 0]], 'f', 12);
-      paint(i ? C.armor : C.plate).box(M, [l * 0.52, 0, r * 0.82], [l * 0.74, r * 1.65, r * 0.7], { bevel: b.fine < 1 ? 0 : 0.28, top: [0.8, 0.86] }); T.multiply(new THREE.Matrix4().makeTranslation(0, 0, -l));
-    });
-  };
-  for (let i = 0; i < 4; i++) { const r = t * (3.2 - i * 2.1), L = [3.9, 4.4, 4.1, 3.3][i], k = i === 0 && trigger ? 1 - trigger : 1; chain([9.4 - (i === 3 ? 0.7 : 0), r, 0], t * (1 - i * 0.7) * 0.05, 0, curl.map((c, j) => c * k * (j ? 1 : 1 + i * 0.06)), [L, L * 0.68, L * 0.55], 0.98 - (i === 3 ? 0.12 : 0)); }
-  chain([2.6, t * 3.4, -0.7], t * 0.75, t * -1.1, [0.15, thumb, thumb * 0.8], [3.6, 3.1, 2.5], 1.12); b.frame = base;
+  for (let i = 0; i < 5; i++) { const L = fingerLens(i), w = i === 4 ? 1.12 : 0.98 - (i === 3 ? 0.12 : 0); fingerBones(base, side, i, pose).forEach((T, j) => {
+    b.frame = T; const l = L[j], r = w * (1 - j * 0.1);
+    paint(C.dark).tube(M, [0, 0, 0], b.fine < 1 ? [[-r * 0.5, r * 0.6], [0, r], [l, r * 0.9], [l + r * 0.5, 0]] : [[-r * 0.8, 0], [-r * 0.6, r * 0.62], [0, r], [l - 0.2, r * 0.94], [l + r * 0.35, r * 0.6], [l + r * 0.55, 0]], 'f', 12);
+    paint(j ? C.armor : C.plate).box(M, [l * 0.52, 0, r * 0.82], [l * 0.74, r * 1.65, r * 0.7], { bevel: b.fine < 1 ? 0 : 0.28, top: [0.8, 0.86] }); mark(1 + i * 3 + j); }); }
+  b.frame = base; return tag;
 }
 // =====================================================================  first-person weapon models
 // One entry per gun in VM.guns: its group, muzzle, the parts the reloads move (mag, charge, fore) and where the hands go.
@@ -255,6 +261,7 @@ function fragParts(b, M) {
   for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; b.box(M.plate, [Math.sin(a) * 2.75, Math.cos(a) * 2.75, -1.6], [Math.abs(Math.sin(a)) * 0.5 + 0.9, Math.abs(Math.cos(a)) * 0.5 + 0.9, 1.7], { bevel: 0.25 }); }
   return b.box(M.metal, [-1.7, 0, 4.3], [3, 1, 0.4], { bevel: 0.12 }).slab(M.plate, [[-2.9, 4.6], [-3.4, 4.1], [-3.5, -0.4], [-3.1, -0.4], [-2.9, 3.9]], 0, 0.95, { bevel: 0.1, round: 0.2 });
 }
+const SHELL_AT = [0.03, 0.03, 0.006];   // a shell lies out at the fingertips, not in the palm
 const VM = { root: new THREE.Group(), guns: {}, gun: null, kit: null };
 {
   const { metal, poly, brass, dark } = GUN_MAT;
@@ -265,18 +272,24 @@ const VM = { root: new THREE.Group(), guns: {}, gun: null, kit: null };
   // Socket-head screw, sunk in a washer, facing out of either side.
   const screw = (b, f, r, u) => { const s = Math.sign(r) || 1, x = r - s * 0.12, P = p => p.map(([l, d]) => [l * s, d]); b.tube(metal, [f, x, u], P([[0, 0.52], [0.16, 0.52], [0.22, 0.46], [0.22, 0]]), 'r', 16).tube(metal, [f, x, u], P([[0.2, 0.34], [0.34, 0.34], [0.4, 0.28], [0.4, 0.15]]), 'r', 14).tube(dark, [f, x, u], P([[0.38, 0.17], [0.385, 0]]), 'r', 6); };
   // Pistol grip: a hand-filling shape with a palm swell, raked back, on a flat base cap; then the guard and a curved trigger.
-  const grip = (b, w) => { b.loft(poly, [[-8.4, -3.9, 0, 2.1, w * 0.46], [-9.6, -4.1, 0, 1.75, w * 0.47], [-11.6, -4.7, 0, 1.85, w * 0.53], [-13.8, -5.3, 0, 1.95, w * 0.53], [-15.6, -5.8, 0, 2.1, w * 0.5], [-16.2, -6, 0, 2.15, w * 0.5]], { pow: 2.6, seg: 20 }).box(metal, [-6, 0, -16.3], [4.2, w * 0.96, 0.5], { bevel: 0.2 }); b.box(metal, [-0.6, 0, -12.6], [5, 1.1, 0.35], { bevel: 0.12 }).box(metal, [1.8, 0, -11.6], [0.4, 1.1, 2.2], { bevel: 0.12 }).box(metal, [-0.9, 0, -11.2], [0.45, 0.6, 1.9], { pitch: 12, bevel: 0.15 }); };
+  // A finger needs 2 cm of room at the trigger: a gun whose body hangs lower than u -10.4 sets everything `drop` cm lower, one whose magazine sits in front of the
+  // trigger sets it `back` cm further back (Eliot, 2026-12-27: no finger was on the trigger). Says where the trigger is (kit.trig), for tools/grips.py.
+  const grip = (b, w, drop = 0, back = 0) => {
+    const F = f => f - back, U = u => u - drop, up = drop ? 0.8 : 0; VM.kit.trig = [F(-0.9), U(-11.2)];
+    b.loft(poly, [[-8.4, -3.9, 0, 2.1, w * 0.46], [-9.6, -4.1, 0, 1.75, w * 0.47], [-11.6, -4.7, 0, 1.85, w * 0.53], [-13.8, -5.3, 0, 1.95, w * 0.53], [-15.6, -5.8, 0, 2.1, w * 0.5], [-16.2, -6, 0, 2.15, w * 0.5]].map(([u, f, ...q]) => [U(u), F(f), ...q]), { pow: 2.6, seg: 20 }).box(metal, [F(-6), 0, U(-16.3)], [4.2, w * 0.96, 0.5], { bevel: 0.2 });
+    b.box(metal, [F(-0.6), 0, U(-12.6)], [5, 1.1, 0.35], { bevel: 0.12 }).box(metal, [F(1.8), 0, U(-11.6) + up / 2], [0.4, 1.1, 2.2 + up], { bevel: 0.12 }).box(metal, [F(-0.9), 0, U(-11.2)], [0.45, 0.6, 1.9], { pitch: 12, bevel: 0.15 });
+  };
 
   const hot = () => { const m = new THREE.MeshBasicMaterial({ color: 0x000000 }); m.userData.accent = true; return m; };   // glows with a gun's heat (heatLook)
   VM.kit = { G, neon, hot, rail, screw, grip, soft, flat, both, dot: new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.15, 0.15) }) };
   // --- your hands and forearms (the gauntlets are fitted in 04r_hands.js). Forearms run from each hand towards an elbow just off screen.
   VM.lh = new THREE.Group(); VM.rh = new THREE.Group(); VM.larm = new THREE.Group(); VM.rarm = new THREE.Group(); VM.root.add(VM.lh, VM.larm, VM.rh, VM.rarm);
-  VM.lElbow = V3(-0.28, -0.3, 0.1); VM.rElbow = V3(0.14, -0.42, 0.14);
+  VM.lElbow = V3(-0.36, -0.27, 0.1); VM.rElbow = V3(0.16, -0.36, 0.36);   // left, right: behind and outside, or the wrists bend sideways as no wrist can (Eliot, 2026-12-27)
   VM.rh.position.set(0.004, -0.122, 0.045); VM.rh.rotation.set(0.25, 0, 0.1);
   // An energy shell for the scatter gun, carried by the left hand.
   const shellTip = neon(orange); VM.shellTip = shellTip;   // recoloured to the gun it goes into
   VM.shell = G().tube(brass, [0.6, 0, 0], [[0, 0], [0, 1.05], [1.4, 1.05], [1.6, 0.9]]).tube(shellTip, [2.2, 0, 0], [[0, 0.88], [3.8, 0.88], [4.3, 0.5], [4.3, 0]]).into(new THREE.Group()); VM.lh.add(VM.shell);
-  VM.shell.visible = false;
+  VM.shell.visible = false; VM.shell.position.set(...SHELL_AT);
   // Frag held in the left hand while the pin is pulled / cooking (camera space, not attached to the gun).
   const gr = fragParts(G(), GUN_MAT);
   VM.gren = gr.into(new THREE.Group());

@@ -115,10 +115,10 @@ const WEAPONS = {
   lancer: { cat: 'sniper', name: 'LANCER MARKSMAN RIFLE', short: 'LANCER', dmg: 70, head: 2, zones: { chest: 1.6, torso: 1, arm: 0.75, leg: 0.75 }, interval: 0.3, mode: 'semi', mag: 12, reserve: 72, reload: 2.1, empty: 2.6, pellets: 1,
     hip: 4.2, ads: 0.04, range: 260, fall0: 25, fall1: 80, minScale: 0.65, kickP: 1.9, kickY: 0.4, punch: 1.3, adsFov: 34, scope: 'gun', move: 0.97, adsTime: 0.27, swap: 0.45, ideal: 30, reach: 75, aimAt: 0.84,
     tracer: rgb(0.2, 1, 0.75), width: 0.022, sound: 'lancer', blurb: 'Semi-auto. Upper chest or head kills in one, anywhere else takes two.' },
-  sidearm: { cat: 'pistol', name: 'P-20 SIDEARM', short: 'P-20', dmg: 28, head: 1.4, interval: 0.12, mode: 'semi', mag: 15, reserve: 90, reload: 1.4, empty: 1.75, pellets: 1,
+  sidearm: { cat: 'pistol', name: 'P-20 SIDEARM', short: 'P-20', dmg: 28, head: 1.4, interval: 0.09, botGap: 0.12, mode: 'semi', mag: 15, reserve: 90, reload: 1.4, empty: 1.75, pellets: 1,
     hip: 1.8, ads: 0.4, range: 90, fall0: 14, fall1: 36, minScale: 0.55, kickP: 0.75, kickY: 0.3, punch: 0.8, adsFov: 74, move: 1.06, adsTime: 0.11, swap: 0.2, ideal: 10, reach: 22,
     tracer: rgb(0.4, 0.75, 1), width: 0.012, sound: 'sidearm', blurb: 'As fast as you can click. Out in a blink.' },
-  judge: { cat: 'pistol', name: 'JUDGE HAND CANNON', short: 'JUDGE', dmg: 40, head: 1.4, interval: 0.3, mode: 'charge', charge: 0.7, chargeDmg: 120, chargeCost: 2, mag: 6, reserve: 36, reload: 1.8, empty: 2.2, pellets: 1,
+  judge: { cat: 'pistol', name: 'JUDGE HAND CANNON', short: 'JUDGE', dmg: 40, head: 1.4, interval: 0.22, botGap: 0.3, mode: 'charge', charge: 0.7, chargeDmg: 120, chargeCost: 2, mag: 6, reserve: 36, reload: 1.8, empty: 2.2, pellets: 1,
     hip: 2, ads: 0.2, range: 120, fall0: 18, fall1: 50, minScale: 0.6, kickP: 2, kickY: 0.4, punch: 1.3, adsFov: 72, move: 1.04, adsTime: 0.15, swap: 0.28, ideal: 12, reach: 28, aimAt: 0.78,
     tracer: rgb(1, 0.1, 0.55), width: 0.02, sound: 'judge', blurb: 'Tap to shoot, or hold to charge one huge shot that kills. They can hear it hum.' },
 };

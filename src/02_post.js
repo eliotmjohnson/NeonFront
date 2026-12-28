@@ -146,42 +146,66 @@ class CornerShadePass extends Pass {
 // Aiming: your eye is on the sight, so the gun gets softer the closer it is to you (Eliot, 2026-12-27). Everything from the red dot or
 // front post outwards, and the whole world, stays sharp. Computers from Medium up; costs nothing while you aren't aiming.
 // `focus`: distance from the eye to the sight; `amt`: 0 from the hip .. 1 sights up. A small picture (half size): how blurred each spot is -> blur -> laid over.
+// Only inside the box on the screen that holds the near parts of the gun (`gunBox`), and there only near something blurred: `tile` marks blocks of 16 x 16 pixels that hold any.
 const DOF = { size: 0.0075, from: 0.45, full: 4 };   // size: widest blur, share of the height; from / full: where it starts and is widest (1/m nearer than the sight)
 class SightBlurPass extends Pass {
   constructor(gun) {
     super(); this.needsSwap = false; this.gun = gun; this.amt = 0; this.focus = 0.3; this.quad = new FullScreenQuad(null);
-    const o = { type: THREE.HalfFloatType, depthBuffer: false }; this.a = new THREE.WebGLRenderTarget(4, 4, o); this.b = new THREE.WebGLRenderTarget(4, 4, { ...o, count: 2 });
-    this.u = { tColor: { value: null }, tDepth: { value: null }, tA: { value: null }, tN: { value: null }, tB: { value: null }, uClip: { value: new THREE.Vector2() }, uK: { value: new THREE.Vector4() }, uPx: { value: new THREE.Vector2() }, uR: { value: 0 } };
+    const o = { type: THREE.HalfFloatType, depthBuffer: false }; this.a = new THREE.WebGLRenderTarget(4, 4, o); this.b = new THREE.WebGLRenderTarget(4, 4, { ...o, count: 2 }); this.c = new THREE.WebGLRenderTarget(4, 4, o); this.box = new THREE.Vector4();
+    this.u = { tT: { value: null }, uTPx: { value: new THREE.Vector2() }, tColor: { value: null }, tDepth: { value: null }, tA: { value: null }, tN: { value: null }, tB: { value: null }, uClip: { value: new THREE.Vector2() }, uK: { value: new THREE.Vector4() }, uPx: { value: new THREE.Vector2() }, uR: { value: 0 } };
     this.pick = postMat(this.u, `varying vec2 vUv; uniform sampler2D tColor, tDepth; uniform vec2 uClip, uPx; uniform vec4 uK;
       float C(vec2 o) { float d = textureLod(tDepth, vUv + o * uPx * 0.25, 0.0).r; if (d >= 1.0) return 0.0; float z = uClip.x * uClip.y / (uClip.y - d * (uClip.y - uClip.x)); return clamp((1.0 / z - uK.x - uK.y) / uK.z, 0.0, 1.0) * uK.w; }
       void main() { gl_FragColor = vec4(min(textureLod(tColor, vUv, 0.0).rgb, vec3(12.0)), (C(vec2(-1.0)) + C(vec2(1.0)) + C(vec2(1.0, -1.0)) + C(vec2(-1.0, 1.0))) * 0.25); }`);
+    this.tile = postMat(this.u, `uniform sampler2D tA; uniform vec2 uPx;
+      void main() { vec2 p = floor(gl_FragCoord.xy) * 16.0 + 1.0; float a = 0.0; for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) a = max(a, textureLod(tA, (p + 2.0 * vec2(x, y)) * uPx, 0.0).a); gl_FragColor = vec4(a > 0.0 ? 1.0 : 0.0); }`);
     // Each spot nearby spreads as far as it is out of focus. near: what spreads over this pixel; back: what is sharp around it (shows through at the blurred outline).
-    this.blur = postMat(this.u, `varying vec2 vUv; uniform sampler2D tA; uniform vec2 uPx; uniform float uR; layout(location = 1) out highp vec4 oBack;
+    this.blur = postMat(this.u, `varying vec2 vUv; uniform sampler2D tA; uniform vec2 uPx; uniform float uR; uniform sampler2D tT; uniform vec2 uTPx; layout(location = 1) out highp vec4 oBack;
       void main() {
         vec4 n = vec4(0.0), b = vec4(0.0);
+        // The blur reaches less than half a block, so the four blocks around this pixel (one smooth look-up) hold all it could touch.
+        #ifdef SKIP
+          if (textureLod(tT, gl_FragCoord.xy / 16.0 * uTPx, 0.0).r == 0.0) { gl_FragColor = oBack = vec4(0.0); return; }
+        #endif
         for (int i = 0; i < 32; i++) {
           float f = float(i) + 0.5, r = sqrt(f / 32.0) * uR, t = f * 2.39996; vec4 s = textureLod(tA, vUv + vec2(cos(t), sin(t)) * r * uPx, 0.0);
           float k = max(s.a * uR, 0.6), w = s.a > 0.0 ? clamp(k - r + 0.5, 0.0, 1.0) * uR * uR / (k * k) * min(1.0, s.a * uR * 2.0) : 0.0; n += vec4(s.rgb, 1.0) * w; b += vec4(s.rgb, 1.0) * (1.0 - clamp(s.a * uR * 2.0, 0.0, 1.0));
         }
         gl_FragColor = vec4(n.rgb / max(n.a, 1e-4), clamp(n.a / 32.0, 0.0, 1.0)); oBack = vec4(b.rgb / max(b.a, 1e-4), min(1.0, b.a / 2.0));
-      }`);
+      }`, { defines: { SKIP: 1 } });
     this.lay = postMat(this.u, `varying vec2 vUv; uniform sampler2D tA, tN, tB; uniform float uR;
       void main() { vec4 n = textureLod(tN, vUv, 0.0), b = textureLod(tB, vUv, 0.0); float t = clamp(textureLod(tA, vUv, 0.0).a * uR * 2.0, 0.0, 1.0) * b.a, k = (1.0 - n.a) * t; gl_FragColor = vec4(n.rgb * n.a + b.rgb * k, n.a + k); }`,
       { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   }
   get on() { return this.enabled && this.amt > 0.01 && this.gun.enabled; }
-  setSize(w, h) { const x = Math.ceil(w / 2), y = Math.ceil(h / 2); this.a.setSize(x, y); this.b.setSize(x, y); this.u.uPx.value.set(1 / x, 1 / y); this.u.uR.value = Math.max(1.5, DOF.size * y); }
+  setSize(w, h) { const x = Math.ceil(w / 2), y = Math.ceil(h / 2); this.a.setSize(x, y); this.b.setSize(x, y); this.u.uPx.value.set(1 / x, 1 / y); this.u.uR.value = clamp(DOF.size * y, 1.5, 7);   // at most 7: a block is 16
+    const tx = Math.ceil(x / 16), ty = Math.ceil(y / 16); this.c.setSize(tx, ty); this.u.uTPx.value.set(1 / tx, 1 / ty); }
+  // Where on the screen (0..1: left, bottom, right, top) the parts of the gun are that come nearer than the sharp zone. Each part's own box, cut off just in front of the eye.
+  gunBox() {
+    const B = this.box.set(1, 1, 0, 0), cam = this.gun.camera, near = -cam.near, far = -1 / (1 / this.focus + DOF.from), P = cam.projectionMatrix, V = this.V ||= Array.from({ length: 8 }, () => new THREE.Vector3()), M = this.M ||= new THREE.Matrix4(), q = this.q ||= new THREE.Vector3();
+    const put = () => { q.applyMatrix4(P); const x = q.x / 2 + 0.5, y = q.y / 2 + 0.5; if (x < B.x) B.x = x; if (y < B.y) B.y = y; if (x > B.z) B.z = x; if (y > B.w) B.w = y; };
+    this.gun.scene.traverseVisible(o => {
+      if (!o.isMesh) return; const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox; M.multiplyMatrices(cam.matrixWorldInverse, o.matrixWorld); let front = -Infinity;
+      for (let i = 0; i < 8; i++) { V[i].set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(M); if (V[i].z > front) front = V[i].z; }
+      if (front < far) return;
+      for (let i = 0; i < 8; i++) { if (V[i].z <= near) { q.copy(V[i]); put(); } for (let k = 1; k < 8; k <<= 1) { const j = i | k; if (j !== i && V[i].z > near !== V[j].z > near) { q.lerpVectors(V[i], V[j], (near - V[i].z) / (V[j].z - V[i].z)); put(); } } }
+    });
+    return B;
+  }
   render(r, writeBuffer, readBuffer) {
     if (!this.on) return;
-    const u = this.u, auto = r.autoClear, cam = this.gun.camera; r.autoClear = false;
+    const B = this.whole ? this.box.set(0, 0, 1, 1) : this.gunBox(); if (B.x >= B.z || B.y >= B.w || B.x > 1 || B.y > 1 || B.z < 0 || B.w < 0) return;
+    const u = this.u, auto = r.autoClear, cam = this.gun.camera, W = this.a.width, H = this.a.height, R = Math.ceil(u.uR.value) + 2; r.autoClear = false;
+    // Every step works on a slightly larger box than the next one reads, so nothing left over from an earlier picture gets in.
+    const cut = (t, k, pad) => { const x = Math.max(0, Math.floor((B.x * W - pad) * k)), y = Math.max(0, Math.floor((B.y * H - pad) * k)); t.scissorTest = true; t.scissor.set(x, y, Math.max(1, Math.min(t.width, Math.ceil((B.z * W + pad) * k)) - x), Math.max(1, Math.min(t.height, Math.ceil((B.w * H + pad) * k)) - y)); };
     u.tColor.value = readBuffer.texture; u.tDepth.value = readBuffer.depthTexture; u.uClip.value.set(cam.near, cam.far); u.uK.value.set(1 / this.focus, DOF.from, DOF.full, this.amt);
-    drawQuad(r, this.quad, this.pick, this.a); u.tColor.value = u.tDepth.value = null;
-    u.tA.value = this.a.texture; drawQuad(r, this.quad, this.blur, this.b); u.tN.value = this.b.textures[0]; u.tB.value = this.b.textures[1];
-    const n = readBuffer.samples; readBuffer.samples = 0;   // straight into the merged picture: no second merge
-    try { drawQuad(r, this.quad, this.lay, readBuffer); } finally { readBuffer.samples = n; }
+    cut(this.a, 1, 2 * R + 34); drawQuad(r, this.quad, this.pick, this.a); u.tColor.value = u.tDepth.value = null; u.tA.value = this.a.texture;
+    if (this.blur.defines.SKIP) { cut(this.c, 1 / 16, R + 18); drawQuad(r, this.quad, this.tile, this.c); } u.tT.value = this.c.texture;
+    cut(this.b, 1, R + 2); drawQuad(r, this.quad, this.blur, this.b); u.tN.value = this.b.textures[0]; u.tB.value = this.b.textures[1];
+    const n = readBuffer.samples, sc = this.sc ||= new THREE.Vector4(); sc.copy(readBuffer.scissor); readBuffer.samples = 0; cut(readBuffer, readBuffer.width / W, R);   // straight into the merged picture: no second merge
+    try { drawQuad(r, this.quad, this.lay, readBuffer); } finally { readBuffer.samples = n; readBuffer.scissorTest = false; readBuffer.scissor.copy(sc); }
     r.autoClear = auto;
   }
-  dispose() { for (const x of [this.a, this.b, this.pick, this.blur, this.lay, this.quad]) x.dispose(); }
+  dispose() { for (const x of [this.a, this.b, this.c, this.pick, this.tile, this.blur, this.lay, this.quad]) x.dispose(); }
 }
 
 // Bloom: only real light sources (brighter than POST.bloomFrom), kept close to them. The final shader adds it.

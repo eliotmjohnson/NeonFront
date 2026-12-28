@@ -41,7 +41,7 @@ function camAccel(p, vBefore, dt) {
 function viewLift(e) { return Math.min(e.lift || 0, Math.max(0, (e.eyeCur ?? e.eye) - 0.3)); }
 
 // How far the view moves with each step: down and sideways (cm), nod, roll and turn (degrees).
-const SHAKE = { walk: [1.4, 0.8, 0.28, 0.3, 0.1], crouch: [1.8, 1.4, 0.3, 0.55, 0.12], prone: [2.2, 2.4, 0.5, 1.5, 0.4], run: [2.4, 1.6, 0.55, 0.6, 0.2] };
+const SHAKE = { walk: [1.75, 1, 0.35, 0.38, 0.13], crouch: [2.25, 1.75, 0.38, 0.7, 0.15], prone: [2.75, 3, 0.63, 1.9, 0.5], run: [3, 2, 0.7, 0.75, 0.25] };
 function cameraRig(p, dt) {
   const c = camState(p), T = gameTime, M = settings.camMotion ?? 1;
   const sp = Math.hypot(p.vel.x, p.vel.z), grounded = p.onGround && !p.slide;
@@ -55,7 +55,7 @@ function cameraRig(p, dt) {
   // The view moves with the gun's own beat (GP.ph, see PATH), never against it: it dips just before the gun does, as the foot comes down.
   // In the videos Eliot chose the view hardly moves at all; he wanted some shake on top, made to fit the gun, in every stance (2026-12-28).
   const S = p.prone ? SHAKE.prone : p.crouch ? SHAKE.crouch : SHAKE.walk, m = c.mix ??= [...SHAKE.walk];
-  c.run = damp(c.run || 0, p.sprint && grounded ? 1 : 0, 10, dt);
+  c.run = damp(c.run || 0, p.sprint && grounded ? 1 : 0, p.sprint ? 10 : 6, dt);
   for (let i = 0; i < 5; i++) m[i] = damp(m[i], S[i], 8, dt);
   const R = c.run, on = Math.min(1, A), wave = Math.sin(GP.ph - 0.1), run = loopAt(GP.ph + 0.35, 1) / 0.078, q = i => lerp(m[i], SHAKE.run[i], R) * on;
   const dip = lerp(wave * wave - 0.5, run, R), out = lerp(wave, loopAt(GP.ph + 0.35, 0) / 0.06, R);   // dip: 1 = lowest; out: 1 = furthest right

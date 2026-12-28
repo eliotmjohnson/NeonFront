@@ -31,9 +31,11 @@ addEventListener('contextmenu', e => e.preventDefault());
 
 const HIP = V3(0.12, -0.092, -0.3), ADS = V3(0, 0, -0.27);
 // Looking through a full-screen scope? (v: the player, or a watched bot.) Working the bolt takes your eye off it.
-function scopeOn(v) { return !!v && v.weapon && v.weapon.scope === 'full' && v.ads > 0.93 && !v.dead; }
+// The gun you see in the hands: while switching that's still the old one, until it's out of view.
+const heldGun = p => p.heldW || p.weapon;
+function scopeOn(v) { return !!v && v.weapon && heldGun(v).scope === 'full' && v.ads > 0.93 && !v.dead; }
 // Zoomed sights slow the view down to match, so the crosshair crosses the screen at the same speed.
-const zoomSlow = p => lerp(1, Math.min(1, p.weapon.adsFov / 62), p.ads);
+const zoomSlow = p => lerp(1, Math.min(1, heldGun(p).adsFov / 62), p.ads);
 
 const steadyHeld = D => D.has('PadSteady') || D.has('ShiftLeft') || D.has('ShiftRight') || D.has('AltLeft') || D.has('AltRight');
 
@@ -58,7 +60,7 @@ function gunSpring(p, at, dt) {
 //    0.53 s, with one sharp dip and one small one (dip: 60% of what was measured, the full one was too much for Eliot). As the sprint goes on
 //    the gun shifts (GP.late, `from` -> `to` seconds): first low, flat and to the left with a small swing, then higher, muzzle up, further right.
 //  - Walking: a small figure of eight every 0.57 s. Neither goes with the footsteps' own beat (p.bob); GP.ph is the gun's.
-const PATH = { inX: 24, inY: 48, outX: 45, outY: 15, cant: 24, at: [0.37, 0.69], turn: [12, 58, 30], wind: 0.05, run: 0.835, walk: 1.22, settle: 0.4, dip: 0.6, from: 0.4, to: 1.4, flat: -17, low: 0.11, left: 0.03, mid: -0.08, sway: 0.9, bob: 0.5, tip: 25 };
+const PATH = { inX: 24, inY: 48, outX: 45, outY: 15, cant: 24, at: [0.37, 0.69], turn: [12, 58, 30], wind: 0.05, run: 0.835, walk: 1.22, settle: 0.4, dip: 0.6, from: 0.4, to: 1.4, flat: -17, low: 0.11, left: 0.03, mid: -0.08, sway: 0.9, bob: 0.5, tip: 25, stop: 14 };
 //  - Crawling (Eliot, 2026-12-28; not in the videos): the gun lies on its side and is dragged along, one elbow at a time (cx, cy: across and down).
 //    It comes up as soon as you aim, fire, reload, throw or lie still.
 const CRAWL = { at: [0.35, 0.76], turn: [2, 46, 48], in: 9, out: 22, rest: 7 };
@@ -67,17 +69,26 @@ function loopAt(ph, i) {   // smooth all the way round
   const u = (ph / (2 * Math.PI) % 1 + 1) % 1 * 8, k = Math.floor(u), t = u - k, [a, b, c, d] = [7, 0, 1, 2].map(q => LOOP[(k + q) % 8][i]);
   return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 }
-const GP = { who: null, ax: 0, ay: 0, s1: 0, s: 0, u: 0, v: 0, nod: 0, ph: 0, bob: 0, off: 0, was: false, mx: 0, my: 0, t: 9, late: 1, c1: 0, c: 0, cx: 0, cy: 0, cz: 0, cr: 0 }, _pv = V3(), _pe = new THREE.Euler(), _pf = new THREE.Euler();
+const GP = { who: null, ax: 0, ay: 0, s1: 0, s: 0, u: 0, v: 0, nod: 0, ph: 0, bob: 0, off: 0, was: false, mx: 0, my: 0, t: 9, late: 1, gone: 9, c1: 0, c: 0, cx: 0, cy: 0, cz: 0, cr: 0 }, _pv = V3(), _pe = new THREE.Euler(), _pf = new THREE.Euler();
+// Switching: `swap` goes to 1 (gone from view), the guns change places, and back to 0. It takes as long as the new gun's own switching time.
+function takeGun(p) { const g = showGun(p.weapon.id); if (g.drop) g.drop.visible = false; p.heldW = p.weapon; p.swapId = null; p.swapAt = gameTime; }
+function tickSwap(p, dt) {
+  const d = Math.max(0.32, p.weapon.swap || 0.35);
+  if (!p.swapId) p.swap = approach(p.swap, 0, dt / (p.swapUp || d * 0.6));
+  else if (p.swapId === p.heldW.id) { p.swapId = null; p.heldW = p.weapon; }   // changed your mind on the way down
+  else { p.swap = approach(p.swap, 1, dt / (d * 0.4)); if (p.swap >= 1) { p.ra = null; takeGun(p); } }
+}
 function gunPath(p, dt) {
   if (GP.who !== p) { GP.who = p; GP.ax = GP.ay = p.ads; GP.s1 = GP.s = p.sprint ? 1 : 0; GP.mx = GP.my = GP.u = GP.v = GP.nod = GP.off = 0; GP.t = 9; GP.c1 = GP.c = 0; GP.bob = p.bob; GP.was = p.sprint; }
   const a = p.ads, run = p.sprint ? 1 : 0;
   GP.ax = damp(GP.ax, a, a > GP.ax ? PATH.inX : PATH.outX, dt); GP.ay = damp(GP.ay, a, a > GP.ay ? PATH.inY : PATH.outY, dt);
   if (Math.abs(a - GP.ax) < 0.002) GP.ax = a; if (Math.abs(a - GP.ay) < 0.002) GP.ay = a;   // at rest exactly on the sights
-  GP.s1 = damp(GP.s1, run, run ? 20 : 40, dt); GP.s = damp(GP.s, GP.s1, run ? 20 : 24, dt);
-  GP.ph += Math.max(0, p.bob - GP.bob) * (run ? PATH.run : PATH.walk); GP.bob = p.bob;
-  if (run && !GP.was && GP.s < 0.3) { GP.ph = 0.34 * 2 * Math.PI; GP.off = 1; GP.t = 0; } GP.was = !!run;   // setting off: the first dip comes 0.35 s later
+  const quick = a > 0.01 || p.slide || p.reloading || p.gn || p.swap > 0 || p.melee > 0 || p.throwA > 0 || gameTime - p.lastFire < 0.3;   // the hands are needed at once; just stopping, the gun settles in its own time (Eliot, 2026-12-27)
+  GP.s1 = damp(GP.s1, run, run ? 20 : quick ? 40 : PATH.stop, dt); GP.s = damp(GP.s, GP.s1, run ? 20 : quick ? 24 : PATH.stop, dt);
+  GP.ph += Math.max(0, p.bob - GP.bob) * (run ? PATH.run * (VM.gun?.pair ? 0.98 : 1) : PATH.walk); GP.bob = p.bob;
+  if (run && !GP.was) { if (GP.s < 0.05) { GP.ph = 0.34 * 2 * Math.PI; GP.off = 1; } if (GP.gone > 0.08) GP.t = 0; } GP.was = !!run; GP.gone = run ? 0 : GP.gone + dt;   // setting off: the first dip comes 0.35 s later; every new sprint starts low, also before the gun has settled
   GP.off = damp(GP.off, 0, 1 / PATH.settle, dt);
-  if (run) GP.t += dt; const L = GP.late = THREE.MathUtils.smoothstep(GP.t, PATH.from, PATH.to), M = 1 - L;
+  if (run) GP.t += dt; const late = THREE.MathUtils.smoothstep(GP.t, PATH.from, PATH.to), L = GP.late = GP.s < 0.05 || late > GP.late ? late : damp(GP.late, late, 14, dt), M = 1 - L;
   const on = p.onGround && !p.slide ? 1 : 0, y = loopAt(GP.ph, 1), x = loopAt(GP.ph, 0);
   GP.u = damp(GP.u, on * x * (1 - 0.5 * M) - PATH.left * M, 60, dt); GP.v = damp(GP.v, on * (y * PATH.dip * (1 + 0.5 * GP.off) + 0.03 * GP.off) + PATH.low * M, 60, dt);
   GP.nod = damp(GP.nod, on * x * lerp(37, PATH.tip, L) + PATH.flat * M, 60, dt); GP.mx = damp(GP.mx, on * x * PATH.sway, 60, dt); GP.my = damp(GP.my, on * y * PATH.bob, 60, dt);   // steeper when it's out to the right, flat when it's low (degrees)
@@ -107,6 +118,7 @@ function heldAt(G, u, v, e, z, out) {
   out.copy(G.muzzle).add(G.group.position).applyEuler(e); const H = Math.tan(vmCamera.fov * Math.PI / 360) * -(z + out.z);
   return out.set((2 * u - 1) * H * vmCamera.aspect - out.x, (1 - 2 * v) * H - out.y, z);
 }
+const PRESS_KEEP = 0.25;   // seconds a press of the trigger is kept while the gun isn't ready (single-shot guns)
 class Player extends Combatant {
   constructor() {
     super(TEAM.V, 'YOU');
@@ -145,7 +157,13 @@ class Player extends Combatant {
     const k = Math.tan(camera.fov * Math.PI / 360) / Math.tan(vmCamera.fov * Math.PI / 360); local.x *= k; local.y *= k;
     return out.copy(local).applyQuaternion(camera.quaternion).add(camera.position);
   }
-  onSwitch() { const g = showGun(this.weapon.id); if (g.drop) g.drop.visible = false; this.swap = 1; this.bloom = 0; this.ra = null; }
+  // soft: a switch during play. The old gun goes down first, out of view the new one takes its place and comes up (Eliot, 2026-12-27; tickSwap).
+  onSwitch(soft) {
+    this.bloom = 0;
+    if (!soft || !this.heldW) { this.swapId = null; this.ra = null; this.swap = 1; this.swapUp = 0.35; takeGun(this); this.aimFov = this.weapon.adsFov; return; }
+    const ra = this.ra; if (ra && !ra.swapped) { ra.swapped = true; ra.cancelT = gameTime; ra.snap = ra.last; if (VM.gun.drop) VM.gun.drop.visible = false; }   // hands back on the gun while it goes down
+    this.swapId = this.weapon.id; this.swapUp = 0;
+  }
   startReload() { startPlayerReload(this); }
   onLanded() { play2D('land', clamp(-this.airVy / 9, 0.25, 1)); this.boostUsed = false; camLand(this, -this.airVy); }
   onFired(R) {
@@ -166,7 +184,7 @@ class Player extends Combatant {
     addTrauma(this, amount / 60);
     if (gameTime - this.hurtT > 0.3) { this.hurtT = gameTime; play2D('hurt', clamp(0.6 + amount / 80, 0.6, 1.2), rand(0.92, 1.08)); }
   }
-  onDeath() { input.fire = false; VM.root.visible = false; }
+  onDeath() { input.fire = false; this.shotWant = 0; VM.root.visible = false; }
 
   update(dt) {
     super.update(dt);
@@ -257,25 +275,30 @@ class Player extends Combatant {
     }
 
     // Shoot
-    const wantAds = aimHeld && !this.sprint && !this.slide && !this.gn && !this.bolting();
-    this.ads = approach(this.ads, wantAds ? 1 : 0, dt / (wantAds ? this.weapon.adsTime : 0.17));
+    const wantAds = aimHeld && !this.swapId && T >= this.switchReady && !this.sprint && !this.slide && !this.gn && !this.bolting();
+    this.ads = approach(this.ads, wantAds ? 1 : 0, dt / (wantAds ? this.weapon.adsTime : this.swapId ? 0.13 : 0.17));   // switching guns takes the sights down; still holding aim, they come up again with the new gun
     // Scoped in: Sprint holds your breath for up to 3 s, which steadies the scope; out of breath, it sways more for a while.
     const holdBreath = scopeOn(this) && steadyHeld(D) && !this.winded;
     this.breath = clamp(this.breath + dt * (holdBreath ? -1 / 3 : 1 / 4), 0, 1); if (this.breath <= 0) this.winded = true; if (this.breath > 0.6) this.winded = false;
     if (holdBreath !== this.steady) { this.steady = holdBreath; play2D('breath', 1, holdBreath ? 1.15 : 0.85); }
     this.tickSpin((input.fire || aimHeld) && !held && !this.sprint && !this.gn, dt); this.tickCharge();
-    if (P.has('Fire') && !held) this.consumed = false;
+    // A press counts even if the finger is off again before the gun is ready (between shots, coming out of a sprint, a late picture):
+    // it's kept for a moment and fired then (Eliot, 2026-12-27: quick clicks on the pistols did nothing).
+    const click = P.has('Fire') && !held; if (click) { this.consumed = false; if (!this.weapon.auto) this.shotWant = T + PRESS_KEEP; }
+    if (held || this.gn) this.shotWant = 0; const want = this.shotWant > T, pull = input.fire || want;
     // Firing during a reload cancels it: you keep what you had, the gun snaps back up quickly.
     // Firing cancels a reload only with a NEW trigger pull made during it. If you were still holding the trigger when
     // the mag ran dry (auto-reload), the reload plays out in full instead of cutting off the moment a round is in.
     if (this.ra && !input.fire) this.ra.trigUp = true;
-    if (input.fire && !held && this.ra && this.ra.trigUp && !this.ra.cancelT && this.mag.mag > 0 && !this.sprint) cancelPlayerReload(this);
+    if ((input.fire || click) && !held && this.ra && this.ra.trigUp && !this.ra.cancelT && this.mag.mag > 0 && !this.sprint) cancelPlayerReload(this);
     if (input.fire && !held && this.weapon.heat && this.ra && !this.reloading && !this.ra.cancelT && !this.sprint) cancelPlayerReload(this);   // the Ember fires again the moment it has cooled, even with the trigger held
     tickPlayerReload(this, T);
-    if (this.weapon.mode === 'charge') this.chargeFire(T, held, P);
-    else if (input.fire && !held && !(this.ra && !this.ra.cancelT) && (this.weapon.auto || !this.consumed)) {
+    if (this.weapon.mode === 'charge') this.chargeFire(T, held, click, pull);
+    else if (pull && !held && !(this.ra && !this.ra.cancelT) && (this.weapon.auto || !this.consumed)) {
+      const empty = this.mag.mag <= 0;
       if (this.sprint) { this.sprintBlock = T + 0.35; this.sprint = false; this.nextFire = Math.max(this.nextFire, T + 0.12); }
-      else if (this.tryFire().fired) { this.consumed = true; const h = this.weapon.punch > 1.2; padRumble(h ? 0.12 : 0.05, h ? 0.75 : 0.15, h ? 0.6 : 0.45); }
+      else if (this.tryFire().fired) { this.consumed = true; this.shotWant = 0; const h = this.weapon.punch > 1.2; padRumble(h ? 0.12 : 0.05, h ? 0.75 : 0.15, h ? 0.6 : 0.45); }
+      else if (empty) this.shotWant = 0;
     }
     this.updateViewModel(dt);
     this.updateCamera(dt);
@@ -283,12 +306,13 @@ class Player extends Combatant {
 
   // The Judge: pull the trigger and let go for a normal shot, or keep it held until the hum tops out and let go for the
   // big one. Letting go in between is just a normal shot.
-  chargeFire(T, held, P) {
+  chargeFire(T, held, click, pull) {
     if (held || (this.ra && !this.ra.cancelT) || this.gn) { this.chargeT = -1; return; }
-    if (input.fire && this.sprint) { this.sprintBlock = T + 0.35; this.sprint = false; }
-    if (input.fire && this.chargeT < 0 && !this.consumed && T >= this.nextFire && T >= this.switchReady && this.mag.mag > 0) { this.startCharge(); this.consumed = true; }
-    if (input.fire && !this.consumed && this.mag.mag <= 0) { this.consumed = true; this.tryFire(); }
-    if (!input.fire && this.chargeT >= 0) {
+    if (pull && this.sprint) { this.sprintBlock = T + 0.35; this.sprint = false; }
+    const again = click && this.chargeT >= 0;   // let go and pressed again within one picture: that was a shot
+    if (pull && this.chargeT < 0 && !this.consumed && T >= this.nextFire && T >= this.switchReady && this.mag.mag > 0) { this.startCharge(); this.consumed = true; this.shotWant = 0; }
+    if (pull && !this.consumed && this.mag.mag <= 0) { this.consumed = true; this.shotWant = 0; this.tryFire(); }
+    if ((!input.fire || again) && this.chargeT >= 0) {
       const full = this.chargeA() >= 1; this.chargeT = -1;
       if (this.tryFire(full).fired) padRumble(full ? 0.25 : 0.1, full ? 1 : 0.6, 0.7);
     }
@@ -375,7 +399,7 @@ class Player extends Combatant {
     const T = gameTime;
     this.sprintA = damp(this.sprintA, this.sprint ? 1 : 0, 10, dt);
     this.kick = damp(this.kick, 0, 14, dt); this.bloom = damp(this.bloom, 0, 4, dt);
-    this.swap = approach(this.swap, 0, dt / 0.35); this.melee = approach(this.melee, 0, dt / 0.35); this.throwA = approach(this.throwA, 0, dt / 0.5); this.holdA = approach(this.holdA, this.gn ? 1 : 0, dt / 0.18); this.proneA = approach(this.proneA || 0, this.prone ? 1 : 0, dt / 0.35);
+    tickSwap(this, dt); this.melee = approach(this.melee, 0, dt / 0.35); this.throwA = approach(this.throwA, 0, dt / 0.5); this.holdA = approach(this.holdA, this.gn ? 1 : 0, dt / 0.18); this.proneA = approach(this.proneA || 0, this.prone ? 1 : 0, dt / 0.35);
     this.sway.x = damp(this.sway.x, 0, 8, dt); this.sway.y = damp(this.sway.y, 0, 8, dt);
     const sp = Math.hypot(this.vel.x, this.vel.z), grounded = this.onGround && !this.slide;
     // Step rhythm per stance: crouch-walk is a slower, heavier step; prone is a slow crawl.
@@ -388,7 +412,8 @@ class Player extends Combatant {
     this.slide1 = damp(this.slide1 || 0, this.slide ? 1 : 0, this.slide ? 22 : 12, dt); this.slideA = damp(this.slideA || 0, this.slide1, this.slide ? 22 : 12, dt);   // tilted for a slide: eased in and, slower, out again
     const RA = reloadPose(this, T), nonAds = 1 - this.ads * 0.85;
     const mel = Math.sin(this.melee * Math.PI), thr = Math.sin(this.throwA * Math.PI);
-    const G = VM.gun, Q = gunPath(this, dt), am = (Q.ax + Q.ay) / 2, run = G.pair ? 0 : Q.s, old = G.pair ? this.sprintA : 0;   // a gun in each hand keeps its own way of running (poseTwins)
+    const sw2 = this.swap * this.swap;   // sets off gently, and settles gently
+    const G = VM.gun, Q = gunPath(this, dt), am = (Q.ax + Q.ay) / 2, run = G.pair ? 0 : Q.s;   // a gun in each hand: each runs its own path (poseTwins)
     const hip = V3().copy(HIP), aim = G.adsAt ? V3(...G.adsAt) : V3().copy(ADS); if (G.hip) hip.add(_pv.set(...G.hip)); if (G.adsZ) aim.z += G.adsZ - ADS.z;
     const p = V3(lerp(hip.x, aim.x, Q.ax), lerp(hip.y, aim.y, Q.ay), lerp(hip.z, aim.z, am));
     const wk = bobAmt * (1 - run) * (1 - Q.c) * (1 - (0.45 + 0.35 * this.ads) * (GSP.sa || 0)), dip = Math.sin(Q.ph - 0.4);   // walking: held a little lower and further out, lowest just after each side
@@ -405,20 +430,20 @@ class Player extends Combatant {
       _pe.set(D2R(CRAWL.turn[0] - Q.cy * 90), D2R(CRAWL.turn[1] + Q.cr * 0.8), D2R(CRAWL.turn[2] + Q.cr), 'YXZ');
       p.lerp(heldAt(G, CRAWL.at[0] + Q.cx, CRAWL.at[1] + Q.cy, _pe, hip.z + 0.02 + Q.cz, _pv), lie);
     } else if (G.pair) { p.x += Q.cx * 0.5 * cr; p.y -= (0.02 + Q.cy * 0.6) * cr; }
-    p.x += PATH.wind * Math.abs(Q.s1 - Q.s) * (G.pair ? 0 : 1) - this.sway.x * 0.0085 * nonAds - 0.04 * old - 0.08 * mel;
+    p.x += PATH.wind * Math.abs(Q.s1 - Q.s) * (G.pair ? 0 : 1) - this.sway.x * 0.0085 * nonAds - 0.08 * mel;
     p.y += this.kick * 0.004 * (1 - this.ads) + this.sway.y * 0.0085 * nonAds
-      - 0.03 * old - 0.14 * this.swap - 0.18 * thr - 0.2 * this.holdA - 0.02 * this.slideA;
-    p.z += this.kick * 0.025 - 0.12 * mel + 0.02 * old;
+      - 0.2 * sw2 - 0.18 * thr - 0.2 * this.holdA - 0.02 * this.slideA;
+    p.z += this.kick * 0.025 - 0.12 * mel;
     // Aiming down sights: keep the reload subtle so the sights stay roughly on target.
     if (this.ads > 0) { const k = 1 - 0.75 * this.ads; RA.g = RA.g.map((v, i) => v * (i === 5 ? k * 0.8 : k)); }
     p.x += RA.g[0]; p.y += RA.g[1]; p.z += RA.g[2];
     gunSpring(this, p, dt);
     VM.root.position.copy(p);
-    const both = 1 - 0.85 * this.sprintA, cant = PATH.cant * (Q.ay - Q.ax);   // on the way up and down the gun leans, straight only once it's there
+    const cant = PATH.cant * (Q.ay - Q.ax);   // on the way up and down the gun leans, straight only once it's there
     VM.root.rotation.set(
-      THREE.MathUtils.degToRad(this.kick * 1.6 - 12 * old + (PATH.turn[0] + Q.nod) * run + (CRAWL.turn[0] - Q.cy * 90) * lie - 25 * this.swap - 20 * thr - 28 * this.holdA + RA.g[3]),
-      THREE.MathUtils.degToRad(28 * old * both + PATH.turn[1] * run + (CRAWL.turn[1] + Q.cr * 0.8) * lie - this.sway.x * 2.2 * nonAds + 30 * mel + RA.g[4]),
-      THREE.MathUtils.degToRad(18 * old * both + PATH.turn[2] * run + (CRAWL.turn[2] + Q.cr) * lie + cant + 12 * this.slideA - 40 * mel + RA.g[5]), 'YXZ');
+      THREE.MathUtils.degToRad(this.kick * 1.6 + (PATH.turn[0] + Q.nod) * run + (CRAWL.turn[0] - Q.cy * 90) * lie - 32 * sw2 - 20 * thr - 28 * this.holdA + RA.g[3]),
+      THREE.MathUtils.degToRad(PATH.turn[1] * run + (CRAWL.turn[1] + Q.cr * 0.8) * lie - this.sway.x * 2.2 * nonAds + 30 * mel + RA.g[4]),
+      THREE.MathUtils.degToRad(PATH.turn[2] * run + (CRAWL.turn[2] + Q.cr) * lie + cant + (this.swapId ? 14 : -10) * sw2 + 12 * this.slideA - 40 * mel + RA.g[5]), 'YXZ');
     VM.root.rotation.x += GSP.x[3]; VM.root.rotation.y += GSP.x[4]; VM.root.rotation.z += GSP.x[5];
     applyReloadPose(this, RA, dt);
     // Held frag: rises into view on the left; pin pops off when pulled, band flashes faster as the fuse runs down.
@@ -459,7 +484,8 @@ class Player extends Combatant {
     this.swayA = damp(this.swayA || 0, scopeOn(this) ? (this.steady ? 0.05 : this.winded ? 1.7 : 1) * (this.prone ? 0.4 : this.crouch ? 0.7 : 1) : 0, 5, dt);
     const sw = D2R(0.32) * this.swayA, swP = sw * (Math.sin(T * 1.5) + 0.4 * Math.sin(T * 3.7 + 1)), swY = sw * (Math.sin(T * 0.93 + 2) + 0.35 * Math.sin(T * 2.6));
     camera.rotation.set(this.pitch + C.pitch + swP, this.yaw + C.yaw + swY, this.roll + C.roll);
-    const fov = settings.fov || baseHFov, hf = lerp(fov + 8 * this.sprintA, fov * this.weapon.adsFov / 90, this.weapon.scope === 'full' || GP.who !== this ? this.ads : (GP.ax + GP.ay) / 2);   // the zoom moves with the gun
+    this.aimFov = damp(this.aimFov ?? this.weapon.adsFov, heldGun(this).adsFov, 25, dt); if (Math.abs(this.aimFov - heldGun(this).adsFov) < 0.02) this.aimFov = heldGun(this).adsFov;   // each gun's own zoom; only a switch while aiming eases from one to the other
+    const fov = settings.fov || baseHFov, hf = lerp(fov + 8 * this.sprintA, fov * this.aimFov / 90, heldGun(this).scope === 'full' || GP.who !== this ? this.ads : (GP.ax + GP.ay) / 2);   // the zoom moves with the gun
     const f = vfov(hf);
     if (Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
   }

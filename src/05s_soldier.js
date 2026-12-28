@@ -99,7 +99,7 @@ function androidShape(team, lod) {
       paint(C.dark).tube(M, [0, 0, -29.5], [[0, 3.4], [1, 3.8], [22, 4.4], [30, 5], [33, 3.6], [34, 0]], 'u', 16); foreArmor(b, M, C, s);
       paint(C.armor).loft(M, [[-4.6, -4.6, 0, 1, 3], [-2, -5.2, 0, 1.8, 4], [2, -5.2, 0, 1.8, 4], [4, -4.6, 0, 1, 2.8]], { pow: 2.6, seg: 14, sub: 2 });   // elbow cap
     }, P[A.f], along(A.f, A.h));
-    { const y = A.palm.clone().negate(), z = A.fing.clone().addScaledVector(y, -A.fing.dot(y)).normalize().negate(); b.frame = new THREE.Matrix4().makeBasis(V3().crossVectors(y, z), y, z).setPosition(P[A.h].clone().multiplyScalar(100)); const fr = b.frame; gauntlet(b, M, C, s, i ? [0.95, 1.15, 0.75] : [0.6, 0.95, 0.7]); b.frame = fr; const n = b.b.get(M).p.length / 3; while (bones.length < n) bones.push(A.h); }
+    { const y = A.palm.clone().negate(), z = A.fing.clone().addScaledVector(y, -A.fing.dot(y)).normalize().negate(); b.frame = new THREE.Matrix4().makeBasis(V3().crossVectors(y, z), y, z).setPosition(P[A.h].clone().multiplyScalar(100)); const fr = b.frame; gauntlet(b, M, C, s, handPose(i ? [0.95, 1.15, 0.75] : [0.6, 0.95, 0.7])); b.frame = fr; const n = b.b.get(M).p.length / 3; while (bones.length < n) bones.push(A.h); }
     on(L.u, () => {
       paint(C.dark).tube(M, [0, 0, -38], [[0, 0], [0, 5.4], [30, 6.8], [38, 7], [42, 5], [43, 0]], 'u', 18); shell(C.armor, [[-32.5, 0.4, 0, 6.4, 5.8], [-31.5, 0.4, 0, 7.2, 6.6], [-18, 0.4, 0, 8.2, 7.6], [-7, 0, 0, 8.6, 8], [-5, 0, 0, 7.6, 7]], { seg: 20 });
       paint(C.plate).slab(M, [[-4.6, -7], [4.6, -7], [5.6, -12], [4, -27], [2, -30], [-2, -30], [-4, -27], [-5.6, -12]], 8.3, 2.4, { axis: 'f', bevel: 0.9, round: 1.4 }); paint(C.dark).box(M, [9.55, 0, -13], [0.3, 5.6, 0.8], { bevel: 0.05 });
@@ -341,7 +341,7 @@ const g0 = m => worldGun(m.gunId);
 function poseArms(m, prone, rl, prop = 0) {
   const { P, W } = m, G = m.gun, hold = m.dual ? HOLD.dual : m.pistol ? HOLD.pistol : HOLD.long, belt = !m.dual && !g0(m).core, g = worldGun(m.gunId);
   ARMS.forEach((a, i) => {
-    const h = hold[i]; _fing.copy(h.d).normalize(); _palm.copy(h.p); _goal.copy(h.at); if (!i && g.fore) _goal.fromArray(g.fore); if (m.dual) _goal.x += i ? m.sep : -m.sep; if (!i && prone && !m.pistol && !m.dual) _goal.z = Math.max(_goal.z, -0.16);
+    const h = hold[i]; _fing.copy(h.d).normalize(); _palm.copy(h.p); _goal.copy(h.at); if (!i && g.fore) _goal.fromArray(g.fore); if (i && g.grip) { _goal.y -= g.grip[0]; _goal.z += g.grip[1]; } if (m.dual) _goal.x += i ? m.sep : -m.sep; if (!i && prone && !m.pistol && !m.dual) _goal.z = Math.max(_goal.z, -0.16);
     // Reloading: the left hand takes the magazine out, down to the belt and back up with a new one.
     if (!i && rl > 0 && belt) { const o = Math.min(sstep3(rl / 0.18), sstep3((0.92 - rl) / 0.14)), b = Math.min(sstep3((rl - 0.2) / 0.2), sstep3((0.72 - rl) / 0.2)); _d2.set(-0.02, -0.21, m.pistol ? 0.05 : -0.08); _goal.lerp(_d2, o); if (b > 0) { _d2.set(-0.2, -0.4 + 0.25 * prone, -0.06); _goal.lerp(_d2, b); } }
     _goal.addScaledVector(_fing, -PALM); _goal.applyQuaternion(G.quaternion).add(G.position); _fing.applyQuaternion(G.quaternion); _palm.applyQuaternion(G.quaternion);
@@ -356,17 +356,40 @@ function setArm(m, a, pole, fing, palm) { const { P, W } = m; basisQ(W[a.u], _d0
 // The fallen: a killed soldier drops along a recorded fall (thrown back when hit from the front, folding forwards when hit from
 // behind), the gun falls beside them, and after a few seconds they sink away. The bot gets a fresh model when it respawns.
 const FALLEN = [];
+// They come to rest on the floor, not in it (Eliot, 2026-12-27). The recorded falls know neither the armour nor the pack: backs lay 20-30 cm deep,
+// and folding forwards dipped 35 cm. So the whole body is tipped about the feet until back and head lie on the floor (also up and down a ramp),
+// then lifted by whatever is still too low. HULL: the outermost points of each bone's armour, enough to know where it touches.
+const HULL = []; let hullOf = null;
+function hulls(team) {
+  if (hullOf) return HULL; const g = hullOf = androidGeo(team, true), P = g.attributes.position, J = g.attributes.skinIndex, dirs = []; for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) if (x || y || z) dirs.push([x, y, z]);
+  const best = Array.from({ length: SK.n }, () => dirs.map(() => [-Infinity, 0])); for (let i = 0; i < P.count; i++) { const B = best[J.getX(i)], x = P.getX(i), y = P.getY(i), z = P.getZ(i); dirs.forEach((d, k) => { const v = d[0] * x + d[1] * y + d[2] * z; if (v > B[k][0]) B[k] = [v, i]; }); }
+  best.forEach((B, j) => { HULL[j] = B[0][0] === -Infinity ? [] : [...new Set(B.map(b => b[1]))].map(i => V3().fromBufferAttribute(P, i).applyMatrix4(SK.inv[j])); }); return HULL;
+}
+const PACK = 0.17, _ql = new THREE.Quaternion(), _pl = V3(), _hl = V3();   // PACK: on their back, the backpack may go this far into the floor, hidden under them; otherwise it props the whole body up
+function layDown(m, f) {
+  const { P, W } = m, H = hulls(m.team), g = m.group, sn = Math.sin(g.rotation.y), cs = Math.cos(g.rotation.y), y0 = g.position.y, chest = f.front ? SKB.Spine : -1;
+  const floor = p => { if (!f.flat) return 0; const h = MAP.floorAt(g.position.x + p.x * cs + p.z * sn, g.position.z - p.x * sn + p.z * cs) - y0; return Math.abs(h) < 0.75 ? h : 0; };
+  const gap = (from, fn) => { for (let j = 0; j < SK.n; j++) if (from(j)) for (const q of H[j]) { _pl.copy(q).applyQuaternion(W[j]).add(P[j]); fn(_pl.y - floor(_pl) + (j === chest ? PACK : 0), _pl); } };
+  // tipping: only as far as they are already down
+  const a = P[LEGS[0].f], b = P[LEGS[1].f], hub = _hl.addVectors(a, b).multiplyScalar(0.5), head = P[SKB.Head], len = Math.hypot(head.x - hub.x, head.z - hub.z), down = sstep3((len - 0.5) / 0.7);
+  if (down > 0) {
+    const ux = (head.x - hub.x) / len, uz = (head.z - hub.z) / len; let up = -Infinity, heel = 0; const legs = new Set(LEGS.flatMap(L => [L.u, L.l, L.f, L.t])); gap(j => legs.has(j), d => { if (d < heel) heel = d; });   // the heels come up to the floor anyway, and the rest with them
+    gap(j => !legs.has(j) && j !== SKB.Hips, (d, p) => { const far = (p.x - hub.x) * ux + (p.z - hub.z) * uz; if (far > 0.4) up = Math.max(up, (heel - d) / far); });
+    if (up > -Infinity) { _ql.setFromAxisAngle(_d0.set(-uz, 0, ux), clamp(Math.atan(up), -0.5, 0.5) * down); const h = _d1.copy(hub); for (let j = 0; j < SK.n; j++) { P[j].sub(h).applyQuaternion(_ql).add(h); W[j].premultiply(_ql); } }
+  }
+  let low = 0; gap(() => true, d => { if (d < low) low = d; }); m.root.position.y = -low;
+}
 function fallDown(m, dir) {
   const g = m.group, front = -Math.sin(g.rotation.y) * dir.x - Math.cos(g.rotation.y) * dir.z <= 0.25, hit = rayWorld(V3(g.position.x, g.position.y + 0.5, g.position.z), V3(0, -1, 0), 60);
   const floor = hit === Infinity || !MAP.floorUnder(g.position.x, g.position.z) ? -1e3 : g.position.y + 0.5 - hit, gun = m.gun; scene.attach(gun); if (m.dual) { m.body.position.set(0, 0, -0.13); m.twin.position.set(0.05, 0.06, 0.16); m.twin.rotation.set(0, 1.1, 0); }
-  FALLEN.push({ m, t: 0, front, clip: Math.random() < 0.5 ? 'death' : 'deathM', rate: rand(1.25, 1.6), floor, vy: 0, v: dir.clone().setY(0).normalize().multiplyScalar(rand(0.7, 1.3)), P0: m.P.map(p => p.clone()), W0: m.W.map(q => q.clone()), gv: V3(dir.x * 1.2 + rand(-0.6, 0.6), rand(0.6, 1.6), dir.z * 1.2 + rand(-0.6, 0.6)), gw: rand(-3, 3), gy: gun.rotation.y });
+  FALLEN.push({ m, flat: floor > -900 && !!MAP.T && Math.abs(MAP.floorAt(g.position.x, g.position.z) - floor) < 0.1, t: 0, front, clip: Math.random() < 0.5 ? 'death' : 'deathM', rate: rand(1.25, 1.6), floor, vy: 0, v: dir.clone().setY(0).normalize().multiplyScalar(rand(0.7, 1.3)), P0: m.P.map(p => p.clone()), W0: m.W.map(q => q.clone()), gv: V3(dir.x * 1.2 + rand(-0.6, 0.6), rand(0.6, 1.6), dir.z * 1.2 + rand(-0.6, 0.6)), gw: rand(-3, 3), gy: gun.rotation.y });
 }
 function updateDebris(dt) {
   for (let i = FALLEN.length - 1; i >= 0; i--) {
     const f = FALLEN[i], { m } = f, g = m.group, { P, W } = m; f.t += dt;
     if (f.t > 7) { scene.remove(g, m.gun); m.skel.dispose(); FALLEN.splice(i, 1); continue; }
     if (g.position.y > f.floor) { f.vy -= 12.25 * dt; g.position.y = Math.max(f.floor, g.position.y + f.vy * dt); }
-    const slow = clamp(1 - f.t / 0.7, 0, 1); if (slow > 0) g.position.addScaledVector(f.v, dt * slow);
+    const slow = clamp(1 - f.t / 0.7, 0, 1); if (slow > 0) { g.position.addScaledVector(f.v, dt * slow); if (f.flat) { const h = MAP.floorAt(g.position.x, g.position.z); if (Math.abs(h - f.floor) < 0.3) { if (g.position.y <= f.floor) g.position.y = h; f.floor = h; } } }   // up or down a ramp
     if (f.t < 2.6) {
       const k = sstep3(f.t / 0.22);
       if (f.front) { startClips(); addClip(f.clip, f.t * f.rate / SK.clips[f.clip].dur, 1); placeBones(m, 0, null); }
@@ -376,6 +399,7 @@ function updateDebris(dt) {
         const o = sstep3((f.t - 0.1) / 0.5); if (o > 0) ARMS.forEach((a, j) => { const s = j ? 1 : -1; _goal.set(s * 0.42, 0.05, -0.2).applyAxisAngle(X_AX, 0).add(P[SKB.Spine]); _goal.y = lerp(P[SKB.Spine].y - 0.3, 0.05, e); _pole.set(s, 0.1, 0.4); reach(m, a.u, a.f, a.h, a.A, a.B, _goal, _pole); setArm(m, a, _pole, _fing.set(s * 0.3, -0.05, -1), _palm.set(0, -1, 0)); });
       }
       if (k < 1) for (let j = 0; j < SK.n; j++) { const p = SK.parent[j]; W[j].slerp(f.W0[j], 1 - k); if (p < 0) P[j].lerp(f.P0[j], 1 - k); else P[j].copy(SK.rest[j]).applyQuaternion(W[p]).add(P[p]); }
+      if (f.floor > -900 && g.position.y <= f.floor + 0.3) layDown(m, f);
       writeSkin(m);
     }
     const G = m.gun, low = f.floor + 0.035; if (G.position.y > low) { f.gv.y -= 9.8 * dt; G.position.addScaledVector(f.gv, dt); G.rotation.set(G.rotation.x * (1 - 3 * dt), G.rotation.y + f.gw * dt, lerp(G.rotation.z, 1.5, Math.min(1, dt * 7)), 'YXZ'); if (G.position.y <= low) { G.position.y = low; G.rotation.set(0, G.rotation.y, 1.52, 'YXZ'); } }
