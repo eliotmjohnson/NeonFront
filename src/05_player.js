@@ -380,6 +380,7 @@ class Player extends Combatant {
     this.bobPos = pos;
     this.bobS = damp(this.bobS || 0, grounded ? clamp(sp / 5.2, 0, 1.6) : 0, grounded ? 5 : 12, dt);   // eased: changing sides takes the speed through 0 for a moment, and the gun must not jump back to rest and out again
     const bobAmt = this.bobS * (1 - this.ads * 0.85);
+    this.slide1 = damp(this.slide1 || 0, this.slide ? 1 : 0, this.slide ? 22 : 12, dt); this.slideA = damp(this.slideA || 0, this.slide1, this.slide ? 22 : 12, dt);   // tilted for a slide: eased in and, slower, out again
     const RA = reloadPose(this, T), nonAds = 1 - this.ads * 0.85;
     const mel = Math.sin(this.melee * Math.PI), thr = Math.sin(this.throwA * Math.PI);
     const G = VM.gun, Q = gunPath(this, dt), am = (Q.ax + Q.ay) / 2, run = G.pair ? 0 : Q.s, old = G.pair ? this.sprintA : 0;   // a gun in each hand keeps its own way of running (poseTwins)
@@ -401,7 +402,7 @@ class Player extends Combatant {
     } else if (G.pair) { p.x += Q.cx * 0.5 * cr; p.y -= (0.02 + Q.cy * 0.6) * cr; }
     p.x += PATH.wind * Math.abs(Q.s1 - Q.s) * (G.pair ? 0 : 1) - this.sway.x * 0.0085 * nonAds - 0.04 * old - 0.08 * mel;
     p.y += this.kick * 0.004 * (1 - this.ads) + this.sway.y * 0.0085 * nonAds
-      - 0.03 * old - 0.14 * this.swap - 0.18 * thr - 0.2 * this.holdA - (this.slide ? 0.02 : 0);
+      - 0.03 * old - 0.14 * this.swap - 0.18 * thr - 0.2 * this.holdA - 0.02 * this.slideA;
     p.z += this.kick * 0.025 - 0.12 * mel + 0.02 * old;
     // Aiming down sights: keep the reload subtle so the sights stay roughly on target.
     if (this.ads > 0) { const k = 1 - 0.75 * this.ads; RA.g = RA.g.map((v, i) => v * (i === 5 ? k * 0.8 : k)); }
@@ -412,7 +413,7 @@ class Player extends Combatant {
     VM.root.rotation.set(
       THREE.MathUtils.degToRad(this.kick * 1.6 - 12 * old + (PATH.turn[0] + Q.nod) * run + (CRAWL.turn[0] - Q.cy * 90) * lie - 25 * this.swap - 20 * thr - 28 * this.holdA + RA.g[3]),
       THREE.MathUtils.degToRad(28 * old * both + PATH.turn[1] * run + (CRAWL.turn[1] + Q.cr * 0.8) * lie - this.sway.x * 2.2 * nonAds + 30 * mel + RA.g[4]),
-      THREE.MathUtils.degToRad(18 * old * both + PATH.turn[2] * run + (CRAWL.turn[2] + Q.cr) * lie + cant + (this.slide ? 12 : 0) - 40 * mel + RA.g[5]), 'YXZ');
+      THREE.MathUtils.degToRad(18 * old * both + PATH.turn[2] * run + (CRAWL.turn[2] + Q.cr) * lie + cant + 12 * this.slideA - 40 * mel + RA.g[5]), 'YXZ');
     VM.root.rotation.x += GSP.x[3]; VM.root.rotation.y += GSP.x[4]; VM.root.rotation.z += GSP.x[5];
     applyReloadPose(this, RA, dt);
     // Held frag: rises into view on the left; pin pops off when pulled, band flashes faster as the fuse runs down.
