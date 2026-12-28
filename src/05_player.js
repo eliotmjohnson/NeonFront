@@ -54,7 +54,7 @@ function gunSpring(p, at, dt) {
 //  - Sights up: the gun rises first and slides in from the right after it, with a soft tail; sights down: it goes right first, then drops.
 //    ax and ay are how far the sights are up, across and in height, each following p.ads (and so each gun's own aiming time) at its own pace.
 //  - Sprint: a short move out to the right, then the gun swings across the screen, muzzle at (at), with a deep dip on one foot and a shallow one on the other.
-const PATH = { inX: 24, inY: 48, outX: 45, outY: 15, cant: 24, at: [0.38, 0.69], turn: [2, 58, 30], deep: 0.2, shallow: 0.08, side: 0.045, wind: 0.13 };
+const PATH = { inX: 24, inY: 48, outX: 45, outY: 15, cant: 24, at: [0.38, 0.69], turn: [2, 58, 30], deep: 0.25, shallow: 0.12, side: 0.05, wind: 0.13, pace: 0.63 };
 const GP = { who: null, ax: 0, ay: 0, s1: 0, s: 0, dip: 0, side: 0 }, _pv = V3(), _pe = new THREE.Euler();
 function gunPath(p, dt) {
   if (GP.who !== p) { GP.who = p; GP.ax = GP.ay = p.ads; GP.s1 = GP.s = p.sprint ? 1 : 0; GP.dip = GP.side = 0; }
@@ -62,8 +62,8 @@ function gunPath(p, dt) {
   GP.ax = damp(GP.ax, a, a > GP.ax ? PATH.inX : PATH.outX, dt); GP.ay = damp(GP.ay, a, a > GP.ay ? PATH.inY : PATH.outY, dt);
   if (Math.abs(a - GP.ax) < 0.002) GP.ax = a; if (Math.abs(a - GP.ay) < 0.002) GP.ay = a;   // at rest exactly on the sights
   GP.s1 = damp(GP.s1, run, run ? 16 : 40, dt); GP.s = damp(GP.s, GP.s1, run ? 16 : 24, dt);
-  const f = Math.sin(p.bob / 2), on = p.onGround && !p.slide ? GP.s : 0;   // lowest as a foot lands (every second one), as in the video
-  GP.dip = damp(GP.dip, Math.pow(Math.abs(f), 1.6) * (f > 0 ? PATH.deep : PATH.shallow) * on, 30, dt); GP.side = damp(GP.side, f * PATH.side * on, 30, dt);
+  const f = Math.sin(p.bob * PATH.pace), on = p.onGround && !p.slide ? GP.s : 0;   // the video's own pace at a sprint: a dip every 0.35 s, a deep one every 0.70 (slower, in step with the feet, felt much too slow to Eliot)
+  GP.dip = damp(GP.dip, Math.pow(Math.abs(f), 2) * (f > 0 ? PATH.deep : PATH.shallow) * on, 60, dt); GP.side = damp(GP.side, f * PATH.side * on, 60, dt);
   return GP;
 }
 // Where the gun has to be held so that its muzzle is at (u, v) of the screen, turned by e.
