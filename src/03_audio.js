@@ -225,6 +225,14 @@ function takeVoice(score) {
   let w = 0; for (let i = 1; i < V.length; i++) if (V[i].score < V[w].score) w = i;
   if (V[w].score >= score) return false; const v = V.splice(w, 1)[0], t = audio.ctx.currentTime; v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, 0.008); try { v.s.stop(t + 0.05); } catch (e) { /* over already */ } return true;
 }
+// The battle falls silent: a new match, another map or the menu. Whatever still sounds fades out, echoes too. (Sounds run on by themselves: an orbital called
+// at the end of a match was heard over the next map's card; Eliot, 2026-12-28.) audio.mute: nothing new starts either, while the next map is being built.
+function hushBattle(fade = 0.25) {
+  const ctx = audio.ctx; if (!ctx) return; const t = ctx.currentTime, end = g => { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, fade / 4); };
+  for (const v of audio.voices) { end(v.g); try { v.s.stop(t + fade * 1.5); } catch (e) { /* over already */ } } audio.voices.length = 0;
+  for (const l of audio.loops.values()) { end(l.g); l.s.stop(t + fade * 1.5); } audio.loops.clear(); audio.deaf = 0;
+  duck('room', 60, 2.5, 0.3);
+}
 // Unplug a sound's own parts once its sources are over. Left plugged in, the browser keeps working on every one of them (the 3D ones above all): after
 // a minute or two of battle the sound couldn't keep up and broke off until the browser happened to clean up. `sources` may be empty: nothing played.
 function freeAfter(sources, nodes) {
@@ -232,6 +240,7 @@ function freeAfter(sources, nodes) {
   if (!n) free(); for (const s of sources) s.addEventListener('ended', () => { if (!--n) setTimeout(free, 120); });   // a moment for filters to ring out
 }
 function startVoice(b, gain, rate, delay, score, out) {
+  if (audio.mute) return;
   const ctx = audio.ctx, s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + Math.max(0, delay); s.buffer = b; s.playbackRate.value = rate; g.gain.value = gain;
   s.connect(g); out(s, g); s.start(t, b.off); audio.voices.push({ s, g, score, end: t + b.duration / rate }); return s;
 }
@@ -310,7 +319,7 @@ function stopIntroMusic(fade = 0.3) {
 }
 // A sound that goes on as long as it's asked for (every 0.2 s or more often): spinning barrels, a charging shot.
 function sustain(owner, name, pos, vol, rate) {
-  const ctx = audio.ctx; if (!ctx || !audio.smp[name]) return; const now = ctx.currentTime, key = owner.rosterIndex + name; let l = audio.loops.get(key);
+  const ctx = audio.ctx; if (!ctx || audio.mute || !audio.smp[name]) return; const now = ctx.currentTime, key = owner.rosterIndex + name; let l = audio.loops.get(key);
   const d = pos ? pos.distanceTo(camera.position) : 0, K = SPACE.body, g = vol * (pos ? (d > 45 ? 0 : d < K.ref ? 1 : (K.ref / d) ** 0.9) : 1);
   if (!l) {
     if (g < 0.01) return; const [b, lv] = pick(name), s = ctx.createBufferSource(), n = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'lowpass'; n.gain.value = 0;

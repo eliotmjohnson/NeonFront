@@ -19,7 +19,7 @@ const game = {
     this.reset();
   },
   reset() {
-    clearExplosives(); clearDebris(); clearSpawnHistory(); TEAM_INTEL.forEach(m => m.clear());
+    hushBattle(); clearExplosives(); clearDebris(); clearSpawnHistory(); TEAM_INTEL.forEach(m => m.clear());
     this.mode = modeId(); this.limit = MODES[this.mode].limit; this.length = MODES[this.mode].length; resetHP(); updateMapTexts();
     this.scores = [0, 0]; this.feed = []; this.rewards = []; this.recon = [-1, -1]; this.pings = []; this.intel.forEach(i => (i.t = -100));
     this.over = false; this.draw = false; this.start = gameTime; this.streak = 0; this.multi = 0; this.lastKill = -100; this.medalT = -100; this.announceT = -100;
@@ -581,7 +581,7 @@ $('resume').addEventListener('click', enterPlay);
 // Leaving a running match takes a second press, so a slip doesn't cost you the game.
 let quitT = -1e9;
 function toMenu() {
-  clearExplosives(); clearDebris(); for (const r of game.roster) if (r.ent.model) r.ent.model.group.visible = false;   // nobody left standing in the menu's live map
+  hushBattle(); clearExplosives(); clearDebris(); for (const r of game.roster) if (r.ent.model) r.ent.model.group.visible = false;   // nobody left standing in the menu's live map
   game.state = 'menu'; intro.hide(); setMusic(true); hud.show('board', false); hud.show('boarddim', false); hud.show('endbar', false); hud.show('death', false);
   for (const id of ['pause', 'hud', 'result']) $(id).classList.add('hidden'); $('menu').classList.remove('hidden');
 }
@@ -857,12 +857,12 @@ function pickNextMap() {
   return L[dice(L.length)];
 }
 async function nextMatch(id) {   // a card with the map's name covers the picture while the map is built
-  if (game.moving) return; game.moving = true; const card = $('nextmap'); card.lastElementChild.textContent = MAPS[id].name; card.classList.add('on');
+  if (game.moving) return; game.moving = audio.mute = true; clearExplosives(); hushBattle(); const card = $('nextmap'); card.lastElementChild.textContent = MAPS[id].name; card.classList.add('on');
   try {
     await new Promise(r => setTimeout(r, 450));
     if (game.state !== 'play' || !game.over) return;   // left for the menu, the loadout or the pause screen meanwhile
     switchMap(id); for (const _ of warmUp()); game.reset(); grabMouse(true); wasPlay = false;   // wasPlay: the time the building took doesn't count as slow pictures
-  } finally { game.moving = false; setTimeout(() => card.classList.remove('on'), 120); }
+  } finally { game.moving = audio.mute = false; setTimeout(() => card.classList.remove('on'), 120); }
 }
 renderer.domElement.addEventListener('click', () => { if (!TOUCH.on && game.state === 'play' && !game.over && !document.pointerLockElement) { try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } } });
 addEventListener('resize', resize);

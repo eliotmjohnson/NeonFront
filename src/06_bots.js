@@ -323,6 +323,7 @@ class Bot extends Combatant {
   }
   // Call in an earned orbital strike on the biggest group of enemies this team knows about.
   callOrbital() {
+    if (game.over) return false;   // the match is decided: a strike now would run on into the next one
     // Only enemies this team actually knows about (seen, heard, shot by or pinged on the minimap in the last 4 s).
     const foes = this.myKnown(4).map(k => ({ pos: k.p, isPlayer: false }));
     if (!foes.length) return false;

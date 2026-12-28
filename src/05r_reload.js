@@ -306,10 +306,12 @@ function applyReloadPose(p, P, dt) {
     if (G.drop.position.y < -0.6) G.drop.visible = false;
   }
   // Reloading, the gun tilts but the left elbow stays low at your side (Eliot, 2026-12-28); fixed to the gun it was swung up with it.
-  G.low = damp(G.low || 0, p.ra ? 1 : 0, 11, dt); _le.copy(G.elbow || VM.lElbow);
+  G.low = damp(G.low || 0, ra ? 1 : 0, 11, dt); if (ra) G.low = Math.min(G.low, elbowStay(ra, T)); _le.copy(G.elbow || VM.lElbow);
   if (G.low > 0.001) { VM.root.updateMatrixWorld(true); _le.lerp(VM.root.worldToLocal(_lw.copy(G.armLow || ARM_LOW)), G.low); }
   poseForearms([[VM.lh, VM.larm, _le], [VM.rh, VM.rarm, VM.rElbow]]);
 }
+// The elbow comes home together with the gun, not after it: it used to set off only once the reload was over, and the arm settled ~0.25 s late (Eliot, 2026-12-28).
+const elbowStay = (ra, T) => sstep(clamp((ra.dur - 0.06 - (T - ra.t0) * (ra.rate || 1) * (ra.fast ? 1.6 : 1)) / 0.44, 0, 1)) * (ra.cancelT && ra.snap ? 1 - sstep(clamp((T - ra.cancelT) / 0.2, 0, 1)) : 1);
 const ARM_LOW = V3(-0.25, -0.44, -0.17), _le = V3(), _lw = V3();   // seen from your eyes
 // Forearms: stretch from the wrist back to a fixed elbow point off screen.
 const TWIN_ELBOW = [V3(0.3, -0.4, 0.16), V3(-0.3, -0.4, 0.16)], heatOf = p => Combatant.prototype.heatA.call(p);

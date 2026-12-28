@@ -69,7 +69,7 @@ function loopAt(ph, i) {   // smooth all the way round
   const u = (ph / (2 * Math.PI) % 1 + 1) % 1 * 8, k = Math.floor(u), t = u - k, [a, b, c, d] = [7, 0, 1, 2].map(q => LOOP[(k + q) % 8][i]);
   return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 }
-const GP = { who: null, ax: 0, ay: 0, s1: 0, s: 0, u: 0, v: 0, nod: 0, ph: 0, bob: 0, off: 0, was: false, mx: 0, my: 0, t: 9, late: 1, gone: 9, c1: 0, c: 0, cx: 0, cy: 0, cz: 0, cr: 0 }, _pv = V3(), _pe = new THREE.Euler(), _pf = new THREE.Euler();
+const GP = { who: null, on: 1, ax: 0, ay: 0, s1: 0, s: 0, u: 0, v: 0, nod: 0, ph: 0, bob: 0, off: 0, was: false, mx: 0, my: 0, t: 9, late: 1, gone: 9, c1: 0, c: 0, cx: 0, cy: 0, cz: 0, cr: 0 }, _pv = V3(), _pe = new THREE.Euler(), _pf = new THREE.Euler();
 // Switching: `swap` goes to 1 (gone from view), the guns change places, and back to 0. It takes as long as the new gun's own switching time.
 function takeGun(p) { const g = showGun(p.weapon.id); if (g.drop) g.drop.visible = false; p.heldW = p.weapon; p.swapId = null; p.swapAt = gameTime; }
 function tickSwap(p, dt) {
@@ -83,13 +83,13 @@ function gunPath(p, dt) {
   const a = p.ads, run = p.sprint ? 1 : 0;
   GP.ax = damp(GP.ax, a, a > GP.ax ? PATH.inX : PATH.outX, dt); GP.ay = damp(GP.ay, a, a > GP.ay ? PATH.inY : PATH.outY, dt);
   if (Math.abs(a - GP.ax) < 0.002) GP.ax = a; if (Math.abs(a - GP.ay) < 0.002) GP.ay = a;   // at rest exactly on the sights
-  const quick = a > 0.01 || p.slide || p.reloading || p.gn || p.swap > 0 || p.melee > 0 || p.throwA > 0 || gameTime - p.lastFire < 0.3;   // the hands are needed at once; just stopping, the gun settles in its own time (Eliot, 2026-12-27)
+  const quick = a > 0.01 || p.reloading || p.gn || p.swap > 0 || p.melee > 0 || p.throwA > 0 || gameTime - p.lastFire < 0.3;   // the hands are needed at once; just stopping, or going into a slide, the gun settles in its own time (Eliot, 2026-12-27/28)
   GP.s1 = damp(GP.s1, run, run ? 20 : quick ? 40 : PATH.stop, dt); GP.s = damp(GP.s, GP.s1, run ? 20 : quick ? 24 : PATH.stop, dt);
   GP.ph += Math.max(0, p.bob - GP.bob) * (run ? PATH.run * (VM.gun?.pair ? 0.98 : 1) : PATH.walk); GP.bob = p.bob;
   if (run && !GP.was) { if (GP.s < 0.05) { GP.ph = 0.34 * 2 * Math.PI; GP.off = 1; } if (GP.gone > 0.08) GP.t = 0; } GP.was = !!run; GP.gone = run ? 0 : GP.gone + dt;   // setting off: the first dip comes 0.35 s later; every new sprint starts low, also before the gun has settled
   GP.off = damp(GP.off, 0, 1 / PATH.settle, dt);
   if (run) GP.t += dt; const late = THREE.MathUtils.smoothstep(GP.t, PATH.from, PATH.to), L = GP.late = GP.s < 0.05 || late > GP.late ? late : damp(GP.late, late, 14, dt), M = 1 - L;
-  const on = p.onGround && !p.slide ? 1 : 0, y = loopAt(GP.ph, 1), x = loopAt(GP.ph, 0);
+  const on = GP.on = damp(GP.on, p.onGround && !p.slide ? 1 : 0, p.slide ? PATH.stop : 60, dt), y = loopAt(GP.ph, 1), x = loopAt(GP.ph, 0);   // into a slide the swing dies away with the pose: cut off at once, the gun jumped
   GP.u = damp(GP.u, on * x * (1 - 0.5 * M) - PATH.left * M, 60, dt); GP.v = damp(GP.v, on * (y * PATH.dip * (1 + 0.5 * GP.off) + 0.03 * GP.off) + PATH.low * M, 60, dt);
   GP.nod = damp(GP.nod, on * x * lerp(37, PATH.tip, L) + PATH.flat * M, 60, dt); GP.mx = damp(GP.mx, on * x * PATH.sway, 60, dt); GP.my = damp(GP.my, on * y * PATH.bob, 60, dt);   // steeper when it's out to the right, flat when it's low (degrees)
   // Crawling: a quick reach (gun forward and up), then a slow pull that drags it back and presses it down, the off elbow a smaller one.
@@ -118,6 +118,7 @@ function heldAt(G, u, v, e, z, out) {
   out.copy(G.muzzle).add(G.group.position).applyEuler(e); const H = Math.tan(vmCamera.fov * Math.PI / 360) * -(z + out.z);
   return out.set((2 * u - 1) * H * vmCamera.aspect - out.x, (1 - 2 * v) * H - out.y, z);
 }
+const PIN_T = 0.38, WIND_T = 0.22;   // grenade: seconds until the pin is out, and from letting go until it leaves the hand
 const PRESS_KEEP = 0.25;   // seconds a press of the trigger is kept while the gun isn't ready (single-shot guns)
 class Player extends Combatant {
   constructor() {
@@ -361,13 +362,14 @@ class Player extends Combatant {
   // A tap still pulls the pin and winds up before it leaves your hand.
   startGrenade() {
     this.gn = { t0: gameTime, pinned: false, releaseAt: -1, throwAt: -1 };
-    this.ra = null; this.reloading = false; this.sprint = false; this.sprintLatch = false;
+    const ra = this.ra; if (ra && !ra.swapped) { ra.swapped = true; ra.cancelT = gameTime; ra.snap = ra.last; if (VM.gun.drop) VM.gun.drop.visible = false; }   // out of a reload: the hand goes back as the gun goes down
+    this.reloading = false; this.sprint = false; this.sprintLatch = false; this.fragGone = false; this.fragHot = this.fragPh = 0;
     play2D('swap', 0.9, 1.25);
   }
   updateGrenade(T, D) {
     const g = this.gn; if (!g) return;
     if (game.over) { this.gn = null; return; }   // match ended with the pin pulled: put it away
-    const PIN = 0.38, WIND = 0.22, held = D.has('KeyG') && !this.dead;
+    const PIN = PIN_T, WIND = WIND_T, held = D.has('KeyG') && !this.dead;
     g.held = held && g.releaseAt < 0;   // the COOKING readout only shows while you're actually holding the button
     this.nextFire = Math.max(this.nextFire, T + 0.1); this.sprintBlock = T + 0.2;
     if (!g.pinned && T - g.t0 >= PIN) { g.pinned = true; g.lastTick = T; play2D('empty', 1, 1.2); play2D('magout', 0.7, 1.35); }
@@ -376,7 +378,7 @@ class Player extends Combatant {
       if (T - g.lastTick >= 0.5 && g.throwAt < 0) { g.lastTick = T; play2D('beep', 0.8, g.cookT > GREN_FUSE - 0.8 ? 1.5 : 1.15); }
       if (g.cookT >= GREN_FUSE) {          // cooked off in your hand
         const at = this.eyePos().add(V3(0, -0.3, 0));
-        this.nextThrow = 0; if (this.throwGrenade(at, V3(0, 0, 0), GREN_FUSE)) GRENADES[GRENADES.length - 1].inHand = true; this.gn = null; return;
+        this.nextThrow = 0; if (this.throwGrenade(at, V3(0, 0, 0), GREN_FUSE)) GRENADES[GRENADES.length - 1].inHand = true; this.gn = null; this.fragGone = true; return;
       }
     }
     if (!held && g.releaseAt < 0) g.releaseAt = T;
@@ -386,7 +388,7 @@ class Player extends Combatant {
       const start = this.eyePos().addScaledVector(f, 0.4).addScaledVector(right, -0.1).addScaledVector(up, -0.05);
       const vel = f.clone().multiplyScalar(18).add(V3(0, 3.1, 0)).addScaledVector(this.vel, 0.5);   // ~25% further than before
       if (this.throwGrenade(start, vel, g.cookT || 0)) { this.throwA = 1; this.sprintBlock = T + 0.4; }
-      this.gn = null;
+      this.gn = null; this.fragGone = true;
     }
   }
   useStreak() {
@@ -409,9 +411,9 @@ class Player extends Combatant {
     this.bobPos = pos;
     this.bobS = damp(this.bobS || 0, grounded ? clamp(sp / 5.2, 0, 1.6) : 0, grounded ? 5 : 12, dt);   // eased: changing sides takes the speed through 0 for a moment, and the gun must not jump back to rest and out again
     const bobAmt = this.bobS * (1 - this.ads * 0.85);
-    this.slide1 = damp(this.slide1 || 0, this.slide ? 1 : 0, this.slide ? 22 : 12, dt); this.slideA = damp(this.slideA || 0, this.slide1, this.slide ? 22 : 12, dt);   // tilted for a slide: eased in and, slower, out again
+    this.slide1 = damp(this.slide1 || 0, this.slide ? 1 : 0, this.slide ? 14 : 12, dt); this.slideA = damp(this.slideA || 0, this.slide1, this.slide ? 14 : 12, dt);   // tilted for a slide: eased in and, slower, out again
     const RA = reloadPose(this, T), nonAds = 1 - this.ads * 0.85;
-    const mel = Math.sin(this.melee * Math.PI), thr = Math.sin(this.throwA * Math.PI);
+    const ha = sstep(this.holdA), mel = Math.sin(this.melee * Math.PI), thr = Math.sin(this.throwA * Math.PI);
     const sw2 = this.swap * this.swap;   // sets off gently, and settles gently
     const G = VM.gun, Q = gunPath(this, dt), am = (Q.ax + Q.ay) / 2, run = G.pair ? 0 : Q.s;   // a gun in each hand: each runs its own path (poseTwins)
     const hip = V3().copy(HIP), aim = G.adsAt ? V3(...G.adsAt) : V3().copy(ADS); if (G.hip) hip.add(_pv.set(...G.hip)); if (G.adsZ) aim.z += G.adsZ - ADS.z;
@@ -432,7 +434,7 @@ class Player extends Combatant {
     } else if (G.pair) { p.x += Q.cx * 0.5 * cr; p.y -= (0.02 + Q.cy * 0.6) * cr; }
     p.x += PATH.wind * Math.abs(Q.s1 - Q.s) * (G.pair ? 0 : 1) - this.sway.x * 0.0085 * nonAds - 0.08 * mel;
     p.y += this.kick * 0.004 * (1 - this.ads) + this.sway.y * 0.0085 * nonAds
-      - 0.2 * sw2 - 0.18 * thr - 0.2 * this.holdA - 0.02 * this.slideA;
+      - 0.2 * sw2 - 0.18 * thr - 0.2 * ha - 0.02 * this.slideA;
     p.z += this.kick * 0.025 - 0.12 * mel;
     // Aiming down sights: keep the reload subtle so the sights stay roughly on target.
     if (this.ads > 0) { const k = 1 - 0.75 * this.ads; RA.g = RA.g.map((v, i) => v * (i === 5 ? k * 0.8 : k)); }
@@ -441,21 +443,24 @@ class Player extends Combatant {
     VM.root.position.copy(p);
     const cant = PATH.cant * (Q.ay - Q.ax);   // on the way up and down the gun leans, straight only once it's there
     VM.root.rotation.set(
-      THREE.MathUtils.degToRad(this.kick * 1.6 + (PATH.turn[0] + Q.nod) * run + (CRAWL.turn[0] - Q.cy * 90) * lie - 32 * sw2 - 20 * thr - 28 * this.holdA + RA.g[3]),
+      THREE.MathUtils.degToRad(this.kick * 1.6 + (PATH.turn[0] + Q.nod) * run + (CRAWL.turn[0] - Q.cy * 90) * lie - 32 * sw2 - 20 * thr - 28 * ha + RA.g[3]),
       THREE.MathUtils.degToRad(PATH.turn[1] * run + (CRAWL.turn[1] + Q.cr * 0.8) * lie - this.sway.x * 2.2 * nonAds + 30 * mel + RA.g[4]),
       THREE.MathUtils.degToRad(PATH.turn[2] * run + (CRAWL.turn[2] + Q.cr) * lie + cant + (this.swapId ? 14 : -10) * sw2 + 12 * this.slideA - 40 * mel + RA.g[5]), 'YXZ');
     VM.root.rotation.x += GSP.x[3]; VM.root.rotation.y += GSP.x[4]; VM.root.rotation.z += GSP.x[5];
     applyReloadPose(this, RA, dt);
-    // Held frag: rises into view on the left; pin pops off when pulled, band flashes faster as the fuse runs down.
-    const g = this.gn, ha = this.holdA;
-    VM.gren.visible = ha > 0.02;
+    // Held frag. One movement from the pocket to the throw, nothing switches from one picture to the next (Eliot, 2026-12-28): it rises, the pin is tugged
+    // out and falls away while the band runs from cyan to red, then it pulses faster and faster; after the throw the empty hand follows through.
+    const g = this.gn; VM.gren.visible = ha > 0.02;
+    this.windA = g ? (g.throwAt >= 0 ? clamp(1 - (g.throwAt - T) / WIND_T, 0, 1) : 0) : approach(this.windA || 0, 0, dt / 0.22);
     if (VM.gren.visible) {
-      const winding = g && g.throwAt >= 0 ? clamp(1 - (g.throwAt - T) / 0.22, 0, 1) : 0;
-      VM.gren.position.set(-0.15 + 0.06 * winding, lerp(-0.3, -0.135, ha) + 0.06 * winding, -0.36 + 0.08 * winding);
-      VM.gren.rotation.set(0.3 + winding * 1.2, T * 0.0, 0.2);
-      VM.grenPin.visible = !g || !g.pinned;
-      const left = g && g.cookT !== undefined ? GREN_FUSE - g.cookT : GREN_FUSE, rate = left < 0.8 ? 14 : left < 1.5 ? 8 : 4;
-      VM.grenBand.material.color.copy(g && g.pinned ? NEON.red : NEON.cyan).multiplyScalar(g && g.pinned ? 1.2 + 1.6 * (0.5 + 0.5 * Math.sin(T * rate * Math.PI)) : 2);
+      const t = g ? T - g.t0 : 9, wind = sstep(this.windA), pull = sstep(clamp((t - 0.2) / (PIN_T - 0.2), 0, 1)), tug = pull * (1 - sstep(clamp((t - PIN_T) / 0.24, 0, 1))), out = Math.max(0, t - PIN_T);
+      VM.gren.position.set(-0.15 + 0.06 * wind - 0.012 * tug, lerp(-0.3, -0.135, ha) + 0.06 * wind + 0.006 * tug, -0.36 + 0.08 * wind);
+      VM.gren.rotation.set(0.3 + wind * 1.2, 0.16 * tug, 0.2 + 0.2 * tug);
+      for (const m of VM.frag) m.visible = !this.fragGone;
+      VM.grenPin.visible = !this.fragGone && out < 0.4; VM.grenPin.position.set(0.018 + 0.035 * pull + 0.4 * out, 0.035 + 0.012 * pull + 0.25 * out - 3.2 * out * out, 0.1 * out); VM.grenPin.rotation.set(9 * out, Math.PI / 2, 14 * out);
+      if (g) this.fragHot = sstep(clamp((t - PIN_T + 0.08) / 0.28, 0, 1));
+      const left = g && g.cookT !== undefined ? GREN_FUSE - g.cookT : GREN_FUSE, hot = this.fragHot || 0; if (g && g.pinned) this.fragPh += dt * Math.PI * (left < 0.8 ? 14 : left < 1.5 ? 8 : 4);   // its own beat, so it can speed up without a jump
+      VM.grenBand.material.color.copy(NEON.cyan).lerp(NEON.red, hot).multiplyScalar(lerp(2, 2 + 0.8 * Math.sin(this.fragPh || 0), hot));
     }
     gunLight();
     const on = T - this.flashT < 0.03;

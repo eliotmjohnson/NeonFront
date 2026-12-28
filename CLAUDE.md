@@ -227,6 +227,9 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   Computers from Medium up, not on phones or Low; 0.5-0.8 ms (was 1.2-1.5), only while aiming. Not for the Gemini (nothing to focus on) or the Longbow's full scope. A gun with a sight of its own needs its own `K.focus`. It writes straight into the merged picture (`samples = 0`), so no second merge.
   Made cheaper the same day, same picture: it works only in the box round the gun (`gunBox`) and only near something blurred (`tile`, blocks of 16 pixels, so the blur may reach at most 7). 16 samples instead of 32 saved nothing more and looked different: undone. `whole` lets `warmUp` build its shaders with no gun on screen.
   A test page that draws the game itself must call `setNear(0.12)`: without it the floor close to a prone player is cut away, which looks as if they sink into it.
+- **Poses flow into each other** (Eliot, 2026-12-28; `tests/transitions.py`, in the suite, `--shots` for film strips): sprint into a slide now eases like sprint into a walk (a slide no longer counts as `quick`, and the gun's swing dies away instead of being cut off); after a reload the left elbow comes home together
+  with the gun (`elbowStay`; it used to set off only when the reload was over); the grenade's pin is tugged out and falls while the band runs from cyan to red (`fragHot`), the empty hand follows through after the throw, and a grenade out of a reload no longer snaps the hands.
+  Anything that changes at one moment (visible, colour, a pose going to null) shows as a jerk: give it a blend. A pulse that changes speed needs its own phase, not `sin(T * rate)`.
 - **Surfaces**: `worn()` lays photo scans (`SCAN`: painted steel on walls and crates, hangar concrete on floors) over the drawn panels by world position, so they never
   repeat with the panels. The scans hold brightness, rust and roughness only; the colour is still the map's paint (`PALETTE`).
 - **Map models** (`02m_models.js`): walls, towers, crates built from parts; ~70% of low cover is a stack of 8 scanned military cases (`caseStack`), some walls have a scanned
@@ -390,6 +393,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   from ~70 ms to over 700 ms in a minute (1000 = can't keep up) until the browser happened to clean up. Every sound now unplugs its parts when it ends (`freeAfter`): flat at ~60-150 ms. **Anything new that makes audio nodes
   must go through `freeAfter`** (`tests/audioload.py`). `checkAudio` also watches 4x a second for a stopped, frozen, broken or too slow stream (state "running", but its clock behind the real one) and restarts or
   rebuilds the mixer (`rebuildAudio`), also when the output device changes; the reason goes to the console (`NEON FRONT audio ...`). Anything that keeps audio nodes must survive a new `audio.ctx`. `tests/audiolive.py`.
+- **The battle falls silent between matches** (Eliot, 2026-12-28: an orbital was heard over the next map's card): sounds already started run on by themselves, so `hushBattle` fades them and the echoes in `reset`, `toMenu` and `nextMatch`; `audio.mute` keeps new ones out while the next map is built. Bots call no strike once the match is over.
 - No clipping: glue compressor -> limiter -> soft clip that can't pass 0.97 -> volume last (so volume doesn't change the mix).
 - Your hit tick plays 45 ms after the shot, in the gap between shots; at the same moment your own gun buries it.
 - Only your own kills make a sound (`frag` / `fraghead` from `notifyKilled`); other people's kills and deaths are silent. `kill` is the match-end sound. No ambient wind / hum bed.
@@ -731,6 +735,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - New maps checked 2026-12-23: 40 full matches, no errors. Open: fights on Dreadnought are rather long range; Gemini 0.66-0.86 K/D (weak beyond 22 m on purpose). Judge both by Eliot's playtest.
 - Live since 2026-12-23, at his word: graphics overhaul and reshaped maps, then phone support, the androids and reshaped guns, the loading screen and the loadout changes.
 - Live since 2026-12-27, at his word: gun movement after his videos, depth of field while aiming, fitted hands and grips, smooth gun switching, no lost trigger presses, the Gemini's sprint.
+- Live since 2026-12-28, at his word (second round): smooth slide, reload end and grenade cook, no battle sounds carried into the next match or map.
 - Live since 2026-12-28, at his word: the Ember's relaxed left hand on every gun, fingers round both pistols, the arm low while reloading, the match result hidden behind the loadout.
 - Eliot plays a match with the final sounds and levels: does the grenade beep warn him in time, is his own gun too dominant?
 - Live since 2026-12-25, at his word: marks, sparks, sky and dust, cinematic colours, steady gun rhythm, the phone's High / Low, Battery saver, Show FPS, the orbital warning.
