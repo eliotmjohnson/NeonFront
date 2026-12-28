@@ -216,9 +216,10 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Loadout screen**: `GUN_SHOW` swaps the map's baked light for neutral studio light there; without it every gun looked purple.
 - `gunSpring` (`05_player.js`) gives the first-person gun weight; anything that drives the view model (Spectate's `SV`) must have `yaw` and `vel`, or the gun vanishes.
 - **How the gun moves on screen** (`gunPath`, `PATH`, `heldAt` in `05_player.js`, 2026-12-28; not tried by Eliot yet): measured frame by frame from a 60 fps video he sent (muzzle position in shares of the screen). Sights up: rises first, then slides in from
-  the right, leaning until it's there; down: right first, then drops. Sprint: swings out, then lies across the screen (muzzle at 38%, 69-94% down), a dip every 0.35 s, every second one deep, at the video's pace and not the footsteps' (tied to the feet, 0.44 s, it was "much too slow" for Eliot). Each gun keeps its own aiming time (`p.ads`, which spread and
+  the right, leaning until it's there; down: right first, then drops. Sprint and walk come from his second, better video: the gun runs round a measured loop (`LOOP`, 0.53 s: one sharp dip, one small one, 12% of the screen from side to side), the first dip after setting off far deeper;
+  walking is a small figure of eight every 0.57 s. The gun has its own beat (`GP.ph`), not the footsteps' (tied to the feet it was "much too slow" for Eliot). Each gun keeps its own aiming time (`p.ads`, which spread and
   scope still use) and its own zoom, and the zoom moves with the gun. `heldAt` places any gun by its muzzle, so new guns need nothing. The Gemini keeps its own sprint pose (`poseTwins`).
-  The view is as steady as in the video too (`cameraRig`: far scenery moves 0.5% of the screen's height and rolls 0.4 degrees at a sprint; it was 2.6); landings, hits and explosions shake it as before.
+  The view is as steady as in the videos too, walking and running (`cameraRig`: 0.2 degrees of roll; it was 2.6 at a sprint); landings, hits and explosions shake it as before.
 - **Surfaces**: `worn()` lays photo scans (`SCAN`: painted steel on walls and crates, hangar concrete on floors) over the drawn panels by world position, so they never
   repeat with the panels. The scans hold brightness, rust and roughness only; the colour is still the map's paint (`PALETTE`).
 - **Map models** (`02m_models.js`): walls, towers, crates built from parts; ~70% of low cover is a stack of 8 scanned military cases (`caseStack`), some walls have a scanned

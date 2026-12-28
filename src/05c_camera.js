@@ -52,15 +52,15 @@ function cameraRig(p, dt) {
   const ph = p.bob;                                        // advances with distance; footsteps land where sin(ph) = 0
   const step = Math.abs(Math.sin(ph));                     // sharp valley at each footfall, smooth crest between
   const A = c.bobA;
-  // As steady as in the video Eliot chose (2026-12-28, see PATH): at a sprint the view there moves 0.5% of the screen's height and rolls
-  // 0.4 degrees, at the pace of the gun's dips. It used to roll 2.6 degrees, step by step, against the gun. Crawling keeps its sway.
+  // As steady as in the videos Eliot chose (2026-12-28, see PATH): there the view moves 0.1-0.3% of the screen's height and rolls 0.2 degrees,
+  // walking or running, and the gun does the moving. It used to roll 2.6 degrees, step by step, against the gun. Crawling keeps its sway.
   c.run = damp(c.run || 0, p.sprint && grounded ? 1 : 0, 10, dt);
-  const g = Math.sin(ph * PATH.pace), R = c.run, W = A * (1 - R), low = p.prone ? 1.6 : 0.2;
-  let y = (step - 0.64) * (p.prone ? 0.03 : 0.012) * W - (g * g - 0.5) * 0.016 * R;
-  let x = Math.sin(ph) * (p.prone ? 0.016 : 0.006) * W + g * 0.008 * R;
-  let roll = Math.sin(ph) * D2R(low) * W + g * D2R(0.2) * R;
-  let pitch = (step - 0.64) * D2R(0.3) * W - (g * g - 0.5) * D2R(0.35) * R;
-  let yaw = Math.cos(ph) * D2R(0.1) * W;
+  const g = Math.sin(GP.ph), R = c.run, W = A * (1 - R), low = p.prone;
+  let y = (step - 0.64) * (low ? 0.03 : 0.005) * W - (g * g - 0.5) * 0.008 * R;
+  let x = Math.sin(ph) * (low ? 0.016 : 0.003) * W + g * 0.004 * R;
+  let roll = Math.sin(ph) * D2R(low ? 1.6 : 0.08) * W + g * D2R(0.1) * R;
+  let pitch = (step - 0.64) * D2R(low ? 0.5 : 0.1) * W - (g * g - 0.5) * D2R(0.15) * R;
+  let yaw = Math.cos(ph) * D2R(low ? 0.25 : 0.04) * W;
   // Strafe lean.
   const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw), side = (p.vel.x * rx + p.vel.z * rz) / 5.2;
   c.lean = damp(c.lean, grounded || p.slide ? clamp(side, -1.2, 1.2) : 0, 7, dt);

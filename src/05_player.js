@@ -53,17 +53,28 @@ function gunSpring(p, at, dt) {
 // The path of the gun on the screen, measured frame by frame from a video Eliot chose (60 fps; where the muzzle is, in shares of the screen):
 //  - Sights up: the gun rises first and slides in from the right after it, with a soft tail; sights down: it goes right first, then drops.
 //    ax and ay are how far the sights are up, across and in height, each following p.ads (and so each gun's own aiming time) at its own pace.
-//  - Sprint: a short move out to the right, then the gun swings across the screen, muzzle at (at), with a deep dip on one foot and a shallow one on the other.
-const PATH = { inX: 24, inY: 48, outX: 45, outY: 15, cant: 24, at: [0.38, 0.69], turn: [2, 58, 30], deep: 0.25, shallow: 0.12, side: 0.05, wind: 0.13, pace: 0.63 };
-const GP = { who: null, ax: 0, ay: 0, s1: 0, s: 0, dip: 0, side: 0 }, _pv = V3(), _pe = new THREE.Euler();
+//  - Sprint (a second video, 60 fps, his "better" one): the gun swings across the screen and then runs round a loop (LOOP: across, down) every
+//    0.53 s, with one sharp dip and one small one; the first dip after setting off is far deeper, and the loop settles within a second.
+//  - Walking: a small figure of eight every 0.57 s. Neither goes with the footsteps' own beat (p.bob); GP.ph is the gun's.
+const PATH = { inX: 24, inY: 48, outX: 45, outY: 15, cant: 24, at: [0.37, 0.72], turn: [2, 58, 30], wind: 0.05, run: 0.835, walk: 1.22, settle: 0.4 };
+const LOOP = [[-0.048, 0.078], [0.005, 0.036], [0.043, -0.012], [0.06, -0.037], [0.04, -0.01], [0.003, -0.021], [-0.04, -0.032], [-0.062, -0.002]];
+function loopAt(ph, i) {   // smooth all the way round
+  const u = (ph / (2 * Math.PI) % 1 + 1) % 1 * 8, k = Math.floor(u), t = u - k, [a, b, c, d] = [7, 0, 1, 2].map(q => LOOP[(k + q) % 8][i]);
+  return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+}
+const GP = { who: null, ax: 0, ay: 0, s1: 0, s: 0, u: 0, v: 0, nod: 0, ph: 0, bob: 0, off: 0, was: false }, _pv = V3(), _pe = new THREE.Euler();
 function gunPath(p, dt) {
-  if (GP.who !== p) { GP.who = p; GP.ax = GP.ay = p.ads; GP.s1 = GP.s = p.sprint ? 1 : 0; GP.dip = GP.side = 0; }
+  if (GP.who !== p) { GP.who = p; GP.ax = GP.ay = p.ads; GP.s1 = GP.s = p.sprint ? 1 : 0; GP.u = GP.v = GP.nod = GP.off = 0; GP.bob = p.bob; GP.was = p.sprint; }
   const a = p.ads, run = p.sprint ? 1 : 0;
   GP.ax = damp(GP.ax, a, a > GP.ax ? PATH.inX : PATH.outX, dt); GP.ay = damp(GP.ay, a, a > GP.ay ? PATH.inY : PATH.outY, dt);
   if (Math.abs(a - GP.ax) < 0.002) GP.ax = a; if (Math.abs(a - GP.ay) < 0.002) GP.ay = a;   // at rest exactly on the sights
-  GP.s1 = damp(GP.s1, run, run ? 16 : 40, dt); GP.s = damp(GP.s, GP.s1, run ? 16 : 24, dt);
-  const f = Math.sin(p.bob * PATH.pace), on = p.onGround && !p.slide ? GP.s : 0;   // the video's own pace at a sprint: a dip every 0.35 s, a deep one every 0.70 (slower, in step with the feet, felt much too slow to Eliot)
-  GP.dip = damp(GP.dip, Math.pow(Math.abs(f), 2) * (f > 0 ? PATH.deep : PATH.shallow) * on, 60, dt); GP.side = damp(GP.side, f * PATH.side * on, 60, dt);
+  GP.s1 = damp(GP.s1, run, run ? 20 : 40, dt); GP.s = damp(GP.s, GP.s1, run ? 20 : 24, dt);
+  GP.ph += Math.max(0, p.bob - GP.bob) * (run ? PATH.run : PATH.walk); GP.bob = p.bob;
+  if (run && !GP.was && GP.s < 0.3) { GP.ph = 0.34 * 2 * Math.PI; GP.off = 1; } GP.was = !!run;   // setting off: the first dip comes 0.35 s later
+  GP.off = damp(GP.off, 0, 1 / PATH.settle, dt);
+  const on = p.onGround && !p.slide ? 1 : 0, y = loopAt(GP.ph, 1), x = loopAt(GP.ph, 0);
+  GP.u = damp(GP.u, on * (x - 0.07 * GP.off), 60, dt); GP.v = damp(GP.v, on * (y * (1 + 1.6 * GP.off) + 0.07 * GP.off), 60, dt);
+  GP.nod = damp(GP.nod, on * (x * 75 - 7 * GP.off), 60, dt);   // steeper when it's out to the right, flat when it's low (degrees)
   return GP;
 }
 // Where the gun has to be held so that its muzzle is at (u, v) of the screen, turned by e.
@@ -353,11 +364,12 @@ class Player extends Combatant {
     const G = VM.gun, Q = gunPath(this, dt), am = (Q.ax + Q.ay) / 2, run = G.pair ? 0 : Q.s, old = G.pair ? this.sprintA : 0;   // a gun in each hand keeps its own way of running (poseTwins)
     const hip = V3().copy(HIP), aim = G.adsAt ? V3(...G.adsAt) : V3().copy(ADS); if (G.hip) hip.add(_pv.set(...G.hip)); if (G.adsZ) aim.z += G.adsZ - ADS.z;
     const p = V3(lerp(hip.x, aim.x, Q.ax), lerp(hip.y, aim.y, Q.ay), lerp(hip.z, aim.z, am));
-    p.x += Math.sin(this.bob) * 0.011 * bobAmt * (1 - run);
-    p.y -= Math.abs(Math.cos(this.bob)) * 0.012 * bobAmt * (1 - run);
+    const wk = bobAmt * (1 - run), dip = Math.sin(Q.ph - 0.4);   // walking: held a little lower and further out, lowest just after each side
+    p.x += (Math.sin(Q.ph) * 0.027 + 0.012) * wk;
+    p.y -= (dip * dip * 0.014 + 0.01) * wk;
     if (run > 0.001) {
-      _pe.set(D2R(PATH.turn[0]), D2R(PATH.turn[1]), D2R(PATH.turn[2]), 'YXZ');
-      p.lerp(heldAt(G, PATH.at[0] + Q.side, PATH.at[1] + Q.dip, _pe, hip.z + 0.02, _pv), run);
+      _pe.set(D2R(PATH.turn[0] + Q.nod), D2R(PATH.turn[1]), D2R(PATH.turn[2]), 'YXZ');
+      p.lerp(heldAt(G, PATH.at[0] + Q.u, PATH.at[1] + Q.v, _pe, hip.z + 0.02, _pv), run);
     }
     p.x += PATH.wind * Math.abs(Q.s1 - Q.s) * (G.pair ? 0 : 1) - this.sway.x * 0.0085 * nonAds - 0.04 * old - 0.08 * mel;
     p.y += this.kick * 0.004 * (1 - this.ads) + this.sway.y * 0.0085 * nonAds
@@ -370,7 +382,7 @@ class Player extends Combatant {
     VM.root.position.copy(p);
     const both = 1 - 0.85 * this.sprintA, cant = PATH.cant * (Q.ay - Q.ax);   // on the way up and down the gun leans, straight only once it's there
     VM.root.rotation.set(
-      THREE.MathUtils.degToRad(this.kick * 1.6 - 12 * old + PATH.turn[0] * run - 25 * this.swap - 20 * thr - 28 * this.holdA + RA.g[3]),
+      THREE.MathUtils.degToRad(this.kick * 1.6 - 12 * old + (PATH.turn[0] + Q.nod) * run - 25 * this.swap - 20 * thr - 28 * this.holdA + RA.g[3]),
       THREE.MathUtils.degToRad(28 * old * both + PATH.turn[1] * run - this.sway.x * 2.2 * nonAds + 30 * mel + RA.g[4]),
       THREE.MathUtils.degToRad(18 * old * both + PATH.turn[2] * run + cant + (this.slide ? 12 : 0) - 40 * mel + RA.g[5]), 'YXZ');
     VM.root.rotation.x += GSP.x[3]; VM.root.rotation.y += GSP.x[4]; VM.root.rotation.z += GSP.x[5];
