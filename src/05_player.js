@@ -54,27 +54,29 @@ function gunSpring(p, at, dt) {
 //  - Sights up: the gun rises first and slides in from the right after it, with a soft tail; sights down: it goes right first, then drops.
 //    ax and ay are how far the sights are up, across and in height, each following p.ads (and so each gun's own aiming time) at its own pace.
 //  - Sprint (a second video, 60 fps, his "better" one): the gun swings across the screen and then runs round a loop (LOOP: across, down) every
-//    0.53 s, with one sharp dip and one small one; the first dip after setting off is far deeper, and the loop settles within a second.
+//    0.53 s, with one sharp dip and one small one (dip: 60% of what was measured, the full one was too much for Eliot). As the sprint goes on
+//    the gun shifts (GP.late, `from` -> `to` seconds): first low, flat and to the left with a small swing, then higher, muzzle up, further right.
 //  - Walking: a small figure of eight every 0.57 s. Neither goes with the footsteps' own beat (p.bob); GP.ph is the gun's.
-const PATH = { inX: 24, inY: 48, outX: 45, outY: 15, cant: 24, at: [0.37, 0.72], turn: [2, 58, 30], wind: 0.05, run: 0.835, walk: 1.22, settle: 0.4 };
+const PATH = { inX: 24, inY: 48, outX: 45, outY: 15, cant: 24, at: [0.37, 0.65], turn: [12, 58, 30], wind: 0.05, run: 0.835, walk: 1.22, settle: 0.4, dip: 0.6, from: 0.4, to: 1.4, flat: -17, low: 0.09, left: 0.03 };
 const LOOP = [[-0.048, 0.078], [0.005, 0.036], [0.043, -0.012], [0.06, -0.037], [0.04, -0.01], [0.003, -0.021], [-0.04, -0.032], [-0.062, -0.002]];
 function loopAt(ph, i) {   // smooth all the way round
   const u = (ph / (2 * Math.PI) % 1 + 1) % 1 * 8, k = Math.floor(u), t = u - k, [a, b, c, d] = [7, 0, 1, 2].map(q => LOOP[(k + q) % 8][i]);
   return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 }
-const GP = { who: null, ax: 0, ay: 0, s1: 0, s: 0, u: 0, v: 0, nod: 0, ph: 0, bob: 0, off: 0, was: false }, _pv = V3(), _pe = new THREE.Euler();
+const GP = { who: null, ax: 0, ay: 0, s1: 0, s: 0, u: 0, v: 0, nod: 0, ph: 0, bob: 0, off: 0, was: false, t: 9, late: 1 }, _pv = V3(), _pe = new THREE.Euler();
 function gunPath(p, dt) {
-  if (GP.who !== p) { GP.who = p; GP.ax = GP.ay = p.ads; GP.s1 = GP.s = p.sprint ? 1 : 0; GP.u = GP.v = GP.nod = GP.off = 0; GP.bob = p.bob; GP.was = p.sprint; }
+  if (GP.who !== p) { GP.who = p; GP.ax = GP.ay = p.ads; GP.s1 = GP.s = p.sprint ? 1 : 0; GP.u = GP.v = GP.nod = GP.off = 0; GP.t = 9; GP.bob = p.bob; GP.was = p.sprint; }
   const a = p.ads, run = p.sprint ? 1 : 0;
   GP.ax = damp(GP.ax, a, a > GP.ax ? PATH.inX : PATH.outX, dt); GP.ay = damp(GP.ay, a, a > GP.ay ? PATH.inY : PATH.outY, dt);
   if (Math.abs(a - GP.ax) < 0.002) GP.ax = a; if (Math.abs(a - GP.ay) < 0.002) GP.ay = a;   // at rest exactly on the sights
   GP.s1 = damp(GP.s1, run, run ? 20 : 40, dt); GP.s = damp(GP.s, GP.s1, run ? 20 : 24, dt);
   GP.ph += Math.max(0, p.bob - GP.bob) * (run ? PATH.run : PATH.walk); GP.bob = p.bob;
-  if (run && !GP.was && GP.s < 0.3) { GP.ph = 0.34 * 2 * Math.PI; GP.off = 1; } GP.was = !!run;   // setting off: the first dip comes 0.35 s later
+  if (run && !GP.was && GP.s < 0.3) { GP.ph = 0.34 * 2 * Math.PI; GP.off = 1; GP.t = 0; } GP.was = !!run;   // setting off: the first dip comes 0.35 s later
   GP.off = damp(GP.off, 0, 1 / PATH.settle, dt);
+  if (run) GP.t += dt; const L = GP.late = THREE.MathUtils.smoothstep(GP.t, PATH.from, PATH.to), M = 1 - L;
   const on = p.onGround && !p.slide ? 1 : 0, y = loopAt(GP.ph, 1), x = loopAt(GP.ph, 0);
-  GP.u = damp(GP.u, on * (x - 0.07 * GP.off), 60, dt); GP.v = damp(GP.v, on * (y * (1 + 1.6 * GP.off) + 0.07 * GP.off), 60, dt);
-  GP.nod = damp(GP.nod, on * (x * 75 - 7 * GP.off), 60, dt);   // steeper when it's out to the right, flat when it's low (degrees)
+  GP.u = damp(GP.u, on * x * (1 - 0.5 * M) - PATH.left * M, 60, dt); GP.v = damp(GP.v, on * (y * PATH.dip * (1 + 0.5 * GP.off) + 0.03 * GP.off) + PATH.low * M, 60, dt);
+  GP.nod = damp(GP.nod, on * x * 75 * (1 - 0.5 * M) + PATH.flat * M, 60, dt);   // steeper when it's out to the right, flat when it's low (degrees)
   return GP;
 }
 // Where the gun has to be held so that its muzzle is at (u, v) of the screen, turned by e.
