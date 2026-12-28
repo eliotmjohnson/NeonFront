@@ -305,8 +305,12 @@ function applyReloadPose(p, P, dt) {
     ra.dv.y -= 3.2 * dt; G.drop.position.addScaledVector(ra.dv, dt); G.drop.rotation.x += ra.dw * dt;
     if (G.drop.position.y < -0.6) G.drop.visible = false;
   }
-  poseForearms([[VM.lh, VM.larm, VM.lElbow], [VM.rh, VM.rarm, VM.rElbow]]);
+  // Reloading, the gun tilts but the left elbow stays low at your side (Eliot, 2026-12-28); fixed to the gun it was swung up with it.
+  G.low = damp(G.low || 0, p.ra ? 1 : 0, 11, dt); _le.copy(G.elbow || VM.lElbow);
+  if (G.low > 0.001) { VM.root.updateMatrixWorld(true); _le.lerp(VM.root.worldToLocal(_lw.copy(G.armLow || ARM_LOW)), G.low); }
+  poseForearms([[VM.lh, VM.larm, _le], [VM.rh, VM.rarm, VM.rElbow]]);
 }
+const ARM_LOW = V3(-0.25, -0.44, -0.17), _le = V3(), _lw = V3();   // seen from your eyes
 // Forearms: stretch from the wrist back to a fixed elbow point off screen.
 const TWIN_ELBOW = [V3(0.3, -0.4, 0.16), V3(-0.3, -0.4, 0.16)], heatOf = p => Combatant.prototype.heatA.call(p);
 function poseForearms(arms) {

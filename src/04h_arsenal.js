@@ -315,7 +315,7 @@ const GUN_BUILD = {
     b.box(M.metal, [-6.6, 0, -1.9], [1.3, 2.8, 0.8], { bevel: 0.15 }).box(M.metal, [20.6, 0, -1], [1.6, 0.6, 2], { bevel: 0.15 }).box(ac, [19.76, 0, -0.25], [0.06, 0.36, 0.36], flat);
     const mag = K.G().tube(M.metal, [-2.6, 0, 0], [[0, 0], [0, 1.5], [0.5, 1.9], [5.6, 1.9], [6.1, 1.5], [6.1, 0]], 'f', 20).tube(glow, [-1.6, 0, 0], [[0, 1.93], [3.2, 1.93]], 'f', 20);
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; mag.box(M.metal, [0, Math.cos(a) * 1.95, Math.sin(a) * 1.95], [4.6, 0.6, 0.6], { bevel: 0.15 }); }
-    return { b, mag, magAt: [10, 0, -10.2], tilt: 0, front: true, trig: [-0.6, -9.2], muzzle: [25, -4.9], rest: [-0.004, -0.092, -0.155, 24, 0, -25], grab: [-0.012, -0.13, -0.1], rh: [0.004, -0.103, 0.045], adsZ: -0.38, hip: [0, 0.008, -0.05], glow };
+    return { b, mag, magAt: [6.8, 0, -10.2], tilt: 0, front: true, trig: [-0.6, -9.2], muzzle: [25, -4.9], rest: [-0.004, -0.1, -0.122, 24, 0, -25], grab: [-0.012, -0.13, -0.068], armLow: V3(-0.44, -0.38, -0.06), rh: [0.004, -0.103, 0.045], adsZ: -0.38, hip: [0, 0.008, -0.05], glow };
   },
 };
 // Sights, all on the aim line. Holo: an open box with a red dot; reflex: the same idea in a round housing; iron: posts.
@@ -345,7 +345,7 @@ function gunVM(id) {
   const at = ([f, r, u]) => V3(r / 100, u / 100, -f / 100), part = (b, p) => { const o = b.into(new THREE.Group()); if (p) o.position.copy(at(p)); return o; };
   if (!g) {
     VM.kit.focus = null; const D = GUN_BUILD[id](VM.kit, GUN_MAT, VM.kit.neon(WEAPONS[id].tracer));
-    g = VM.guns[id] = { group: part(D.b), muzzle: V3(0, D.muzzle[1] / 100, -D.muzzle[0] / 100), rest: D.rest, grab: D.grab, rh: D.rh, adsZ: D.adsZ, adsAt: D.adsAt, hip: D.hip, glow: D.glow, pulse: D.pulse, well: D.well, front: D.front, trig: D.trig || VM.kit.trig };   // trig: middle of the trigger [forward, up] in cm (set by the shared `grip`)
+    g = VM.guns[id] = { group: part(D.b), muzzle: V3(0, D.muzzle[1] / 100, -D.muzzle[0] / 100), rest: D.rest, grab: D.grab, armLow: D.armLow, rh: D.rh, adsZ: D.adsZ, adsAt: D.adsAt, hip: D.hip, glow: D.glow, pulse: D.pulse, well: D.well, front: D.front, trig: D.trig || VM.kit.trig };   // trig: middle of the trigger [forward, up] in cm (set by the shared `grip`)
     for (const k of ['mag', 'charge', 'fore', 'lid', 'spin', 'slide', 'bolt', 'core', 'gauge']) if (D[k]) { g[k] = part(D[k], D[k + 'At']); g.group.add(g[k]); }
     g.focus = D.dual ? null : V3(0, 0, -(VM.kit.focus ?? D.muzzle[0]) / 100);   // what your eye is on while aiming
     if (D.fins) g.fins = D.fins.map((F, i) => { const [f, r, u] = D.finAt, o = part(F, [f, i ? -r : r, u]); g.group.add(o); return o; });
@@ -357,7 +357,9 @@ function gunVM(id) {
     }
   if (g.glow) g.glowBase = g.glow.color.clone();
   g.rest = g.rest || REST_L; g.grab = g.grab || GRAB_L; g.rh = g.rh || REST_R; g.handle = g.handle || HANDLE_L;
-  g.rest0 = g.rest; g.rh0 = g.rh; g.grab0 = g.grab; g.handle0 = g.handle; g.grabRot = [-10, 0, -20]; holdGun(g, id);
+  g.rest0 = g.rest; g.rh0 = g.rh; g.grab0 = g.grab; g.handle0 = g.handle; g.grabRot = [-10, 0, -20];
+  g.elbow = VM.lElbow.clone(); g.elbow.z = Math.max(g.elbow.z, g.rest[2] + 0.31);   // on short guns the hand is nearer to you and the elbow goes back with it: the same arm on every gun (Eliot, 2026-12-28)
+  holdGun(g, id);
   if (g.pair) { g.group.visible = false; VM.root.add(g.group); g.ready = true; return g; }
   if (g.mag) { g.magRest = { p: g.mag.position.clone(), r: g.mag.rotation.x }; g.drop = g.mag.clone(); g.drop.visible = false; VM.root.add(g.drop); }
   for (const k of ['charge', 'fore', 'slide', 'bolt']) if (g[k]) g[k + 'Z'] = g[k].position.z;

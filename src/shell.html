@@ -211,6 +211,7 @@ body.intro #hud,body.intro #overlay{display:none}
 #board th:not(:first-child),#board td:not(:first-child){text-align:right;width:52px}
 #board tr.me td{color:#fff;font-weight:700;background:#ffffff14}
 #result{position:fixed;left:0;right:0;top:4vh;text-align:center;pointer-events:none;z-index:30;text-shadow:0 1px 4px #000}
+body:has(#loadout:not(.hidden),#pause:not(.hidden)) #result{display:none}
 #result h1{margin:0;font-size:60px;line-height:1}
 #result p{margin:6px 0 0;color:#ece9e1;font-size:18px}
 #endbar{top:auto;z-index:31}

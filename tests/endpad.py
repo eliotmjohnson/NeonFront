@@ -12,7 +12,7 @@ HOOK = r'''
   window.__go = () => {
     end(false); set(1, true); run(5); set(1, false); must(game.over, 'crouch pressed as the match ends does not start the next one'); run(45);
     must(at() === 'again', 'starts on Play again (' + at() + ')'); tap(15); must(at() === 'eload', 'right: Loadout (' + at() + ')'); tap(15); must(at() === 'emenu', 'right: Main menu (' + at() + ')'); tap(15); must(at() === 'again', 'right again: round to Play again (' + at() + ')'); tap(14); tap(14); must(at() === 'eload', 'left goes round the other way (' + at() + ')');
-    tap(1); must(game.state === 'loadout', 'A opens the loadout (' + game.state + ')'); tap(0); run(3); must(game.state === 'play' && game.over && at() === 'eload', 'B comes back to the same button (' + game.state + ', ' + at() + ')');
+    tap(1); must(game.state === 'loadout', 'A opens the loadout (' + game.state + ')'); must(getComputedStyle($('result')).display === 'none', 'the match result is hidden behind the loadout'); tap(0); run(3); must(game.state === 'play' && game.over && at() === 'eload', 'B comes back to the same button (' + game.state + ', ' + at() + ')');
     AX[0] = 1; run(3); AX[0] = 0; run(2); must(at() === 'emenu', 'the stick works too (' + at() + ')'); tap(1); must(game.state === 'menu', 'A on Main menu leaves (' + game.state + ')');
     end(false); run(45); tap(1); must(game.state === 'play' && !game.over && !input.down.size && !document.querySelector('#endbar .padfocus'), 'A on Play again starts a match, nothing stuck');
     end(true); run(45); const who = specTarget(); tap(15); must(at() === 'eload' && specTarget() === who, 'after Spectate: moves the highlight, not the camera'); tap(3); must(game.state === 'menu', 'X still goes to the menu');

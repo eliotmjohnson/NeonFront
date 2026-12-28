@@ -31,10 +31,16 @@ async def main():
             while todo:
                 i = todo.pop(0); ks = await pg.evaluate('i => window.__holds(i)', i); done = None
                 for k in ks:
+                    if ((i, k) in KEEP or ONLY and k not in ONLY) and k in have.get(i, {}):
+                        fresh.setdefault(i, {})[k] = have[i][k]; done = done or have[i][k]; print(f'{i:9} {k}  kept as it is', flush=True); continue
                     r = await pg.evaluate('a => window.__gripSolve(...a)', [i, k, done]); fresh.setdefault(i, {})[k] = r['grip']; done = done or r['grip']
                     print(f"{i:9} {k}  deepest finger {r['before']['fingers']:5} -> {r['now']['fingers']:4} mm  palm {r['before']['palm']:5} -> {r['now']['palm']:4} mm  {r['now']['who']}  cost {r['cost']}  wrist {r['bend']}", flush=True)
         await asyncio.gather(*[work(pg) for pg in pages]); r = await pages[0].evaluate('window.__shellSolve()'); have['shell'] = r['grip']; print('shell', r['now']); await b.close()
     srv.terminate(); have.update(fresh); order = [i for i, _ in guns if i in have] + ['shell']
     open(FILE, 'w').write(head + 'const GRIPS = {\n' + ',\n'.join(f'  "{i}": ' + json.dumps(have[i], separators=(', ', ': ')) for i in order) + '\n};\n')
+
+# Approved by eye: never worked out again. The Ember's left hand is the model for every gun's thumb (Eliot, 2026-12-28).
+KEEP = {('ember', 'l')}
+ONLY = next((a[7:] for a in sys.argv if a.startswith('--only=')), '')   # --only=l: work out just the left hand, keep the rest
 
 asyncio.run(main())
