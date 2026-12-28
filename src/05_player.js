@@ -43,10 +43,11 @@ const steadyHeld = D => D.has('PadSteady') || D.has('ShiftLeft') || D.has('Shift
 const GSP = { x: [0, 0, 0, 0, 0, 0], v: [0, 0, 0, 0, 0, 0], shot: -9, air: true, vy: 0, who: null };
 function gunSpring(p, at, dt) {
   const { x, v } = GSP, loose = 1 - 0.8 * p.ads, w = p.weapon, k = w.move < 0.96 ? 150 : 210, c = 2 * 0.5 * Math.sqrt(k), sn = Math.sin(p.yaw), cs = Math.cos(p.yaw), vx = p.vel.x * cs - p.vel.z * sn, vz = -p.vel.x * sn - p.vel.z * cs;
-  if (GSP.who !== p) { GSP.who = p; x.fill(0); v.fill(0); GSP.shot = p.flashT ?? -9; }
+  if (GSP.who !== p) { GSP.who = p; GSP.s1 = GSP.s2 = 0; x.fill(0); v.fill(0); GSP.shot = p.flashT ?? -9; }
   if ((p.flashT ?? -9) > GSP.shot) { const q = Math.min(2.2, w.punch) * loose; v[2] += 0.34 * q; v[3] += 0.75 * q; v[4] += rand(-0.35, 0.35) * q; v[5] += rand(-0.7, 0.7) * q; v[1] += 0.06 * q; } GSP.shot = p.flashT ?? -9;
   if (p.onGround && GSP.air) { const h = clamp(-GSP.vy / 8, 0, 1.2) * (1 - 0.6 * p.ads); v[1] -= 0.42 * h; v[3] -= 0.7 * h; } GSP.air = !p.onGround; GSP.vy = p.vel.y;
-  const want = [-vx * 0.0012 * loose, p.onGround ? 0 : clamp(-p.vel.y * 0.0022, -0.012, 0.016) * loose, vz * 0.0011 * loose, p.onGround ? 0 : clamp(p.vel.y * 0.006, -0.05, 0.04) * loose, 0, -vx * 0.0095 * loose], n = Math.max(1, Math.ceil(dt / 0.008)), h = Math.min(dt, 0.1) / n;
+  GSP.s1 = damp(GSP.s1 || 0, vx, 9, dt); GSP.s2 = damp(GSP.s2 || 0, GSP.s1, 9, dt); const sx = GSP.s2;   // sideways: eased in and out, so the gun drifts and never swings past
+  const want = [-sx * 0.0008 * loose, p.onGround ? 0 : clamp(-p.vel.y * 0.0022, -0.012, 0.016) * loose, vz * 0.0011 * loose, p.onGround ? 0 : clamp(p.vel.y * 0.006, -0.05, 0.04) * loose, 0, -sx * 0.0045 * loose], n = Math.max(1, Math.ceil(dt / 0.008)), h = Math.min(dt, 0.1) / n;
   for (let s = 0; s < n; s++) for (let i = 0; i < 6; i++) { v[i] += ((want[i] - x[i]) * k - v[i] * c) * h; x[i] += v[i] * h; }
   at.x += x[0]; at.y += x[1]; at.z += x[2];
 }
@@ -57,7 +58,7 @@ function gunSpring(p, at, dt) {
 //    0.53 s, with one sharp dip and one small one (dip: 60% of what was measured, the full one was too much for Eliot). As the sprint goes on
 //    the gun shifts (GP.late, `from` -> `to` seconds): first low, flat and to the left with a small swing, then higher, muzzle up, further right.
 //  - Walking: a small figure of eight every 0.57 s. Neither goes with the footsteps' own beat (p.bob); GP.ph is the gun's.
-const PATH = { inX: 24, inY: 48, outX: 45, outY: 15, cant: 24, at: [0.37, 0.65], turn: [12, 58, 30], wind: 0.05, run: 0.835, walk: 1.22, settle: 0.4, dip: 0.6, from: 0.4, to: 1.4, flat: -17, low: 0.09, left: 0.03 };
+const PATH = { inX: 24, inY: 48, outX: 45, outY: 15, cant: 24, at: [0.37, 0.65], turn: [12, 58, 30], wind: 0.05, run: 0.835, walk: 1.22, settle: 0.4, dip: 0.6, from: 0.4, to: 1.4, flat: -17, low: 0.09, left: 0.03, mid: -0.08, sway: 0.9, bob: 0.5, tip: 25 };
 //  - Crawling (Eliot, 2026-12-28; not in the videos): the gun lies on its side and is dragged along, one elbow at a time (cx, cy: across and down).
 //    It comes up as soon as you aim, fire, reload, throw or lie still.
 const CRAWL = { at: [0.35, 0.76], turn: [2, 46, 48], in: 9, out: 22, rest: 7 };
@@ -66,9 +67,9 @@ function loopAt(ph, i) {   // smooth all the way round
   const u = (ph / (2 * Math.PI) % 1 + 1) % 1 * 8, k = Math.floor(u), t = u - k, [a, b, c, d] = [7, 0, 1, 2].map(q => LOOP[(k + q) % 8][i]);
   return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 }
-const GP = { who: null, ax: 0, ay: 0, s1: 0, s: 0, u: 0, v: 0, nod: 0, ph: 0, bob: 0, off: 0, was: false, t: 9, late: 1, c1: 0, c: 0, cx: 0, cy: 0, cz: 0, cr: 0 }, _pv = V3(), _pe = new THREE.Euler();
+const GP = { who: null, ax: 0, ay: 0, s1: 0, s: 0, u: 0, v: 0, nod: 0, ph: 0, bob: 0, off: 0, was: false, mx: 0, my: 0, t: 9, late: 1, c1: 0, c: 0, cx: 0, cy: 0, cz: 0, cr: 0 }, _pv = V3(), _pe = new THREE.Euler(), _pf = new THREE.Euler();
 function gunPath(p, dt) {
-  if (GP.who !== p) { GP.who = p; GP.ax = GP.ay = p.ads; GP.s1 = GP.s = p.sprint ? 1 : 0; GP.u = GP.v = GP.nod = GP.off = 0; GP.t = 9; GP.c1 = GP.c = 0; GP.bob = p.bob; GP.was = p.sprint; }
+  if (GP.who !== p) { GP.who = p; GP.ax = GP.ay = p.ads; GP.s1 = GP.s = p.sprint ? 1 : 0; GP.mx = GP.my = GP.u = GP.v = GP.nod = GP.off = 0; GP.t = 9; GP.c1 = GP.c = 0; GP.bob = p.bob; GP.was = p.sprint; }
   const a = p.ads, run = p.sprint ? 1 : 0;
   GP.ax = damp(GP.ax, a, a > GP.ax ? PATH.inX : PATH.outX, dt); GP.ay = damp(GP.ay, a, a > GP.ay ? PATH.inY : PATH.outY, dt);
   if (Math.abs(a - GP.ax) < 0.002) GP.ax = a; if (Math.abs(a - GP.ay) < 0.002) GP.ay = a;   // at rest exactly on the sights
@@ -79,7 +80,7 @@ function gunPath(p, dt) {
   if (run) GP.t += dt; const L = GP.late = THREE.MathUtils.smoothstep(GP.t, PATH.from, PATH.to), M = 1 - L;
   const on = p.onGround && !p.slide ? 1 : 0, y = loopAt(GP.ph, 1), x = loopAt(GP.ph, 0);
   GP.u = damp(GP.u, on * x * (1 - 0.5 * M) - PATH.left * M, 60, dt); GP.v = damp(GP.v, on * (y * PATH.dip * (1 + 0.5 * GP.off) + 0.03 * GP.off) + PATH.low * M, 60, dt);
-  GP.nod = damp(GP.nod, on * x * 75 * (1 - 0.5 * M) + PATH.flat * M, 60, dt);   // steeper when it's out to the right, flat when it's low (degrees)
+  GP.nod = damp(GP.nod, on * x * lerp(37, PATH.tip, L) + PATH.flat * M, 60, dt); GP.mx = damp(GP.mx, on * x * PATH.sway, 60, dt); GP.my = damp(GP.my, on * y * PATH.bob, 60, dt);   // steeper when it's out to the right, flat when it's low (degrees)
   // Crawling: a quick reach (gun forward and up), then a slow pull that drags it back and presses it down, the off elbow a smaller one.
   const busy = a > 0.01 || p.reloading || p.gn || p.swap > 0 || p.melee > 0 || p.throwA > 0 || gameTime - p.lastFire < 0.7;
   const cr = p.prone && p.onGround && !busy && Math.hypot(p.vel.x, p.vel.z) > 0.35 ? 1 : 0, k = cr ? CRAWL.in : busy ? CRAWL.out * 1.6 : CRAWL.rest;
@@ -89,6 +90,14 @@ function gunPath(p, dt) {
   return GP;
 }
 // Where the gun has to be held so that its muzzle is at (u, v) of the screen, turned by e.
+// Later in a sprint the loop belongs to the middle of the gun (`mid`, about where the sight sits), as in the video: moved by its muzzle, the body near your
+// eyes swung twice as far, and was lowest where it should be highest. Root position for rotation `e`; `e0` is the gun at rest in the middle of the loop.
+const _pm = V3(), _pn = V3();
+function swungAt(G, u, v, e0, dx, dy, e, z, out) {
+  heldAt(G, u, v, e0, z, _pn); _pm.set(0, 0, PATH.mid).add(G.group.position); _pn.add(out.copy(_pm).applyEuler(e0));
+  const H = Math.tan(vmCamera.fov * Math.PI / 360) * -_pn.z; _pn.x += 2 * dx * H * vmCamera.aspect; _pn.y -= 2 * dy * H;
+  return out.copy(_pn).sub(_pm.applyEuler(e));
+}
 function heldAt(G, u, v, e, z, out) {
   out.copy(G.muzzle).add(G.group.position).applyEuler(e); const H = Math.tan(vmCamera.fov * Math.PI / 360) * -(z + out.z);
   return out.set((2 * u - 1) * H * vmCamera.aspect - out.x, (1 - 2 * v) * H - out.y, z);
@@ -375,12 +384,14 @@ class Player extends Combatant {
     const G = VM.gun, Q = gunPath(this, dt), am = (Q.ax + Q.ay) / 2, run = G.pair ? 0 : Q.s, old = G.pair ? this.sprintA : 0;   // a gun in each hand keeps its own way of running (poseTwins)
     const hip = V3().copy(HIP), aim = G.adsAt ? V3(...G.adsAt) : V3().copy(ADS); if (G.hip) hip.add(_pv.set(...G.hip)); if (G.adsZ) aim.z += G.adsZ - ADS.z;
     const p = V3(lerp(hip.x, aim.x, Q.ax), lerp(hip.y, aim.y, Q.ay), lerp(hip.z, aim.z, am));
-    const wk = bobAmt * (1 - run) * (1 - Q.c), dip = Math.sin(Q.ph - 0.4);   // walking: held a little lower and further out, lowest just after each side
+    const wk = bobAmt * (1 - run) * (1 - Q.c) * (1 - 0.45 * Math.min(1, Math.abs(GSP.s2 || 0) / 5.2)), dip = Math.sin(Q.ph - 0.4);   // walking: held a little lower and further out, lowest just after each side
     p.x += (Math.sin(Q.ph) * 0.027 + 0.012) * wk;
     p.y -= (dip * dip * 0.014 + 0.01) * wk;
     if (run > 0.001) {
       _pe.set(D2R(PATH.turn[0] + Q.nod), D2R(PATH.turn[1]), D2R(PATH.turn[2]), 'YXZ');
-      p.lerp(heldAt(G, PATH.at[0] + Q.u, PATH.at[1] + Q.v, _pe, hip.z + 0.02, _pv), run);
+      const at = heldAt(G, PATH.at[0] + Q.u, PATH.at[1] + Q.v, _pe, hip.z + 0.02, _pv), M = 1 - Q.late;
+      if (Q.late > 0) { _pf.set(D2R(PATH.turn[0] + PATH.flat * M), _pe.y, _pe.z, 'YXZ'); at.lerp(swungAt(G, PATH.at[0] - PATH.left * M, PATH.at[1] + PATH.low * M, _pf, Q.mx, Q.my, _pe, hip.z + 0.02, V3()), Q.late); }
+      p.lerp(at, run);
     }
     const cr = Q.c * (1 - this.ads) * (1 - run), lie = G.pair ? 0 : cr;
     if (lie > 0.001) {

@@ -62,8 +62,10 @@ function cameraRig(p, dt) {
   let y = -dip * q(0) / 100, x = out * q(1) / 100, pitch = -dip * D2R(q(2)), roll = -out * D2R(q(3)), yaw = out * D2R(q(4));
   // Strafe lean.
   const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw), side = (p.vel.x * rx + p.vel.z * rz) / 5.2;
-  c.lean = damp(c.lean, grounded || p.slide ? clamp(side, -1.2, 1.2) : 0, 7, dt);
-  roll -= c.lean * D2R(1.3) * (1 - p.ads * 0.6);
+  // Eased twice (no jerk at the start or when you change sides) and slight; the step shake is softer going sideways too (Eliot, 2026-12-27).
+  c.lean1 = damp(c.lean1 || 0, grounded || p.slide ? clamp(side, -1.2, 1.2) : 0, 9, dt); c.lean = damp(c.lean, c.lean1, 9, dt); c.leanK = damp(c.leanK || 0, p.slide ? 1.3 : 0.6, 8, dt);
+  const soft = 1 - 0.45 * Math.min(1, Math.abs(c.lean)); if (!p.slide) { x *= soft; y *= soft; pitch *= soft; roll *= soft; yaw *= soft; }
+  roll -= c.lean * D2R(c.leanK) * (1 - p.ads * 0.6);
   // Breathing when standing still.
   const still = 1 - clamp(sp / 1.5, 0, 1);
   y += Math.sin(T * 1.6 + c.idle) * 0.0025 * still; pitch += Math.sin(T * 0.8 + c.idle) * D2R(0.12) * still * (1 - p.ads * 0.7);
