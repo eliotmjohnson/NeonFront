@@ -215,6 +215,9 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   them off centre: thin barrel, heavy body. The stats box is compact and centred; the description under the gun's name is narrow, at the left (both his wish).
 - **Loadout screen**: `GUN_SHOW` swaps the map's baked light for neutral studio light there; without it every gun looked purple.
 - `gunSpring` (`05_player.js`) gives the first-person gun weight; anything that drives the view model (Spectate's `SV`) must have `yaw` and `vel`, or the gun vanishes.
+- **How the gun moves on screen** (`gunPath`, `PATH`, `heldAt` in `05_player.js`, 2026-12-28; not tried by Eliot yet): measured frame by frame from a 60 fps video he sent (muzzle position in shares of the screen). Sights up: rises first, then slides in from
+  the right, leaning until it's there; down: right first, then drops. Sprint: swings out, then lies across the screen (muzzle at 38%, 69-89% down), a deep dip on one foot, a shallow one on the other. Each gun keeps its own aiming time (`p.ads`, which spread and
+  scope still use) and its own zoom, and the zoom moves with the gun. `heldAt` places any gun by its muzzle, so new guns need nothing. The Gemini keeps its own sprint pose (`poseTwins`).
 - **Surfaces**: `worn()` lays photo scans (`SCAN`: painted steel on walls and crates, hangar concrete on floors) over the drawn panels by world position, so they never
   repeat with the panels. The scans hold brightness, rust and roughness only; the colour is still the map's paint (`PALETTE`).
 - **Map models** (`02m_models.js`): walls, towers, crates built from parts; ~70% of low cover is a stack of 8 scanned military cases (`caseStack`), some walls have a scanned

@@ -50,6 +50,27 @@ function gunSpring(p, at, dt) {
   for (let s = 0; s < n; s++) for (let i = 0; i < 6; i++) { v[i] += ((want[i] - x[i]) * k - v[i] * c) * h; x[i] += v[i] * h; }
   at.x += x[0]; at.y += x[1]; at.z += x[2];
 }
+// The path of the gun on the screen, measured frame by frame from a video Eliot chose (60 fps; where the muzzle is, in shares of the screen):
+//  - Sights up: the gun rises first and slides in from the right after it, with a soft tail; sights down: it goes right first, then drops.
+//    ax and ay are how far the sights are up, across and in height, each following p.ads (and so each gun's own aiming time) at its own pace.
+//  - Sprint: a short move out to the right, then the gun swings across the screen, muzzle at (at), with a deep dip on one foot and a shallow one on the other.
+const PATH = { inX: 24, inY: 48, outX: 45, outY: 15, cant: 24, at: [0.38, 0.69], turn: [2, 58, 30], deep: 0.2, shallow: 0.08, side: 0.045, wind: 0.13 };
+const GP = { who: null, ax: 0, ay: 0, s1: 0, s: 0, dip: 0, side: 0 }, _pv = V3(), _pe = new THREE.Euler();
+function gunPath(p, dt) {
+  if (GP.who !== p) { GP.who = p; GP.ax = GP.ay = p.ads; GP.s1 = GP.s = p.sprint ? 1 : 0; GP.dip = GP.side = 0; }
+  const a = p.ads, run = p.sprint ? 1 : 0;
+  GP.ax = damp(GP.ax, a, a > GP.ax ? PATH.inX : PATH.outX, dt); GP.ay = damp(GP.ay, a, a > GP.ay ? PATH.inY : PATH.outY, dt);
+  if (Math.abs(a - GP.ax) < 0.002) GP.ax = a; if (Math.abs(a - GP.ay) < 0.002) GP.ay = a;   // at rest exactly on the sights
+  GP.s1 = damp(GP.s1, run, run ? 16 : 40, dt); GP.s = damp(GP.s, GP.s1, run ? 16 : 24, dt);
+  const f = Math.sin(p.bob / 2), on = p.onGround && !p.slide ? GP.s : 0;   // lowest as a foot lands (every second one), as in the video
+  GP.dip = damp(GP.dip, Math.pow(Math.abs(f), 1.6) * (f > 0 ? PATH.deep : PATH.shallow) * on, 30, dt); GP.side = damp(GP.side, f * PATH.side * on, 30, dt);
+  return GP;
+}
+// Where the gun has to be held so that its muzzle is at (u, v) of the screen, turned by e.
+function heldAt(G, u, v, e, z, out) {
+  out.copy(G.muzzle).add(G.group.position).applyEuler(e); const H = Math.tan(vmCamera.fov * Math.PI / 360) * -(z + out.z);
+  return out.set((2 * u - 1) * H * vmCamera.aspect - out.x, (1 - 2 * v) * H - out.y, z);
+}
 class Player extends Combatant {
   constructor() {
     super(TEAM.V, 'YOU');
@@ -327,24 +348,31 @@ class Player extends Combatant {
     if (pos !== this.bobPos && grounded && sp > 1.5) play2D('step', this.sprint ? 0.42 : this.crouch || this.prone ? 0.14 : 0.27, rand(0.93, 1.07));   // your own steps: felt, well under an enemy's
     this.bobPos = pos;
     const bobAmt = (grounded ? clamp(sp / 5.2, 0, 1.6) : 0) * (1 - this.ads * 0.85);
-    const RA = reloadPose(this, T), nonAds = 1 - this.ads * 0.75;
+    const RA = reloadPose(this, T), nonAds = 1 - this.ads * 0.85;
     const mel = Math.sin(this.melee * Math.PI), thr = Math.sin(this.throwA * Math.PI);
-    const G = VM.gun, p = V3().lerpVectors(HIP, ADS, this.ads);
-    if (G.adsAt) p.set(...G.adsAt).lerp(HIP, 1 - this.ads); if (G.adsZ) p.z += (G.adsZ - ADS.z) * this.ads; if (G.hip) { const k = 1 - this.ads; p.x += G.hip[0] * k; p.y += G.hip[1] * k; p.z += G.hip[2] * k; }
-    p.x += Math.sin(this.bob) * 0.009 * bobAmt - this.sway.x * 0.006 * nonAds - 0.04 * this.sprintA - 0.08 * mel;
-    p.y += -Math.abs(Math.cos(this.bob)) * 0.007 * bobAmt + this.kick * 0.004 * (1 - this.ads) + this.sway.y * 0.006 * nonAds
-      - 0.03 * this.sprintA - 0.14 * this.swap - 0.18 * thr - 0.2 * this.holdA - (this.slide ? 0.02 : 0);
-    p.z += this.kick * 0.025 - 0.12 * mel + 0.02 * this.sprintA;
+    const G = VM.gun, Q = gunPath(this, dt), am = (Q.ax + Q.ay) / 2, run = G.pair ? 0 : Q.s, old = G.pair ? this.sprintA : 0;   // a gun in each hand keeps its own way of running (poseTwins)
+    const hip = V3().copy(HIP), aim = G.adsAt ? V3(...G.adsAt) : V3().copy(ADS); if (G.hip) hip.add(_pv.set(...G.hip)); if (G.adsZ) aim.z += G.adsZ - ADS.z;
+    const p = V3(lerp(hip.x, aim.x, Q.ax), lerp(hip.y, aim.y, Q.ay), lerp(hip.z, aim.z, am));
+    p.x += Math.sin(this.bob) * 0.011 * bobAmt * (1 - run);
+    p.y -= Math.abs(Math.cos(this.bob)) * 0.012 * bobAmt * (1 - run);
+    if (run > 0.001) {
+      _pe.set(D2R(PATH.turn[0]), D2R(PATH.turn[1]), D2R(PATH.turn[2]), 'YXZ');
+      p.lerp(heldAt(G, PATH.at[0] + Q.side, PATH.at[1] + Q.dip, _pe, hip.z + 0.02, _pv), run);
+    }
+    p.x += PATH.wind * Math.abs(Q.s1 - Q.s) * (G.pair ? 0 : 1) - this.sway.x * 0.0085 * nonAds - 0.04 * old - 0.08 * mel;
+    p.y += this.kick * 0.004 * (1 - this.ads) + this.sway.y * 0.0085 * nonAds
+      - 0.03 * old - 0.14 * this.swap - 0.18 * thr - 0.2 * this.holdA - (this.slide ? 0.02 : 0);
+    p.z += this.kick * 0.025 - 0.12 * mel + 0.02 * old;
     // Aiming down sights: keep the reload subtle so the sights stay roughly on target.
     if (this.ads > 0) { const k = 1 - 0.75 * this.ads; RA.g = RA.g.map((v, i) => v * (i === 5 ? k * 0.8 : k)); }
     p.x += RA.g[0]; p.y += RA.g[1]; p.z += RA.g[2];
     gunSpring(this, p, dt);
     VM.root.position.copy(p);
-    const both = G.pair ? 1 - 0.85 * this.sprintA : 1;   // a gun in each hand: they turn inwards by themselves (poseTwins)
+    const both = 1 - 0.85 * this.sprintA, cant = PATH.cant * (Q.ay - Q.ax);   // on the way up and down the gun leans, straight only once it's there
     VM.root.rotation.set(
-      THREE.MathUtils.degToRad(this.kick * 1.6 - 12 * this.sprintA - 25 * this.swap - 20 * thr - 28 * this.holdA + RA.g[3]),
-      THREE.MathUtils.degToRad(28 * this.sprintA * both - this.sway.x * 1.5 * nonAds + 30 * mel + RA.g[4]),
-      THREE.MathUtils.degToRad(18 * this.sprintA * both + (this.slide ? 12 : 0) - 40 * mel + RA.g[5]), 'YXZ');
+      THREE.MathUtils.degToRad(this.kick * 1.6 - 12 * old + PATH.turn[0] * run - 25 * this.swap - 20 * thr - 28 * this.holdA + RA.g[3]),
+      THREE.MathUtils.degToRad(28 * old * both + PATH.turn[1] * run - this.sway.x * 2.2 * nonAds + 30 * mel + RA.g[4]),
+      THREE.MathUtils.degToRad(18 * old * both + PATH.turn[2] * run + cant + (this.slide ? 12 : 0) - 40 * mel + RA.g[5]), 'YXZ');
     VM.root.rotation.x += GSP.x[3]; VM.root.rotation.y += GSP.x[4]; VM.root.rotation.z += GSP.x[5];
     applyReloadPose(this, RA, dt);
     // Held frag: rises into view on the left; pin pops off when pulled, band flashes faster as the fuse runs down.
@@ -385,7 +413,7 @@ class Player extends Combatant {
     this.swayA = damp(this.swayA || 0, scopeOn(this) ? (this.steady ? 0.05 : this.winded ? 1.7 : 1) * (this.prone ? 0.4 : this.crouch ? 0.7 : 1) : 0, 5, dt);
     const sw = D2R(0.32) * this.swayA, swP = sw * (Math.sin(T * 1.5) + 0.4 * Math.sin(T * 3.7 + 1)), swY = sw * (Math.sin(T * 0.93 + 2) + 0.35 * Math.sin(T * 2.6));
     camera.rotation.set(this.pitch + C.pitch + swP, this.yaw + C.yaw + swY, this.roll + C.roll);
-    const fov = settings.fov || baseHFov, hf = lerp(fov + 8 * this.sprintA, fov * this.weapon.adsFov / 90, this.ads);
+    const fov = settings.fov || baseHFov, hf = lerp(fov + 8 * this.sprintA, fov * this.weapon.adsFov / 90, this.weapon.scope === 'full' || GP.who !== this ? this.ads : (GP.ax + GP.ay) / 2);   // the zoom moves with the gun
     const f = vfov(hf);
     if (Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
   }
