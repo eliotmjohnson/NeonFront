@@ -219,7 +219,8 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   the right, leaning until it's there; down: right first, then drops. Sprint and walk come from his second, better video: the gun runs round a measured loop (`LOOP`, 0.53 s: one sharp dip, one small one, 12% of the screen from side to side), the first dip after setting off far deeper;
   walking is a small figure of eight every 0.57 s. The gun has its own beat (`GP.ph`), not the footsteps' (tied to the feet it was "much too slow" for Eliot). Each gun keeps its own aiming time (`p.ads`, which spread and
   scope still use) and its own zoom, and the zoom moves with the gun. `heldAt` places any gun by its muzzle, so new guns need nothing. The Gemini keeps its own sprint pose (`poseTwins`).
-  The view is as steady as in the videos too, walking and running (`cameraRig`: 0.2 degrees of roll; it was 2.6 at a sprint); landings, hits and explosions shake it as before.
+  **Camera shake goes with the gun** (Eliot, 2026-12-28; `SHAKE` in `05c_camera.js`, one row per stance): in the videos the view is almost still, but he wanted some shake for walking, crouching, sprinting and crawling that complements the gun. It runs on `GP.ph`,
+  dipping just before the gun. The old bob ran on the footsteps, twice as fast as the gun and against it (3 degrees of roll at a sprint; now 1.2). Landings, hits and explosions as before.
 - **Surfaces**: `worn()` lays photo scans (`SCAN`: painted steel on walls and crates, hangar concrete on floors) over the drawn panels by world position, so they never
   repeat with the panels. The scans hold brightness, rust and roughness only; the colour is still the map's paint (`PALETTE`).
 - **Map models** (`02m_models.js`): walls, towers, crates built from parts; ~70% of low cover is a stack of 8 scanned military cases (`caseStack`), some walls have a scanned

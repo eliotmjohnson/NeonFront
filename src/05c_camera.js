@@ -1,6 +1,6 @@
 // =====================================================================  first-person camera motion
 // Built from the standard recipes:
-//  - Step-synced head bob (per footstep, not a free-running sine): the head dips sharply on each footfall and
+//  - Step-synced head bob (on the gun's own beat since 2026-12-28: SHAKE): the head dips sharply on each footfall and
 //    rises smoothly between them, sways side to side over the planted foot once per stride (a figure-eight with
 //    the vertical motion), and rolls slightly with each step. Walk, sprint, crouch and slide each have their own
 //    amount; aiming down sights cuts it to a fraction so the sights stay steady.
@@ -40,6 +40,8 @@ function camAccel(p, vBefore, dt) {
 // Going up a ledge: how far the view hangs back (moveBody), but never down into the ledge itself.
 function viewLift(e) { return Math.min(e.lift || 0, Math.max(0, (e.eyeCur ?? e.eye) - 0.3)); }
 
+// How far the view moves with each step: down and sideways (cm), nod, roll and turn (degrees).
+const SHAKE = { walk: [1.4, 0.8, 0.28, 0.3, 0.1], crouch: [1.8, 1.4, 0.3, 0.55, 0.12], prone: [2.2, 2.4, 0.5, 1.5, 0.4], run: [2.4, 1.6, 0.55, 0.6, 0.2] };
 function cameraRig(p, dt) {
   const c = camState(p), T = gameTime, M = settings.camMotion ?? 1;
   const sp = Math.hypot(p.vel.x, p.vel.z), grounded = p.onGround && !p.slide;
@@ -49,18 +51,15 @@ function cameraRig(p, dt) {
   const top = p.prone ? 1.25 : p.crouch ? 2.6 : 5.2;
   const target = clamp(sp / top, 0, 1.6) * gait * (1 - p.ads * 0.8);
   c.bobA = damp(c.bobA, target, 9, dt);
-  const ph = p.bob;                                        // advances with distance; footsteps land where sin(ph) = 0
-  const step = Math.abs(Math.sin(ph));                     // sharp valley at each footfall, smooth crest between
   const A = c.bobA;
-  // As steady as in the videos Eliot chose (2026-12-28, see PATH): there the view moves 0.1-0.3% of the screen's height and rolls 0.2 degrees,
-  // walking or running, and the gun does the moving. It used to roll 2.6 degrees, step by step, against the gun. Crawling keeps its sway.
+  // The view moves with the gun's own beat (GP.ph, see PATH), never against it: it dips just before the gun does, as the foot comes down.
+  // In the videos Eliot chose the view hardly moves at all; he wanted some shake on top, made to fit the gun, in every stance (2026-12-28).
+  const S = p.prone ? SHAKE.prone : p.crouch ? SHAKE.crouch : SHAKE.walk, m = c.mix ??= [...SHAKE.walk];
   c.run = damp(c.run || 0, p.sprint && grounded ? 1 : 0, 10, dt);
-  const g = Math.sin(GP.ph), R = c.run, W = A * (1 - R), low = p.prone;
-  let y = (step - 0.64) * (low ? 0.03 : 0.005) * W - (g * g - 0.5) * 0.008 * R;
-  let x = Math.sin(ph) * (low ? 0.016 : 0.003) * W + g * 0.004 * R;
-  let roll = Math.sin(ph) * D2R(low ? 1.6 : 0.08) * W + g * D2R(0.1) * R;
-  let pitch = (step - 0.64) * D2R(low ? 0.5 : 0.1) * W - (g * g - 0.5) * D2R(0.15) * R;
-  let yaw = Math.cos(ph) * D2R(low ? 0.25 : 0.04) * W;
+  for (let i = 0; i < 5; i++) m[i] = damp(m[i], S[i], 8, dt);
+  const R = c.run, on = Math.min(1, A), wave = Math.sin(GP.ph - 0.1), run = loopAt(GP.ph + 0.35, 1) / 0.078, q = i => lerp(m[i], SHAKE.run[i], R) * on;
+  const dip = lerp(wave * wave - 0.5, run, R), out = lerp(wave, loopAt(GP.ph + 0.35, 0) / 0.06, R);   // dip: 1 = lowest; out: 1 = furthest right
+  let y = -dip * q(0) / 100, x = out * q(1) / 100, pitch = -dip * D2R(q(2)), roll = -out * D2R(q(3)), yaw = out * D2R(q(4));
   // Strafe lean.
   const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw), side = (p.vel.x * rx + p.vel.z * rz) / 5.2;
   c.lean = damp(c.lean, grounded || p.slide ? clamp(side, -1.2, 1.2) : 0, 7, dt);
