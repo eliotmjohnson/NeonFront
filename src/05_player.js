@@ -98,6 +98,11 @@ function swungAt(G, u, v, e0, dx, dy, e, z, out) {
   const H = Math.tan(vmCamera.fov * Math.PI / 360) * -_pn.z; _pn.x += 2 * dx * H * vmCamera.aspect; _pn.y -= 2 * dy * H;
   return out.copy(_pn).sub(_pm.applyEuler(e));
 }
+// The blur of the gun while aiming: how much (0..1), and how far away the sight is (it moves with the recoil).
+function sightFocus() {
+  const F = VM.gun?.focus; if (!F) return 0; const a = clamp((GP.ax + GP.ay) / 2, 0, 1);
+  dofPass.focus = Math.max(0.12, -_pm.copy(F).add(VM.gun.group.position).applyEuler(VM.root.rotation).add(VM.root.position).z); return a * a * (3 - 2 * a);
+}
 function heldAt(G, u, v, e, z, out) {
   out.copy(G.muzzle).add(G.group.position).applyEuler(e); const H = Math.tan(vmCamera.fov * Math.PI / 360) * -(z + out.z);
   return out.set((2 * u - 1) * H * vmCamera.aspect - out.x, (1 - 2 * v) * H - out.y, z);

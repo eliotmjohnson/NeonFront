@@ -42,6 +42,7 @@ const GUN_BUILD = {
       b.box(M.dark, [6.6, s * 3.02, -8.4], [10.6, 0.1, 1.1], flat).box(ac, [6.6, s * 3.07, -8.4], [10, 0.1, 0.4], flat); for (const [f, u] of [[-13, -7.6], [-0.4, -10], [9.4, -10.2]]) K.screw(b, f, s * 3.05, u); b.box(M.metal, [-3, s * 1.4, -1.8], [1.4, 0.8, 2.6], { bevel: 0.2 });
     }
     b.box(M.metal, [27, 0, -3.4], [22, 1.3, 0.7], { bevel: 0.2 }); for (let f = 18; f < 37; f += 2.2) b.box(M.dark, [f, 0, -3.03], [1.1, 0.7, 0.05], flat); for (const f of [16.6, 30.5]) b.box(M.metal, [f, 0, -4.7], [1.3, 6.4, 3.3], { bevel: 0.8 });
+    K.focus = 34;   // the bead
     b.tube(M.metal, [15, 0, -7.8], [[0, 1.5], [18, 1.5], [18.4, 1.7], [19.6, 1.7], [20, 1.4], [20, 0]]).box(ac, [34, 0, -1.8], [0.8, 0.5, 1.4], flat).box(M.metal, [34, 0, -2.9], [1.8, 0.9, 0.7], { bevel: 0.15 });   // tube magazine, front bead
     b.box(M.dark, [6, 0, -11.4], [9, 3, 0.3], flat).box(M.poly, [-6.4, -3.2, -7.9], [9.4, 0.7, 1.6], { bevel: 0.2, wear: 1.3 });   // loading port underneath, spare shells
     for (let i = 0; i < 4; i++) b.tube(M.brass, [-9.8 + i * 2.25, -3.9, -10.4], [[0, 0], [0, 0.95], [1.4, 0.95], [1.5, 0.85]], 'u', 14).tube(M.shell, [-9.8 + i * 2.25, -3.9, -8.9], [[0, 0.82], [3, 0.82], [3.3, 0.55], [3.3, 0]], 'u', 12);
@@ -273,6 +274,7 @@ const GUN_BUILD = {
     b.slab(M.poly, [[-11.6, -4.8], [-19.6, -4.6], [-19.6, -8.8], [-17, -8.6], [-14.6, -7.9], [-11.6, -7.9]], 0, 3.4, { bevel: 0.9, round: 1.2 }).box(M.metal, [-17, 0, -10], [6.6, 1.6, 1.4], { pitch: 24, bevel: 0.35 }).box(M.dark, [-20, 0, -8.2], [0.9, 3.6, 8.4], { bevel: 0.3, wear: 1 });
     K.rail(b, -10, 13, -3.5); K.grip(b, 2.9);
     // The scope: a short wide tube, open right through, with a fine cross and a red dot.
+    K.focus = 1.5;
     b.tube(M.metal, [-6, 0, 0], [[0, 2.85], [0, 3.3], [0.5, 3.5], [2, 3.5], [2.5, 3.25], [7, 3.25], [7.5, 3.5], [8.6, 3.5], [9, 3.3], [9, 2.85]], 'f', 32).tube(M.dark, [-6, 0, 0], [[9, 2.86], [0, 2.86]], 'f', 32);
     b.tube(ac, [2.7, 0, 0], [[0, 2.88], [0, 2.78], [0.1, 2.78]], 'f', 32).box(M.metal, [-1.5, 0, -3.5], [5, 2.6, 1], { bevel: 0.3 }).tube(M.metal, [-1.5, 3.4, 0], [[-0.8, 0], [-0.8, 0.9], [0.8, 0.9], [0.8, 0]], 'u', 12);
     for (const s of both) b.box(M.dark, [1.5, s * 1.65, 0], [0.04, 2.3, 0.05], flat).box(M.dark, [1.5, 0, s * 1.65], [0.04, 0.05, 2.3], flat);
@@ -318,15 +320,18 @@ const GUN_BUILD = {
 };
 // Sights, all on the aim line. Holo: an open box with a red dot; reflex: the same idea in a round housing; iron: posts.
 function holoSight(b, K, M, f, w) {
+  K.focus = f + 2;
   b.box(M.metal, [f, 0, -2.15], [7.4, w - 1.4, 1.1], { bevel: 0.3 }).box(M.metal, [f, 0, 2.08], [5.6, w, 0.55], { bevel: 0.25 });
   for (const s of K.both) b.box(M.metal, [f, s * (w / 2 - 0.24), -0.1], [5.2, 0.5, 4.4], { bevel: 0.2 });
   b.box(M.poly, [f - 0.4, -w / 2 - 0.35, -1], [1.7, 0.8, 1.5], { bevel: 0.35, wear: 1.3 }).box(K.dot, [f + 2, 0, 0], [0.18, 0.18, 0.18], K.flat);
 }
 function reflexSight(b, K, M, f, r, len) {
+  K.focus = f + len / 2 - 0.4;
   b.tube(M.metal, [f - len / 2, 0, 0], [[0, r - 0.4], [0, r - 0.1], [0.3, r + 0.1], [len - 0.3, r + 0.1], [len, r - 0.1], [len, r - 0.4]], 'f', 28).tube(M.dark, [f - len / 2, 0, 0], [[len, r - 0.39], [0, r - 0.39]], 'f', 28);
   b.box(M.metal, [f, 0, -r - 0.2], [len * 0.8, 2.6, 1], { bevel: 0.3 }).tube(M.metal, [f, 0, r - 0.1], [[0, 0.8], [0.7, 0.8], [0.8, 0.6], [0.8, 0]], 'u', 12).box(K.dot, [f + len / 2 - 0.4, 0, 0], [0.18, 0.18, 0.18], K.flat);
 }
 function ironSight(b, K, M, ac, rear, front, base) {
+  K.focus = front;
   for (const s of K.both) b.box(M.metal, [rear, s * 1.25, -0.9], [1.2, 0.8, 2.2], { bevel: 0.18 }).box(ac, [rear - 0.62, s * 1.25, -0.2], [0.06, 0.3, 0.3], K.flat);
   b.box(M.metal, [rear, 0, base + 0.3], [2, 3.3, 0.8], { bevel: 0.2 }).box(M.metal, [front, 0, base / 2 - 0.15], [1.1, 0.6, -base - 0.1], { bevel: 0.15 }).box(ac, [front - 0.57, 0, -0.35], [0.06, 0.36, 0.36], K.flat);
 }
@@ -339,9 +344,10 @@ function gunVM(id) {
   if (g && g.ready) return g;
   const at = ([f, r, u]) => V3(r / 100, u / 100, -f / 100), part = (b, p) => { const o = b.into(new THREE.Group()); if (p) o.position.copy(at(p)); return o; };
   if (!g) {
-    const D = GUN_BUILD[id](VM.kit, GUN_MAT, VM.kit.neon(WEAPONS[id].tracer));
+    VM.kit.focus = null; const D = GUN_BUILD[id](VM.kit, GUN_MAT, VM.kit.neon(WEAPONS[id].tracer));
     g = VM.guns[id] = { group: part(D.b), muzzle: V3(0, D.muzzle[1] / 100, -D.muzzle[0] / 100), rest: D.rest, grab: D.grab, rh: D.rh, adsZ: D.adsZ, adsAt: D.adsAt, hip: D.hip, glow: D.glow, pulse: D.pulse };
     for (const k of ['mag', 'charge', 'fore', 'lid', 'spin', 'slide', 'bolt', 'core', 'gauge']) if (D[k]) { g[k] = part(D[k], D[k + 'At']); g.group.add(g[k]); }
+    g.focus = D.dual ? null : V3(0, 0, -(VM.kit.focus ?? D.muzzle[0]) / 100);   // what your eye is on while aiming
     if (D.fins) g.fins = D.fins.map((F, i) => { const [f, r, u] = D.finAt, o = part(F, [f, i ? -r : r, u]); g.group.add(o); return o; });
     if (D.hot) { g.hot = D.hot; heatLook(g, 0); }
     if (D.dual) twinGun(g, D);

@@ -986,7 +986,7 @@ function frame(ts) {
   updateHurtFx(frozen ? 0 : dt); updateAudio(dt, hurtFx.h);
   vmScene.visible = game.state === 'play' && game.phase !== 'intro' && (game.spectate ? specVMOn() : !player.dead) && !scopeOn(game.spectate ? specView() : player);
   if (game.state === 'loadout') { vmScene.visible = true; showTick(dt); }
-  vmPass.enabled = vmScene.visible;
+  vmPass.enabled = vmScene.visible; dofPass.amt = game.state === 'play' && vmScene.visible ? sightFocus() : 0;
   hud.update(); specHud();
   input.pressed.clear(); input.mdx = input.mdy = 0;
   if (PHONE) { cullProps(); if (settings.quality !== 'low' && !(game.state === 'play' && !phone60())) phoneShadows(); else renderer.shadowMap.autoUpdate = true; }

@@ -48,9 +48,11 @@ vmPass.clear = false; aoPass.gun = vmPass;
 // Only the corner shading reads the picture's depth, so depth is merged once, right after the world, and not again with every later step.
 { const draw = mainPass.render; mainPass.render = function (r, w, into, ...a) { into.resolveDepthBuffer = aoPass.enabled; draw.call(this, r, w, into, ...a); into.resolveDepthBuffer = false; }; }
 vmPass.clearDepth = true;
+const dofPass = new SightBlurPass(vmPass);
+{ const draw = vmPass.render; vmPass.render = function (r, w, into, ...a) { into.resolveDepthBuffer = dofPass.on; draw.call(this, r, w, into, ...a); into.resolveDepthBuffer = false; }; }   // the gun's own depth, only while it's needed
 const bloom = new LightBloomPass(0.5);
 const finalPass = new FinalPass(bloom);
-for (const p of [mainPass, aoPass, vmPass, bloom, finalPass]) composer.addPass(p);
+for (const p of [mainPass, aoPass, vmPass, dofPass, bloom, finalPass]) composer.addPass(p);
 const hurtPass = { uniforms: finalPass.uniforms, enabled: true };   // the damage screen is part of the final shader
 
 let baseHFov = 100;
@@ -250,7 +252,7 @@ const polished = () => !PHONE && !!lookNow().polish && ['high', 'ultra'].include
 function applyQuality() {
   const q = QUALITY[settings.quality]; shadowQuality(q);
   if (PHONE) { const n = phoneLow() ? 0 : 4; for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== n) { t.samples = n; t.dispose(); } finalPass.smooth(!n); }
-  bloom.enabled = q.bloom; aoPass.setQuality(q.ao, q.fine, q.extra, polished());
+  dofPass.enabled = !PHONE && settings.quality !== 'low'; bloom.enabled = q.bloom; aoPass.setQuality(q.ao, q.fine, q.extra, polished());
   spaceQuality(); surfaceQuality(); lightQuality();
   if (world.city) world.city.count = world.caps.count = Math.min(q.city, world.cityMax);
   resize(); if (!envShot) captureEnv();
@@ -872,9 +874,9 @@ function* warmUp(whole = !PHONE) {   // whole: the map's materials too
       renderer.setRenderTarget(composer.readBuffer); renderer.render(scene, camera); for (const [o] of now) o.layers.mask = 0; yield;
     }
   } finally { for (const [o, m, f] of all) { o.layers.mask = m; o.frustumCulled = f; } sh.autoUpdate = auto; renderer.setRenderTarget(null); for (const o of hidden) o.visible = false; scene.remove(...extra); strike.remove(); }
-  const on = composer.passes.map(p => p.enabled);
+  const on = composer.passes.map(p => p.enabled), gun = vmPass.enabled; dofPass.amt = 1; if (dofPass.enabled) on[composer.passes.indexOf(vmPass)] = true;   // the sights' blur has shaders of its own
   for (let i = 1; i <= on.length; i++) { if (!on[i - 1]) continue; composer.passes.forEach((p, k) => { p.enabled = on[k] && k < i; }); composer.render(); yield; }
-  composer.passes.forEach((p, k) => { p.enabled = on[k]; }); resize();
+  composer.passes.forEach((p, k) => { p.enabled = on[k]; }); vmPass.enabled = gun; dofPass.amt = 0; resize();
 }
 // Tear down the current map's scenery and build the active one.
 function rebuildWorld() { for (const _ of worldSteps()); }
