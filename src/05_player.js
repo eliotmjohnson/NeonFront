@@ -43,11 +43,11 @@ const steadyHeld = D => D.has('PadSteady') || D.has('ShiftLeft') || D.has('Shift
 const GSP = { x: [0, 0, 0, 0, 0, 0], v: [0, 0, 0, 0, 0, 0], shot: -9, air: true, vy: 0, who: null };
 function gunSpring(p, at, dt) {
   const { x, v } = GSP, loose = 1 - 0.8 * p.ads, w = p.weapon, k = w.move < 0.96 ? 150 : 210, c = 2 * 0.5 * Math.sqrt(k), sn = Math.sin(p.yaw), cs = Math.cos(p.yaw), vx = p.vel.x * cs - p.vel.z * sn, vz = -p.vel.x * sn - p.vel.z * cs;
-  if (GSP.who !== p) { GSP.who = p; GSP.s1 = GSP.s2 = 0; x.fill(0); v.fill(0); GSP.shot = p.flashT ?? -9; }
+  if (GSP.who !== p) { GSP.who = p; GSP.s1 = GSP.s2 = GSP.sa = 0; x.fill(0); v.fill(0); GSP.shot = p.flashT ?? -9; }
   if ((p.flashT ?? -9) > GSP.shot) { const q = Math.min(2.2, w.punch) * loose; v[2] += 0.34 * q; v[3] += 0.75 * q; v[4] += rand(-0.35, 0.35) * q; v[5] += rand(-0.7, 0.7) * q; v[1] += 0.06 * q; } GSP.shot = p.flashT ?? -9;
   if (p.onGround && GSP.air) { const h = clamp(-GSP.vy / 8, 0, 1.2) * (1 - 0.6 * p.ads); v[1] -= 0.42 * h; v[3] -= 0.7 * h; } GSP.air = !p.onGround; GSP.vy = p.vel.y;
-  GSP.s1 = damp(GSP.s1 || 0, vx, 9, dt); GSP.s2 = damp(GSP.s2 || 0, GSP.s1, 9, dt); const sx = GSP.s2;   // sideways: eased in and out, so the gun drifts and never swings past
-  const want = [-sx * 0.0008 * loose, p.onGround ? 0 : clamp(-p.vel.y * 0.0022, -0.012, 0.016) * loose, vz * 0.0011 * loose, p.onGround ? 0 : clamp(p.vel.y * 0.006, -0.05, 0.04) * loose, 0, -sx * 0.0045 * loose], n = Math.max(1, Math.ceil(dt / 0.008)), h = Math.min(dt, 0.1) / n;
+  GSP.s1 = damp(GSP.s1 || 0, vx, 9, dt); GSP.s2 = damp(GSP.s2 || 0, GSP.s1, 9, dt); GSP.sa = damp(GSP.sa || 0, Math.min(1, Math.abs(vx) / 5.2), 4, dt); const sx = GSP.s2 * (1 - p.ads);   // sideways: eased in and out, so the gun drifts and never swings past
+  const want = [-sx * 0.0008, p.onGround ? 0 : clamp(-p.vel.y * 0.0022, -0.012, 0.016) * loose, vz * 0.0011 * loose, p.onGround ? 0 : clamp(p.vel.y * 0.006, -0.05, 0.04) * loose, 0, -sx * 0.0045], n = Math.max(1, Math.ceil(dt / 0.008)), h = Math.min(dt, 0.1) / n;
   for (let s = 0; s < n; s++) for (let i = 0; i < 6; i++) { v[i] += ((want[i] - x[i]) * k - v[i] * c) * h; x[i] += v[i] * h; }
   at.x += x[0]; at.y += x[1]; at.z += x[2];
 }
@@ -58,7 +58,7 @@ function gunSpring(p, at, dt) {
 //    0.53 s, with one sharp dip and one small one (dip: 60% of what was measured, the full one was too much for Eliot). As the sprint goes on
 //    the gun shifts (GP.late, `from` -> `to` seconds): first low, flat and to the left with a small swing, then higher, muzzle up, further right.
 //  - Walking: a small figure of eight every 0.57 s. Neither goes with the footsteps' own beat (p.bob); GP.ph is the gun's.
-const PATH = { inX: 24, inY: 48, outX: 45, outY: 15, cant: 24, at: [0.37, 0.65], turn: [12, 58, 30], wind: 0.05, run: 0.835, walk: 1.22, settle: 0.4, dip: 0.6, from: 0.4, to: 1.4, flat: -17, low: 0.09, left: 0.03, mid: -0.08, sway: 0.9, bob: 0.5, tip: 25 };
+const PATH = { inX: 24, inY: 48, outX: 45, outY: 15, cant: 24, at: [0.37, 0.69], turn: [12, 58, 30], wind: 0.05, run: 0.835, walk: 1.22, settle: 0.4, dip: 0.6, from: 0.4, to: 1.4, flat: -17, low: 0.11, left: 0.03, mid: -0.08, sway: 0.9, bob: 0.5, tip: 25 };
 //  - Crawling (Eliot, 2026-12-28; not in the videos): the gun lies on its side and is dragged along, one elbow at a time (cx, cy: across and down).
 //    It comes up as soon as you aim, fire, reload, throw or lie still.
 const CRAWL = { at: [0.35, 0.76], turn: [2, 46, 48], in: 9, out: 22, rest: 7 };
@@ -378,13 +378,14 @@ class Player extends Combatant {
     const pos = Math.sin(this.bob) >= 0;
     if (pos !== this.bobPos && grounded && sp > 1.5) play2D('step', this.sprint ? 0.42 : this.crouch || this.prone ? 0.14 : 0.27, rand(0.93, 1.07));   // your own steps: felt, well under an enemy's
     this.bobPos = pos;
-    const bobAmt = (grounded ? clamp(sp / 5.2, 0, 1.6) : 0) * (1 - this.ads * 0.85);
+    this.bobS = damp(this.bobS || 0, grounded ? clamp(sp / 5.2, 0, 1.6) : 0, grounded ? 5 : 12, dt);   // eased: changing sides takes the speed through 0 for a moment, and the gun must not jump back to rest and out again
+    const bobAmt = this.bobS * (1 - this.ads * 0.85);
     const RA = reloadPose(this, T), nonAds = 1 - this.ads * 0.85;
     const mel = Math.sin(this.melee * Math.PI), thr = Math.sin(this.throwA * Math.PI);
     const G = VM.gun, Q = gunPath(this, dt), am = (Q.ax + Q.ay) / 2, run = G.pair ? 0 : Q.s, old = G.pair ? this.sprintA : 0;   // a gun in each hand keeps its own way of running (poseTwins)
     const hip = V3().copy(HIP), aim = G.adsAt ? V3(...G.adsAt) : V3().copy(ADS); if (G.hip) hip.add(_pv.set(...G.hip)); if (G.adsZ) aim.z += G.adsZ - ADS.z;
     const p = V3(lerp(hip.x, aim.x, Q.ax), lerp(hip.y, aim.y, Q.ay), lerp(hip.z, aim.z, am));
-    const wk = bobAmt * (1 - run) * (1 - Q.c) * (1 - 0.45 * Math.min(1, Math.abs(GSP.s2 || 0) / 5.2)), dip = Math.sin(Q.ph - 0.4);   // walking: held a little lower and further out, lowest just after each side
+    const wk = bobAmt * (1 - run) * (1 - Q.c) * (1 - (0.45 + 0.35 * this.ads) * (GSP.sa || 0)), dip = Math.sin(Q.ph - 0.4);   // walking: held a little lower and further out, lowest just after each side
     p.x += (Math.sin(Q.ph) * 0.027 + 0.012) * wk;
     p.y -= (dip * dip * 0.014 + 0.01) * wk;
     if (run > 0.001) {
