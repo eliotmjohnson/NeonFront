@@ -55,7 +55,7 @@ def levels(r, o):
 def camera(r, o):
     top = lambda n: max(abs(v) for v in r[n]['y_cm'])
     yield 'standing still, the view hardly moves', top('idle') < 0.5
-    yield 'walking bobs 1-3 cm, sprinting more, at most 5', 1 < top('walk') < 3 and top('walk') < top('sprint') < 5
+    yield 'walking bobs 0.4-1.2 cm, sprinting more, at most 3.5', 0.4 < top('walk') < 1.2 and top('walk') < top('sprint') < 3.5   # calm since 2026-12-28, as in the videos Eliot chose (SHAKE)
     yield 'aiming is steady', top('ads') < 0.5
     yield 'speeds: 5.2 walking, 8.2 sprinting, 2.6 crouched, 1.3 prone, 3.2 aiming', [r[n]['speed'] for n in ('walk', 'sprint', 'crouchwalk', 'prone', 'ads')] == [5.2, 8.2, 2.6, 1.3, 3.2]
 
