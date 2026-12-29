@@ -248,7 +248,7 @@ const MAPS = {
     shadow: 82, orbit: [70, 30],
     start: { gx: [9.4, 7.9, 10.9, 12.3], gy: 35.2, back: [[8.6, 36.3], [11.6, 36.3]] }, pen: [[6, 34, 14, 34], [14, 34, 14, 37]],
     banners: { y: 7.6, w: 14, h: 3.5, xs: [-18, 18] },
-    breach: { core: [22, 4], from: [18, 18.5], gates: 3 }, demo: [[17, 8], [31, 9]], dom: [{ name: 'A', r: [14, 31, 17, 33] }, { name: 'B', r: [14, 17, 19, 20] }, { name: 'C', r: [16, 4, 19, 6] }],
+    breach: { core: [22, 4], from: [16.5, 17], gates: 3 }, demo: [[17, 8], [31, 9]], dom: [{ name: 'A', r: [14, 31, 17, 33] }, { name: 'B', r: [14, 17, 19, 20] }, { name: 'C', r: [16, 4, 19, 6] }],
     hills: [{ name: 'Reactor Core', r: [13, 15, 20, 22] }, { name: 'West Island', r: [7, 24, 11, 28] }, { name: 'North Habitat', r: [7, 8, 11, 12] }, { name: 'East Island', r: [22, 9, 26, 13] }, { name: 'South Habitat', r: [22, 25, 26, 29] }],
     rows: [
       '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
