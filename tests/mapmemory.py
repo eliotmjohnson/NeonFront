@@ -7,16 +7,18 @@ from _maps import MAPS  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 HOOK = r'''
 const LIVE = new Set(); for (const C of [THREE.BufferGeometry, THREE.Texture]) { const add = C.prototype.addEventListener; C.prototype.addEventListener = function (t, f) { if (t === 'dispose' && !LIVE.has(this)) { LIVE.add(this); add.call(this, 'dispose', () => LIVE.delete(this)); } add.call(this, t, f); }; }
-window.__sw = (id, plant) => { const keep = THREE.BufferGeometry.prototype.dispose; if (plant) THREE.BufferGeometry.prototype.dispose = () => {}; switchMap(id); THREE.BufferGeometry.prototype.dispose = keep; for (const _ of warmUp()); game.reset(); composer.render(); const m = renderer.info.memory; return [m.geometries, m.textures]; };
+window.__sw = (id, plant) => { const keep = THREE.BufferGeometry.prototype.dispose; if (plant) THREE.BufferGeometry.prototype.dispose = () => {}; settings.mode = '%s'; switchMap(id); THREE.BufferGeometry.prototype.dispose = keep; for (const _ of warmUp()); game.reset(); for (const id in MODES) MODES[id].visuals(gameTime); composer.render(); const m = renderer.info.memory; return [m.geometries, m.textures]; };
 window.__mark = () => { window.__old = new Set(LIVE); };
 window.__left = () => { const used = new Set(), mats = new Set(); scene.traverse(o => { if (o.geometry) used.add(o.geometry); for (const m of [o.material].flat()) if (m) mats.add(m); }); for (const m of mats) for (const k in m) if (m[k]?.isTexture) used.add(m[k]); const n = {}; for (const x of LIVE) if (!__old.has(x) && !used.has(x)) { const k = x.isTexture ? `picture ${x.constructor.name} ${x.name} ${x.image?.width}x${x.image?.height}` : `shape ${x.type} ${x.attributes.position?.count}`; n[k] = (n[k] || 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, c]) => c + ' x ' + k); };
 window.__again = () => { const m = renderer.info.memory, a = [m.geometries, m.textures], root = [...world.mapRoot.children]; game.reset(); composer.render(); return root.length === world.mapRoot.children.length && root.every((o, i) => o === world.mapRoot.children[i]) && m.geometries <= a[0] + 2 && m.textures <= a[1] + 2; };
 '''
+MODE = 'demo' if 'demo' in sys.argv else 'tdm'   # demo: also the machines of Demolition
+HOOK = HOOK.replace('%s', MODE)
 async def main():
     open(os.path.join(os.path.dirname(os.path.abspath(__file__)), PAGE), 'w').write(page_html(HOOK)); srv = serve(); err, seen, plant = [], [], 'true' if '--plant' in sys.argv else 'false'
     async with async_playwright() as p:
         b = await p.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS); pg = await b.new_page(viewport={'width': 640, 'height': 360}); pg.on('pageerror', lambda e: err.append(str(e)))
-        await pg.goto(f'http://localhost:{PORT}/{PAGE}#map={MAPS[-1]}&mode=tdm'); await ready(pg); await pg.evaluate("document.getElementById('play').click()")
+        await pg.goto(f'http://localhost:{PORT}/{PAGE}#map={MAPS[-1]}&mode={MODE}'); await ready(pg); await pg.evaluate("document.getElementById('play').click()")
         for r in range(3):
             seen.append({m: await pg.evaluate(f"__sw('{m}', {plant})") for m in MAPS})
             if r == 1: await pg.evaluate('__mark()')

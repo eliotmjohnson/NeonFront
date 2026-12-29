@@ -9,7 +9,8 @@ const DEMO = { sites: [], root: new THREE.Group(), round: 1, att: 0, kills: [0, 
 scene.add(DEMO.root);
 const demoSite = s => !s.dead, ticking = () => DEMO.sites.filter(s => s.bomb && !s.dead);
 
-function buildDemo() { clearZones(DEMO.root); DEMO.sites = []; DEMO.ways = null; (MAP_DEF.demo || []).forEach(([x, y, turn = 0], i) => { const zone = makeZone({ name: 'AB'[i], r: [x - 1, y - 1, x + 1, y + 1] }, i, DEMO.root), at = MAP.toWorld(x, y); DEMO.sites.push({ i, name: 'AB'[i], x, y, zone, at, turn, model: buildSite(i, at, turn) }); }); }
+// The machines themselves are only built once this mode is played on the map.
+function buildDemo() { if (DEMO.sites.length) { DEMO.sites.forEach(dropSite); chargeOff(); } clearZones(DEMO.root); DEMO.sites = []; DEMO.ways = null; (MAP_DEF.demo || []).forEach(([x, y, turn = 0], i) => { const zone = makeZone({ name: 'AB'[i], r: [x - 1, y - 1, x + 1, y + 1] }, i, DEMO.root), at = MAP.toWorld(x, y); DEMO.sites.push({ i, name: 'AB'[i], x, y, zone, at, turn, model: null }); }); }
 // The machines are solid, but only in this mode: two more blocks, and their cells count as low cover. Everything else gets the map back as it was.
 function sitesOnMap(on) {
   for (let i = BLOCKS.length - 1; i >= 0; i--) if (BLOCKS[i].site) BLOCKS.splice(i, 1);
@@ -20,9 +21,10 @@ function sitesOnMap(on) {
 }
 function resetDemo() {
   const on = game.mode === 'demo'; if (SWAP) { SWAP = false; rebuildBarriers(); }
-  Object.assign(DEMO, { round: 1, att: 0, kills: [0, 0], over: 0, won: [] }); sitesOnMap(on); newRound(); for (const s of DEMO.sites) s.zone.grp.visible = s.model.grp.visible = false;
+  Object.assign(DEMO, { round: 1, att: 0, kills: [0, 0], over: 0, won: [] }); sitesOnMap(on); if (on && DEMO.sites.some(s => !s.model)) { for (const s of DEMO.sites) s.model ||= buildSite(s.i, s.at, s.turn); warmSites(DEMO.sites); }
+  newRound(); for (const s of DEMO.sites) { s.zone.grp.visible = false; if (s.model) s.model.grp.visible = false; }
 }
-function newRound() { DEMO.over = 0; DEMO.def = null; DEMO.plan = null; for (const s of DEMO.sites) { Object.assign(s, { dead: false, bomb: null, user: null, prog: 0, blown: -100 }); if (s.block) s.block.maxy = s.block.miny + SITE.h; siteState(s); } }
+function newRound() { DEMO.over = 0; DEMO.def = null; DEMO.plan = null; for (const s of DEMO.sites) { Object.assign(s, { smokeAt: 0, dead: false, bomb: null, user: null, prog: 0, blown: -100 }); if (s.block) s.block.maxy = s.block.miny + SITE.h; siteState(s); } }
 const demoEnd = t => startSlot(endOf(t), 0).pos;   // where a team comes from this round
 
 const edgeTo = (p, b) => Math.hypot(Math.max(b.minx - p.x, 0, p.x - b.maxx), Math.max(b.minz - p.z, 0, p.z - b.maxz));
@@ -74,7 +76,12 @@ function demoNext() {
   SWAP = DEMO.att === 1; newRound(); game.length = DEMO_T.clock; const v = viewTeam();
   game.nextRound(`<b>${last === v ? 'Round won' : 'Round lost'}</b><br>${DEMO.round === 3 ? `Deciding round. ${DEMO.att === v ? 'They have more kills: you attack' : 'You have more kills: you defend'}` : DEMO.att === v ? 'Now you attack: destroy A and B' : 'Now you defend A and B'}`);
 }
-function demoVisuals(T) { const on = modeOn('demo'); if (on) chargePlace(); else if (CH.shown) chargeOff(); for (const s of DEMO.sites) { s.zone.grp.visible = false; s.model.grp.visible = on; if (on) siteLook(s, T); } }
+function demoVisuals(T) { const on = modeOn('demo'); if (on) chargePlace(); else if (CH.shown) chargeOff(); for (const s of DEMO.sites) { s.zone.grp.visible = false; if (!s.model) continue; s.model.grp.visible = on; if (on) { siteLook(s, T); if (s.dead) smoulder(s, T); } } }
+// A wreck smokes: thick at first, a thin wisp to the end of the round.
+function smoulder(s, T) {
+  if (!(T >= (s.smokeAt || 0) || T < s.blown)) return; const age = T - s.blown, k = clamp(1 - age / 25, 0, 1); s.smokeAt = T + lerp(1.1, 0.28, k); if (camera.position.distanceTo(s.at) > 45) return;
+  const p = puff(V3(s.at.x + rand(-0.45, 0.45), s.at.y + 0.5, s.at.z + rand(-0.25, 0.25)), 0.35, lerp(1.1, 1.9, k), 2.6, lerp(0.09, 0.26, k), null, 0.16, s.at); p.v.y = rand(0.55, 0.85);
+}
 
 // ---------------------------------------------------------------- bots, attacking (Eliot: a mix, judged during the match)
 // They start together on one machine: one plants, the others watch the ways in, then all guard the charge. After a push that failed they think again: same place, the

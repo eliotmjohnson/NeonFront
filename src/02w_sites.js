@@ -121,7 +121,13 @@ function buildSite(i, at, turn) {
   const D = S.D; SITE_M.coreC.value.setRGB(...(D.light || [0.12, 0.42, 1])).multiplyScalar(D.k ?? 1); SITE_M.coreP.value.y = D.at ?? 0.68; SITE_M.coreW.value = D.wide ?? 0.12; const turnCore = D.core(core); whole.add(core); for (const [x, y, z, s, r] of D.letters || LETTER_AT.skydock) { const q = new THREE.Mesh(new THREE.PlaneGeometry(s, s), siteLetter(i, !!D.ink)); q.position.set(x, y, z); q.rotation.y = r; whole.add(q); }
   const charge = buildCharge(SITE_M); charge.g.visible = false; grp.add(whole, wreck, charge.g); grp.visible = false; scene.add(grp); return { grp, whole, wreck, turnCore, charge, mounts: D.mounts || MOUNT_AT.skydock };
 }
-function siteState(s) { const m = s.model; m.whole.visible = !s.dead; m.wreck.visible = s.dead; }
+// Handed back to the graphics chip when the map changes. The shapes of a map's machine go too: only this map's are ever needed.
+function dropSite(s) { const m = s.model; if (!m) return; s.model = null; scene.remove(m.grp); m.grp.traverse(o => { o.geometry?.dispose(); if (o.material?.map?.isCanvasTexture && m.charge.g.getObjectById(o.id)) { o.material.map.dispose(); o.material.dispose(); } }); for (const id in SITE_GEO) delete SITE_GEO[id]; }
+// Shaders of the machines, the wreck and the charge in your hands, before the first of them is seen.
+function warmSites(L) {
+  const was = renderer.getRenderTarget(); renderer.setRenderTarget(composer.readBuffer); for (const s of L) renderer.compile(s.model.grp, camera, scene); renderer.compile(chargeRig().g, vmCamera, vmScene); renderer.setRenderTarget(was);
+}
+function siteState(s) { const m = s.model; if (!m) return; m.whole.visible = !s.dead; m.wreck.visible = s.dead; }
 const mountNear = (s, pos) => { const p = s.model.grp.worldToLocal(pos.clone()); return s.model.mounts.slice().sort((a, b) => Math.hypot(a[0] - p.x, a[2] - p.z) - Math.hypot(b[0] - p.x, b[2] - p.z))[0]; };
 const mountLocal = ([x, y, z, r], o) => o.set(x + Math.sin(r) * 0.022, y, z + Math.cos(r) * 0.022);
 function mountPose(s, p, q) { const m = s.model, at = s.bomb.at ||= mountNear(s, s.bomb.by.pos); m.grp.updateMatrixWorld(true); m.grp.localToWorld(mountLocal(at, p)); q.setFromAxisAngle(V3(0, 1, 0), at[3] + m.grp.rotation.y); }
