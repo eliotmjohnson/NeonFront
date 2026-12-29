@@ -214,6 +214,7 @@ function menuHint(el, dx, dy) {
   if (!col.includes(el)) return null;
   if (dy > 0 && !col.some(b => R(b).top > R(el).bottom - 2)) return bottom;
   if (dy < 0 && !col.some(b => R(b).bottom < R(el).top + 2)) return bottom;
+  if (dx < 0 && !col.some(b => R(b).right < R(el).left + 2 && R(b).top < R(el).bottom && R(b).bottom > R(el).top)) return document.querySelector('#rail .tab.on');   // also from a button on a row of its own
   if (dx > 0 && !col.some(b => R(b).left > R(el).right - 2 && R(b).top < R(el).bottom && R(b).bottom > R(el).top)) return $('mload').offsetParent ? $('mload') : bottom;
   return null;
 }

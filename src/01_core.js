@@ -155,7 +155,7 @@ const MAPS = {
     enemyShift: [0.5, 0.3],
     banners: { y: 7.6, w: 14, h: 3.5, xs: [-18, 18] },
     // Hardpoint hills, in rotation order: grid cell rects [x1, y1, x2, y2] (inclusive). Pairs mirror each other.
-    dom: [{ name: 'A', r: [11, 19, 14, 22] }, { name: 'B', r: [11, 11, 16, 16], cut: true }, { name: 'C', r: [13, 5, 16, 8] }],
+    demo: [[13, 2], [22, 10]], dom: [{ name: 'A', r: [11, 19, 14, 22] }, { name: 'B', r: [11, 11, 16, 16], cut: true }, { name: 'C', r: [13, 5, 16, 8] }],
     hills: [{ name: 'West Hangar', r: [2, 11, 6, 16] }, { name: 'North Ring', r: [9, 8, 18, 11] }, { name: 'East Hangar', r: [21, 11, 25, 16] }, { name: 'South Ring', r: [9, 16, 18, 19] }],
     rows: [
       '############################',
@@ -197,7 +197,7 @@ const MAPS = {
     // Menu background: a slow loop through all three lanes and both spawn rooms (grid coords).
     tour: [[10.5, 26.8], [12.5, 21.5], [7.5, 19], [7.5, 11], [7.5, 9.5], [4.4, 9.5], [4.4, 3.5], [11, 2.5], [17.4, 3.5], [17.4, 9.5], [17.4, 21.5], [13.5, 21.5], [12.5, 24.5]],   // intro fly-through: down the middle lane, through the spawn-room door
     banners: { y: 3.1, w: 10, h: 2.4, xs: [-14, 14] },
-    dom: [{ name: 'A', r: [9, 24, 12, 26] }, { name: 'B', r: [8, 13, 13, 17] }, { name: 'C', r: [9, 4, 12, 6] }],
+    demo: [[8, 2], [19, 9]], dom: [{ name: 'A', r: [9, 24, 12, 26] }, { name: 'B', r: [8, 13, 13, 17] }, { name: 'C', r: [9, 4, 12, 6] }],
     hills: [{ name: 'Atrium', r: [7, 13, 14, 17] }, { name: 'West Lane', r: [1, 11, 4, 19] }, { name: 'North Offices', r: [6, 6, 15, 9] }, { name: 'East Lane', r: [17, 11, 20, 19] }, { name: 'South Offices', r: [6, 21, 15, 24] }],
     rows: [
       '######################',
@@ -244,7 +244,7 @@ const MAPS = {
     shadow: 82, orbit: [70, 30],
     start: { gx: [9.4, 7.9, 10.9, 12.3], gy: 35.2, back: [[8.6, 36.3], [11.6, 36.3]] }, pen: [[6, 34, 14, 34], [14, 34, 14, 37]],
     banners: { y: 7.6, w: 14, h: 3.5, xs: [-18, 18] },
-    dom: [{ name: 'A', r: [14, 31, 17, 33] }, { name: 'B', r: [14, 17, 19, 20] }, { name: 'C', r: [16, 4, 19, 6] }],
+    demo: [[17, 8], [31, 9]], dom: [{ name: 'A', r: [14, 31, 17, 33] }, { name: 'B', r: [14, 17, 19, 20] }, { name: 'C', r: [16, 4, 19, 6] }],
     hills: [{ name: 'Reactor Core', r: [13, 15, 20, 22] }, { name: 'West Island', r: [7, 24, 11, 28] }, { name: 'North Habitat', r: [7, 8, 11, 12] }, { name: 'East Island', r: [22, 9, 26, 13] }, { name: 'South Habitat', r: [22, 25, 26, 29] }],
     rows: [
       '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',

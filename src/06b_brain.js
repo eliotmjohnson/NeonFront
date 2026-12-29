@@ -138,17 +138,17 @@ Object.assign(Bot.prototype, {
     opts.sort((a, b) => b.w - a.w);
     const kind = opts[0].kind, P = { kind, made: T, why, text: '' };
     this.plan = P; this.hpAnchor = false; this.path = []; this.pathIdx = 0; this.search = null; this.respondTo = null;
-    const enemySide = this.team === 0 ? -1 : 1, laneX = MAP_DEF.laneX;
+    const enemySide = endOf(this.team) === 0 ? -1 : 1, laneX = MAP_DEF.laneX;
     if (kind === 'hill') P.text = 'play ' + F.name;
     else if (kind === 'anchor') { this.hpAnchor = true; P.kind = 'hill'; P.text = `guard the way to ${F.name}`; }
     else if (kind === 'push') { P.goal = this.pushGoal(); P.text = 'push up'; }
     else if (kind === 'flank') {
-      const side = this.lane() !== 0 ? Math.sign(this.lane()) : chance(0.5) ? 1 : -1, sx = side * laneX * (this.team === 0 ? 1 : -1) * 1.5;
+      const side = this.lane() !== 0 ? Math.sign(this.lane()) : chance(0.5) ? 1 : -1, sx = side * laneX * (endOf(this.team) === 0 ? 1 : -1) * 1.5;
       P.via = this.snap(V3(sx, 0, rand(-6, 6))); const h = hp ? (F.now || F.next || F.first) : null;
       P.goal = h ? h.center.clone() : [0, 1, 2, 3].map(() => this.snap(V3(sx * rand(0.3, 0.9), 0, enemySide * rand(12, 32)))).sort((a, b) => this.onward(b) - this.onward(a))[0];
       if (why !== 'spawn' && (this.onward(P.via) < 0 || P.via.z * enemySide < this.pos.z * enemySide - 4)) P.viaDone = true;
       if (h && P.via.distanceTo(this.pos) + P.via.distanceTo(h.center) > 1.7 * h.center.distanceTo(this.pos)) P.viaDone = true;   // the side route would mean running past the hill and back   // already past the side route
-      P.toHill = !!h; P.text = `flank ${side * (this.team === 0 ? 1 : -1) > 0 ? 'right' : 'left'}${h ? ' to ' + F.name : ''}`;
+      P.toHill = !!h; P.text = `flank ${side * (endOf(this.team) === 0 ? 1 : -1) > 0 ? 'right' : 'left'}${h ? ' to ' + F.name : ''}`;
     } else if (kind === 'power') {
       const spot = this.pickPower(); if (!spot) return this.fallbackPlan(P);
       P.goal = spot.p.clone(); P.look = this.threatLook(spot); P.low = spot.low; P.hold = rand(10, 22) * (0.5 + S.camp); P.text = 'hold a power position';
@@ -161,7 +161,7 @@ Object.assign(Bot.prototype, {
   fallbackPlan(P) { if (rules().stay && rules().focus(this)) return this.planHill('play ' + rules().focus(this).name); P.kind = 'roam'; P.goal = this.roamGoal(); P.text = 'roam'; this.plan = P; },
   // Wandering: a spot in the contested middle or the enemy's half, toward this bot's lane, away from teammates.
   roamGoal() {
-    const enemyHalf = this.team === 0 ? [1, 12] : [MAP.h - 13, MAP.h - 2], laneX = (this.team === 0 ? 1 : -1) * this.lane() * MAP_DEF.laneX;
+    const enemyHalf = endOf(this.team) === 0 ? [1, 12] : [MAP.h - 13, MAP.h - 2], laneX = (endOf(this.team) === 0 ? 1 : -1) * this.lane() * MAP_DEF.laneX;
     let best = null, bestScore = -1e9;
     for (let k = 0; k < 14; k++) {
       const x = chance(0.55) ? randInt(4, MAP.w - 5) : randInt(1, MAP.w - 2), y = chance(0.55) ? randInt(6, MAP.h - 7) : randInt(...enemyHalf);
@@ -183,7 +183,7 @@ Object.assign(Bot.prototype, {
     if ((P.kind === 'push' || P.kind === 'roam' || (P.kind === 'flank' && !P.toHill)) && P.goal && this.onward(P.goal) < 0) { P.goal = this.pushGoal(); if (P.via) P.viaDone = true; P.arrived = false; }
   },
   pushGoal() {
-    const enemySide = this.team === 0 ? -1 : 1, laneX = (this.team === 0 ? 1 : -1) * this.lane() * MAP_DEF.laneX;
+    const enemySide = endOf(this.team) === 0 ? -1 : 1, laneX = (endOf(this.team) === 0 ? 1 : -1) * this.lane() * MAP_DEF.laneX;
     let best = null, bs = -1e9;
     for (let k = 0; k < 12; k++) {
       const p = this.snap(V3(laneX + (k < 7 ? rand(-12, 12) : rand(-40, 40)), 0, enemySide * rand(-4, 26)));
@@ -193,7 +193,7 @@ Object.assign(Bot.prototype, {
     return best;
   },
   pickPower() {
-    const enemySide = this.team === 0 ? -1 : 1, F = rules().focus(this), h = F ? F.now || F.next : null;
+    const enemySide = endOf(this.team) === 0 ? -1 : 1, F = rules().focus(this), h = F ? F.now || F.next : null;
     let best = null, bs = -1e9;
     for (const s of POWER) {
       const d = s.p.distanceTo(this.pos); if (d > 60) continue;
@@ -207,7 +207,7 @@ Object.assign(Bot.prototype, {
   // Which way to watch from a held spot: the sightline facing where enemies come from (the hill, recent sightings,
   // the enemy's side of the map), not just the widest view.
   threatLook(spot) {
-    const W = MAP.w, H = MAP.h, enemySide = this.team === 0 ? -1 : 1, F = rules().focus(this), h = F ? F.now || F.next : null;
+    const W = MAP.w, H = MAP.h, enemySide = endOf(this.team) === 0 ? -1 : 1, F = rules().focus(this), h = F ? F.now || F.next : null;
     const tx = h ? h.center.x - spot.p.x : 0, tz = h ? h.center.z - spot.p.z : enemySide * 30, tl = Math.hypot(tx, tz) || 1;
     const known = this.myKnown(8);
     let sx = 0, sz = 0;
@@ -285,7 +285,7 @@ Object.assign(Bot.prototype, {
   // Get on (or guard) what the mode is about: a hill, a flag ... Where exactly is the mode's own business (`objective` in its rulebook).
   playHill(T) {
     const obj = rules().objective(this); this.obj = obj;
-    if (!obj) { if (rules().focus(this) && !game.live) { this.state = 'plan'; return; } return this.makePlan('done'); }
+    if (!obj) { if (rules().focus(this) && !game.live) { this.state = 'plan'; return; } if (this.state === 'hold') this.state = 'plan'; return this.makePlan('done'); }   // a new plan forgets the angle they were holding
     this.state = 'obj';
     let threat = T - this.lastKnownT < 3 && Math.hypot(this.lastKnown.x - this.pos.x, this.lastKnown.z - this.pos.z) < 14 ? this.lastKnown : null;
     if (!threat) { let bd = 14; for (const k of this.myKnown(3)) { const d = Math.hypot(k.p.x - this.pos.x, k.p.z - this.pos.z); if (d < bd) { bd = d; threat = k.p; } } }
@@ -990,7 +990,7 @@ Object.assign(Bot.prototype, {
     if (h && !inHill(this, h)) out.push({ p: h.center, w: 1.3 });
     if (nx && nx !== h) out.push({ p: nx.center, w: 0.9 });
     const c = this.pos.clone(); let n = 1; for (const m of this.mates()) { c.add(m.pos); n++; } c.multiplyScalar(-1 / n).setY(0);
-    if (c.length() < 12) c.set(0, 0, (this.team === 0 ? -1 : 1) * 40); else c.setLength(Math.max(c.length(), 38));
+    if (c.length() < 12) c.set(0, 0, (endOf(this.team) === 0 ? -1 : 1) * 40); else c.setLength(Math.max(c.length(), 38));
     out.push({ p: c, w: 1 });
     return out;
   },

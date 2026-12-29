@@ -114,7 +114,7 @@ class Bot extends Combatant {
     if (!this.P.gun) rollGuns(this.P);
     this.give([botGun(this.P.gun), botGun(this.P.pistol)]); this.bank = null; this.nextBank = 0; this.lieInWait = 0;
     this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = yaw; this.pitch = 0; this.onGround = true;
-    Object.assign(this, { corner: null, cornerFight: null, lookCommit: null, lookPend: null, look: null, lookKT: -9, lookTry: 0, fixLook: null, viewCache: null, knownE: null, escape: null, guard: null, clearSpot: null, rotating: null, huntRaw: null, wasMoving: false, cornerDone: new Map(), nextCorner: 0, windup: null, watchThreat: null, sprayUntil: 0, trauma: 0, state: 'roam', target: null, eng: null, lastAttacker: null, acquired: 0, lastKnown: V3(), lastKnownT: -100, aim: V3(),
+    Object.assign(this, { corner: null, cornerFight: null, lookCommit: null, lookPend: null, look: null, lookKT: -9, lookTry: 0, fixLook: null, viewCache: null, knownE: null, escape: null, guard: null, clearSpot: null, rotating: null, using: null, huntRaw: null, wasMoving: false, cornerDone: new Map(), nextCorner: 0, windup: null, watchThreat: null, sprayUntil: 0, trauma: 0, state: 'roam', target: null, eng: null, lastAttacker: null, acquired: 0, lastKnown: V3(), lastKnownT: -100, aim: V3(),
       path: [], pathIdx: 0, pathGoal: V3(1e9, 0, 0), nextThink: gameTime + rand(0, 0.2), lastThinkT: gameTime, nextRepath: 0, strafe: 1, nextStrafe: 0, still: false,
       stuck: 0, walk: 0, stepPos: true, nextGrenade: gameTime + rand(2, 5), fleeUntil: -1, fleeFrom: V3(), focus: null, flashT: -1, bloom: 0,
       cover: null, coverUntil: 0, nextCoverTry: 0, lostSight: -100, wish: V3(), wantSprint: false, sprinting: false, moveSpeed: 0,
@@ -494,6 +494,7 @@ class Bot extends Combatant {
     }
     if (T >= this.nextThink) { this.think(); this.nextThink = T + this.ab.think; }
     if (this.target && this.target.dead) this.targetGone(T, true);
+    if (rules().hands(this, T, dt)) { this.syncModel(dt); return; }
     const moving = this.drive(T, dt);
     this.separate(T);
     this.updateAds(T, dt);

@@ -34,7 +34,7 @@ MAP_FILES.asteroid = {
   start: { gx: [5.6, 4.2, 7, 8.3], gy: 34.5, back: [[4.9, 35.4], [7.7, 35.4]] }, pen: [[3, 33, 9, 33], [9, 33, 9, 36]],
   banners: { y: 6, w: 8, h: 2, xs: [-30, 30] },
   roofH: { 1: 4.2, 2: 5.2 },
-  dom: [{ name: 'A', r: [9, 28, 12, 31] }, { name: 'B', r: [16, 17, 19, 20] }, { name: 'C', r: [23, 6, 26, 9] }],
+  demo: [[20, 11], [28, 15]], dom: [{ name: 'A', r: [9, 28, 12, 31] }, { name: 'B', r: [16, 17, 19, 20] }, { name: 'C', r: [23, 6, 26, 9] }],
   hills: [{ name: 'Drill Pit', r: [14, 16, 21, 21] }, { name: 'Crystal Cavern', r: [1, 2, 8, 8] }, { name: 'Rail Depot', r: [27, 15, 32, 21] }, { name: 'Refinery', r: [27, 29, 34, 35] }, { name: 'Ore Sorting', r: [3, 16, 8, 22] }],
   // Walls of rock: every stretch of wall leans in or out a little (never past its cell), corners are broken off, boulders have eight rough sides.
   shape(b, { x, y, p, cutCorners }) {

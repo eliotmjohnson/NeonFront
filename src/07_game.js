@@ -29,17 +29,25 @@ const game = {
     // A fresh lobby every match: each bot gets a skill rank around the difficulty and a playstyle (names stay).
     if (lobby) for (const q of this.roster) { const w = lobby.R.find(o => o.name === q.name); if (!q.player) q.ent.P = w ? w.ent.P : makePersona(0.5, 'slayer'); if (!q.player && !w) rollGuns(q.ent.P); }   // the players the menu showed you
     else setupLobby(this.roster);
-    for (const r of this.roster) { r.k = r.a = r.d = r.s = r.streak = r.ht = r.fl = 0; r.onHill = false; r.ent.dmgBy = new Map(); r.ent.pendingOrbital = false; r.respawnAt = -1; r.ent.dead = true; if (r.ent.model) r.ent.model.group.visible = false; }
+    for (const r of this.roster) { r.k = r.a = r.d = r.s = r.streak = r.ht = r.fl = r.pl = 0; r.onHill = false; r.ent.dmgBy = new Map(); r.ent.pendingOrbital = false; r.respawnAt = -1; r.ent.dead = true; if (r.ent.model) r.ent.model.group.visible = false; }
     // Spectate: you sit out and the bot of your place (ACE) plays. Otherwise that bot sits out.
     for (const r of this.roster) { r.inactive = this.spectate ? !!r.player : !!r.spare; r.ent.inactive = r.inactive; }
-    // Everyone lines up in their team's corner pen for the intro and countdown; every bot has its own place.
+    this.lineUp(); this.again = false; $('countsub').textContent = 'HOLD FOR DEPLOYMENT';
+    $('result').classList.add('hidden');
+    this.phase = 'intro'; this.phaseT = 0; this.skipT = -1; intro.begin();
+  },
+  // Everyone lines up in their team's corner pen for the intro and countdown; every bot has its own place.
+  lineUp() {
     const order = this.spectate ? [...this.roster.filter(r => r.spare), ...this.roster.filter(r => !r.spare)] : this.roster;
     for (const r of order) {
       if (r.inactive) { r.ent.spawn(V3(0, -200, 0), 0); r.ent.dead = true; r.ent.vel.set(0, 0, 0); if (r.ent.model) r.ent.model.group.visible = false; continue; }   // spawned once so its state is valid, then parked
-      const s = startSlot(r.team, r.home); r.ent.spawn(s.pos.clone(), s.yaw);
+      const s = startSlot(endOf(r.team), r.home); r.ent.spawn(s.pos.clone(), s.yaw);
     }
-    $('result').classList.add('hidden');
-    this.phase = 'intro'; this.phaseT = 0; this.skipT = -1; intro.begin();
+  },
+  // Another round of the same match: back to the pens (rules().tick has set everything else), a short countdown, no intro.
+  nextRound(text) {
+    clearExplosives(); clearSpawnHistory(); TEAM_INTEL.forEach(m => m.clear()); this.pings = []; this.intel.forEach(i => (i.t = -100)); rebuildBarriers(); this.lineUp();
+    this.again = true; this.phase = 'countdown'; this.phaseT = 0; this.lastCount = 0; $('cine').classList.remove('hidden'); $('cine').classList.add('off'); $('countsub').innerHTML = text; player.updateCamera(0);
   },
   get live() { return this.phase === 'live'; },
   // Skipping fades straight to black and into the countdown (which fades back in), instead of jumping to the intro's last shot.
@@ -60,11 +68,11 @@ const game = {
       return;
     }
     if (this.phase === 'countdown') {
-      introMusic(INTRO_LEN + t, t <= dt ? 0.04 : 0.3);
+      if (!this.again) introMusic(INTRO_LEN + t, t <= dt ? 0.04 : 0.3);
       $('fade').style.opacity = clamp(1 - t / 0.45, 0, 1);
       setBarriers(1, t + INTRO_LEN);
       const n = Math.ceil(COUNT_LEN - t);
-      if (n !== this.lastCount && n > 0) this.lastCount = n;   // the music has a drum on every count
+      if (n !== this.lastCount && n > 0) { this.lastCount = n; if (this.again) play2D('beep', 1, 1); }   // the music has a drum on every count
       const frac = 1 - (COUNT_LEN - t - (n - 1));
       $('count').textContent = n > 0 ? String(n) : '';
       $('count').style.transform = `translate(-50%,-50%) scale(${1.35 - 0.35 * Math.min(frac * 4, 1)})`;
@@ -266,6 +274,9 @@ const hud = {
     const S = rules().strip && game.state === 'play' && game.phase !== 'intro' && !game.over && !(clear && (TOUCH.on || this.h < 600));
     this.show('strip', !!S);
     if (S) { const c = $('strip'), key = rules().stripKey(p) + TOUCH.on; if (c.dataset.k !== key) { c.dataset.k = key; const g = c.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, c.width, c.height); rules().strip(g, c.width / 2, p); } }
+    // What you can do right here, or are doing.
+    const U = game.state === 'play' && game.phase !== 'intro' && !game.over ? rules().prompt(p) : null; this.show('use', !!U);
+    if (U) { this.set('uset', U.html, 'html'); this.show('useb', U.frac > 0); if (U.frac > 0) { $('usef').style.transform = `scaleX(${clamp(U.frac, 0, 1)})`; this.set('useb', U.col, 'color'); } }
     // Scoreboard: hold Tab any time in a match (alive, dead, intro, countdown), and always at match end.
     const board = game.state === 'play' && (game.over || input.down.has('Tab'));
     this.show('board', board); this.show('boarddim', board); this.show('endbar', game.state === 'play' && game.over); this.show('score', !game.over);

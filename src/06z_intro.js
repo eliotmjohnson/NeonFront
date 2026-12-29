@@ -34,9 +34,9 @@ function rebuildBarriers() {
   const s0 = startSlot(0, 0).pos; BARRIER_H = Math.min(4.6, MAP.roofAt(s0.x, s0.z) - s0.y - 0.3);
   barriers = [0, 1].map(team => {
   const grp = new THREE.Group(), tex = barrierTex();
-  const mat = new THREE.MeshBasicMaterial({ map: tex, color: TEAM_COLOR[team].clone().multiplyScalar(0.85), transparent: true, opacity: 0.3,
+  const mat = new THREE.MeshBasicMaterial({ map: tex, color: TEAM_COLOR[endOf(team)].clone().multiplyScalar(0.85), transparent: true, opacity: 0.3,
     side: THREE.DoubleSide, depthWrite: false, blending: lookNow().solid ? THREE.NormalBlending : THREE.AdditiveBlending, fog: false });
-  const edgeMat = neonMat(TEAM_COLOR[team], 2);
+  const edgeMat = neonMat(TEAM_COLOR[endOf(team)], 2);   // whoever starts at this end
   // Skydock: front wall along gy=25 from gx 5..11, side wall along gx=5 from gy 25..27 (mirrored for Syndicate).
   const own = team === 1 ? MAP_DEF.enemy : null, walls = (own ? own.pen : MAP_DEF.pen).map(([a1, b1, a2, b2]) => [gridToWorld(a1, b1), gridToWorld(a2, b2)]);
   for (const [a, b] of walls) {
@@ -50,7 +50,7 @@ function rebuildBarriers() {
     }
   }
   grp.position.y = startSlot(team, 0).pos.y;   // a pen stands on level floor
-  grp.userData = { team, mats: grp.children.filter(c => c.material.map).map(c => c.material) };
+  grp.userData = { team: endOf(team), mats: grp.children.filter(c => c.material.map).map(c => c.material) };
   scene.add(grp);
   return grp;
   });

@@ -398,11 +398,11 @@ function padGlyph(i) {
 }
 // HTML for an action's button on the device in use.
 function KEYH(action) {
-  if (TOUCH.on && !(PAD.usingPad && PAD.active)) return { streak: 'THE STAR', skip: 'TAP', steady: 'KEEP LEFT THUMB STILL TO', pause: 'The pause button' }[action] || '';
+  if (TOUCH.on && !(PAD.usingPad && PAD.active)) return { streak: 'THE STAR', skip: 'TAP', use: 'The reload button', steady: 'KEEP LEFT THUMB STILL TO', pause: 'The pause button' }[action] || '';
   if (PAD.usingPad && PAD.active) {
-    const g = { streak: padGlyph('up'), skip: padGlyph(0), again: padGlyph(1), pause: padGlyph(9), resume: padGlyph(0), frag: padGlyph(5), reload: padGlyph(2), loadout: padGlyph('left'), menu: padGlyph(3), steady: padGlyph(10) }[action];
+    const g = { streak: padGlyph('up'), skip: padGlyph(0), again: padGlyph(1), pause: padGlyph(9), resume: padGlyph(0), frag: padGlyph(5), reload: padGlyph(2), use: padGlyph(2), loadout: padGlyph('left'), menu: padGlyph(3), steady: padGlyph(10) }[action];
     if (g) return g;
   }
-  const kb = { streak: ['F'], skip: ['Space'], again: ['Enter'], pause: ['P'], resume: ['P'], frag: ['G'], reload: ['R'], loadout: ['L'], menu: ['M'], steady: ['Shift'] }[action] || [KEY(action)];
+  const kb = { streak: ['F'], skip: ['Space'], again: ['Enter'], pause: ['P'], resume: ['P'], frag: ['G'], reload: ['R'], use: ['E'], loadout: ['L'], menu: ['M'], steady: ['Shift'] }[action] || [KEY(action)];
   return kb.map(k => `<span class="kc">${hud.esc(k)}</span>`).join(' ');
 }

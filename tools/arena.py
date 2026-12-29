@@ -22,13 +22,13 @@ window.__match = o => {
   if (o.mirror) for (const r of game.roster) if (!r.inactive) r.ent.spawn(r.ent.pos.clone(), r.ent.yaw);
   const dt = 1 / 60; let cpu = performance.now(), n = 0;
   game.phase = 'countdown'; intro.end(); game.phaseT = COUNT_LEN - 0.1;
-  while (!game.over && n++ < 60 * 640) {
+  let live = 0; while (!game.over && n++ < 60 * 1500) { if (game.live) live += dt;
     gameTime += dt; game.updatePhase(dt);
     for (const e of ENTITIES) if (!e.inactive && !e.dead && game.live) e.update(dt);
     updateExplosives(dt); game.update(dt); updateDebris(dt); updateFx(dt); input.pressed.clear(); window.__each && window.__each(dt, o);
   }
   const rs = game.roster.filter(r => !r.inactive), sum = (t, k) => rs.reduce((a, r) => a + (r.team === t ? r[k] : 0), 0);
-  return { scores: [...game.scores], k: [sum(0, 'k'), sum(1, 'k')], secs: Math.round(gameTime - game.start), ms: Math.round(performance.now() - cpu), over: game.over, won: game.draw ? -1 : game.winner, stats: window.__out && window.__out(o) };
+  return { scores: [...game.scores], k: [sum(0, 'k'), sum(1, 'k')], secs: Math.round(live), ms: Math.round(performance.now() - cpu), over: game.over, won: game.draw ? -1 : game.winner, stats: window.__out && window.__out(o) };
 };'''
 
 
@@ -50,7 +50,7 @@ async def play(jobs, workers=6, each=None, hook=''):
                         r = await pg.evaluate('o => window.__match(o)', {k: v for k, v in batch[0].items() if k != 'map'}); j = batch.pop(0); done.append((j, r)); each and each(j, r)
                 except Exception as e:   # a page that didn't start or died: the rest of its matches go back in the queue
                     fails.append(str(e).split('\n')[0]); print('retry:', fails[-1], flush=True)
-                    if len(fails) > 12: raise
+                    if len(fails) > 12 or any(k in fails[-1] for k in ('TypeError', 'ReferenceError', 'RangeError')): raise   # the game itself went wrong: never just try again
                     todo.insert(0, batch)
                 try: pg and await pg.close()
                 except Exception: pass

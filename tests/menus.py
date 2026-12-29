@@ -23,6 +23,12 @@ window.__over = () => [...document.querySelectorAll('.scr:not(.hidden) *')].filt
 bad = []
 def check(ok, what, got=''): print(('PASS ' if ok else 'FAIL ') + what + ('' if ok else f'  got {got}')); ok or bad.append(what)
 
+async def settle(pg, want, js):   # until it's so, 3 s at most: a busy Mac draws the rail's movement late
+    for _ in range(30):
+        w = await pg.evaluate(js)
+        if w == want: break
+        await pg.wait_for_timeout(100)
+    return w
 async def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--shots'); ap.add_argument('--only', help='some parts, by number: on a slow machine 3,4 (they need pictures) apart from 1,2,5,6,7,8 with NF_NODRAW=2'); a = ap.parse_args()
     open(os.path.join(os.path.dirname(os.path.abspath(__file__)), PAGE), 'w').write(page_html(HOOK)); srv = serve()
@@ -92,8 +98,8 @@ async def main():
             async def shot(n):
                 await pg.wait_for_timeout(350); o = await pg.evaluate('window.__over()'); leak = await pg.evaluate("document.querySelector('#score .bar').getBoundingClientRect().height"); check(leak < 8, f'{tag} {n}: menu styles stay out of the HUD', leak); check(not o, f'{tag} {n}: nothing cut off', o)
                 if a.shots: await pg.screenshot(path=os.path.join(os.path.abspath(a.shots), f'{n}_{tag}.png'))
-            await shot('home'); await pg.hover('#tmaps'); await pg.wait_for_timeout(500); w = await pg.evaluate("[...document.querySelectorAll('#rail .tab span')].filter(e => e.offsetParent && +getComputedStyle(e).opacity > 0.98).length"); check(w == 6, f'{tag}: pointing at the rail shows the names', w); await shot('rail')
-            await pg.click('#tmaps'); await pg.mouse.move(size[0] - 5, 5); await pg.wait_for_timeout(400); w = await pg.evaluate("[...document.querySelectorAll('#rail .tab span')].filter(e => +getComputedStyle(e).opacity > 0.02).length"); check(w == 0, f'{tag}: and it folds up again', w); await shot('maps'); await pg.click('#twatch'); await shot('watch'); await pg.click('#tplay')
+            await shot('home'); await pg.hover('#tmaps'); w = await settle(pg, 6, "[...document.querySelectorAll('#rail .tab span')].filter(e => e.offsetParent && +getComputedStyle(e).opacity > 0.98).length"); check(w == 6, f'{tag}: pointing at the rail shows the names', w); await shot('rail')
+            await pg.click('#tmaps'); await pg.mouse.move(size[0] - 5, 5); w = await settle(pg, 0, "[...document.querySelectorAll('#rail .tab span')].filter(e => +getComputedStyle(e).opacity > 0.02).length"); check(w == 0, f'{tag}: and it folds up again', w); await shot('maps'); await pg.click('#twatch'); await shot('watch'); await pg.click('#tplay')
             await pg.click('#mload'); await shot('loadout'); await pg.hover('[data-gun=longbow]'); await shot('loadout_compare'); await pg.hover('[data-gun=sidearm]'); await shot('loadout_pistol'); await pg.click('#lback')
             await pg.click('#msettings'); await shot('settings'); await pg.click('[data-setting=difficulty] + .dd button'); await shot('settings_list'); await pg.keyboard.press('Escape'); await pg.click('#pctrl'); await shot('controls'); await pg.click('#quit')
             await pg.click('#play'); await pg.wait_for_timeout(300); await pg.evaluate('window.__live()'); await pg.wait_for_timeout(600); await pg.keyboard.press('p'); await pg.keyboard.press('ArrowDown'); await shot('pause'); await pg.keyboard.press('p'); await pg.evaluate('window.__die()'); await shot('down'); await pg.evaluate('window.__end(0)'); await shot('end')

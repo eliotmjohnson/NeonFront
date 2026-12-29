@@ -19,6 +19,16 @@ const CHECK = {
       const y = MAP.floorAt(f.at.x, f.at.z), ray = V3(0, 1, 0), hit = lineClear(V3(f.at.x, y + 0.3, f.at.z), V3(f.at.x, y + 2.7, f.at.z)), side = [-1, 1].every(k => lineClear(V3(f.at.x, y + 2.35, f.at.z), V3(f.at.x + 0.8, y + 2.35 + k * 0.25, f.at.z))); must(hit && side, `dom: the flag at ${f.name} is clear of roof and walls`); }
     const pairs = [[0, 1], [1, 0], [2, 1], [1, 2]].map(([a, b]) => domWay(F[a], F[b]).length); must(pairs.every(n => n >= 1), `dom: places to watch each way (${pairs})`);
   },
+  demo(must) {
+    const L = DEMO.sites; must(L.length === 2, 'demo: two machines'); if (L.length !== 2) return; const before = JSON.stringify([...Array(MAP.h).keys()].map(y => [...Array(MAP.w).keys()].filter(x => MAP.walkable(x, y)).length));
+    const area = () => { const [sx, sy] = nearestWalkable(...MAP.cellOf(startSlot(0, 0).pos)), seen = new Set([sy * MAP.w + sx]), q = [[sx, sy]]; while (q.length) { const [x, y] = q.pop(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = (y + b) * MAP.w + x + a; if (!seen.has(k) && MAP.walkable(x + a, y + b) && MAP.pass(x, y, a, b)) { seen.add(k); q.push([x + a, y + b]); } } } return seen.size; };
+    const n0 = area(); must(L.every(s => MAP.walkable(s.x, s.y)), 'demo: they stand on open floor'); sitesOnMap(true); const n1 = area(); must(n1 === n0 - 2, `demo: with them in place every spot is still reachable (${n0} -> ${n1})`);
+    const near = s => { const c = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => MAP.walkable(s.x + a, s.y + b)); return c.map(([a, b]) => MAP.toWorld(s.x + a, s.y + b)); }, d = L.map(s => [0, 1].map(t => Math.min(...near(s).map(p => from(t, p))))), say = d.map(q => q.map(Math.round).join('/')).join('  ');
+    must(d.every(q => q[1] < q[0] * 0.55), 'demo: both on the defenders\' half (attackers/defenders ' + say + ' m)'); must(Math.abs(d[0][0] - d[1][0]) <= 0.2 * Math.max(d[0][0], d[1][0]), 'demo: about equally far for the attackers'); must(L[0].at.distanceTo(L[1].at) >= 18, `demo: far enough apart (${L[0].at.distanceTo(L[1].at).toFixed(0)} m)`);
+    for (const s of L) { must(near(s).length >= 3, `demo: ${s.name} can be reached from ${near(s).length} sides`); const o = L[1 - s.i], w = ['e0', 'e1', 'o'].map((k, i) => watchSpots(i < 2 ? startSlot(i, 0).pos : o.at, s.at, s.zone, 5, 20).length); must(w.every(n => n >= 1), `demo: ${s.name} has places to watch each way in (${w})`);
+      const b = s.block, hit = BLOCKS.some(q => q !== b && q.minx < b.maxx - 0.01 && q.maxx > b.minx + 0.01 && q.minz < b.maxz - 0.01 && q.maxz > b.minz + 0.01 && q.maxy > b.miny + 0.05); must(!hit, `demo: ${s.name} touches nothing else`); let lo = 1e9, hi = -1e9; for (const x of [b.minx, b.maxx]) for (const z of [b.minz, b.maxz]) { const y = MAP.floorAt(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); } must(hi - lo < 0.02, `demo: ${s.name} stands on level floor`); }
+    sitesOnMap(false); must(MAP.rows === MAP_DEF.rows && !BLOCKS.some(b => b.site), 'demo: gone again afterwards');
+  },
 };
 window.__map = id => { if (id !== MAP_ID) switchMap(id); const out = []; for (const k in CHECK) CHECK[k]((ok, t) => out.push((ok ? 'PASS ' : 'FAIL ') + id + ' ' + t)); return out; };
 '''

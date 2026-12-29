@@ -76,20 +76,7 @@ function twoWin(t, s = game.scores[t], e = game.scores[1 - t], left = game.timeL
   const mine = (game.limit - s) / 2, theirs = game.limit - e, n = left / DOM_PAY;
   return Math.min(mine, theirs) <= n ? mine < theirs : s + 2 * n > e + n;
 }
-// Good places to watch the way from one flag to another: near the route, 11 to 20 m before the flag, something to stand behind, a view up the route.
-function domWay(from, to) {
-  DOM.ways ||= {}; const key = from.i + '-' + to.i; if (DOM.ways[key]) return DOM.ways[key];
-  const route = (findPath(...MAP.cellOf(from.at), ...MAP.cellOf(to.at)) || []).map(([x, y]) => MAP.toWorld(x, y)), len = [0]; for (let i = route.length - 1; i > 0; i--) len.push(len[len.length - 1] + Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z));
-  const back = m => { for (let k = 0; k < len.length; k++) if (len[k] >= m) return route[route.length - 1 - k]; return route[0] || from.at; };
-  const edge = Math.max(to.w, to.d) / 2, q = back(edge + 8), r = back(edge + 22), [qx, qy] = MAP.cellOf(q), [rx, ry] = MAP.cellOf(r), L = [];
-  for (const edgy of [false, true]) if (!L.length) for (let y = qy - 3; y <= qy + 3; y++) for (let x = qx - 3; x <= qx + 3; x++) {
-    if (!MAP.walkable(x, y) || (!edgy && VOID_NEAR[y * MAP.w + x])) continue; const p = MAP.toWorld(x, y); if (inHill({ pos: p }, to)) continue;
-    const cover = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => SOLID.includes(MAP.at(x + a, y + b)) || MAP.at(x + a, y + b) === 'c');
-    L.push({ p, look: atFloor(r.x, 1.5, r.z), s: (cover ? 4 : 0) + (gridLOS(x, y, rx, ry) ? 5 : 0) - Math.hypot(x - qx, y - qy) });
-  }
-  L.sort((a, b) => b.s - a.s); const out = []; for (const c of L) if (out.length < 4 && out.every(o => o.p.distanceTo(c.p) > 4)) out.push(c);
-  return DOM.ways[key] = out;
-}
+function domWay(from, to) { DOM.ways ||= {}; return DOM.ways[from.i + '-' + to.i] ||= watchSpots(from.at, to.at, to); }
 const guardLike = b => b.style.obj + b.style.hold + b.style.camp * 0.5 - b.style.flank - (b.weapons[0].cat === 'sniper' ? 0.7 : 0);
 // Who does what, worked out again every second. A job: { f: flag, role: 'take' | 'guard' | 'watch' }
 function domJobs(t) {
@@ -128,11 +115,7 @@ function domObjective(bot) {
   const T = gameTime, J = domJob(bot); if (!J) return null; const { f, role } = J, on = inHill(bot, f);
   bot.hpAnchor = role === 'watch';
   if (role === 'watch') {
-    const W = domWay(J.from, f); if (W.length) {
-      const G = bot.guard; if (G && G.hill === f && T < G.until) return { goal: G.g, hill: f, look: G.look, anchor: true };
-      const w = W.map(c => ({ c, s: c.s + rand(0, 5) - bot.crowdAt(c.p, 4) * 12 })).sort((a, b) => b.s - a.s)[0].c;
-      bot.guard = { g: w.p, look: w.look, hill: f, until: T + rand(9, 16) }; return { goal: w.p, hill: f, look: w.look, anchor: true };
-    }
+    const w = takeSpot(bot, domWay(J.from, f), f, T); if (w) return w;
   }
   if (role === 'take' && !on && f.owner !== bot.team) {
     // Not one at a time into a flag they hold: wait a moment for someone to go with.

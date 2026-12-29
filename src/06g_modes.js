@@ -11,6 +11,8 @@
 //   objective(bot)    where to go for it:  { goal, look, hill: zone, anchor, wait, clearing } or null         doing(bot, obj)  the same in words, for Spectate
 //   lean(bot, kind)   weight of a kind of plan (push, flank, roam ...) in this mode, 1 = as usual; stay: true = bots with nothing better to do play the objective, they don't roam
 //   strip(g, w, p)    a row of signs under the score, `stripKey(p)` = redraw when this changes      flat zones over a hole are drawn cell by cell
+//   use(e)            what this soldier can do right here by holding the use button, or null (anything true); hands(bot, T, dt): true = the bot is busy with that, nothing else this picture
+//   prompt(p)         the line by the crosshair: { html, frac, col } or null
 //   spawnScore(r, p)  added to a spawn spot's score                                  respawn(r) seconds until r is back
 //   box(p)            the status box under the score:  { label, stat, col, time, frac, locked }        markers(p)  signs over things on the map (`marker` in 07_game.js)
 //   def.cut on a zone: it has a hole in it, draw only where there is floor
@@ -19,11 +21,14 @@ const MODE_BASE = {
   limit: 0, length: 600, hasBox: false, cols: [],
   build() {}, reset() {}, tick() {}, visuals() {}, timeUp: () => false,
   kill(k) { if (!game.over) game.scores[k.killer.team]++; },
-  lean: () => 1, stay: false, strip: null, stripKey: () => '',
+  use: () => null, hands: () => false, prompt: () => null, lean: () => 1, stay: false, strip: null, stripKey: () => '',
   focus: () => null, objective: () => null, doing: () => '', spawnScore: () => 0, respawn: () => 3,
   box: () => null, markers: () => [], minimap() {},
   target() { return this.limit ? `first to ${this.limit}` : 'most when the time runs out'; },
 };
+// Which end of the map a team starts from (0: Vanguard's, 1: Syndicate's). Only Demolition swaps them, between rounds; colours and names never change.
+let SWAP = false;
+const endOf = team => (SWAP ? 1 - team : team);
 const MODES = {};
 const addMode = (id, M) => (MODES[id] = Object.assign(Object.create(MODE_BASE), { id }, M));
 const modeId = () => (game.spectate && MODES[settings.specMode] ? settings.specMode : MODES[settings.mode] ? settings.mode : 'tdm');   // the one chosen (Spectate has a pick of its own); game.mode is the one being played
@@ -74,3 +79,24 @@ function makeZone(h, i, root) {
   return { name: h.name, num: i + 1, min, max, center, cells, w, d, grp, floorMat, edgeMat };
 }
 function clearZones(root) { for (const ch of [...root.children]) { root.remove(ch); ch.traverse(o => { o.geometry?.dispose?.(); }); } }
+
+// Good places to watch the way someone comes along: near the route from one place to another, `near` to `far` metres before the end, something to stand behind,
+// a view up the route. to: { min, max ...} (a zone: nobody stands in it). Up to 4: [{ p, look, s }]
+function watchSpots(from, at, zone, near = 8, far = 22) {
+  const route = (findPath(...nearestWalkable(...MAP.cellOf(from)), ...nearestWalkable(...MAP.cellOf(at))) || []).map(([x, y]) => MAP.toWorld(x, y)), len = [0]; for (let i = route.length - 1; i > 0; i--) len.push(len[len.length - 1] + Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z));
+  const back = m => { for (let k = 0; k < len.length; k++) if (len[k] >= m) return route[route.length - 1 - k]; return route[0] || from; };
+  const edge = Math.max(zone.w, zone.d) / 2, q = back(edge + near), r = back(edge + far), [qx, qy] = MAP.cellOf(q), [rx, ry] = MAP.cellOf(r), L = [];
+  for (const edgy of [false, true]) if (!L.length) for (let y = qy - 3; y <= qy + 3; y++) for (let x = qx - 3; x <= qx + 3; x++) {   // beside a drop only where there is nothing else
+    if (!MAP.walkable(x, y) || (!edgy && VOID_NEAR[y * MAP.w + x])) continue; const p = MAP.toWorld(x, y); if (inHill({ pos: p }, zone)) continue;
+    const cover = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => SOLID.includes(MAP.at(x + a, y + b)) || MAP.at(x + a, y + b) === 'c');
+    L.push({ p, look: atFloor(r.x, 1.5, r.z), s: (cover ? 4 : 0) + (gridLOS(x, y, rx, ry) ? 5 : 0) - Math.hypot(x - qx, y - qy) });
+  }
+  L.sort((a, b) => b.s - a.s); const out = []; for (const c of L) if (out.length < 4 && out.every(o => o.p.distanceTo(c.p) > 4)) out.push(c);
+  return out;
+}
+// One of them, kept for a while, away from teammates.
+function takeSpot(bot, spots, zone, T, lo = 9, hi = 16) {
+  const G = bot.guard; if (G && G.hill === zone && T < G.until) return { goal: G.g, hill: zone, look: G.look, anchor: true }; if (!spots.length) return null;
+  const w = spots.map(c => ({ c, s: c.s + rand(0, 5) - bot.crowdAt(c.p, 4) * 12 })).sort((a, b) => b.s - a.s)[0].c;
+  bot.guard = { g: w.p, look: w.look, hill: zone, until: T + rand(lo, hi) }; return { goal: w.p, hill: zone, look: w.look, anchor: true };
+}

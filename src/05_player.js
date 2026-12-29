@@ -220,9 +220,14 @@ class Player extends Combatant {
     // Infinite reserve ammo (setting, on by default): the reserve is kept topped up; you still reload mags.
     if (settings.infAmmo) for (let i = 0; i < this.ammo.length; i++) this.ammo[i].reserve = this.weapons[i].reserve;
     // Before GO you can look around, aim, reload and swap, but not move, shoot or throw.
-    const held = !game.live || game.over;   // countdown and post-match: look only
+    // Holding the use button at something (E, or Reload held on a controller): both hands are busy, you stand still. A short tap on the controller still reloads.
+    const U = game.live && !game.over && !this.gn && this.onGround ? rules().use(this) : null, padUse = PAD.usingPad && PAD.active;
+    this.using = U && (input.down.has('KeyE') || (padUse && input.down.has('KeyR'))) ? U : null;
+    if (this.using) { this.useFrom ??= T; if (this.ra && !this.ra.cancelT) cancelPlayerReload(this); this.sprint = this.sprintLatch = false; this.nextFire = Math.max(this.nextFire, T + 0.2); }
+    else if (this.useFrom !== undefined) { if (padUse && T - this.useFrom < 0.25 && !input.down.has('KeyR')) this.startReload(); this.useFrom = undefined; }
+    const held = !game.live || game.over || !!this.using;   // countdown and post-match: look only
     // Countdown: you can still aim, reload and swap. Match over: looking around only.
-    const P = game.over ? new Set() : held ? new Set([...input.pressed].filter(k => /^(Digit|KeyQ|KeyR|Swap|Bracket)/.test(k))) : input.pressed;
+    const P = game.over || this.using ? new Set() : held ? new Set([...input.pressed].filter(k => /^(Digit|KeyQ|KeyR|Swap|Bracket)/.test(k))) : input.pressed;
     const D = held ? new Set() : input.down;
     if (held) { this.vel.x = this.vel.z = 0; this.consumed = true; }
     if (P.has('Space')) this.jump();
@@ -253,7 +258,7 @@ class Player extends Combatant {
     if (P.has('BracketRight')) { settings.sens = clamp(settings.sens * 1.15, 0.1, 6); saveSettings(); hud.toast(`Mouse sensitivity ${settings.sens.toFixed(2)}`); }
     if (P.has('BracketLeft')) { settings.sens = clamp(settings.sens / 1.15, 0.1, 6); saveSettings(); hud.toast(`Mouse sensitivity ${settings.sens.toFixed(2)}`); }
     // Right-click aims. Sprint: hold Shift (or Option/Alt), or double-tap W and keep holding it.
-    const aimHeld = input.ads && !game.over;
+    const aimHeld = input.ads && !game.over && !this.using;
     if (P.has('KeyW')) { if (T - (this.lastWTap || -1) < 0.3) this.sprintLatch = true; this.lastWTap = T; }
     if (!D.has('KeyW')) this.sprintLatch = false;
     const [fwd, str] = held ? [0, 0] : padMove(D);
