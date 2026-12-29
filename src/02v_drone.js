@@ -79,7 +79,13 @@ function brainShape() {
   }
   // smooth normals: the shape comes as loose triangles, so average them by place
   for (const g of parts) { const p = g.attributes.position, n = g.attributes.normal, K = new Map(), key = i => `${Math.round(p.getX(i) * 4e4)},${Math.round(p.getY(i) * 4e4)},${Math.round(p.getZ(i) * 4e4)}`; for (let i = 0; i < p.count; i++) { const k = key(i), q = K.get(k) || [0, 0, 0]; q[0] += n.getX(i); q[1] += n.getY(i); q[2] += n.getZ(i); K.set(k, q); } for (let i = 0; i < p.count; i++) { const q = K.get(key(i)), l = Math.hypot(...q) || 1; n.setXYZ(i, q[0] / l, q[1] / l, q[2] / l); } }
-  return (BRG.brain = parts);
+  // and each corner once instead of six times: the same picture, a sixth of the work for the graphics chip
+  return (BRG.brain = parts.map(g => {
+    const names = Object.keys(g.attributes), A = names.map(k => g.attributes[k]), K = new Map(), ix = [], from = [], P = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < P.count; i++) { const k = `${Math.round(P.getX(i) * 4e4)},${Math.round(P.getY(i) * 4e4)},${Math.round(P.getZ(i) * 4e4)},${Math.round(uv.getX(i) * 1e4)},${Math.round(uv.getY(i) * 1e4)}`; let j = K.get(k); if (j === undefined) { K.set(k, j = from.length); from.push(i); } ix.push(j); }
+    const o = new THREE.BufferGeometry(); names.forEach((k, n) => { const q = A[n], z = q.itemSize, L = new Float32Array(from.length * z); from.forEach((i, j) => { for (let c = 0; c < z; c++) L[j * z + c] = q.array[i * z + c]; }); o.setAttribute(k, new THREE.BufferAttribute(L, z)); });
+    o.setIndex(ix); g.dispose(); return o;
+  }));
 }
 function brainMat(M) {
   const m = giLit(new THREE.MeshStandardMaterial({ color: 0x59607a, metalness: 0.8, roughness: 0.42, normalMap: GUN_MAT.metal.normalMap }), { off: 0.1 }), was = m.onBeforeCompile, key = m.customProgramCacheKey(), U = { uCol: { value: new THREE.Color() }, uT: SITE_T, uK: { value: 1 } };
