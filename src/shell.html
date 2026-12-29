@@ -250,6 +250,9 @@ body:has(#loadout:not(.hidden),#pause:not(.hidden)) #result{display:none}
 .note{font-size:14px;color:var(--dim);margin:0}
 .kc{display:inline-block;border:1.5px solid currentColor;border-radius:4px;padding:0 .4em;font-size:.82em;line-height:1.45;min-width:1.5em;text-align:center;vertical-align:.08em;font-weight:700}
 .glyph{height:1.55em;width:auto;vertical-align:-.42em;overflow:visible}
+/* The highlight of controller and keyboard in the main menu lies inside its item, so no neighbour covers it; in the rail the whole row lights up instead of a box round the icon. */
+#menu :focus-visible,#menu .padfocus{outline-width:2px!important;outline-offset:-2px;box-shadow:none}#menu .btn.go:focus-visible,#menu .btn.go.padfocus{outline-offset:3px}
+#rail .tab:focus-visible,#rail .tab.padfocus{outline:0!important;color:#fff}#rail .tab:focus-visible::before,#rail .tab.padfocus::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:var(--rail);background:#ffffff1f;border-left:3px solid #fff;pointer-events:none}#rail.open .tab:focus-visible::before,#rail.open .tab.padfocus::before{width:calc(var(--rail) + 169px)}
 /* The main menu: a rail of icons at the left, one page beside it. Only the Play page shows the map: your android stands on it, between the two columns. */
 #menu{overflow:hidden;--rail:76px}
 #rail{position:absolute;inset:0 auto 0 0;width:var(--rail);z-index:3;display:flex;flex-direction:column;justify-content:center;gap:4px}

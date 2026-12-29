@@ -394,13 +394,13 @@ const hud = {
     }
   },
   sign(g, shape, r, col, text, locked, fill, fillCol) {
-    const n = SIGN_SIDES[shape], R = shape === 'triangle' ? r * 1.3 : shape === 'square' ? r * 1.25 : r, turn = shape === 'square' ? Math.PI / 4 : 0;
-    g.beginPath(); if (!n) g.arc(0, 0, R, 0, Math.PI * 2); else for (let i = 0; i < n; i++) { const t = Math.PI * 2 / n * i - Math.PI / 2 + turn; g[i ? 'lineTo' : 'moveTo'](Math.cos(t) * R, Math.sin(t) * R); } g.closePath();
+    const n = SIGN_SIDES[shape], R = shape === 'triangle' ? r * 1.3 : shape === 'square' ? r * 1.25 : r, turn = shape === 'square' ? Math.PI / 4 : 0, mid = shape === 'triangle' ? R / 4 : 0;   // a triangle turns round a point below its middle: set down by that much it stands level with the circle and the square
+    g.beginPath(); if (!n) g.arc(0, 0, R, 0, Math.PI * 2); else for (let i = 0; i < n; i++) { const t = Math.PI * 2 / n * i - Math.PI / 2 + turn; g[i ? 'lineTo' : 'moveTo'](Math.cos(t) * R, Math.sin(t) * R + mid); } g.closePath();
     g.fillStyle = 'rgba(6,8,20,.55)'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = col; g.stroke();
     if (fill > 0) { const len = n ? n * 2 * R * Math.sin(Math.PI / n) : Math.PI * 2 * R; g.save(); g.setLineDash([len * Math.min(fill, 1), len]); g.lineWidth = 5; g.strokeStyle = fillCol; g.stroke(); g.restore(); }
     g.fillStyle = col;
     if (locked) { g.fillRect(-5, -2, 10, 8); g.lineWidth = 2; g.beginPath(); g.arc(0, -2, 3.6, Math.PI, 0); g.stroke(); }   // padlock
-    else { g.font = '800 13px "Chakra Petch",sans-serif'; g.textAlign = 'center'; g.fillText(text, 0, 5); }
+    else { g.font = '800 13px "Chakra Petch",sans-serif'; g.textAlign = 'center'; g.fillText(text, 0, 5 + mid * 0.7); }
   },
   // Name tags. Teammates: always, in team colour, even through walls. Enemies: only while your crosshair is
   // on or near them with a clear line of sight, as a red diamond and name that fades a moment after you look away.

@@ -146,7 +146,7 @@ addMode('dom', {
     for (const f of DOM.flags) { const q = Math.hypot(p.x - f.center.x, p.z - f.center.z) - Math.max(f.w, f.d) / 2; if (q < 6) s -= f.owner === r.team && !f.both ? 12 : 50; }
     return s;
   },
-  stripKey: p => DOM.flags.map(f => [f.owner, f.pt, Math.round(f.pv * 40), f.both, !p.dead && inHill(p, f)]).join() + viewTeam(),
+  stripKey: p => DOM.flags.map(f => [f.owner, f.pt, Math.round(f.pv * 600), f.both, !p.dead && inHill(p, f)]).join() + viewTeam(),
   strip(g, w, p) {
     const v = viewTeam(); let on = null;
     DOM.flags.forEach((f, i) => { if (!p.dead && inHill(p, f)) on = f; g.save(); g.translate(w / 2 + (i - 1) * 58, 24); hud.sign(g, flagShape(f, v), 15, flagLook(f, v), f.name, false, f.pv, f.pt === v ? DOM_COL.ours : DOM_COL.foe); g.restore(); });

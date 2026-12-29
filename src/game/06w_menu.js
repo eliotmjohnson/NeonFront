@@ -75,9 +75,11 @@ function menuStep(d) { const L = railTabs().filter(t => t.dataset.page), i = L.f
 for (const t of document.querySelectorAll('#rail .tab[data-page]')) t.addEventListener('click', () => menuPage(t.dataset.page, !!NAV.el));
 $('tload').addEventListener('click', () => openLoadout());
 { // The rail opens after a very short stay, so brushing past with the mouse doesn't set it off; it folds up at once. Everything that moves is transform or opacity (CSS transitions, so they turn round halfway without a jump).
-  const rail = $('rail'), set = on => { clearTimeout(MENU.rail); if (on) MENU.rail = setTimeout(() => rail.classList.add('open'), 90); else rail.classList.remove('open'); };
-  rail.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') set(true); }); rail.addEventListener('pointerleave', () => set(false));
-  rail.addEventListener('focusin', e => { if (e.target.matches(':focus-visible') || NAV.el) set(true); }); rail.addEventListener('focusout', e => { if (!rail.contains(e.relatedTarget)) set(false); });
+  // Open or not is decided by where the mouse is, not by enter / leave events: the gaps between the names, and the empty strip above and below the icons, made it close and open by itself (Eliot, 2026-12-29).
+  const rail = $('rail'), set = on => { if (MENU.want === on) return; MENU.want = on; clearTimeout(MENU.rail); MENU.rail = setTimeout(() => rail.classList.toggle('open', on), on ? 90 : 140); };
+  const over = e => { const L = railTabs(); if (!L.length) return false; const a = L[0].getBoundingClientRect(), b = L[L.length - 1].getBoundingClientRect(), open = rail.classList.contains('open'), m = open ? 26 : 2; return e.clientX >= 0 && e.clientX <= a.right + (open ? 180 : 0) && e.clientY >= a.top - m && e.clientY <= b.bottom + m; };
+  $('menu').addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !NAV.el) set(over(e)); }); document.documentElement.addEventListener('pointerleave', () => { if (!NAV.el) set(false); });
+  rail.addEventListener('focusin', e => { if (NAV.el || e.target.matches(':focus-visible')) set(true); }); rail.addEventListener('focusout', e => { if (!rail.contains(e.relatedTarget)) set(false); });
   rail.style.setProperty('--n', railTabs().length); document.querySelectorAll('#rail .tab').forEach((t, i) => t.style.setProperty('--i', i));
 }
 let noteT = 0; function menuNote(t) { $('mnote').textContent = t; clearTimeout(noteT); if (t) noteT = setTimeout(() => { $('mnote').textContent = ''; }, 4500); }
@@ -162,7 +164,7 @@ function stageLeave() { stageShow(false); if (STAGE.off) { STAGE.off = false; ke
 
 // ---------------------------------------------------------------- the vote after a match: three matches, and the bots vote too (Eliot: "make it feel natural")
 // Each bot has lasting tastes of its own (by name), leans to maps that suit its gun and modes that suit its playstyle, and is tired of what was just played. Votes come one by one at uneven moments;
-// some never vote, a few follow the crowd or change their mind.
+// from the first second to the last (Eliot, 2026-12-29); some never vote, a few follow the crowd or change their mind.
 const VOTE_T = 12;
 function tasteOf(...w) { let h = 2166136261; for (const c of w.join()) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h = Math.imul(h ^ h >>> 15, 2246822507); h ^= h >>> 13; return (h >>> 0) / 4294967296; }
 const OPENNESS = {};   // 0: tight, 1: long views. From how far the floor runs on in straight lines.
@@ -183,8 +185,9 @@ function startVote() {
   let last = 0; const voters = shuffled(game.roster.filter(r => !r.player && !r.inactive && r.ent.P));
   for (const r of voters) {
     if (luck() < 0.06 + 0.12 * tasteOf(r.name, 'lazy')) continue;
-    const g = Math.sqrt(-2 * Math.log(1 - luck() * 0.9999)) * Math.cos(2 * Math.PI * luck()), t = 0.8 + Math.exp(0.35 + 0.9 * tasteOf(r.name, 'slow') + 0.55 * g); if (t > VOTE_T - 0.5) continue;
-    V.plan.push({ t, r, crowd: luck() < 0.15 + 0.2 * tasteOf(r.name, 'crowd') }); if (luck() < 0.1) V.plan.push({ t: Math.min(VOTE_T - 0.4, t + 1.2 + luck() * 4), r, again: true });
+    const t = 0.9 + (VOTE_T - 1.6) * luck() ** (1.7 - 1.1 * tasteOf(r.name, 'slow'));   // over the whole countdown: some are quick, some take their time
+    V.plan.push({ t, r, crowd: luck() < 0.15 + 0.2 * tasteOf(r.name, 'crowd') });
+    for (let at = t, odds = 0.2 + 0.25 * tasteOf(r.name, 'fickle'); luck() < odds; odds *= 0.35) { at += 1.2 + luck() * (VOTE_T - at); if (at > VOTE_T - 0.25) break; V.plan.push({ t: at, r, again: true }); }   // a few think again, up to the last moment
   }
   V.plan.sort((a, b) => a.t - b.t); for (const p of V.plan) { p.t = Math.max(p.t, last + 0.09 + 0.2 * luck()); last = p.t; } return V;
 }

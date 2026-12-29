@@ -862,7 +862,7 @@ function* applyMapLook() {
 function* warmUp(whole = !PHONE) {   // whole: the map's materials too
   const all = [], seen = new Set(), sh = renderer.shadowMap, L = lookNow();
   shadowQuality(QUALITY[settings.quality]);   // first: it changes every material
-  scene.environment = envFor(L.env); yield;
+  if (!envShot) scene.environment = envFor(L.env); yield;   // only until the map has been photographed: left in, a map that followed another mirrored a sun and lights that aren't there
   composer.setPixelRatio(1); composer.setSize(64, 36);
   // Everything a match can show, also what is hidden now or only made when needed: the first tracer, smoke, grenade or orbital held a picture for 36 ms each.
   const extra = [new Grenade({ team: 0 }, V3(), V3()).mesh], strike = new OrbitalStrike({ team: 0 }, V3()), hidden = []; extra.push(strike.marker, strike.ring);

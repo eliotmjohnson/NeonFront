@@ -19,6 +19,7 @@ window.__end = w => { game.finish(false, w); };
 window.__die = () => { player.shieldUntil = 0; game.killerName = 'VEX'; player.health = 0; player.dead = true; player.onDeath?.(); game.roster[0].respawnAt = gameTime + 60; };
 { const B = Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })); window.__padOn = () => { navigator.getGamepads = () => [{ id: 'Pro Controller 057e', index: 0, connected: true, mapping: 'standard', buttons: B, axes: [0, 0, 0, 0] }]; };
   window.__tap = i => new Promise(ok => { B[i] = { pressed: true, value: 1 }; requestAnimationFrame(() => requestAnimationFrame(() => { B[i] = { pressed: false, value: 0 }; requestAnimationFrame(() => requestAnimationFrame(ok)); })); }); }
+window.railTabs_ = () => railTabs().map(t => { const r = t.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; });
 window.__over = () => [...document.querySelectorAll('.scr:not(.hidden) *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && !e.closest('svg') && !e.closest('.right,.side,#rail') && (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline' && e.clientWidth); }).map(e => e.id || e.className || e.tagName).slice(0, 8);
 '''
 bad = []
@@ -101,6 +102,10 @@ async def main():
                 await pg.wait_for_timeout(350); o = await pg.evaluate('window.__over()'); leak = await pg.evaluate("document.querySelector('#score .bar').getBoundingClientRect().height"); check(leak < 8, f'{tag} {n}: menu styles stay out of the HUD', leak); check(not o, f'{tag} {n}: nothing cut off', o)
                 if a.shots: await pg.screenshot(path=os.path.join(os.path.abspath(a.shots), f'{n}_{tag}.png'))
             await shot('home'); await pg.hover('#tmaps'); w = await settle(pg, 6, "[...document.querySelectorAll('#rail .tab span')].filter(e => e.offsetParent && +getComputedStyle(e).opacity > 0.98).length"); check(w == 6, f'{tag}: pointing at the rail shows the names', w); await shot('rail')
+            box = await pg.evaluate("railTabs_()"); X = box[0][0] + 30; op = "document.getElementById('rail').classList.contains('open')"; low = box[-1][3]; lost = 0
+            for i in range(40): await pg.mouse.move(X + (i * 37) % 170, box[0][1] + 5 + (i * 53) % int(low - box[0][1] - 10)); await pg.wait_for_timeout(25); lost += not await pg.evaluate(op)
+            check(not lost, f'{tag}: it stays out while the mouse wanders over it, between the names too', lost)
+            for x, y, n in ((X, low + 80, 'below the icons'), (X, box[0][1] - 60, 'above them')): await pg.mouse.move(size[0] - 5, 5); await settle(pg, False, op); await pg.mouse.move(x, y, steps=4); await pg.wait_for_timeout(300); check(not await pg.evaluate(op), f'{tag}: the empty strip {n} does not open it')
             await pg.click('#tmaps'); await pg.mouse.move(size[0] - 5, 5); w = await settle(pg, 0, "[...document.querySelectorAll('#rail .tab span')].filter(e => +getComputedStyle(e).opacity > 0.02).length"); check(w == 0, f'{tag}: and it folds up again', w); await shot('maps'); await pg.click('#twatch'); await shot('watch'); await pg.click('#tplay')
             await pg.click('#mload'); await shot('loadout'); await pg.hover('[data-gun=longbow]'); await shot('loadout_compare'); await pg.hover('[data-gun=sidearm]'); await shot('loadout_pistol'); await pg.click('#lback')
             await pg.click('#msettings'); await shot('settings'); await pg.click('[data-setting=difficulty] + .dd button'); await shot('settings_list'); await pg.keyboard.press('Escape'); await pg.click('#pctrl'); await shot('controls'); await pg.click('#quit')
