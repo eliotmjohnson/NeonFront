@@ -514,7 +514,7 @@ class Bot extends Combatant {
     const sliding = T < this.slideUntil, hv = V3(this.vel.x, 0, this.vel.z), look = dirFrom(this.yaw, 0);
     const fwd = this.wish.x * look.x + this.wish.z * look.z;
     this.sprinting = this.wantSprint && this.stance === 'stand' && !this.adsWant && this.adsA < 0.2 && this.onGround && !sliding && fwd > 0.35 && T - this.lastFire > 0.3 && !this.reloading;
-    const speed = this.sprinting ? 8.2 : this.stance === 'prone' ? 1.25 : this.stance === 'crouch' ? 2.6 : lerp(5.2, 3.2, this.adsA), mv = this.weapon.move;   // heavier guns slow you down
+    const speed = this.sprinting ? 8.2 : this.stance === 'prone' ? 1.25 : this.stance === 'crouch' ? 2.6 : lerp(5.2, 3.2, this.adsA), mv = this.weapon.move * this.pace;   // heavier guns slow you down
     const ws = Math.min(speed, this.moveSpeed || speed) * mv;
     if (sliding && this.onGround) { const s = Math.max(0, hv.length() - 4.2 * dt); hv.setLength(s); if (s < 3) this.slideUntil = -1; }
     else if (this.onGround) { const dv = this.wish.clone().multiplyScalar(ws).sub(hv), len = dv.length(); if (len > 0) hv.addScaledVector(dv, Math.min(1, 55 * dt / len)); }

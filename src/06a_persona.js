@@ -110,5 +110,5 @@ function moodShift(bot, d) { const P = bot.P; if (P) P.mood = clamp(P.mood + d, 
 // anchors dig in).
 function aggroNow(bot) {
   const P = bot.P, m = P.mood;
-  return clamp(P.S.aggro + (m > 0 ? 0.25 * m : -0.25 * m * P.S.tilt), 0.02, 1);
+  return clamp(P.S.aggro + (m > 0 ? 0.25 * m : -0.25 * m * P.S.tilt) + rules().nerve(bot), 0.02, 1);
 }

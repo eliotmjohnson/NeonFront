@@ -161,10 +161,10 @@ function breachLooks() {
 }
 // The core is hacked: their androids go dark where they stand, one after another, the closest to the core first. Lights flicker out, head and gun sink.
 function shutDown(T) {
-  const lost = 1 - BR.won, c = BR.core[lost]; if (!BR.off) { BR.off = game.roster.filter(r => !r.inactive && r.team === lost && r.ent.model && !r.ent.dead).map(r => r.ent).sort((a, b) => a.pos.distanceTo(c) - b.pos.distanceTo(c)); for (const r of game.roster) if (r.ent.model) ownValues(r.ent.model.mesh, () => { const o = r.ent.offA || 0; ARMOR_MAT.userData.scanK.y = LAMP_K * (o <= 0 ? 1 : o >= 1 ? 0.02 : (1 - o) * (Math.sin(o * 60) > -0.2 ? 1 : 0.1)); }); }
+  const lost = 1 - BR.won, c = BR.core[lost]; if (!BR.off) { BR.off = game.roster.filter(r => !r.inactive && r.team === lost && r.ent.model && !r.ent.dead).map(r => r.ent).sort((a, b) => a.pos.distanceTo(c) - b.pos.distanceTo(c)); ownLamps(e => { const o = e.offA || 0; return o <= 0 ? 1 : o >= 1 ? 0.02 : (1 - o) * (Math.sin(o * 60) > -0.2 ? 1 : 0.1); }); }
   BR.off.forEach((b, i) => { b.offA = clamp((T - BR.wonT - 0.5 - i * 0.32) / 0.75, 0, 1); });
 }
-function wakeUp() { if (!BR.off) return; BR.off = null; ARMOR_MAT.userData.scanK.y = LAMP_K; for (const r of game.roster) { r.ent.offA = 0; if (r.ent.model) r.ent.model.mesh.onBeforeRender = () => {}; } }
+function wakeUp() { if (!BR.off) return; BR.off = null; ownLamps(null); for (const r of game.roster) r.ent.offA = 0; }
 let brLast = 0;
 function breachVisuals(T) {
   const on = modeOn('breach') && !!BR.model; if (BR.off && (!on || BR.won < 0)) wakeUp(); BR.root.visible = on; if (!on) return; if (BR.won >= 0) shutDown(T); const L = BR.model, v = viewTeam(), dt = clamp(T - brLast, 0, 0.1); brLast = T; SITE_T.value = T;

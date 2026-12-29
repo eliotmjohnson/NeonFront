@@ -229,6 +229,7 @@ Object.assign(Bot.prototype, {
   // Following the plan.
   runPlan(T) {
     let P = this.plan; if (!P) { this.makePlan('none'); P = this.plan; }
+    const E = this.errand = rules().errand(this, T); if (E) { this.state = 'plan'; if (this.pathGoal.distanceTo(E.goal) > 0.5 || this.pathIdx >= this.path.length || T >= this.nextRepath) { this.pathTo(E.goal); this.nextRepath = T + 1.5; } return; } P = this.plan;
     // Holding an angle after losing someone: stay on it (peeking in your own style) until they re-peek or it's stale.
     if (this.search && this.search.mode === 'hold') {
       const H = this.search;
@@ -913,7 +914,7 @@ Object.assign(Bot.prototype, {
   doSlide(T, why) {
     this.slideWhy = why;
     const d = V3(this.vel.x, 0, this.vel.z); if (d.lengthSq() < 0.01) dirFrom(this.yaw, 0, d);
-    d.setLength(11.5); this.vel.x = d.x; this.vel.z = d.z; this.slideUntil = T + 0.85; this.nextSlide = T + 1.4; this.hopping = false;
+    d.setLength(11.5 * this.pace); this.vel.x = d.x; this.vel.z = d.z; this.slideUntil = T + 0.85; this.nextSlide = T + 1.4; this.hopping = false;
     // The better players cancel it with a jump, into a fight or down a long stretch (never when sliding into cover).
     const m = this.moveLike(), k = lerp(clamp((this.ab.tech - 0.45) * 2.2, 0, 0.9), MOVE_REF.cancel, m);
     this.slideCancel = why !== 'to-cover' && chance(k) ? T + lerp(lerp(0.38, 0.2, this.ab.tech), MOVE_REF.cancelAt, m) + gauss() * 0.03 : 0;

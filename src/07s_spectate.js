@@ -117,6 +117,7 @@ function specHud() {
   let doing = b.dead ? 'Eliminated · respawning' : SPEC_STATE[b.state] || b.state;
   if (!b.dead && b.state === 'obj' && b.obj) doing = rules().doing(b, b.obj);
   if (!b.dead && b.state === 'hunt' && b.respondTo) doing = 'Checking a teammate\'s callout';
+  if (!b.dead && b.errand && b.state === 'plan') doing = 'Fetching power';
   if (!b.dead && b.perch && b.state !== 'engage') doing = 'Taking high ground';
   if (!b.dead && b.reloading) doing += ' · reloading';
   if (!b.dead && b.plan && b.plan.text && b.state !== 'engage') doing += ` · plan: ${b.plan.text}`;

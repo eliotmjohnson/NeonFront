@@ -408,3 +408,10 @@ function updateDebris(dt) {
   }
 }
 function clearDebris() { for (const f of FALLEN) { scene.remove(f.m.group, f.m.gun); f.m.skel.dispose(); } FALLEN.length = 0; }
+
+// How bright each soldier's armour lights are, although all share one material: of(entity) = x times the usual, or null = everyone as usual again.
+function setLamp(mat, k) { const v = mat.userData.scanK; if (v) v.y = k; }
+function ownLamps(of) {
+  for (const r of game.roster) if (r.ent.model) { if (of) ownValues(r.ent.model.mesh, () => setLamp(ARMOR_MAT, LAMP_K * of(r.ent))); else r.ent.model.mesh.onBeforeRender = () => {}; }
+  if (!of) setLamp(ARMOR_MAT, LAMP_K);
+}

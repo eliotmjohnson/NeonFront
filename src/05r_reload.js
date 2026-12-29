@@ -146,13 +146,13 @@ function startPlayerReload(p) {
     p.ra = { kind, t0: T, rate: R.ready / Math.max(0.3, p.reloadEnd - T), dur: R.dur, h: handPath(kind, VM.gun), shapes: handShapes(kind, VM.gun), evIdx: 0 }; return;
   }
   if (!p.weapon.shells) {
-    const kind = p.weapon.dual ? 'dualTac' : a.mag === 0 ? 'rifleEmpty' : 'rifleTac', R = RELOADS[kind], rate = R.dur / (a.mag === 0 ? p.weapon.empty : p.weapon.reload);
+    const kind = p.weapon.dual ? 'dualTac' : a.mag === 0 ? 'rifleEmpty' : 'rifleTac', R = RELOADS[kind], rate = R.dur / ((a.mag === 0 ? p.weapon.empty : p.weapon.reload) * p.quick);
     p.ra = { kind, t0: T, rate, dur: R.dur, h: handPath(kind, VM.gun), shapes: handShapes(kind, VM.gun), evIdx: 0 };
     p.reloading = true; p.reloadStart = T; p.reloadEnd = T + R.ready / rate;   // Combatant.update refills the mag at reloadEnd
   } else {
     const n = Math.min(p.weapon.mag - a.mag, a.reserve);
-    p.ra = { kind: 'scatter', t0: T, n, loaded: 0, startEmpty: a.mag === 0, dur: SC.start + n * SC.each + SC.end, pumped: false };
-    p.reloading = true; p.reloadStart = T; p.reloadEnd = T + SC.start + n * SC.each;   // shells go in one by one in tickPlayerReload
+    p.ra = { kind: 'scatter', t0: T, rate: 1 / p.quick, n, loaded: 0, startEmpty: a.mag === 0, dur: SC.start + n * SC.each + SC.end, pumped: false };
+    p.reloading = true; p.reloadStart = T; p.reloadEnd = T + (SC.start + n * SC.each) * p.quick;   // shells go in one by one in tickPlayerReload
   }
   play2D('swap', 0.7, 0.9);
 }
@@ -162,7 +162,7 @@ function cancelPlayerReload(p) {
     // Stop loading; if the gun started empty it still needs the pump, so play a quick one.
     const endAt = SC.start + ra.n * SC.each;
     p.reloading = false;
-    if (T - ra.t0 < endAt) { ra.n = ra.loaded; ra.dur = SC.start + ra.n * SC.each + SC.end; ra.fast = true; ra.t0 = T - (SC.start + ra.n * SC.each + 0.05) / 1.6; }
+    if ((T - ra.t0) * ra.rate < endAt) { ra.n = ra.loaded; ra.dur = SC.start + ra.n * SC.each + SC.end; ra.fast = true; ra.t0 = T - (SC.start + ra.n * SC.each + 0.05) / 1.6 / ra.rate; }
     p.nextFire = Math.max(p.nextFire, T + (ra.startEmpty && !ra.pumped ? 0.24 : 0.14));
     ra.cancelT = T; ra.snap = null;
     return;

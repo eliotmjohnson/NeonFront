@@ -12,6 +12,8 @@
 //   lean(bot, kind)   weight of a kind of plan (push, flank, roam ...) in this mode, 1 = as usual; stay: true = bots with nothing better to do play the objective, they don't roam
 //   strip(g, w, p)    a row of signs under the score, `stripKey(p)` = redraw when this changes      flat zones over a hole are drawn cell by cell
 //   use(e)            what this soldier can do right here by holding the use button, or null (anything true); hands(bot, T, dt): true = the bot is busy with that, nothing else this picture
+//   down(k)           anyone died, however: { V, victim, killer, valid }             errand(bot, T)  something to fetch before the plan goes on: { goal, text } or null
+//   nerve(bot)        added to how aggressive a bot is right now (below 0 = more careful)
 //   prompt(p)         the line by the crosshair: { html, frac, col } or null
 //   spawnScore(r, p)  added to a spawn spot's score                                  respawn(r) seconds until r is back
 //   box(p)            the status box under the score:  { label, stat, col, time, frac, locked }        markers(p)  signs over things on the map (`marker` in 07_game.js)
@@ -21,7 +23,7 @@ const MODE_BASE = {
   limit: 0, length: 600, hasBox: false, cols: [],
   build() {}, reset() {}, tick() {}, visuals() {}, timeUp: () => false,
   kill(k) { if (!game.over) game.scores[k.killer.team]++; },
-  use: () => null, hands: () => false, prompt: () => null, lean: () => 1, stay: false, strip: null, stripKey: () => '',
+  use: () => null, hands: () => false, prompt: () => null, down() {}, errand: () => null, nerve: () => 0, lean: () => 1, stay: false, strip: null, stripKey: () => '',
   focus: () => null, objective: () => null, doing: () => '', spawnScore: () => 0, respawn: () => 3,
   box: () => null, markers: () => [], minimap() {},
   target() { return this.limit ? `first to ${this.limit}` : 'most when the time runs out'; },

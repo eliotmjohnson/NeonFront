@@ -103,7 +103,7 @@ const game = {
   notifyKilled(killer, victim, head, weaponName) {
     const T = gameTime, valid = killer && killer !== victim && killer.team !== victim.team;
     const V = this.roster[victim.rosterIndex];
-    V.d++; V.respawnAt = this.over ? -1 : T + rules().respawn(V); recordDeath(victim, killer); V.streak = 0;
+    V.d++; V.respawnAt = this.over ? -1 : T + rules().respawn(V); recordDeath(victim, killer); V.streak = 0; rules().down({ V, victim, killer, valid });
     if (V.player) { this.streak = 0; this.killerName = valid ? killer.name : killer === victim ? 'YOUR OWN FRAG' : 'THE VOID'; }
     if (valid) {
       const K = this.roster[killer.rosterIndex];
@@ -490,7 +490,7 @@ const hud = {
     // Enemy pings: solid, then fade.
     const edgeR = range - 1.6, offMap = [];
     for (const q of game.pings) {
-      if ((q.for ?? 0) !== my) continue;
+      if ((q.for ?? 0) !== my || (q.only && q.only !== p)) continue;
       const dx = q.x - pos.x, dz = q.z - pos.z, d = Math.hypot(dx, dz);
       if (d > edgeR) { offMap.push({ q, ang: Math.atan2(dz, dx) + rot, d }); continue; }
       const a = 1 - (T - q.t) / q.life, grow = 1 + (1 - a) * 0.4;

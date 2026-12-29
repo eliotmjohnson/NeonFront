@@ -269,7 +269,7 @@ class Player extends Combatant {
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     const wish = V3(-sy * fwd + cy * str, 0, -cy * fwd - sy * str); if (wish.lengthSq() > 1) wish.normalize();
     this.sprint = sprintHeld && fwd > 0 && !aimHeld && !this.crouch && !this.prone && this.onGround && T >= this.sprintBlock && !this.slide;
-    const speed = (this.sprint ? 8.2 : this.prone ? 1.25 : this.crouch ? 2.6 : lerp(5.2, 3.2, this.ads)) * this.weapon.move;
+    const speed = (this.sprint ? 8.2 : this.prone ? 1.25 : this.crouch ? 2.6 : lerp(5.2, 3.2, this.ads)) * this.weapon.move * this.pace;
     const hv = V3(this.vel.x, 0, this.vel.z);
     if (this.slide) {
       const s = Math.max(0, hv.length() - 4.2 * dt);
@@ -356,7 +356,7 @@ class Player extends Combatant {
     if (this.sprint && this.onGround) {
       this.setCrouch(true); this.slide = true; this.sprint = false; this.slideEnd = gameTime + 0.85;
       const d = V3(this.vel.x, 0, this.vel.z); if (d.lengthSq() < 0.01) dirFrom(this.yaw, 0, d);
-      d.setY(0).setLength(11.5); this.vel.x = d.x; this.vel.z = d.z;
+      d.setY(0).setLength(11.5 * this.pace); this.vel.x = d.x; this.vel.z = d.z;
       play2D('slide');
     } else this.setCrouch(!this.crouch);
   }

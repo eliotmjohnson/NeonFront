@@ -51,7 +51,7 @@ Object.assign(Bot.prototype, {
     if (T < (this.nextGlance || 0)) return;
     this.nextGlance = T + lerp(4.5, 0.7, A.sense) * rand(0.8, 1.25) * (this.target ? 1.8 : 1);
     const since = this.lastGlance ?? -9; this.lastGlance = T;
-    for (const [e, k] of TEAM_INTEL[this.team]) {
+    for (const [e, k] of this.near ? [...TEAM_INTEL[this.team], ...this.near] : TEAM_INTEL[this.team]) {
       if (e.dead || T - k.t > 2) continue;                 // what's on the map right now (pings last ~2 s)
       const mine = this.aware && this.aware.get(e), fresh = !mine || k.t > mine.t + 0.3;
       if (!fresh) continue;

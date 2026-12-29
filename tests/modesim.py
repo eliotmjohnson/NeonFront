@@ -20,6 +20,12 @@ let S = null; const X = {
     each(S, dt) { S.t += dt; S.who[BR.who] += dt; if (BR.who === 0 || BR.who === 1) { if (S.last >= 0 && S.last !== BR.who) S.turns++; S.last = BR.who; } S.cuts = [cutBy(0), cutBy(1)]; if (S.t > S.next) { S.next += 30; S.u.push(+BR.u.toFixed(2)); } for (const P of BR.plan) if (P) S.mode[P.mode] = (S.mode[P.mode] || 0) + dt; S.extra = !!BR.extra; S.hack = BR.won;
       for (const r of game.roster) if (!r.inactive) { const b = r.ent; if (!b.dead && S.alive.get(b) === false) S.spawnD.push(Math.hypot(b.pos.x - BR.pos.x, b.pos.z - BR.pos.z)); S.alive.set(b, !b.dead); if (!b.dead) { const k = b.state === 'obj' && b.obj ? b.obj.role + (b.obj.wait ? ' wait' : b.obj.clearing ? ' clear' : '') : b.state; S.jobs[k] = (S.jobs[k] || 0) + dt; } } },
     out: S => { const d = S.spawnD.sort((a, b) => a - b), q = k => Math.round(d[Math.floor(k * (d.length - 1))] || 0); return { cuts: S.cuts, hack: S.hack, extra: S.extra, u: S.u.join(' '), who: Object.fromEntries(Object.entries(S.who).map(([k, v]) => [k, Math.round(v / S.t * 100)])), turns: S.turns, spawn: [q(0), q(0.1), q(0.5), q(0.9)], mode: Object.fromEntries(Object.entries(S.mode).map(([k, v]) => [k, Math.round(v / S.t / 2 * 100)])), jobs: Object.fromEntries(Object.entries(S.jobs).map(([k, v]) => [k, Math.round(v / S.t / 12 * 100)])) }; } },
+  sing: { begin: () => ({ t: 0, step: [0, 0, 0, 0], sent: 0, lives: [], on: new Map(), spilled: 0, got: 0, half: null, tot: [], next: 0, jobs: {}, top: 0, turn: 0, lead: -1 }),
+    each(S, dt) { S.t += dt; for (const r of game.roster) if (!r.inactive) { const b = r.ent; if (!b.dead) S.step[r.step] += dt; S.top = Math.max(S.top, r.pw);
+        if (r.step === SENT && !b.dead) { if (!S.on.has(r)) { S.on.set(r, S.t); S.sent++; } } else if (S.on.has(r)) { S.lives.push(S.t - S.on.get(r)); S.on.delete(r); }
+        if (!b.dead) { const k = b.errand && b.state === 'plan' ? 'fetch' : b.plan?.why === 'sentient' ? 'guard' : b.state; S.jobs[k] = (S.jobs[k] || 0) + dt; } }
+      if (S.t > S.next) { S.next += 60; S.tot.push(game.scores.join('/')); } if (S.t > 300 && S.half === null) S.half = Math.sign(game.scores[0] - game.scores[1]); const l = game.scores[0] > game.scores[1] ? 0 : 1; if (l !== S.lead) { S.lead = l; S.turn++; } },
+    out: S => ({ step: S.step.map(x => Math.round(x / S.t / 12 * 100)), sent: S.sent, life: S.lives.length ? Math.round(S.lives.reduce((a, b) => a + b, 0) / S.lives.length) : 0, maxlife: Math.round(Math.max(0, ...S.lives)), got: game.roster.reduce((a, r) => a + (r.got || 0), 0), top: S.top, turn: S.turn, held: S.half === Math.sign(game.scores[0] - game.scores[1]), tot: S.tot.join(' '), jobs: Object.fromEntries(Object.entries(S.jobs).map(([k, v]) => [k, Math.round(v / S.t / 12 * 100)])) }) },
 };
 window.__begin = o => { S = X[o.mode]?.begin(o); }; window.__each = (dt, o) => { if (S && game.live) X[o.mode].each(S, dt); }; window.__out = o => S && X[o.mode].out(S);
 '''
@@ -41,7 +47,14 @@ def breach(rs):
     if av(lambda s: sum(s['cuts'])) < 1: bad.append('hardly any gate is cut')
     if min(s['spawn'][0] for s in st) < 15: bad.append('someone came back right at the drone')
     return bad
-CHECK = {'dom': dom, 'demo': demo, 'breach': breach}
+def sing(rs):
+    st = [r['stats'] for r in rs]; n = len(st); av = lambda f: sum(f(s) for s in st) / n; bad = []; print(f"   time at each step {[round(av(lambda s: s['step'][k])) for k in range(4)]} %, {av(lambda s: s['sent']):.1f} times Sentient a match for {av(lambda s: s['life']):.0f} s (longest {max(s['maxlife'] for s in st)}), lead changed {av(lambda s: s['turn']):.0f} times, ahead at half time won {sum(s['held'] for s in st)} of {n}")
+    if av(lambda s: sum(s['step'][1:])) < 15: bad.append('hardly anyone evolves')
+    if av(lambda s: s['sent']) < 1: bad.append('nobody turns Sentient')
+    if av(lambda s: s['step'][3]) > 25: bad.append('far too many are Sentient')
+    if av(lambda s: s['jobs'].get('fetch', 0)) < 1: bad.append('nobody fetches shards')
+    return bad
+CHECK = {'sing': sing, 'dom': dom, 'demo': demo, 'breach': breach}
 arg = lambda k, d: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
 def short(v): return {k: short(x) for k, x in v.items()} if isinstance(v, dict) else round(v, 2) if isinstance(v, float) else v
 def main():

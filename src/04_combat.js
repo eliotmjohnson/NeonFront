@@ -15,6 +15,7 @@ class Combatant {
     this.nextFire = 0; this.reloading = false; this.reloadStart = 0; this.reloadEnd = 0; this.switchReady = 0;
     this.grenades = 2; this.nextThrow = 0; this.nextMelee = 0;
     this.rosterIndex = -1;
+    this.pace = this.quick = 1; this.healAfter = 4; this.near = null;   // Singularity changes these: speed, reload time (x), seconds until healing starts, what a Sentient senses
     this.spin = 0; this.chargeT = -1; this.side = 0;   // side: which of two guns fires next (0 right, 1 left)
   }
   get weapon() { return this.weapons[this.cur]; }
@@ -58,7 +59,7 @@ class Combatant {
 
   update(dt) {
     if (this.dead) return;
-    if (this.health < this.maxHealth && gameTime - this.lastDamage > 4) this.health = Math.min(this.maxHealth, this.health + 45 * dt);
+    if (this.health < this.maxHealth && gameTime - this.lastDamage > this.healAfter) this.health = Math.min(this.maxHealth, this.health + 45 * dt);
     if (this.reloading && gameTime >= this.reloadEnd) {
       const a = this.mag, take = Math.min(this.weapon.mag - a.mag, a.reserve);
       a.mag += take; if (!this.weapon.heat) a.reserve -= take; this.reloading = false;
@@ -70,7 +71,7 @@ class Combatant {
   startReload() {
     if (this.dead || this.reloading) return;
     const a = this.mag; if (a.mag >= this.weapon.mag || a.reserve <= 0 || (this.weapon.heat && a.mag > 0)) return;   // the Ember has no reload, it only locks
-    this.reloading = true; this.reloadStart = gameTime; this.reloadEnd = gameTime + this.weapon.reload;
+    this.reloading = true; this.reloadStart = gameTime; this.reloadEnd = gameTime + this.weapon.reload * this.quick;
     if (this.weapon.heat) { this.startVent(); return; }
     this.isPlayer ? play2D('reload') : playAt('reload', this.pos, 1, rand(0.96, 1.04), 30, { threat: this.team !== viewTeam() });
   }
@@ -88,15 +89,15 @@ class Combatant {
     for (let i = 0; i < this.weapons.length; i++) {
       const w = this.weapons[i], a = this.ammo[i]; if (!w.heat) continue;
       if (a.over) { if (T >= a.over && !(i === this.cur && this.reloading)) { a.over = 0; a.mag = w.mag; } continue; }
-      if (a.mag > 0 && T > (a.coolAt || 0)) a.mag = Math.min(w.mag, a.mag + dt * w.mag / w.coolT);
+      if (a.mag > 0 && T > (a.coolAt || 0)) a.mag = Math.min(w.mag, a.mag + dt * w.mag / (w.coolT * this.quick));
     }
   }
   startVent() {   // it has locked itself (reloadStart is set)
-    const w = this.weapon, a = this.mag; if (!a.over) a.over = gameTime + w.empty;
+    const w = this.weapon, a = this.mag; if (!a.over) a.over = gameTime + w.empty * this.quick;
     this.reloadEnd = Math.max(a.over, gameTime + 0.35);
     this.isPlayer ? play2D('overheat') : playAt('overheat', this.muzzlePos(), 1, rand(0.96, 1.04), 40, { threat: this.team !== viewTeam() });
   }
-  heatA() { const w = this.weapon, a = this.mag; return !w || !w.heat ? 0 : a.over ? clamp((a.over - gameTime) / w.empty, 0, 1) : clamp(1 - a.mag / w.mag, 0, 1); }
+  heatA() { const w = this.weapon, a = this.mag; return !w || !w.heat ? 0 : a.over ? clamp((a.over - gameTime) / (w.empty * this.quick), 0, 1) : clamp(1 - a.mag / w.mag, 0, 1); }
   venting() { return this.reloading && !!this.weapon.heat; }
   // Working the bolt between shots: no scope, no shooting.
   bolting() { return this.weapon.mode === 'bolt' && this.mag.mag > 0 && gameTime > this.lastFire + 0.22 && gameTime < this.nextFire - 0.12; }
@@ -130,7 +131,7 @@ class Combatant {
     // not from the frame it happened to land on (otherwise 60 fps turns 85 ms into 100 ms, and it drifts with fps).
     const due = this.nextFire, inBurst = due > 0 && gameTime - due < Math.min(w.interval, 0.05);
     a.mag -= charged ? w.chargeCost : 1; this.nextFire = (inBurst ? due : gameTime) + (w.heat ? lerp(w.interval, w.hot, this.heatA() ** 0.75) : w.interval) * (charged ? 1.8 : 1);
-    if (w.heat) { a.coolAt = gameTime + w.cool; if (a.mag < 0.5) { a.mag = 0; a.over = gameTime + w.empty; } } if (w.dual) this.side ^= 1;
+    if (w.heat) { a.coolAt = gameTime + w.cool; if (a.mag < 0.5) { a.mag = 0; a.over = gameTime + w.empty * this.quick; } } if (w.dual) this.side ^= 1;
     this.lastFire = gameTime; R.fired = true; this.shieldUntil = 0;
     { const at = inBurst ? due : gameTime; this.shotGap = inBurst ? at - this.shotDue : 0; this.shotDue = at; }   // the exact time since the shot before it
     this.shotLate = inBurst ? gameTime - due : 0;   // how far past its exact time this shot landed (frame granularity)
