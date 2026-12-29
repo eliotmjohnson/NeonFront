@@ -61,7 +61,7 @@ function computeMapSense() {
 }
 
 // Guns that only work close up (shotguns, the twin Gemini): covered routes, the pistol for anyone far off, and running in when that's the only way.
-function closeOnly(w) { return w.pellets > 1 || !!w.dual; }
+function closeOnly(w) { return w.pellets > 1 || !!w.dual || !!w.fists; }
 
 // How much more a Hardpoint player leans to the hill than their playstyle alone says. 1.6 won 62% of 280 matches against 1, but flankers stopped
 // flanking (66% of their plans -> 16%); leaving flankers and lurkers at 1 kept them, and won nothing (50%).
@@ -100,7 +100,7 @@ Object.assign(Bot.prototype, {
     this.wantReload = !nt && this.mag.mag < this.weapon.mag * (this.ab.sense > 0.5 ? 0.6 : 0.75) * (this.weapon.mag > 60 ? 0.6 : 1) && (this.ab.sense < 0.4 || !this.myKnown(2).some(k => k.p.distanceTo(this.pos) < 22) || this.state === 'cover');
     if (this.weapon.heat) this.wantReload = false;   // the Ember has no reload: it cools whenever they aren't firing
     if (nt) {
-      this.lastKnown.copy(nt.pos); this.lastKnownT = T; this.shareIntel(nt.pos); noteEnemy(this.team, nt); this.know(nt, nt.pos);
+      this.lastKnown.copy(nt.pos); this.lastKnownT = T; this.shareIntel(nt.pos); noteEnemy(this.clan, nt); this.know(nt, nt.pos);
       const shooting = T - (nt.lastFire ?? -9) < 1 && this.lastAttacker === nt && T - this.lastDamage < 2;
       this.lastSeen = { e: nt, p: nt.pos.clone(), vel: V3(nt.vel.x, 0, nt.vel.z), hp: nt.health, shooting, t: T, still: Math.hypot(nt.vel.x, nt.vel.z) < 0.5 };
       this.ownContactT = T; this.search = null; this.respondTo = null;
@@ -126,29 +126,29 @@ Object.assign(Bot.prototype, {
     const opts = [], lean = this.P.planLean, add = (kind, w) => { if (w > 0) opts.push({ kind, w: w * (0.7 + Math.random() * 0.6) * (lean && lean[kind] !== undefined ? lean[kind] : 1) * rules().lean(this, kind) }); };   // planLean, leaveAt: only set by tests/brainduel.py
     if (hp) { add('hill', (0.45 + S.obj * 1.2) * (this.P.hillPull ?? F.pull ?? HILL_PULL)); if (A.sense > 0.25) add('anchor', S.camp * 0.8 + S.hold * 0.2); }
     // The gun shapes the plan: short guns go looking for close fights, long ones for sightlines.
-    const G = { smg: { push: 1.2, flank: 1.3, power: 0.3, perch: 0.6 }, shotgun: { push: 1.1, flank: 1.4, power: 0.15, perch: 0.3 }, lmg: { push: 0.6, flank: 0.4, power: 1.5, perch: 0.9 }, sniper: { push: 0.35, flank: 0.5, power: 2.1, perch: 1.5 } }[this.weapons[0].cat] || { push: 1, flank: 1, power: 1, perch: 1 };
+    const G = { smg: { push: 1.2, flank: 1.3, power: 0.3, perch: 0.6 }, shotgun: { push: 1.1, flank: 1.4, power: 0.15, perch: 0.3 }, fists: { push: 1.2, flank: 1.6, power: 0, perch: 0 }, lmg: { push: 0.6, flank: 0.4, power: 1.5, perch: 0.9 }, sniper: { push: 0.35, flank: 0.5, power: 2.1, perch: 1.5 } }[this.weapons[0].cat] || { push: 1, flank: 1, power: 1, perch: 1 };
     add('push', aggroNow(this) * (hp ? 0.55 : 1) * G.push);
     add('flank', S.flank * (hp ? 0.75 : 1) * G.flank);
     if (POWER.length) add('power', S.camp * (hp ? 0.35 : 0.85) * G.power);
     if (PERCHES.length) add('perch', (0.3 + S.camp * 0.5 + S.jump * 0.35) * A.tech * (hp ? 0.6 : 1) * G.perch);   // high ground: good movers, not only campers
     const rv = this.P.revenge;
     if (why === 'spawn' && rv && T - rv.t < 10 && !rv.e.dead) add('revenge', aggroNow(this) * 0.7 + Math.max(0, -this.P.mood) * Math.max(0, S.tilt) * 0.6);
-    if (this.style === PLAYSTYLES.support) add('support', 0.9);
+    if (this.style === PLAYSTYLES.support && !SOLO) add('support', 0.9);
     add('roam', 0.15);
     opts.sort((a, b) => b.w - a.w);
     const kind = opts[0].kind, P = { kind, made: T, why, text: '' };
     this.plan = P; this.hpAnchor = false; this.path = []; this.pathIdx = 0; this.search = null; this.respondTo = null;
-    const enemySide = endOf(this.team) === 0 ? -1 : 1, laneX = MAP_DEF.laneX;
+    const enemySide = this.homeEnd() === 0 ? -1 : 1, laneX = MAP_DEF.laneX;
     if (kind === 'hill') P.text = 'play ' + F.name;
     else if (kind === 'anchor') { this.hpAnchor = true; P.kind = 'hill'; P.text = `guard the way to ${F.name}`; }
     else if (kind === 'push') { P.goal = this.pushGoal(); P.text = 'push up'; }
     else if (kind === 'flank') {
-      const side = this.lane() !== 0 ? Math.sign(this.lane()) : chance(0.5) ? 1 : -1, sx = side * laneX * (endOf(this.team) === 0 ? 1 : -1) * 1.5;
+      const side = this.lane() !== 0 ? Math.sign(this.lane()) : chance(0.5) ? 1 : -1, sx = side * laneX * (this.homeEnd() === 0 ? 1 : -1) * 1.5;
       P.via = this.snap(V3(sx, 0, rand(-6, 6))); const h = hp ? (F.now || F.next || F.first) : null;
       P.goal = h ? h.center.clone() : [0, 1, 2, 3].map(() => this.snap(V3(sx * rand(0.3, 0.9), 0, enemySide * rand(12, 32)))).sort((a, b) => this.onward(b) - this.onward(a))[0];
       if (why !== 'spawn' && (this.onward(P.via) < 0 || P.via.z * enemySide < this.pos.z * enemySide - 4)) P.viaDone = true;
       if (h && P.via.distanceTo(this.pos) + P.via.distanceTo(h.center) > 1.7 * h.center.distanceTo(this.pos)) P.viaDone = true;   // the side route would mean running past the hill and back   // already past the side route
-      P.toHill = !!h; P.text = `flank ${side * (endOf(this.team) === 0 ? 1 : -1) > 0 ? 'right' : 'left'}${h ? ' to ' + F.name : ''}`;
+      P.toHill = !!h; P.text = `flank ${side * (this.homeEnd() === 0 ? 1 : -1) > 0 ? 'right' : 'left'}${h ? ' to ' + F.name : ''}`;
     } else if (kind === 'power') {
       const spot = this.pickPower(); if (!spot) return this.fallbackPlan(P);
       P.goal = spot.p.clone(); P.look = this.threatLook(spot); P.low = spot.low; P.hold = rand(10, 22) * (0.5 + S.camp); P.text = 'hold a power position';
@@ -161,7 +161,7 @@ Object.assign(Bot.prototype, {
   fallbackPlan(P) { if (rules().stay && rules().focus(this)) return this.planHill('play ' + rules().focus(this).name); P.kind = 'roam'; P.goal = this.roamGoal(); P.text = 'roam'; this.plan = P; },
   // Wandering: a spot in the contested middle or the enemy's half, toward this bot's lane, away from teammates.
   roamGoal() {
-    const enemyHalf = endOf(this.team) === 0 ? [1, 12] : [MAP.h - 13, MAP.h - 2], laneX = (endOf(this.team) === 0 ? 1 : -1) * this.lane() * MAP_DEF.laneX;
+    const enemyHalf = this.homeEnd() === 0 ? [1, 12] : [MAP.h - 13, MAP.h - 2], laneX = (this.homeEnd() === 0 ? 1 : -1) * this.lane() * MAP_DEF.laneX;
     let best = null, bestScore = -1e9;
     for (let k = 0; k < 14; k++) {
       const x = chance(0.55) ? randInt(4, MAP.w - 5) : randInt(1, MAP.w - 2), y = chance(0.55) ? randInt(6, MAP.h - 7) : randInt(...enemyHalf);
@@ -183,7 +183,7 @@ Object.assign(Bot.prototype, {
     if ((P.kind === 'push' || P.kind === 'roam' || (P.kind === 'flank' && !P.toHill)) && P.goal && this.onward(P.goal) < 0) { P.goal = this.pushGoal(); if (P.via) P.viaDone = true; P.arrived = false; }
   },
   pushGoal() {
-    const enemySide = endOf(this.team) === 0 ? -1 : 1, laneX = (endOf(this.team) === 0 ? 1 : -1) * this.lane() * MAP_DEF.laneX;
+    const enemySide = this.homeEnd() === 0 ? -1 : 1, laneX = (this.homeEnd() === 0 ? 1 : -1) * this.lane() * MAP_DEF.laneX;
     let best = null, bs = -1e9;
     for (let k = 0; k < 12; k++) {
       const p = this.snap(V3(laneX + (k < 7 ? rand(-12, 12) : rand(-40, 40)), 0, enemySide * rand(-4, 26)));
@@ -193,7 +193,7 @@ Object.assign(Bot.prototype, {
     return best;
   },
   pickPower() {
-    const enemySide = endOf(this.team) === 0 ? -1 : 1, F = rules().focus(this), h = F ? F.now || F.next : null;
+    const enemySide = this.homeEnd() === 0 ? -1 : 1, F = rules().focus(this), h = F ? F.now || F.next : null;
     let best = null, bs = -1e9;
     for (const s of POWER) {
       const d = s.p.distanceTo(this.pos); if (d > 60) continue;
@@ -207,7 +207,7 @@ Object.assign(Bot.prototype, {
   // Which way to watch from a held spot: the sightline facing where enemies come from (the hill, recent sightings,
   // the enemy's side of the map), not just the widest view.
   threatLook(spot) {
-    const W = MAP.w, H = MAP.h, enemySide = endOf(this.team) === 0 ? -1 : 1, F = rules().focus(this), h = F ? F.now || F.next : null;
+    const W = MAP.w, H = MAP.h, enemySide = this.homeEnd() === 0 ? -1 : 1, F = rules().focus(this), h = F ? F.now || F.next : null;
     const tx = h ? h.center.x - spot.p.x : 0, tz = h ? h.center.z - spot.p.z : enemySide * 30, tl = Math.hypot(tx, tz) || 1;
     const known = this.myKnown(8);
     let sx = 0, sz = 0;
@@ -310,7 +310,7 @@ Object.assign(Bot.prototype, {
     }
     // A teammate's callout (heard after a moment): worth going if nothing of your own is going on, it's close, and
     // fewer than two are already on it. Campers and hill players stay put.
-    const intel = game.intel[this.team];
+    const intel = game.intel[this.clan];
     if (!this.respondTo && !this.search && T - intel.t > 0.4 && T - intel.t < 6 && intel.t > this.lastKnownT && T - this.ownContactT >= 6 && (this.lastGlance ?? -9) >= intel.t) {   // seen it on the map
       const k = this.plan ? this.plan.kind : 'roam';
       if (k === 'push' || k === 'roam' || k === 'support' || (k === 'flank' && chance(0.5)) || (k === 'hill' && this.hpAnchor)) {
@@ -356,7 +356,7 @@ Object.assign(Bot.prototype, {
     }
     if (this.grenades <= 0 || T < this.nextGrenade) return;
     const S = this.style, A = this.ab, F = rules().focus(this);
-    for (const [e, k] of TEAM_INTEL[this.team]) {
+    for (const [e, k] of TEAM_INTEL[this.clan]) {
       if (e.dead || T - k.t > 4) continue;
       const key = e.name + '@' + Math.floor(k.t / 6);   // one decision per enemy per few seconds, not per sighting
       if (this.nadeDone.has(key)) continue;
@@ -834,7 +834,7 @@ Object.assign(Bot.prototype, {
         if (chance(A.tech * (hit ? 1 : 0.8) * this.asRef('airDodge'))) {
           this.boostUsed = true; this.vel.y = 6.4; const r = e ? V3(-(e.pos.z - this.pos.z), 0, e.pos.x - this.pos.x).normalize().multiplyScalar(this.strafe) : dirFrom(this.yaw, 0);
           this.vel.x = this.vel.x * 0.8 + r.x * 3.2; this.vel.z = this.vel.z * 0.8 + r.z * 3.2;
-          playAt('boost', this.pos, this.team === viewTeam() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.team !== viewTeam() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35); botAct('dbl', 'air-dodge');
+          playAt('boost', this.pos, this.clan === viewClan() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.clan !== viewClan() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35); botAct('dbl', 'air-dodge');
         }
       }
       return;
@@ -918,7 +918,7 @@ Object.assign(Bot.prototype, {
     // The better players cancel it with a jump, into a fight or down a long stretch (never when sliding into cover).
     const m = this.moveLike(), k = lerp(clamp((this.ab.tech - 0.45) * 2.2, 0, 0.9), MOVE_REF.cancel, m);
     this.slideCancel = why !== 'to-cover' && chance(k) ? T + lerp(lerp(0.38, 0.2, this.ab.tech), MOVE_REF.cancelAt, m) + gauss() * 0.03 : 0;
-    playAt('slide', this.pos, this.team === viewTeam() ? 0.4 : 1, rand(0.95, 1.05), 28, { threat: this.team !== viewTeam() }); botAct('slide', why); this.lastAct = { what: 'slide:' + why, t: T };
+    playAt('slide', this.pos, this.clan === viewClan() ? 0.4 : 1, rand(0.95, 1.05), 28, { threat: this.clan !== viewClan() }); botAct('slide', why); this.lastAct = { what: 'slide:' + why, t: T };
   },
   lowCoverToward(p) {
     const dx = p.x - this.pos.x, dz = p.z - this.pos.z, d = Math.hypot(dx, dz) || 1;
@@ -931,7 +931,7 @@ Object.assign(Bot.prototype, {
     return false;
   },
   airBoost(why) {
-    this.boostUsed = true; this.vel.y = 6.4; playAt('boost', this.pos, this.team === viewTeam() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.team !== viewTeam() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35); botAct('dbl', why);
+    this.boostUsed = true; this.vel.y = 6.4; playAt('boost', this.pos, this.clan === viewClan() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.clan !== viewClan() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35); botAct('dbl', why);
   },
   doJump(T, why) {
     this.airSeen = false; this.boostPeek = false; this.boostRun = false;
@@ -991,7 +991,7 @@ Object.assign(Bot.prototype, {
     if (h && !inHill(this, h)) out.push({ p: h.center, w: 1.3 });
     if (nx && nx !== h) out.push({ p: nx.center, w: 0.9 });
     const c = this.pos.clone(); let n = 1; for (const m of this.mates()) { c.add(m.pos); n++; } c.multiplyScalar(-1 / n).setY(0);
-    if (c.length() < 12) c.set(0, 0, (endOf(this.team) === 0 ? -1 : 1) * 40); else c.setLength(Math.max(c.length(), 38));
+    if (c.length() < 12) c.set(0, 0, (this.homeEnd() === 0 ? -1 : 1) * 40); else c.setLength(Math.max(c.length(), 38));
     out.push({ p: c, w: 1 });
     return out;
   },

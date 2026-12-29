@@ -108,6 +108,23 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
   without it: 53% of 210 in TDM, 58% of 210 in Hardpoint. Still unlike him: fewer strafe changes (53-62 a minute, he 80), more jumps in fights (7, he 4), more standing (26%, he 11%), sights up less in fights (left alone: that's aim).
   To redo: `python3 tools/dev.py --record`, he plays, then `.venv/bin/python tools/moveprofile.py --bots 16` (him next to the bots by rank; ~2 min). Recordings stay in git-ignored `recordings/`.
 
+## Game modes and menu (built 2026-12-28; Eliot approved every rule, one by one)
+Seven modes: TDM, Hardpoint, Domination, Demolition, Breach, Singularity, Gun Game. `#mode=tdm|hp|dom|demo|breach|sing|gun`. All numbers of a mode sit at the top of its file; don't change a rule without asking him.
+- **One rulebook per mode** (`addMode(id, {...})` over `MODE_BASE` in `06g_modes.js`): the game never asks which mode it is, it asks `rules()`. Every hook is listed there. A new mode = one file + an entry in the tests. TDM and Hardpoint
+  must stay exactly the same: `tests/same.py` (run it alone: beside other tests it fails for no reason).
+- **Friend or foe is `clan`, never `team`**: `team` is only armour and colours. In team modes they are equal; in Gun Game (`SOLO`) everyone has their own. Never write `1 - team` in anything Gun Game uses.
+- **Domination** (`06i_`): 10 / 6 / 4 s to take a flag in one step, progress stays, contested = yellow, 200 points. Bots hold two flags (middle and their current home), go for the third only when two can't win any more. On Foundry B is in the Cradle.
+- **Demolition** (`06j_`, looks `02w_`, `02x_`, `05v_charge.js`): plant 5 s, defuse 5 s, 45 s fuse, 2:30 + 2:30, ends swap, third round at 1-1. A machine of its own per map with its own wreck, built only when played. Bots' attack is judged during the match: together, split or the other site.
+- **Breach** (`06k_`, looks `02v_`): push the hacking drone through gates (three, two on Skydock, Spire, Undercity) to the enemy's AI core; hacked, the losing androids shut down one by one.
+- **Singularity** (`06m2_`): kills spill power, 300 / 500 / 800 make you faster and stronger, at 800 (Sentient) everyone sees you. Double power in the last 2 minutes doubles only the 100 new, not the victim's half: with both, one player ran up to 45,000.
+- **Gun Game** (`06m3_`): everyone for themselves, 14 guns, then fists. Categories in fixed order, guns within them shuffled every match. Melee knocks back one. Nobody is told that someone is on fists, so a punch counts nowhere as a gunshot (`shotAgo`).
+- **Fists** (`05w_fists.js`): `WEAPONS.fists` is not enumerable, so loadouts, bots' guns and tests that go through all guns don't see it. Two punches kill, 10% faster on foot. The movement is measured from two videos (named in the file). Effects half a metre from your eyes must be tiny: the first burst turned the screen white.
+- **What a map must define for them**: `dom` (3 flags), `demo` (2 sites on Syndicate's half), `breach` (route, gates). `tests/modemaps.py` checks them. Gun Game finds its own starting places (`spreadOut`).
+- **Menu** (`06w_menu.js`): icon rail (opens on highlight), Play with the lobby and your android on the next map, Maps & modes (rotation; at first all maps, but only TDM, Hardpoint and Domination), Spectate with a pick of its own. After a match a vote between three, bots vote too, unevenly in time and by taste.
+  Anything random outside a match goes through `luck` / `dice` / `aside`: `Math.random` belongs to matches, or `same.py` differs.
+- Things that glow stay low or flat and never hide enemies. Colours always from the viewer's side (`viewTeam()`), also in Spectate.
+- **Tests**: `modes.py` (rules by the numbers; `--plant` breaks each once and must be noticed), `modemaps.py`, `modesim.py <mode> [--maps a,b] [-v]` (whole bot matches), `rotation.py`, `plant.py`; `wallhack.sh` plays one new mode per map, `WH_ALL=1` all of them. `notifyKilled(killer, victim, head, weapon)`: mind the order in tests.
+
 ## Weapons (2026-12-22): 6 categories, 14 guns (Ember and Gemini added 2026-12-23), loadout = primary + pistol
 Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild; LMGs differ in firing style; snipers bolt-action + marksman.
 - AR VX-9 `rifle`, Kodiak, Ember · SMG Wasp-7, Hornet, Gemini · shotgun ARC-12 `scatter`, Rebound (pellets bounce twice) · LMG Bastion, Cyclone (0.95 s
@@ -497,6 +514,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `02_render.js` | Renderer, bloom chain (RenderPass, viewmodel, UnrealBloom, hurt, output), materials, skyline |
 | `02p_phone.js` | Phones: draws and prepares only what can be seen; `twinMaterials` (all devices) |
 | `02s_space.js` | Zenith's scenery: stars, planet, warships, fighters, shuttles, space elevator, asteroids, solar wings |
+| `02v_drone.js`, `02w_sites.js`, `02x_machines.js` | Breach's drone, gates and cores; Demolition's machines and wrecks |
 | `03_audio.js` | Mixer, 3D sound, reverb, `MIX` levels, menu music |
 | `04_combat.js` | Shared soldier logic: firing, hitboxes (`rayHit`), damage, melee, grenades |
 | `04f_grips.js` | How your hands hold each gun (built by `tools/grips.py`, don't edit) |
@@ -508,9 +526,13 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 | `05t_touch.js` | Touch controls for phones and tablets |
 | `05g_pad.js` | Controller support (Switch Pro), menu navigation, button glyph hints |
 | `05h_pro2.js` | Switch 2 Pro Controller by cable: waking it over USB, its button order |
+| `05v_charge.js`, `05w_fists.js` | In your hands: planting and defusing; the charged fists |
 | `06_bots.js` | Bot body and core: team knowledge (TEAM_INTEL, pings, dangerGrid), map data, `Bot` (spawn, gun, damage, cover, paths, perches, update loop, your movement speeds) |
 | `06a_persona.js` | Lobby: ranks, playstyles, abilities, mood |
 | `06b_brain.js` | Decisions: plans per life, interrupts, fights, search, moves with triggers, crosshair placement, map sense |
+| `06g_modes.js` | `MODES`, `addMode`, every hook a mode can use |
+| `06i_domination.js`, `06j_demolition.js`, `06k_breach.js`, `06m2_singularity.js`, `06m3_gungame.js` | One mode each: rules, HUD, bot objectives |
+| `06w_menu.js` | Main menu: pages, rail, rotation, lobby, your android, vote |
 | `06h_hardpoint.js` | Hardpoint mode rules, visuals, bot objective logic |
 | `06m_aim.js` | The hand: reaction, flick, tracking, recoil control, trigger |
 | `06p_perceive.js` | Noticing, hearing, target choice |

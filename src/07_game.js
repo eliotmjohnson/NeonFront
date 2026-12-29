@@ -4,7 +4,7 @@ const ALLY_NAMES = ['KADE-7', 'NYX', 'ORION', 'JAX', 'REYES'], ENEMY_NAMES = ['V
 const player = new Player();
 const game = {
   state: 'menu', spectate: false, mode: 'tdm', over: false, draw: false, winner: 0, scores: [0, 0], limit: 75, length: 600, hpTick: -100,
-  start: 0, end: 0, roster: [], feed: [], rewards: [], recon: [-1, -1], intel: [{ p: V3(), t: -100 }, { p: V3(), t: -100 }],
+  start: 0, end: 0, roster: [], feed: [], rewards: [], recon: [-1, -1], intel: Array.from({ length: CLANS }, () => ({ p: V3(), t: -100 })),
   streak: 0, multi: 0, lastKill: -100, lastVictim: '', lastHead: false, killerName: '',
   medal: '', medalT: -100, announce: '', announceCol: '#fff', announceT: -100,
   phase: 'intro', phaseT: 0, pings: [],
@@ -15,17 +15,19 @@ const game = {
     ENEMY_NAMES.forEach(n => this.roster.push({ name: n, team: 1, ent: new Bot(1, n) }));
     this.roster.push({ name: 'ACE', team: 0, spare: true, ent: new Bot(0, 'ACE') });
     this.roster.forEach((r, i) => { r.home = i === 12 ? 0 : i > 5 ? i - 6 : i;   // each bot's own starting place, 0-5 (ACE has Vanguard's first)
-      r.ent.rosterIndex = i; ENTITIES.push(r.ent); });
+      r.base = r.team; r.ent.rosterIndex = i; ENTITIES.push(r.ent); });
     this.reset();
   },
   reset() {
     hushBattle(); clearExplosives(); clearDebris(); clearSpawnHistory(); TEAM_INTEL.forEach(m => m.clear());
-    this.mode = modeId(); this.limit = rules().limit; this.length = rules().length; for (const id in MODES) MODES[id].reset(); updateMapTexts();
+    this.mode = modeId(); SOLO = rules().solo; this.limit = rules().limit; this.length = rules().length; for (const id in MODES) MODES[id].reset(); updateMapTexts();
     this.scores = [0, 0]; this.feed = []; this.rewards = []; this.recon = [-1, -1]; this.pings = []; this.intel.forEach(i => (i.t = -100));
     this.over = false; this.draw = false; this.start = gameTime; this.streak = 0; this.multi = 0; this.lastKill = -100; this.medalT = -100; this.announceT = -100;
     // You are drawn into one of the teams, and into one of its six starting places (Eliot, 2026-12-26). The bot whose place that is sits out (his idea). Spectate: always Vanguard's first, ACE's. Tests fix the draw (`window.__teamDraw`).
-    const lobby = takeLobby(), [side, place] = window.__teamDraw || (this.spectate ? [0, 0] : lobby ? [lobby.side, lobby.place] : [dice(2), dice(6)]), me = this.roster[0]; me.team = player.team = side; paintHands(side);
-    this.place = me.home = place; for (const r of this.roster) r.spare = !r.player && r.team === side && r.home === place;
+    const lobby = takeLobby(), [side, place] = window.__teamDraw || (this.spectate || SOLO ? [0, 0] : lobby ? [lobby.side, lobby.place] : [dice(2), dice(6)]), me = this.roster[0]; me.team = player.team = side; paintHands(side);
+    // In a free-for-all everyone but you looks like Syndicate, so nobody is mistaken for a friend (Eliot); ACE is the one who sits out.
+    for (const r of this.roster) if (!r.player) { const t = SOLO ? 1 : r.base, m = r.ent.model; r.team = r.ent.team = t; if (m && m.team !== t) { m.team = t; m.mesh.geometry = androidGeo(t, !!m.far, m.fists); } }
+    this.place = me.home = SOLO ? 0 : place; for (const r of this.roster) r.spare = SOLO ? r.name === 'ACE' : !r.player && r.team === side && r.home === place;
     // A fresh lobby every match: each bot gets a skill rank around the difficulty and a playstyle (names stay).
     if (lobby) for (const q of this.roster) { const w = lobby.R.find(o => o.name === q.name); if (!q.player) q.ent.P = w ? w.ent.P : makePersona(0.5, 'slayer'); if (!q.player && !w) rollGuns(q.ent.P); }   // the players the menu showed you
     else setupLobby(this.roster);
@@ -41,7 +43,7 @@ const game = {
     const order = this.spectate ? [...this.roster.filter(r => r.spare), ...this.roster.filter(r => !r.spare)] : this.roster;
     for (const r of order) {
       if (r.inactive) { r.ent.spawn(V3(0, -200, 0), 0); r.ent.dead = true; r.ent.vel.set(0, 0, 0); if (r.ent.model) r.ent.model.group.visible = false; continue; }   // spawned once so its state is valid, then parked
-      const s = startSlot(endOf(r.team), r.home); r.ent.spawn(s.pos.clone(), s.yaw);
+      const s = rules().startAt?.(r) || startSlot(endOf(r.team), r.home); r.ent.spawn(s.pos.clone(), s.yaw);
     }
   },
   // Another round of the same match: back to the pens (rules().tick has set everything else), a short countdown, no intro.
@@ -82,7 +84,7 @@ const game = {
         this.phase = 'live'; this.phaseT = 0; this.start = gameTime;
         if (introM.s && audio.ctx.currentTime - introM.t0 < INTRO_LEN + COUNT_LEN) introMusic(INTRO_LEN + COUNT_LEN, 0.04);   // running late: the hit still lands on GO
         introM.free = true;
-        for (const b of barriers) for (const w of b.children) if (w.material.map) burst(w.position.clone().setY(b.position.y + 1.5), TEAM_COLOR[b.userData.team], 40, 7, 0.7);
+        if (!SOLO) for (const b of barriers) for (const w of b.children) if (w.material.map) burst(w.position.clone().setY(b.position.y + 1.5), TEAM_COLOR[b.userData.team], 40, 7, 0.7);
         for (const r of this.roster) if (!r.player) { r.ent.nextThink = gameTime + rand(0, 0.3); r.ent.nextGrenade = gameTime + rand(4, 10); }
         $('count').textContent = 'GO'; $('count').style.opacity = 1; $('countsub').style.opacity = 0;
       }
@@ -95,13 +97,13 @@ const game = {
   },
   spawn(r) {
     const { p } = chooseRespawn(r);
-    r.ent.spawn(p, spawnFacing(p, r.team)); r.ent.dmgBy = new Map();
+    r.ent.spawn(p, spawnFacing(p, r.ent.clan)); r.ent.dmgBy = new Map();
     r.ent.shieldUntil = gameTime + SPAWN.shield;
     if (r.player) hud.toast('SPAWN SHIELD · fire to drop it');
   },
   timeLeft() { return this.phase !== 'live' ? this.length : Math.max(0, this.length - ((this.over ? this.end : gameTime) - this.start)); },
   notifyKilled(killer, victim, head, weaponName) {
-    const T = gameTime, valid = killer && killer !== victim && killer.team !== victim.team;
+    const T = gameTime, valid = killer && killer !== victim && killer.clan !== victim.clan;
     const V = this.roster[victim.rosterIndex];
     V.d++; V.respawnAt = this.over ? -1 : T + rules().respawn(V); recordDeath(victim, killer); V.streak = 0; rules().down({ V, victim, killer, valid });
     if (V.player) { this.streak = 0; this.killerName = valid ? killer.name : killer === victim ? 'YOUR OWN FRAG' : 'THE VOID'; }
@@ -110,12 +112,12 @@ const game = {
       K.k++; K.s += head ? 150 : 100;
       // Assists: everyone else who damaged the victim in the last 10 s scores points equal to the damage they did.
       if (victim.dmgBy) for (const [src, rec] of victim.dmgBy) {
-        if (src === killer || src.team === victim.team || T - rec.t > 10 || rec.d < 1) continue;
+        if (src === killer || src.clan === victim.clan || T - rec.t > 10 || rec.d < 1) continue;
         const A = this.roster[src.rosterIndex], pts = Math.min(95, Math.round(rec.d));
         A.a = (A.a || 0) + 1; A.s += pts;
         if (A.player) { this.assistT = T; this.assistPts = pts; this.assistVictim = victim.name; }
       } K.streak = (K.streak || 0) + 1;
-      if (!K.player && K.streak === 5) killer.pendingOrbital = true;   // bots earn the orbital strike too
+      if (!K.player && K.streak === 5 && !rules().fixed) killer.pendingOrbital = true;   // bots earn the orbital strike too
       rules().kill({ K, V, killer, victim, T, head, weapon: weaponName });
       if (K.player) {
         this.multi = T - this.lastKill < 3.5 ? this.multi + 1 : 1;
@@ -128,11 +130,11 @@ const game = {
         else if (head) this.setMedal('HEADSHOT');
         else if (this.objKill && this.objKill.t === T) this.setMedal(this.objKill.label);
         // One of each reward at a time: an unused one isn't stacked again when you reach that streak on a later life.
-        if (this.streak === 3 && !this.rewards.includes('recon')) { this.rewards.push('recon'); this.say(`RECON DRONE READY · PRESS ${KEYH('streak')}`, '#22d3ff'); }
-        if (this.streak === 5 && !this.rewards.includes('orbital')) { this.rewards.push('orbital'); this.say(`ORBITAL STRIKE READY · PRESS ${KEYH('streak')}`, '#ff7a1a'); }
+        if (this.streak === 3 && !rules().fixed && !this.rewards.includes('recon')) { this.rewards.push('recon'); this.say(`RECON DRONE READY · PRESS ${KEYH('streak')}`, '#22d3ff'); }
+        if (this.streak === 5 && !rules().fixed && !this.rewards.includes('orbital')) { this.rewards.push('orbital'); this.say(`ORBITAL STRIKE READY · PRESS ${KEYH('streak')}`, '#ff7a1a'); }
       }
     }
-    this.feed.push({ killer: valid ? killer.name : '', kt: valid ? killer.team : 0, victim: victim.name, vt: victim.team, weapon: valid ? weaponName : killer === victim ? 'SUICIDE' : 'FELL', head, t: T });
+    this.feed.push({ killer: valid ? killer.name : '', kt: valid ? killer.clan : 0, victim: victim.name, vt: victim.clan, weapon: valid ? (SOLO && killer.weapon.name === weaponName ? killer.weapon.short : weaponName) : killer === victim ? 'SUICIDE' : 'FELL', head, t: T });
     if (this.feed.length > 6) this.feed.shift();
     if (!this.over && valid && this.limit && this.scores[killer.team] >= this.limit) this.finish(false, killer.team);
   },
@@ -150,9 +152,8 @@ const game = {
   finish(draw, winner) {
     this.over = true; this.draw = draw; this.winner = winner; this.end = gameTime; this.vote = startVote(); this.next = null;
     play2D('kill');
-    const my = viewTeam();
-    $('rtitle').textContent = draw ? 'Draw' : game.spectate ? `${TEAM_NAME[winner]} won` : winner === my ? 'Match won' : 'Match lost';
-    $('rtitle').style.color = draw || winner === my ? '#fff' : '#f0a391';
+    $('rtitle').textContent = draw ? 'Draw' : SOLO && winner !== viewClan() || game.spectate ? `${SOLO ? this.roster[winner].name : TEAM_NAME[winner]} won` : winner === viewClan() ? 'Match won' : 'Match lost';
+    $('rtitle').style.color = draw || winner === viewClan() ? '#fff' : '#f0a391';
     $('result').classList.remove('hidden');
     input.fire = false;
     if (this.state === 'play') document.exitPointerLock?.();   // so the buttons can be clicked; the next match takes the mouse back
@@ -163,7 +164,7 @@ const game = {
     if (this.over) {
       if (this.moving) return;   // on its way to the next map
       const V = this.vote ||= startVote(), left = Math.ceil(Math.max(0, VOTE_T - (T - this.end))), to = V.opts.length > 1 ? null : V.opts[0]; voteTick(V, T - this.end); syncVote();
-      const rs = `${TEAM_NAME[viewTeam()]} ${this.scores[viewTeam()]} – ${this.scores[1 - viewTeam()]} ${TEAM_NAME[1 - viewTeam()]}`;
+      const place = SOLO ? rules().rank(null).findIndex(r => r.ent === viewEnt()) + 1 : 0, rs = SOLO ? `${this.spectate ? viewEnt().name : 'You'} finished ${place}${['th', 'st', 'nd', 'rd'][place > 3 ? 0 : place]} of ${this.roster.filter(r => !r.inactive).length}` : `${TEAM_NAME[viewTeam()]} ${this.scores[viewTeam()]} – ${this.scores[1 - viewTeam()]} ${TEAM_NAME[1 - viewTeam()]}`;
       if ($('rsub').innerHTML !== rs) $('rsub').innerHTML = rs;
       const nx = to ? (this.spectate || sameMatch(to, { map: MAP_ID, mode: this.mode }) ? `The same again in ${left}` : `Next: ${MODES[to.mode].title} on ${mapName(to.map)} in ${left}`) : `Voting ends in ${left}`, eh = PAD.usingPad && PAD.active ? `${padGlyph('left')} ${padGlyph('right')} move &nbsp; ${KEYH('again')} select &nbsp; ${KEYH('menu')} main menu` : `${KEYH('again')} play again &nbsp; ${KEYH('loadout')} loadout &nbsp; ${KEYH('menu')} main menu`;
       if ($('enext').textContent !== nx) $('enext').textContent = nx; if ($('ehint').dataset.h !== eh) { $('ehint').dataset.h = eh; $('ehint').innerHTML = eh; }
@@ -194,13 +195,14 @@ const hud = {
     document.body.classList.toggle('intro', game.state === 'play' && game.phase === 'intro');
     const T = gameTime, p = game.spectate ? specView() || player : player, alive = !p.dead && game.state === 'play';
     const t = Math.ceil(game.timeLeft());
-    const my = viewTeam(), th = 1 - my;
-    this.set('sv', String(game.scores[my])); this.set('ss', String(game.scores[th]));
+    const my = viewTeam(), th = 1 - my, mc = viewClan();
+    const duo = rules().pair && game.phase !== 'intro' ? rules().pair(viewEnt()) : null; this.set('sv', duo ? `${duo[0].n} / ${duo[0].of}` : String(game.scores[my])); this.set('ss', duo ? `${duo[1].n} / ${duo[1].of}` : String(game.scores[th]));
+    this.show('snames', !!duo); if (duo) { this.set('svn', duo[0].name); this.set('ssn', duo[1].name); }
     this.set('timer', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
-    const full = game.limit || Math.max(1, game.scores[0], game.scores[1]), barA = game.scores[my] / full, barB = game.scores[th] / full;   // no limit: against whoever has more
+    const full = game.limit || Math.max(1, game.scores[0], game.scores[1]), barA = duo ? duo[0].n / duo[0].of : game.scores[my] / full, barB = duo ? duo[1].n / duo[1].of : game.scores[th] / full;   // no limit: against whoever has more
     $('bv').firstChild.style.width = `${barA * 100}%`; $('bs').firstChild.style.width = `${barB * 100}%`;
     { const vt = my; this.show('recon', game.reconActive(vt)); if (game.reconActive(vt)) this.set('recon', TOUCH.on ? `calc(max(6px, env(safe-area-inset-top)) + ${rules().hasBox ? 112 : 46}px)` : rules().hasBox ? '180px' : '96px', 'top'), this.set('recon', `RECON DRONE ACTIVE · ${Math.ceil(game.recon[vt] - T)}`); }
-    this.set('feed', game.feed.slice().reverse().map(f => `<div>${f.killer ? `<span style="color:${TEAM_CSS[f.kt === my ? 0 : 1]}">${this.esc(f.killer)}</span> <span class="w">[${this.esc(f.weapon)}${f.head ? ' · HS' : ''}]</span> ` : `<span class="w">[${this.esc(f.weapon)}]</span> `}<span style="color:${TEAM_CSS[f.vt === my ? 0 : 1]}">${this.esc(f.victim)}</span></div>`).join(''), 'html');
+    this.set('feed', game.feed.slice().reverse().map(f => `<div>${f.killer ? `<span style="color:${TEAM_CSS[f.kt === mc ? 0 : 1]}">${this.esc(f.killer)}</span> <span class="w">[${this.esc(f.weapon)}${f.head ? ' · HS' : ''}]</span> ` : `<span class="w">[${this.esc(f.weapon)}]</span> `}<span style="color:${TEAM_CSS[f.vt === mc ? 0 : 1]}">${this.esc(f.victim)}</span></div>`).join(''), 'html');
 
     this.show('vitals', alive); this.show('ammo', alive);
     if (alive) {
@@ -212,17 +214,17 @@ const hud = {
       this.set('wname', w.name); this.set('mag', heat < 0 ? String(a.mag) : `${Math.round(heat * 100)}`); this.set('mag', hc || (low ? '#ffc83d' : '#ffffff'), 'color'); this.set('res', heat >= 0 ? (a.over ? '% LOCKED' : '% HEAT') : settings.infAmmo ? '/ ∞' : `/ ${a.reserve}`);
       const big = w.mag > 40 || heat >= 0; if ($('pips').classList.contains('heat') !== heat >= 0) $('pips').classList.toggle('heat', heat >= 0);
       if (heat >= 0) this.set('pips', `<u style="width:${(heat * 100).toFixed(1)}%"></u>`, 'html'); else if (big) this.set('pips', `<u style="width:${(a.mag / w.mag * 100).toFixed(1)}%"></u>`, 'html'); else this.set('pips', Array.from({ length: w.mag }, (_, i) => `<i class="${i < a.mag ? '' : 'e'}"></i>`).join(''), 'html'); this.set('pips', hc || (low ? '#ffc83d' : '#ffffff'), 'color');
-      this.set('equip', `Frag ×${p.grenades}`);
+      this.set('equip', rules().fixed ? '' : `Frag ×${p.grenades}`); if (w.fists) { this.set('mag', ''); this.set('res', ''); this.set('pips', '', 'html'); }
       const other = !game.spectate && p.weapons && p.weapons[1 - p.cur]; if ($('pips').classList.contains('bar') !== big) $('pips').classList.toggle('bar', big);
       this.set('slots', other ? `${other.short} · ${other.heat ? `${Math.round((1 - p.ammo[1 - p.cur].mag / other.mag) * 100)}%` : p.ammo[1 - p.cur].mag}` : ''); this.set('wname', '#' + w.trim.getHexString(), 'color');
       const reward = game.rewards[0];
       this.show('reward', !!reward);
       if (reward) { this.set('reward', `${KEYH('streak')} ${reward === 'recon' ? 'RECON DRONE' : 'ORBITAL STRIKE'}`, 'html'); this.set('reward', reward === 'recon' ? '#22d3ff' : '#ff7a1a', 'color'); $('reward').style.opacity = 0.6 + 0.4 * Math.sin(T * 6); }
       const nx = game.nextRewardAt();
-      this.set('prog', nx ? `Streak ${game.streak} / ${nx} · next: ${nx === 3 ? 'Recon Drone' : 'Orbital Strike'}` : `Streak ${game.streak}`);
+      this.set('prog', rules().fixed ? '' : nx ? `Streak ${game.streak} / ${nx} · next: ${nx === 3 ? 'Recon Drone' : 'Orbital Strike'}` : `Streak ${game.streak}`);
       this.show('reload', p.reloading); if (p.reloading) $('reload').firstChild.style.width = `${p.reloadProgress() * 100}%`;
       const cook = p.gn && p.gn.cookT !== undefined && p.gn.held ? p.gn.cookT : -1;
-      const prompt = cook >= 0 ? `COOKING ${Math.max(0, GREN_FUSE - cook).toFixed(1)}` : p.reloading ? (a.over ? 'OVERHEATED' : '') : a.mag === 0 && a.reserve === 0 ? 'NO AMMO · SWAP WEAPON' : low && heat < 0 ? `${KEYH('reload')} RELOAD` : scopeOn(p) && !game.spectate ? (p.winded ? 'OUT OF BREATH' : p.steady ? '' : `${KEYH('steady')} HOLD BREATH`) : '';
+      const prompt = cook >= 0 ? `COOKING ${Math.max(0, GREN_FUSE - cook).toFixed(1)}` : p.reloading ? (a.over ? 'OVERHEATED' : '') : a.mag === 0 && a.reserve === 0 ? 'NO AMMO · SWAP WEAPON' : low && heat < 0 && !w.fists ? `${KEYH('reload')} RELOAD` : scopeOn(p) && !game.spectate ? (p.winded ? 'OUT OF BREATH' : p.steady ? '' : `${KEYH('steady')} HOLD BREATH`) : '';
       this.set('prompt', prompt, 'html'); this.set('prompt', scopeOn(p) ? 'calc(50% + 31vh)' : a.over ? 'calc(50% + 54px)' : '', 'top'); this.set('prompt', cook >= 0 ? (GREN_FUSE - cook < 0.8 ? '#ff3b4e' : '#ffc83d') : a.over || a.mag === 0 && a.reserve === 0 ? '#ff3b4e' : '#ffc83d', 'color');
     } else { this.set('prompt', '', 'html'); this.show('reload', false); }
 
@@ -263,7 +265,7 @@ const hud = {
     $('toast').style.opacity = T - this.toastT < 1.5 ? 1 : 0;
 
     this.show('death', game.state === 'play' && p.dead && !game.over);
-    if (p.dead && !game.over) { this.set('dby', `Taken out by ${game.killerName}`); const r = game.roster[0].respawnAt; this.set('dtime', `Redeploying in ${Math.max(0, r - T).toFixed(1)}`); this.set('dload', `${KEYH('loadout')} change loadout`, 'html'); }
+    if (p.dead && !game.over) { this.set('dby', `Taken out by ${game.killerName}`); const r = game.roster[0].respawnAt; this.set('dtime', `Redeploying in ${Math.max(0, r - T).toFixed(1)}`); this.set('dload', rules().fixed ? '' : `${KEYH('loadout')} change loadout`, 'html'); }
     // The mode's own status box.
     const B = rules().hasBox && game.state === 'play' && game.phase !== 'intro' && !game.over ? rules().box(p) : null;
     this.show('hpbox', !!B && !(clear && (TOUCH.on || this.h < 600))); if (clear) this.show('recon', false);
@@ -280,10 +282,13 @@ const hud = {
     // Scoreboard: hold Tab any time in a match (alive, dead, intro, countdown), and always at match end.
     const board = game.state === 'play' && (game.over || input.down.has('Tab'));
     this.show('board', board); this.show('boarddim', board); this.show('endbar', game.state === 'play' && game.over); this.show('score', !game.over);
-    if (board) for (const team of [0, 1]) {
+    const head = `<tr><th>Callsign</th><th>Rank</th><th>K</th><th>A</th><th>D</th>${rules().cols.map(c => `<th>${c[0]}</th>`).join('')}<th>Score</th></tr>`, line = r => `<tr class="${r.player ? 'me' : ''}"><td>${this.esc(r.name)}</td><td>${r.ent.P ? Math.round(r.ent.P.rank * 100) : '—'}</td><td>${r.k}</td><td>${r.a || 0}</td><td>${r.d}</td>${rules().cols.map(c => `<td>${c[1](r)}</td>`).join('')}<td>${r.s}</td></tr>`;
+    if (board && $('board').classList.contains('one') !== SOLO) $('board').classList.toggle('one', SOLO);
+    if (board && SOLO) { this.set('bvh', 'Everyone for themselves'); this.set('bvt', head + rules().rank(viewEnt()).map(line).join(''), 'html'); }
+    else if (board) for (const team of [0, 1]) {
       this.set(team !== my ? 'bsh' : 'bvh', `${TEAM_NAME[team]} · ${game.scores[team]}`);
       const rows = game.roster.filter(r => r.team === team && !r.inactive).sort((a, b) => b.s - a.s);
-      this.set(team !== my ? 'bst' : 'bvt', `<tr><th>Callsign</th><th>Rank</th><th>K</th><th>A</th><th>D</th>${rules().cols.map(c => `<th>${c[0]}</th>`).join('')}<th>Score</th></tr>` + rows.map(r => `<tr class="${r.player ? 'me' : ''}"><td>${this.esc(r.name)}</td><td>${r.ent.P ? Math.round(r.ent.P.rank * 100) : '—'}</td><td>${r.k}</td><td>${r.a || 0}</td><td>${r.d}</td>${rules().cols.map(c => `<td>${c[1](r)}</td>`).join('')}<td>${r.s}</td></tr>`).join(''), 'html');
+      this.set(team !== my ? 'bst' : 'bvt', head + rows.map(line).join(''), 'html');
     }
     this.draw();
   },
@@ -405,9 +410,9 @@ const hud = {
       const e = r.ent; if (r.player || e.dead || e === p) continue;
       v.set(e.pos.x, e.pos.y + e.height + 0.38, e.pos.z);
       const dist = v.distanceTo(eye);
-      v.project(camera); if (v.z > 1 || v.z < -1) { if (r.team !== p.team) e.tagT = -100; continue; }
+      v.project(camera); if (v.z > 1 || v.z < -1) { if (e.clan !== p.clan) e.tagT = -100; continue; }
       const sx = (v.x * 0.5 + 0.5) * this.w, sy = (-v.y * 0.5 + 0.5) * this.h;
-      if (r.team === p.team) {
+      if (e.clan === p.clan) {
         const a = clamp(1.25 - dist / 70, 0.45, 1);
         g.globalAlpha = a; g.font = '600 13px "Chakra Petch",sans-serif';
         g.fillStyle = 'rgba(0,0,0,.55)'; g.fillText(r.name, sx + 1, sy - 6 + 1); g.fillStyle = TEAM_CSS[0]; g.fillText(r.name, sx, sy - 6);   // on the HUD your side is always cyan
@@ -443,7 +448,7 @@ const hud = {
     // Ping bookkeeping: unsuppressed fire pings (throttled per shooter, shown to the shooter's enemies), recon pings.
     for (const r of game.roster) {
       const e = r.ent; if (e.dead || r.inactive) continue;
-      if (e.lastFire > (e.pingFire || -9) && e.lastFire - (e.pingT || -9) >= 0.3) { e.pingFire = e.lastFire; e.pingT = e.lastFire; game.pings.push({ x: e.pos.x, z: e.pos.z, t: T, life: 2, for: 1 - r.team }); }
+      if (e.lastFire > (e.pingFire || -9) && !e.weapon.fists && e.lastFire - (e.pingT || -9) >= 0.3) { e.pingFire = e.lastFire; e.pingT = e.lastFire; game.pings.push({ x: e.pos.x, z: e.pos.z, t: T, life: 2, for: SOLO ? -1 : 1 - r.team, by: e }); }   // -1: for everyone but whoever fired
     }
     const reconOn = game.reconActive(my), SW = 1.5, sweep = ((T % SW) / SW) * Math.PI * 2;
     if (reconOn) {
@@ -490,7 +495,7 @@ const hud = {
     // Enemy pings: solid, then fade.
     const edgeR = range - 1.6, offMap = [];
     for (const q of game.pings) {
-      if ((q.for ?? 0) !== my || (q.only && q.only !== p)) continue;
+      if ((q.for === -1 ? q.by === p : (q.for ?? 0) !== my) || (q.only && q.only !== p)) continue;
       const dx = q.x - pos.x, dz = q.z - pos.z, d = Math.hypot(dx, dz);
       if (d > edgeR) { offMap.push({ q, ang: Math.atan2(dz, dx) + rot, d }); continue; }
       const a = 1 - (T - q.t) / q.life, grow = 1 + (1 - a) * 0.4;
@@ -498,7 +503,7 @@ const hud = {
       if (T - q.t < 0.25) { g.strokeStyle = `rgba(255,120,130,${1 - (T - q.t) / 0.25})`; g.lineWidth = 0.35; g.beginPath(); g.arc(q.x, q.z, 1.25 + (T - q.t) * 12, 0, 7); g.stroke(); }
     }
     // Teammates: always shown, live.
-    for (const r of game.roster) { const e = r.ent; if (r.team !== my || e === p || e.dead || r.inactive) continue; g.fillStyle = '#22d3ff'; g.beginPath(); g.arc(e.pos.x, e.pos.z, 1.05, 0, 7); g.fill(); }
+    for (const r of game.roster) { const e = r.ent; if (e.clan !== p.clan || e === p || e.dead || r.inactive) continue; g.fillStyle = '#22d3ff'; g.beginPath(); g.arc(e.pos.x, e.pos.z, 1.05, 0, 7); g.fill(); }
     g.restore();
     // Fixed overlay: your arrow (always points up), view cone, rim and a north marker that orbits as you turn.
     g.save(); g.translate(cx, cy);
@@ -602,7 +607,8 @@ addEventListener('keydown', e => { if (e.code === 'KeyM' && game.state === 'play
 function syncPause() {
   calmQuit(); if (!game.roster.length) return;
   const t = Math.ceil(game.timeLeft()), my = viewTeam(), me = game.roster[0], M = rules();
-  $('pstat').innerHTML = `<div class="sc">${game.scores[my]} – ${game.scores[1 - my]}<small>${TEAM_NAME[my]} against ${TEAM_NAME[1 - my]}, ${M.target()}</small></div><div>${MAP_DEF.name}<small>${M.title}, ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} left</small></div>`
+  if (!game.over) $('pload').classList.toggle('hidden', M.fixed); const duo = M.pair?.(viewEnt());
+  $('pstat').innerHTML = `<div class="sc">${duo ? `${duo[0].n} – ${duo[1].n}` : `${game.scores[my]} – ${game.scores[1 - my]}`}<small>${duo ? `${duo[0].name} against ${duo[1].name}` : `${TEAM_NAME[my]} against ${TEAM_NAME[1 - my]}`}, ${M.target()}</small></div><div>${MAP_DEF.name}<small>${M.title}, ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} left</small></div>`
     + (game.spectate ? '<div>Watching bots<small>You are not in this match</small></div>' : `<div>${me.k} kills, ${me.a || 0} assists, ${me.d} deaths<small>Your match so far</small></div>`) + `<div class="how">${M.how.map(t => `<p>${t}</p>`).join('')}</div>`;
 }
 $('fs').addEventListener('click', toggleFullscreen);
@@ -720,7 +726,7 @@ function syncLoadout(show = SHOW.id) {
   if (show) lookGun(show);
 }
 function openLoadout() {
-  if (game.state === 'loadout') return;
+  if (game.state === 'loadout') return; if (game.state !== 'menu' && rules().fixed && !game.over) { hud.toast('GUN GAME HANDS OUT THE GUNS'); return; }
   if (game.state === 'play') { document.exitPointerLock?.(); LOAD.from = 'play'; pause(); $('pause').classList.add('hidden'); } else LOAD.from = game.state === 'menu' ? 'menu' : 'paused';
   $('menu').classList.add('hidden'); $('pause').classList.add('hidden'); $('loadout').classList.remove('hidden'); game.state = 'loadout'; showStart(); syncLoadout(); lookGun(settings.primary);
   $('lnote').textContent = LOAD.from === 'menu' ? 'Pick one main gun and one pistol.' : game.live ? 'You get these the next time you spawn.' : 'Pick one main gun and one pistol.';

@@ -1,6 +1,8 @@
 
 // =====================================================================  combatants (shared by the player and the bots)
 const ENTITIES = [];
+let SOLO = false;   // everyone for themselves (set by game.reset). Friend or foe: compare `clan`, never `team`
+const CLANS = 13;    // as many as the roster is long
 let gameTime = 0;
 
 class Combatant {
@@ -18,6 +20,8 @@ class Combatant {
     this.pace = this.quick = 1; this.healAfter = 4; this.near = null;   // Singularity changes these: speed, reload time (x), seconds until healing starts, what a Sentient senses
     this.spin = 0; this.chargeT = -1; this.side = 0;   // side: which of two guns fires next (0 right, 1 left)
   }
+  // Whose side it is on: the team, or its own in a free-for-all (SOLO). `team` only sets armour and colours there.
+  get clan() { return SOLO ? this.rosterIndex : this.team; }
   get weapon() { return this.weapons[this.cur]; }
   get mag() { return this.ammo[this.cur]; }
   give(list) { this.weapons = list; this.ammo = list.map(w => ({ mag: w.mag, reserve: w.reserve })); this.cur = 0; this.spin = 0; this.chargeT = -1; this.side = 0; }
@@ -64,7 +68,7 @@ class Combatant {
       const a = this.mag, take = Math.min(this.weapon.mag - a.mag, a.reserve);
       a.mag += take; if (!this.weapon.heat) a.reserve -= take; this.reloading = false;
     }
-    this.tickHeat();
+    this.tickHeat(); if (this.punchAt) this.tickPunch();
     if (this.pos.y < -20) this.die(null, false, 'THE VOID');
   }
 
@@ -73,7 +77,7 @@ class Combatant {
     const a = this.mag; if (a.mag >= this.weapon.mag || a.reserve <= 0 || (this.weapon.heat && a.mag > 0)) return;   // the Ember has no reload, it only locks
     this.reloading = true; this.reloadStart = gameTime; this.reloadEnd = gameTime + this.weapon.reload * this.quick;
     if (this.weapon.heat) { this.startVent(); return; }
-    this.isPlayer ? play2D('reload') : playAt('reload', this.pos, 1, rand(0.96, 1.04), 30, { threat: this.team !== viewTeam() });
+    this.isPlayer ? play2D('reload') : playAt('reload', this.pos, 1, rand(0.96, 1.04), 30, { threat: this.clan !== viewClan() });
   }
   switchTo(i) {
     if (this.dead || i === this.cur || !this.weapons[i]) return;
@@ -95,11 +99,13 @@ class Combatant {
   startVent() {   // it has locked itself (reloadStart is set)
     const w = this.weapon, a = this.mag; if (!a.over) a.over = gameTime + w.empty * this.quick;
     this.reloadEnd = Math.max(a.over, gameTime + 0.35);
-    this.isPlayer ? play2D('overheat') : playAt('overheat', this.muzzlePos(), 1, rand(0.96, 1.04), 40, { threat: this.team !== viewTeam() });
+    this.isPlayer ? play2D('overheat') : playAt('overheat', this.muzzlePos(), 1, rand(0.96, 1.04), 40, { threat: this.clan !== viewClan() });
   }
   heatA() { const w = this.weapon, a = this.mag; return !w || !w.heat ? 0 : a.over ? clamp((a.over - gameTime) / (w.empty * this.quick), 0, 1) : clamp(1 - a.mag / w.mag, 0, 1); }
   venting() { return this.reloading && !!this.weapon.heat; }
   // Working the bolt between shots: no scope, no shooting.
+  // Seconds since the last shot anyone could hear or see on the minimap. A punch is no gunshot: nobody is warned of fists (Eliot).
+  shotAgo() { return this.weapon.fists ? 99 : gameTime - (this.lastFire ?? -9); }
   bolting() { return this.weapon.mode === 'bolt' && this.mag.mag > 0 && gameTime > this.lastFire + 0.22 && gameTime < this.nextFire - 0.12; }
   // Spinning barrels: up to speed while wanted, winding down after. Heard by everyone near.
   tickSpin(want, dt) {
@@ -119,7 +125,7 @@ class Combatant {
   tryFire(charged = false) {
     const R = { fired: false, hit: false, kill: false, head: false, dmg: 0, charged: false };
     if (this.dead || gameTime < this.nextFire || gameTime < this.switchReady || this.reloading) return R;
-    const w = this.weapon, a = this.mag;
+    const w = this.weapon, a = this.mag; if (w.fists) return this.punch(R);
     if (a.mag <= 0 || a.over) {
       this.nextFire = gameTime + 0.25;
       if (a.reserve > 0) this.startReload(); else if (this.isPlayer) play2D('empty');
@@ -151,7 +157,7 @@ class Combatant {
         }
         const end = V3().copy(so).addScaledVector(d, tBest);
         tracer(from, end, w.tracer || col, w.width * (this.isPlayer ? 1 : 1.4) * (charged ? 4 : 1), charged ? 0.18 : undefined, leg || !(this.isPlayer || ownView) ? null : { who: this.isPlayer ? this : SV, gun: this.weapon.id, side: this.side, ahead: !ownView ? 0 : zoomed ? 9 : 1.6 });
-        if (victim && victim.team !== this.team) {
+        if (victim && victim.clan !== this.clan) {
           const far = gone + tBest, fall = far > w.fall0 ? lerp(1, w.minScale, clamp((far - w.fall0) / (w.fall1 - w.fall0), 0, 1)) : 1;
           const part = head ? w.head : w.zones ? w.zones[victim.zoneAt(so, d)] : 1;
           dmg.set(victim, (dmg.get(victim) || 0) + (charged ? w.chargeDmg : w.dmg) * keep * fall * part);
@@ -161,7 +167,7 @@ class Combatant {
           const n = tw !== Infinity ? hitNormal(so, d, tBest) : d.clone().negate(), hot = HOT.clone().lerp(w.bounces ? w.tracer || col : col, w.bounces || charged ? 0.7 : 0.25);
           glowAt(end, hot, charged ? 0.6 : 0.17, 0.06, 4); burst(end, hot, charged ? 16 : 6, 4.5, 0.24, n); if (!victim) addMark(end, n, holeSize(w, charged)); if (p < 3) puff(end.clone().addScaledVector(n, 0.05), 0.08, charged ? 0.7 : 0.4, 0.4, 0.2, n, 0.34, end);
         }
-        if (!this.isPlayer && !ownView && this.team !== viewTeam() && victim !== player && p < 3) whizBy(from, end, d);
+        if (!this.isPlayer && !ownView && this.clan !== viewClan() && victim !== player && p < 3) whizBy(from, end, d);
         if (!victim && tw !== Infinity) impactSound(end, leg < (w.bounces || 0));
         if (victim || tw === Infinity || leg >= (w.bounces || 0)) break;
         const n = hitNormal(so, d, tBest); d.addScaledVector(n, -2 * d.dot(n)).normalize();
@@ -181,16 +187,46 @@ class Combatant {
     return R;
   }
 
+  // Fists: left and right in turn, a short lunge at someone close in front, and the hit lands a moment into the punch.
+  punch(R) {
+    const w = this.weapon, T = gameTime, o = this.eyePos(), d = this.aimDir(); this.nextFire = T + w.interval; this.punchAt = this.lastFire = T; this.punchHit = false; this.side ^= 1; this.shieldUntil = 0; R.fired = true; this.lungeTo = 0;
+    if (this.isPlayer) camKick(this, 0, -0.22, this.side ? -0.42 : 0.42); this.isPlayer ? play2D('melee') : playAt('melee', o, 1, rand(0.94, 1.06), 30, { threat: this.clan !== viewClan() });
+    const v = this.punchable(o, d, w.lunge, 0.85); if (v && this.onGround) {
+      const x = v.pos.x - this.pos.x, z = v.pos.z - this.pos.z, l = Math.hypot(x, z), go = Math.min(l - 1.05, 2.4);
+      if (go > 0.15 && [0.5, 1].every(k => MAP.walkable(...MAP.cellOf(V3(this.pos.x + x / l * go * k, 0, this.pos.z + z / l * go * k))))) { this.lungeX = x / l * 11; this.lungeZ = z / l * 11; this.lungeTo = T + go / 11; this.lungeOn = v; }
+    }
+    return R;
+  }
+  // Straight at them, and it stops an arm's length away: nobody ends up inside anybody.
+  lunging(hv) {
+    const v = this.lungeOn, l = Math.hypot(v.pos.x - this.pos.x, v.pos.z - this.pos.z); if (gameTime < this.lungeTo && l > 1.05) { hv.x = this.lungeX; hv.z = this.lungeZ; return; }
+    this.lungeTo = 0; const s = Math.hypot(hv.x, hv.z); if (s > 1.5) { hv.x *= 1.5 / s; hv.z *= 1.5 / s; }
+  }
+  // The nearest foe within `far` metres and about where it's looking, nothing in between.
+  punchable(o, d, far, dot) {
+    let best = null, bd = far; for (const e of ENTITIES) {
+      if (e === this || e.dead || e.inactive || e.clan === this.clan) continue; const y = clamp(o.y - 0.25, e.pos.y + 0.15, e.pos.y + e.height - 0.1), to = tmpV.set(e.pos.x - o.x, y - o.y, e.pos.z - o.z), l = to.length();
+      if (l < bd && (l < 0.7 || to.divideScalar(l).dot(d) > dot) && lineClear(o, tmpV2.set(e.pos.x, y, e.pos.z))) { best = e; bd = l; }
+    }
+    return best;
+  }
+  tickPunch() {
+    const w = this.weapon, t = gameTime - this.punchAt; if (!w.fists || t > w.to) { this.punchAt = 0; return; } if (t < w.from || this.punchHit) return;
+    const o = this.eyePos(), d = this.aimDir(), v = this.punchable(o, d, w.reach, 0.6); if (!v) return; this.punchHit = true; const y = clamp(o.y - 0.25, v.pos.y + 0.3, v.pos.y + v.height - 0.15), at = V3(v.pos.x, y, v.pos.z).lerp(V3(o.x, y, o.z), 0.28);
+    v.damage(w.dmg, this, false, d, 'FISTS'); punchBurst(at, d, v.dead); const R = { fired: true, hit: true, kill: v.dead, head: false, dmg: w.dmg }; this.isPlayer ? this.onPunch(R) : this.noteHit?.(R, false);
+  }
+
   tryMelee() {
     this.shieldUntil = 0;
     const R = { fired: false, hit: false, kill: false };
+    if (this.weapon?.fists) return this.tryFire();
     if (this.dead || gameTime < this.nextMelee) return R;
     this.nextMelee = gameTime + 0.9; this.nextFire = Math.max(this.nextFire, gameTime + 0.45); this.reloading = false; R.fired = true;
     const o = this.eyePos(), d = this.aimDir();
-    this.isPlayer ? play2D('melee') : playAt('melee', o, 1, rand(0.94, 1.06), 40, { threat: this.team !== viewTeam() });
+    this.isPlayer ? play2D('melee') : playAt('melee', o, 1, rand(0.94, 1.06), 40, { threat: this.clan !== viewClan() });
     let best = null, bt = 2.0;
     for (const e of ENTITIES) {
-      if (e === this || e.dead || e.team === this.team) continue;
+      if (e === this || e.dead || e.clan === this.clan) continue;
       const to = tmpV.set(e.pos.x - o.x, e.pos.y + 1.1 - o.y, e.pos.z - o.z), dist = to.length();
       if (dist < bt && to.normalize().dot(d) > 0.55) { best = e; bt = dist; }
     }
@@ -217,7 +253,7 @@ class Combatant {
     if (this === player) padRumble(0.18, clamp(0.3 + amount / 80, 0, 1), 0.5);
     this.health = Math.max(0, this.health - amount);
     // Remember who hurt us and how much, for assist credit.
-    if (source && source !== this && source.team !== this.team && dealt > 0) {
+    if (source && source !== this && source.clan !== this.clan && dealt > 0) {
       if (!this.dmgBy) this.dmgBy = new Map();
       const r = this.dmgBy.get(source) || { d: 0, t: 0 }; r.d += dealt; r.t = gameTime; this.dmgBy.set(source, r);
     }
@@ -256,6 +292,12 @@ function radialDamage(center, radius, maxDmg, inst, team, weaponName, hurtSelf =
     if (self) dmg *= selfMult;
     v.damage(dmg, inst, false, V3().subVectors(body, center).normalize(), weaponName);
   }
+}
+
+// The charge in the knuckles going off: a white-blue flash, sparks forward, a thin ring of dust.
+function punchBurst(at, d, kill) {
+  const c = FISTS.tracer; glowAt(at, c, kill ? 0.24 : 0.17, 0.12, 2.2); glowAt(at, rgb(1, 1, 1), 0.07, 0.06, 2.5); burst(at, c, kill ? 22 : 13, kill ? 6 : 4.5, 0.3, d); flash(at, c, kill ? 2.2 : 1.4, 0.1, 5);   // small: it goes off half a metre from your eyes
+  playAt('land', at, 2.4, rand(1.15, 1.3), 30);
 }
 
 let _frag = null; const fragGeo = () => _frag ??= fragParts(new GunBuilder(), GUN_MAT).merged();

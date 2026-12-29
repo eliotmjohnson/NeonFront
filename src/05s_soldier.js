@@ -26,7 +26,7 @@ const LEGS = ['Left', 'Right'].map(s => { const [u, l, f, t] = ['UpLeg', 'Leg', 
 
 // ---- the armour. Body and head parts are placed as (forward, right, up) from the floor in the standing pose; limbs from their joint,
 // hanging straight down. lod: the lighter shape for soldiers further away.
-function androidShape(team, lod) {
+function androidShape(team, lod, fist = false) {
   const M = ARMOR_MAT, b = new GunBuilder(lod); b.fine = 0.62; const C = armorTints(team), both = [-1, 1], bones = [], out = [];
   // Everything drawn in fn belongs to this bone. at: joint, down: which way the limb runs, fwd: its front.
   const on = (bone, fn, at = null, down = null, fwd = V3(0, 0, -1)) => {
@@ -99,7 +99,7 @@ function androidShape(team, lod) {
       paint(C.dark).tube(M, [0, 0, -29.5], [[0, 3.4], [1, 3.8], [22, 4.4], [30, 5], [33, 3.6], [34, 0]], 'u', 16); foreArmor(b, M, C, s);
       paint(C.armor).loft(M, [[-4.6, -4.6, 0, 1, 3], [-2, -5.2, 0, 1.8, 4], [2, -5.2, 0, 1.8, 4], [4, -4.6, 0, 1, 2.8]], { pow: 2.6, seg: 14, sub: 2 });   // elbow cap
     }, P[A.f], along(A.f, A.h));
-    { const y = A.palm.clone().negate(), z = A.fing.clone().addScaledVector(y, -A.fing.dot(y)).normalize().negate(); b.frame = new THREE.Matrix4().makeBasis(V3().crossVectors(y, z), y, z).setPosition(P[A.h].clone().multiplyScalar(100)); const fr = b.frame; gauntlet(b, M, C, s, handPose(i ? [0.95, 1.15, 0.75] : [0.6, 0.95, 0.7])); b.frame = fr; const n = b.b.get(M).p.length / 3; while (bones.length < n) bones.push(A.h); }
+    { const y = A.palm.clone().negate(), z = A.fing.clone().addScaledVector(y, -A.fing.dot(y)).normalize().negate(); b.frame = new THREE.Matrix4().makeBasis(V3().crossVectors(y, z), y, z).setPosition(P[A.h].clone().multiplyScalar(100)); const fr = b.frame; gauntlet(b, M, C, s, fist ? FIST : handPose(i ? [0.95, 1.15, 0.75] : [0.6, 0.95, 0.7])); b.frame = fr; const n = b.b.get(M).p.length / 3; while (bones.length < n) bones.push(A.h); }
     on(L.u, () => {
       paint(C.dark).tube(M, [0, 0, -38], [[0, 0], [0, 5.4], [30, 6.8], [38, 7], [42, 5], [43, 0]], 'u', 18); shell(C.armor, [[-32.5, 0.4, 0, 6.4, 5.8], [-31.5, 0.4, 0, 7.2, 6.6], [-18, 0.4, 0, 8.2, 7.6], [-7, 0, 0, 8.6, 8], [-5, 0, 0, 7.6, 7]], { seg: 20 });
       paint(C.plate).slab(M, [[-4.6, -7], [4.6, -7], [5.6, -12], [4, -27], [2, -30], [-2, -30], [-4, -27], [-5.6, -12]], 8.3, 2.4, { axis: 'f', bevel: 0.9, round: 1.4 }); paint(C.dark).box(M, [9.55, 0, -13], [0.3, 5.6, 0.8], { bevel: 0.05 });
@@ -123,7 +123,7 @@ function androidShape(team, lod) {
   const g = b.merged(bones), T = g.attributes.tag, n = T.count, J = new Uint8Array(n * 4), W = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { J[i * 4] = T.array[i]; W[i * 4] = 255; }
   g.deleteAttribute('tag'); g.setAttribute('skinIndex', new THREE.BufferAttribute(J, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4, true)); return g;
 }
-const ANDROID = [[], []], androidGeo = (team, far) => ANDROID[team][+far] ??= androidShape(team, far ? 2 : 0);
+const ANDROID = [[], []], androidGeo = (team, far, fist = false) => ANDROID[team][far ? 1 : fist ? 2 : 0] ??= androidShape(team, far ? 2 : 0, fist);   // fist: closed hands, for someone without a gun
 
 // ---- blending clips: addClip(name, where in it 0..1, weight), then endClips
 const mixQ = new Float32Array(SK.n * 4), mixH = V3(); let mixW = 0;
@@ -162,11 +162,11 @@ function buildBotModel(team) {
 const DETAIL_M = { ultra: 30, high: 16, medium: 10, low: 6 };
 function modelDetail(m) {
   const d = m.group.position.distanceTo(camera.position) * Math.tan(camera.fov * Math.PI / 360) / 0.75, lim = DETAIL_M[settings.quality] || 15, far = d > lim * (m.far ? 0.92 : 1);
-  if (far !== m.far) { m.far = far; m.mesh.geometry = androidGeo(m.team, far); }
+  if (far !== m.far) { m.far = far; m.mesh.geometry = androidGeo(m.team, far, m.fists); }
 }
 // Puts another gun in a soldier's hands (shapes: worldGun in 04h_arsenal.js).
 function setModelGun(m, id) {
-  if (m.gunId === id) return; m.gunId = id; const W = worldGun(id); m.body.geometry = W.geo[0]; m.body.material = W.geo[1]; m.muzzleBase.copy(W.muzzle); m.pistol = W.pistol; m.dual = W.dual; m.sep = TWIN[0]; m.body.position.set(0, 0, 0); m.body.rotation.set(0, 0, 0);
+  if (m.gunId === id) return; m.gunId = id; const W = worldGun(id); m.body.geometry = W.geo[0]; m.body.material = W.geo[1]; m.muzzleBase.copy(W.muzzle); m.pistol = W.pistol; m.dual = W.dual; if (!!m.fists !== !!W.fists) { m.fists = !!W.fists; m.mesh.geometry = androidGeo(m.team, m.far, m.fists); } m.sep = TWIN[0]; m.body.position.set(0, 0, 0); m.body.rotation.set(0, 0, 0);
   if (W.dual && !m.twin) { m.twin = new THREE.Mesh(...W.geo); m.twin.scale.x = -1; m.twin.castShadow = true; m.gun.add(m.twin); } if (m.twin) m.twin.visible = W.dual;
   if (W.core && !m.core) { m.core = new THREE.Mesh(W.core, new THREE.MeshBasicMaterial({ color: 0x000000 })); m.gun.add(m.core); } if (m.core) m.core.visible = !!W.core;   // glows with the gun's heat
 }
@@ -257,7 +257,7 @@ function poseSoldier(m, s, dt) {
   startClips(); const up = (1 - lowC) * (1 - sl);
   addClip('idle', (m.t / SK.clips.idle.dur) % 1, up * (1 - air)); addClip('cidle', (m.t / SK.clips.cidle.dur) % 1, (lowC + 0.001) * (1 - sl) * (1 - air) + sl); addClip('jump', (m.t / SK.clips.jump.dur) % 1, air * (up + lowC * (1 - sl)));
   // The upper body turns back to face the aim, left shoulder a little forward, leans into the run and bends with the view.
-  const hipYaw = -0.11 * Math.cos(m.ph * Math.PI * 2) * gait, blade = m.dual ? 0 : m.pistol ? 0.12 : -0.42 * (1 - 0.6 * run) * (1 - lie), back = (blade - m.dir - hipYaw) / 3, look = clamp(s.pitch || 0, -0.9, 0.9), tip = look * 0.16 * (1 - pP) - 0.05 * ads - 0.1 * sl * -1.6 + 0.09 * hurt - 0.05 * rl - (lean * 0.65 + 0.08 * gait * (1 - lowC) + dipC) / 3;
+  const hipYaw = -0.11 * Math.cos(m.ph * Math.PI * 2) * gait, blade = m.dual ? 0 : m.fists ? -0.18 + (s.side ? -0.55 : 0.55) * punchOut(s.punch ?? 9) : m.pistol ? 0.12 : -0.42 * (1 - 0.6 * run) * (1 - lie), back = (blade - m.dir - hipYaw) / 3, look = clamp(s.pitch || 0, -0.9, 0.9), tip = look * 0.16 * (1 - pP) - 0.05 * ads - 0.1 * sl * -1.6 + 0.09 * hurt - 0.05 * rl - (lean * 0.65 + 0.08 * gait * (1 - lowC) + dipC) / 3;
   for (const i of SPINE) twist(i, tip, back, 0); EX.steady = (0.55 - 0.3 * run) * (1 - lowC * 0.3); twist(SKB.Hips, -lean * 0.35 - dipC * 0.4, hipYaw, -0.05 * Math.cos(beat * Math.PI * 2) * gait);
   placeBones(m, m.dir, EX); EX[SKB.Hips].identity();
   if (pP > 0) lieDown(m, lie, sp);
@@ -287,6 +287,7 @@ function poseSoldier(m, s, dt) {
     });
   }
   // The gun: carried at the chest, raised to the eye to aim, across the body when sprinting; it turns about the shoulder with the view.
+  m.pT = s.punch ?? 9; m.pSide = s.side || 0; m.runA = run; m.look = look;
   const G = m.gun, pL = pP > 0 ? lie : 0, brth = Math.sin(m.t * 1.7) * 0.004 * (1 - ads), bob = -Math.cos((beat - 0.06) * Math.PI * 4) * clamp(sp / 6, 0, 1) * (0.008 + 0.01 * run) * (1 - 0.6 * ads), swg = Math.sin(m.ph * Math.PI * 2) * clamp(sp / 6, 0, 1) * (0.012 + 0.03 * run);
   const dip = Math.sin(Math.min(1, rl * 1.15) * Math.PI), pist = m.pistol ? 1 : 0;
   _gp.set(lerp(lerp(0.125, 0.05, pist), lerp(0.035, 0.01, pist), ads), lerp(lerp(-0.27, -0.24, pist), 0.012, ads), lerp(lerp(-0.25, -0.42, pist), lerp(-0.27, -0.5, pist), ads));
@@ -341,6 +342,11 @@ const g0 = m => worldGun(m.gunId);
 function poseArms(m, prone, rl, prop = 0) {
   const { P, W } = m, G = m.gun, hold = m.dual ? HOLD.dual : m.pistol ? HOLD.pistol : HOLD.long, belt = !m.dual && !g0(m).core, g = worldGun(m.gunId);
   ARMS.forEach((a, i) => {
+    if (m.fists) {   // a boxer's guard, left and right in turn (05w_fists.js); running, the arms swing
+      const sd = i ? 1 : -1, e = m.pSide === (i ? 0 : 1) ? punchOut(m.pT) : 0, up = Math.max(0, e), r = m.runA * (1 - up), sw = Math.sin(m.ph * Math.PI * 2) * sd;
+      _goal.set(sd * lerp(0.14, 0.03, up), lerp(-0.19, -0.12, up) - 0.12 * r + 0.05 * sw * r, lerp(i ? -0.24 : -0.31, -0.78, e) + 0.13 * sw * r).applyAxisAngle(X_AX, m.look * (1 - prone)).add(_hc);
+      _fing.set(-sd * 0.1, lerp(0.45, 0, up), -1).normalize(); _palm.set(-sd * (1 - up), -up, 0.05); _pole.lerpVectors(ELBOW[i], ELBOW_LOW[i], Math.max(prone, up * 0.5)); reach(m, a.u, a.f, a.h, a.A, a.B, _goal, _pole); setArm(m, a, _pole, _fing, _palm); return;
+    }
     const h = hold[i]; _fing.copy(h.d).normalize(); _palm.copy(h.p); _goal.copy(h.at); if (!i && g.fore) _goal.fromArray(g.fore); if (i && g.grip) { _goal.y -= g.grip[0]; _goal.z += g.grip[1]; } if (m.dual) _goal.x += i ? m.sep : -m.sep; if (!i && prone && !m.pistol && !m.dual) _goal.z = Math.max(_goal.z, -0.16);
     // Reloading: the left hand takes the magazine out, down to the belt and back up with a new one.
     if (!i && rl > 0 && belt) { const o = Math.min(sstep3(rl / 0.18), sstep3((0.92 - rl) / 0.14)), b = Math.min(sstep3((rl - 0.2) / 0.2), sstep3((0.72 - rl) / 0.2)); _d2.set(-0.02, -0.21, m.pistol ? 0.05 : -0.08); _goal.lerp(_d2, o); if (b > 0) { _d2.set(-0.2, -0.4 + 0.25 * prone, -0.06); _goal.lerp(_d2, b); } }

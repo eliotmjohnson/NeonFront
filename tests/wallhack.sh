@@ -11,9 +11,9 @@ fail=0
 PY="${PY:-../.venv/bin/python}"   # needs playwright (pip install playwright in .venv)
 # Every map in both modes and the scenario checks, JOBS at a time (7) (each has its own page and port), then report in order.
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
-cfgs=(); new=(dom demo breach sing); k=0
+cfgs=(); new=(dom demo breach sing gun); k=0
 # The newer modes: one per map, in turn; WH_ALL=1 plays every one of them on every map.
-for m in $(python3 _maps.py); do cfgs+=("$m" "hp $m"); k=$(python3 -c "print(sum(map(ord, '$m')) % 4)"); if [ -n "$WH_ALL" ]; then for q in "${new[@]}"; do cfgs+=("$q $m"); done; else cfgs+=("${new[$k]} $m"); fi; done
+for m in $(python3 _maps.py); do cfgs+=("$m" "hp $m"); k=$(python3 -c "print(sum(map(ord, '$m')) % 5)"); if [ -n "$WH_ALL" ]; then for q in "${new[@]}"; do cfgs+=("$q $m"); done; else cfgs+=("${new[$k]} $m"); fi; done
 for i in "${!cfgs[@]}"; do while [ "$(jobs -rp | wc -l)" -ge "${JOBS:-7}" ]; do sleep 0.2; done; ( to 300 $PY wallhack_run.py ${cfgs[$i]} > "$OUT/m$i.log" 2>&1 ) & done
 ( to 200 $PY intel.py > "$OUT/intel.log" 2>&1 ) &
 wait

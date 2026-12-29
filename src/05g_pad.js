@@ -268,7 +268,7 @@ const smooth01 = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 function aimAssistFor(p) {
   const eye = p.eyePos(V3()), best = { strength: 0 };
   for (const e of ENTITIES) {
-    if (e === p || e.dead || e.team === p.team) continue;
+    if (e === p || e.dead || e.clan === p.clan) continue;
     const t = V3(e.pos.x, e.pos.y + e.height * 0.68, e.pos.z), d = t.clone().sub(eye), dist = d.length();
     if (dist > 60 || dist < 0.5) continue;
     const yaw = Math.atan2(-d.x, -d.z), pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));

@@ -6,7 +6,7 @@ const pad = read('05g_pad.js'), cut = (a, b) => { const i = pad.indexOf(a), j = 
 const el = () => { const c = new Set(), L = {}; return { L, id: '', innerHTML: '', textContent: '', className: '', style: { setProperty() {} }, append(e) { if (e.id) els[e.id] = e; }, addEventListener: (t, f) => { L[t] = f; }, classList: { toggle: (k, v = !c.has(k)) => (v ? c.add(k) : c.delete(k)), contains: k => c.has(k), add: k => c.add(k), remove: k => c.delete(k) } }; };
 const els = {}, $ = id => (els[id] ||= el()), body = el(), W = 844, H = 390;
 const ctx = { console, Math, Map, Set, parseFloat, setTimeout, $, innerWidth: W, innerHeight: H, PHONE: true, navigator: {}, getComputedStyle: () => ({ paddingLeft: '47px', paddingRight: '47px', paddingTop: '0px', paddingBottom: '21px' }),
-  document: { body, createElement: () => el(), addEventListener() {} }, addEventListener() {}, audio: {}, hud: { toast() {} }, calls: [], assist: null, scope: false,
+  document: { body, createElement: () => el(), addEventListener() {} }, addEventListener() {}, audio: {}, hud: { toast() {} }, calls: [], fixed: false, rules: () => ({ fixed: ctx.fixed, solo: ctx.fixed }), assist: null, scope: false,
   settings: { touchSens: 1, touchAdsSens: 0.7, touchAutoAds: false, touchAimFire: false, touchSize: 1, touchSeen: 0.5, aimAssist: true, invert: false },
   PAD: { usingPad: false, active: false, lx: 0, ly: 0 }, input: { down: new Set(), pressed: new Set(), fire: false, ads: false }, game: { state: 'play', over: false, phase: 'live', spectate: false, rewards: [] },
   player: { dead: false, ads: 0, yaw: 0, pitch: 0, grenades: 2, mag: { mag: 30 }, weapon: { cat: 'ar', mag: 32 }, sway: { x: 0, y: 0 } }, clamp: (v, a, b) => Math.min(b, Math.max(a, v)), lerp: (a, b, t) => a + (b - a) * t };

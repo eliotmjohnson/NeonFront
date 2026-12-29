@@ -184,6 +184,7 @@ Object.assign(Bot.prototype, {
     if (!e && w.auto && this.sprayUntil > T && !this.reloading && this.mag.mag > 0) { this.botShot(); return; }   // still firing: hasn't noticed they're gone
     if (!e || !E || E.e !== e || e.dead || T < E.react || E.mode === 'react') { this.burstLeft = 0; this.firing = false; return; }
     const d = e.pos.distanceTo(this.pos);
+    if (w.fists) { const [y] = this.anglesTo(e.pos); if (d < lerp(2.5, 3.6, A.discipline) && Math.abs(wrapAngle(y - this.yaw)) < 0.4 && T >= this.nextFire + lerp(0.16, 0.03, this.P.rank)) this.tryFire(); return; }
     if (d < 1.7 && E.knife) { const R = this.tryMelee(); if (R && R.hit) this.noteHit(R, false); return; }
     // The Ember nearly at its limit: disciplined players let go in time, for the pistol up close or a second or so of cooling, unless one more burst wins it.
     // The rest hold on until it locks. Decided by the heat they see and the hits they've landed, once each time it gets that hot.

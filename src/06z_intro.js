@@ -58,7 +58,7 @@ function rebuildBarriers() {
 rebuildBarriers();
 function setBarriers(h01, t) {
   for (const b of barriers) {
-    b.visible = h01 > 0.001;
+    b.visible = h01 > 0.001 && !SOLO;
     b.scale.y = Math.max(h01, 0.001);
     for (const m of b.userData.mats) { m.map.offset.y = -t * 0.25; m.opacity = 0.26 + 0.06 * Math.sin(t * 9); }
   }
@@ -70,20 +70,34 @@ const keyLight = new THREE.PointLight(0xbfe9ff, 0, 9, 1.6); scene.add(keyLight);
 
 const intro = {
   tags: [],
+  start() { return rules().startAt?.(game.roster.find(r => !r.inactive)) || startSlot(player.team, game.place); },
   begin() {
     if (selfModel) selfModel.group.visible = false; const my = player.team; selfModel = selfModels[my] ||= buildBotModel(my);
-    const s = startSlot(my, game.place);
+    const s = this.start();
     selfModel.group.position.copy(s.pos); selfModel.group.rotation.y = s.yaw; selfModel.group.visible = !game.spectate;   // spectating: ACE stands in your spot
-    $('cyou').innerHTML = game.spectate ? '<span>SPECTATE · BOT TESTING</span><b>WATCHING</b>' : `<span>${TEAM_NAME[my]} · OPERATOR</span><b>YOU</b>`;
+    $('cyou').innerHTML = game.spectate ? '<span>SPECTATE · BOT TESTING</span><b>WATCHING</b>' : `<span>${SOLO ? 'FREE FOR ALL' : `${TEAM_NAME[my]} · OPERATOR`}</span><b>YOU</b>`;
     setBarriers(1, 0);
     $('cine').classList.remove('hidden'); $('cine').classList.remove('off');
-    const squad = game.roster.filter(r => r.team === player.team && !r.inactive);
+    const squad = game.roster.filter(r => r.team === player.team && !r.inactive && !SOLO);
     $('ctags').innerHTML = squad.map(r => `<div class="ctag"><b>${hud.esc(r.name)}</b><span>${r.player ? 'OPERATOR' : TEAM_NAME[my]}</span></div>`).join('');
     this.tags = [...$('ctags').children];
-    $('cteam').innerHTML = `<b>${TEAM_NAME[my]}</b><span>${squad.map(r => hud.esc(r.name)).join(' · ')}</span>`;
+    $('cteam').innerHTML = SOLO ? '<b>NO TEAMS</b><span>Everyone for themselves</span>' : `<b>${TEAM_NAME[my]}</b><span>${squad.map(r => hud.esc(r.name)).join(' · ')}</span>`;
+  },
+  // Everyone for themselves: down over the map (indoors down the hall), once round you, then in on you. The same cuts, the music is written to them.
+  soloShot(t) {
+    const S = this.start(), me = S.pos, O = this.solo?.S === S ? this.solo : (this.solo = { S, r: 0 }), fwd = dirFrom(S.yaw, 0), side = V3(fwd.z, 0, -fwd.x), eye = V3(me.x, me.y + 1.45, me.z), at = a => fwd.clone().multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a));
+    if (!O.r) { O.r = 5; for (let k = 0; k <= 8; k++) O.r = Math.min(O.r, rayWorld(eye, at(lerp(1.5, 0.35, k / 8)), 6) - 0.45); O.r = Math.max(O.r, 1.3); O.f = clamp(rayWorld(eye, at(0.12), 6) - 0.45, 1.75, 4.8); }
+    if (t < 2.2) {
+      const a = t / 2.2, e = a * a * (3 - 2 * a), c = MAP_DEF.crane;
+      if (c) { const C = MAP.ceiling, [[ax, ay, ah = C - 1.9], [bx, by, bh = C - 1.4]] = c, A = gridToWorld(ax, ay), B = gridToWorld(bx, by), to = startSlot(0, 0).pos; return [V3(lerp(A.x, B.x, e), lerp(ah, bh, e), lerp(A.z, B.z, e)), to.setY(to.y + lerp(1.6, 1.3, e))]; }
+      return [V3(me.x + fwd.x * lerp(20, 9, e) + side.x * 6, me.y + lerp(32, 13, e), me.z + fwd.z * lerp(20, 9, e) + side.z * 6), V3(me.x, me.y + 1.2, me.z)];
+    }
+    if (t < 4.6) { const a = (t - 2.2) / 2.4, p = eye.clone().addScaledVector(at(lerp(1.5, 0.35, a)), O.r); p.y = me.y + lerp(0.9, 1.35, a); return [p, V3(me.x, me.y + 1.2, me.z)]; }
+    const a = clamp((t - 4.6) / 2.0, 0, 1), e = 1 - (1 - a) ** 3, p = me.clone().addScaledVector(at(lerp(0.12, 0.14, e)), lerp(O.f, 1.7, e)); p.y = me.y + lerp(1.2, 1.7, e); return [p, V3(me.x, me.y + lerp(1.5, 1.66, e), me.z)];
   },
   // Camera shots. Each returns [position, lookAt].
   shot(t) {
+    if (SOLO) return this.soloShot(t);
     const my = player.team, own = my === 1 ? MAP_DEF.enemy : null, s = startSlot(my, game.place), me = s.pos, fwd = dirFrom(s.yaw, 0), k = my ? -1 : 1;   // k: Syndicate's end is Vanguard's after a half turn
     const GX = (own ? own.start : MAP_DEF.start).gx, center = GX.reduce((c, _, i) => c.add(startSlot(my, i).pos), V3()).multiplyScalar(1 / GX.length), Y = center.y; center.y += 1.4;
     if (t < 2.2) {            // 1: high crane down over the arena onto the corner
@@ -121,7 +135,7 @@ const intro = {
     $('cteam').style.opacity = t >= 2.2 && t < 4.6 ? clamp(Math.min(t - 2.4, 4.5 - t) / 0.3, 0, 1) : 0;
     $('cyou').style.opacity = t >= 4.6 ? clamp(Math.min(t - 4.9, 6.2 - t) / 0.3, 0, 1) : 0;
     // Name tags over heads in the dolly shot.
-    const squad = game.roster.filter(r => r.team === player.team && !r.inactive);
+    const squad = game.roster.filter(r => r.team === player.team && !r.inactive && !SOLO);
     this.tags.forEach((el, i) => {
       const pos = (squad[i].player ? selfModel.group.position : squad[i].ent.pos).clone().add(V3(0, 2.35, 0)).project(camera);
       const on = t >= 2.4 && t < 4.5 && pos.z < 1 && Math.abs(pos.x) < 1.05;

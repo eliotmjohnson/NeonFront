@@ -20,11 +20,11 @@ Object.assign(Bot.prototype, {
     const T = gameTime, A = this.ab, fwd = dirFrom(this.yaw, 0), notice = this.notice;
     const sprinting = this.sprinting, busy = (this.target ? lerp(0.75, 0.4, A.mistakes) : 1) * (this.reloading ? 0.8 : 1) * (sprinting ? 0.7 : 1);
     for (const o of ENTITIES) {
-      if (o === this || o.dead || o.inactive || o.team === this.team) { notice.delete(o); continue; }
+      if (o === this || o.dead || o.inactive || o.clan === this.clan) { notice.delete(o); continue; }
       let m = notice.get(o) || 0;
       const dx = o.pos.x - this.pos.x, dz = o.pos.z - this.pos.z, dist = Math.hypot(dx, dz);
       const ang = dist > 0.01 ? Math.acos(clamp((fwd.x * dx + fwd.z * dz) / dist, -1, 1)) : 0;
-      const shooting = T - (o.lastFire ?? -9) < 0.4;
+      const shooting = o.shotAgo() < 0.4;
       const vis = dist < 95 && ang < SCREEN_HALF ? this.exposure(o) : 0;
       if (!vis) { notice.set(o, Math.max(0, m - dt * (m >= 0.6 ? 0.3 : 1.4))); continue; }
       if (m < 1) {
@@ -51,7 +51,7 @@ Object.assign(Bot.prototype, {
     if (T < (this.nextGlance || 0)) return;
     this.nextGlance = T + lerp(4.5, 0.7, A.sense) * rand(0.8, 1.25) * (this.target ? 1.8 : 1);
     const since = this.lastGlance ?? -9; this.lastGlance = T;
-    for (const [e, k] of this.near ? [...TEAM_INTEL[this.team], ...this.near] : TEAM_INTEL[this.team]) {
+    for (const [e, k] of this.near ? [...TEAM_INTEL[this.clan], ...this.near] : TEAM_INTEL[this.clan]) {
       if (e.dead || T - k.t > 2) continue;                 // what's on the map right now (pings last ~2 s)
       const mine = this.aware && this.aware.get(e), fresh = !mine || k.t > mine.t + 0.3;
       if (!fresh) continue;
@@ -67,12 +67,12 @@ Object.assign(Bot.prototype, {
   hearing() {
     const T = gameTime, H = this.ab.hear;
     for (const o of ENTITIES) {
-      if (o.team === this.team || o.dead || o.inactive) continue;
+      if (o.clan === this.clan || o.dead || o.inactive) continue;
       const d = o.pos.distanceTo(this.pos);
-      const loud = (T - o.lastFire < 0.6 && d < 50 * H) || (d < 16 * H && (o.charging() || o.spin > 0.3 || o.venting())), steps = d < 15 * H && Math.hypot(o.vel.x, o.vel.z) > 2.5 && o.onGround;
+      const loud = (o.shotAgo() < 0.6 && d < 50 * H) || (d < 16 * H && (o.charging() || o.spin > 0.3 || o.venting())), steps = d < 15 * H && Math.hypot(o.vel.x, o.vel.z) > 2.5 && o.onGround;
       if (!loud && !steps) continue;
       if ((this.notice.get(o) || 0) >= 1 && this.canSee(o)) continue;   // already watching them
-      if (T - this.lastKnownT > 0.8 || this.lastKnown.distanceTo(o.pos) > 4) { this.lastKnown.copy(o.pos); this.lastKnownT = T - 0.5; noteEnemy(this.team, o); } this.know(o, o.pos);
+      if (T - this.lastKnownT > 0.8 || this.lastKnown.distanceTo(o.pos) > 4) { this.lastKnown.copy(o.pos); this.lastKnownT = T - 0.5; noteEnemy(this.clan, o); } this.know(o, o.pos);
       // Two sounds at once: stay with the first a moment unless the other is much closer (no swinging between them).
       // Turning toward a sound: attentive players nearly always do, others now and then (once per sound source).
       if (!this.target && (!this.heard || T - this.heard.t > 3 || (this.heard.e !== o && (T - this.heard.t > 1.6 || d < this.heard.p.distanceTo(this.pos) * 0.5)))) {
@@ -89,7 +89,7 @@ Object.assign(Bot.prototype, {
       const dist = Math.hypot(o.pos.x - this.pos.x, o.pos.z - this.pos.z), attacker = o === this.lastAttacker && gameTime - this.lastDamage < 3;
       let score = dist - (o === this.target ? 14 : 0) - (attacker ? 10 : 0) - (o.health < 50 ? 4 : 0);
       const look = o.aimDir ? o.aimDir(V3()) : dirFrom(o.yaw, o.pitch || 0), back = V3(this.pos.x - o.pos.x, 0, this.pos.z - o.pos.z).normalize();
-      if (look.x * back.x + look.z * back.z > 0.92) score -= gameTime - (o.lastFire ?? -9) < 0.6 ? 9 : 5;
+      if (look.x * back.x + look.z * back.z > 0.92) score -= o.shotAgo() < 0.6 ? 9 : 5;
       if (score < bestScore) { bestScore = score; best = o; }
     }
     return best;

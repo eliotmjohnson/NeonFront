@@ -9,7 +9,7 @@ const HAND_PARTS = []; let handTeam = 0;
 // Your hands change shape (bendHand): on the gun each has the grip made for that gun (GRIPS, 04f_grips.js, worked out by tools/grips.py: every finger
 // closed until it touches), and while reloading the left one opens, closes round the magazine, hooks the handle or picks up a shell (Eliot, 2026-12-27).
 const HAND_OPEN = [0.16, 0.28, 0.2, 0.2, 0.34, 0.24, 0.27, 0.42, 0.28, 0.36, 0.5, 0.3, 0.8, -0.75, 0, 0.18, 0.1], HAND_HOOK = [0.45, 1.2, 0.75, 0.5, 1.25, 0.8, 0.7, 1.3, 0.85, 0.85, 1.35, 0.9, 0.55, -0.9, 0.1, 0.25, 0.15];
-const flatPose = g => [...g.f.flat(), ...g.t], handMesh = (make, hold) => { const p = { make, hold: hold?.hold, bones: hold, geo: {}, pose: hold?.pose }; p.m = new THREE.Mesh(handGeo(p, 0), ARMOR_FP); HAND_PARTS.push(p); return p.m; };
+const flatPose = g => [...g.f.flat(), ...g.t], handMesh = (make, hold) => { const p = { make, hold: hold?.hold, bones: hold, geo: {}, pose: hold?.pose }; p.m = new THREE.Mesh(handGeo(p, handTeam), ARMOR_FP); HAND_PARTS.push(p); return p.m; };
 function handGeo(p, team) {
   if (p.geo[team]) return p.geo[team]; const g = p.geo[team] = p.make(armorTints(team)); if (!p.bones) return g;
   // Each finger's corners as seen from its own bone, so any pose can be put together from them.
@@ -41,7 +41,7 @@ function paintHands(team) { if (team === handTeam) return; handTeam = team; for 
   VM.lg = new THREE.Group(); VM.root.add(VM.lg); VM.lg.visible = false; fit(VM.lg, 'l', V3(1, 0, 0), V3(0.05, 0.02, -1), V3(0, -0.018, -0.07), V3(-0.014, 0.005, 0), [0.95, 1.35, 0.9], { trigger: 0.78, thumb: 0.6, hold: 'r' });
   VM.larm.add(forearm('l')); VM.rarm.add(forearm('r'));
   // A pair for the breaching charge (05v_charge.js), made when first needed: wrist at 0, the hand turns inside `o`, the forearm points where it's told.
-  VM.chargeHand = s => { const o = new THREE.Group(), hand = new THREE.Group(), palm = V3(0, 0, 1), fing = V3(s === 'l' ? 1 : -1, 0, 0); fit(hand, s, palm, fing, V3(), V3(), [0.6, 0.6, 0.5], { thumb: 0.4, hold: 'c' + s }); const arm = forearm(s); o.add(hand, arm); return { o, hand, arm, inv: new THREE.Quaternion().setFromRotationMatrix(handBasis(palm, fing)).invert() }; };
+  VM.chargeHand = (s, hold = 'c' + s) => { const o = new THREE.Group(), hand = new THREE.Group(), palm = V3(0, 0, 1), fing = V3(s === 'l' ? 1 : -1, 0, 0); fit(hand, s, palm, fing, V3(), V3(), [0.6, 0.6, 0.5], { thumb: 0.4, hold }); const arm = forearm(s); o.add(hand, arm); return { o, hand, arm, inv: new THREE.Quaternion().setFromRotationMatrix(handBasis(palm, fing)).invert() }; };
   // The frag, held upright in the left hand, with its forearm.
   const h = fit(VM.gren, 'l', V3(1, 0, 0.25), V3(0.25, 0.12, -1), V3(0, -0.018, -0.082), V3(-0.024, -0.006, 0.004), [0.8, 1.1, 0.8], { thumb: 0.5, hold: 'g' }), fa = forearm('l'); fa.position.copy(h.position); fa.lookAt(V3(-0.1, -0.3, 0.25)); VM.gren.add(fa); VM.fragArm = fa; fa.userData.q = fa.quaternion.clone(); VM.fragBase = handBasis(V3(1, 0, 0.25), V3(0.25, 0.12, -1)).invert(); VM.fragHold = HAND_PARTS.find(p => p.hold === 'g').pose;
 }

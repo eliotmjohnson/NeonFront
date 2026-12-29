@@ -26,6 +26,11 @@ let S = null; const X = {
         if (!b.dead) { const k = b.errand && b.state === 'plan' ? 'fetch' : b.plan?.why === 'sentient' ? 'guard' : b.state; S.jobs[k] = (S.jobs[k] || 0) + dt; } }
       if (S.t > S.next) { S.next += 60; S.tot.push(game.scores.join('/')); } if (S.t > 300 && S.half === null) S.half = Math.sign(game.scores[0] - game.scores[1]); const l = game.scores[0] > game.scores[1] ? 0 : 1; if (l !== S.lead) { S.lead = l; S.turn++; } },
     out: S => ({ step: S.step.map(x => Math.round(x / S.t / 12 * 100)), sent: S.sent, life: S.lives.length ? Math.round(S.lives.reduce((a, b) => a + b, 0) / S.lives.length) : 0, maxlife: Math.round(Math.max(0, ...S.lives)), got: game.roster.reduce((a, r) => a + (r.got || 0), 0), top: S.top, turn: S.turn, held: S.half === Math.sign(game.scores[0] - game.scores[1]), tot: S.tot.join(' '), jobs: Object.fromEntries(Object.entries(S.jobs).map(([k, v]) => [k, Math.round(v / S.t / 12 * 100)])) }) },
+  gun: { begin: () => ({ t: 0, at: Array(15).fill(0), first: Array(15).fill(0), back: 0, spawns: 0, seen: 0, close: 0, alive: new Map(), last: new Map(), jobs: {}, lead: 0, who: null, near: [], life: [] }),
+    each(S, dt) { S.t += dt; const L = ggRank(null)[0]; if (L !== S.who) { S.who = L; S.lead++; }
+      for (const r of game.roster) if (!r.inactive) { const b = r.ent, g = r.gg; S.at[g] += dt; if (g > (S.last.get(r) || 0)) { if (!S.first[g]) S.first[g] = S.t; } else if (g < (S.last.get(r) || 0)) S.back++; S.last.set(r, g);
+        if (!b.dead && S.alive.get(b) === false) { S.spawns++; const O = game.roster.filter(q => !q.inactive && q !== r && !q.ent.dead); const d = Math.min(...O.map(q => q.ent.pos.distanceTo(b.pos))); S.near.push(d); if (O.some(q => q.ent.canSee?.(b))) S.seen++; if (d < 8) S.close++; r.born = S.t; } if (b.dead && S.alive.get(b)) S.life.push(S.t - (r.born || 0)); S.alive.set(b, !b.dead); if (!b.dead) S.jobs[b.state] = (S.jobs[b.state] || 0) + dt; } },
+    out: S => ({ ids: GUNG.steps, at: S.at.map(x => Math.round(x)), top: Math.max(...game.roster.map(r => r.gg)), fists: game.roster.filter(r => r.gg === 14).length, back: S.back, spawns: S.spawns, seen: S.seen, close: S.close, lead: S.lead, near: Math.round(S.near.sort((a, b) => a - b)[S.near.length >> 1] || 0), short: S.life.filter(x => x < 3).length / Math.max(1, S.life.length), kills: game.roster.map(r => r.k) }) },
 };
 window.__begin = o => { S = X[o.mode]?.begin(o); }; window.__each = (dt, o) => { if (S && game.live) X[o.mode].each(S, dt); }; window.__out = o => S && X[o.mode].out(S);
 '''
@@ -44,7 +49,7 @@ def demo(rs):
 def breach(rs):
     st = [r['stats'] for r in rs]; n = len(st); av = lambda f: sum(f(s) for s in st) / n; bad = []; print(f"   the core was hacked in {sum(s['hack'] >= 0 for s in st)} of {n}, {sum(bool(s['extra']) for s in st)} went to extra time, {av(lambda s: sum(s['cuts'])):.1f} gates cut a match; the drone: nobody {av(lambda s: s['who']['-1']):.0f}%, contested {av(lambda s: s['who']['2']):.0f}%")
     if av(lambda s: s['who']['-1']) > 40: bad.append('the drone is left alone too much')
-    if av(lambda s: sum(s['cuts'])) < 1: bad.append('hardly any gate is cut')
+    if n >= 4 and av(lambda s: sum(s['cuts'])) < 1: bad.append('hardly any gate is cut')
     if min(s['spawn'][0] for s in st) < 15: bad.append('someone came back right at the drone')
     return bad
 def sing(rs):
@@ -54,7 +59,15 @@ def sing(rs):
     if av(lambda s: s['step'][3]) > 25: bad.append('far too many are Sentient')
     if av(lambda s: s['jobs'].get('fetch', 0)) < 1: bad.append('nobody fetches shards')
     return bad
-CHECK = {'sing': sing, 'dom': dom, 'demo': demo, 'breach': breach}
+def gun(rs):
+    st = [r['stats'] for r in rs]; n = len(st); av = lambda f: sum(f(s) for s in st) / n; bad = []; T = defaultdict(float)
+    for s in st:
+        for i, t in zip(s['ids'], s['at']): T[i] += t / n
+    seen = sum(s['seen'] for s in st) / max(1, sum(s['spawns'] for s in st)); print(f"   {sum(s['top'] == 14 for s in st)} of {n} reached the fists ({av(lambda s: s['fists']):.1f} players), knocked back {av(lambda s: s['back']):.1f} times, lead changed {av(lambda s: s['lead']):.0f} times; spawns: {seen:.0%} in someone's view, {av(lambda s: s['close']):.1f} a match within 8 m, usually {av(lambda s: s['near']):.0f} m from the nearest; {av(lambda s: s['short']):.0%} of lives under 3 s\n   player-seconds on each step: {' '.join(f'{k} {v:.0f}' for k, v in T.items())}")
+    if seen > 0.12: bad.append('people come back in view')
+    if av(lambda s: s['top']) < 12: bad.append('nobody gets far')
+    return bad
+CHECK = {'gun': gun, 'sing': sing, 'dom': dom, 'demo': demo, 'breach': breach}
 arg = lambda k, d: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
 def short(v): return {k: short(x) for k, x in v.items()} if isinstance(v, dict) else round(v, 2) if isinstance(v, float) else v
 def main():

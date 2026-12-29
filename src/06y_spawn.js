@@ -55,13 +55,17 @@ function threatOf(enemy, spot) {
 
 function chooseRespawn(r) {
   const T = gameTime, team = r.team, me = r.ent;
-  const enemies = ENTITIES.filter(e => !e.dead && e.team !== team), mates = ENTITIES.filter(e => !e.dead && e.team === team && e !== me);
+  const enemies = ENTITIES.filter(e => !e.dead && e.clan !== me.clan), mates = ENTITIES.filter(e => !e.dead && e.clan === me.clan && e !== me);
   // Team sides: which way is "back" for my team right now.
   const cen = list => list.length ? list.reduce((a, e) => a.add(e.pos), V3()).multiplyScalar(1 / list.length) : null;
   const ec = cen(enemies), mc = cen(mates);
   let myDeath = null; for (const d of deaths) if (d.victim === me) myDeath = d;
 
   // Pass 1: cheap scoring with distances only.
+  // Everyone against everyone: no side of the map is yours, so nothing pulls you to its far end. Twelve people leave few spots 22 m from all of them: closer ones are tried only when none of those
+  // is out of everyone's sight, and the pick is among more of them, so nobody can guess where you come back (Gun Game).
+  let finalists = [], last = [];
+  for (const near of SOLO ? [22, 17, 12, 8] : [SPAWN.minEnemyDist]) {
   const scored = [];
   for (const c of SPAWN_CANDIDATES) {
     const p = c.p;
@@ -70,7 +74,7 @@ function chooseRespawn(r) {
       const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z); nearE = Math.min(nearE, d);
       if (d < 40) s -= (40 - d) * 2.4;                                   // enemy influence, stronger when close
     }
-    if (nearE < SPAWN.minEnemyDist) continue;
+    if (nearE < near) continue;
     const [lo, hi] = SPAWN.idealEnemyDist;
     s += nearE < lo ? -(lo - nearE) * 3 : nearE > hi ? -(nearE - hi) * 0.6 : 12;   // not too close, not a long hike
     // Buddy spawns: near a teammate is good, on top of one is not.
@@ -82,7 +86,7 @@ function chooseRespawn(r) {
     // My side of the map: behind my team relative to theirs.
     // Spawn flips: the far side from the enemy team's centre of mass is "yours". When they push into your
     // half, the best spawns move to the other end of the map, so the whole team flips with them.
-    if (ec) s += Math.min(Math.hypot(p.x - ec.x, p.z - ec.z), 65) * 0.9;
+    if (ec && !SOLO) s += Math.min(Math.hypot(p.x - ec.x, p.z - ec.z), 65) * 0.9;
     if (ec && mc) { const ax = mc.x - ec.x, az = mc.z - ec.z, L = Math.hypot(ax, az) || 1; s += clamp(((p.x - ec.x) * ax + (p.z - ec.z) * az) / L, -20, 40) * 0.25; }
     // Recent deaths: hot zones that cool down over a few seconds. Killers' positions count too.
     for (const d of deaths) {
@@ -103,8 +107,8 @@ function chooseRespawn(r) {
   scored.sort((a, b) => b.s - a.s);
 
   // Pass 2: line-of-sight safety for the best few (expensive, so only the shortlist).
-  const finalists = [];
-  for (const it of scored.slice(0, 36)) {
+  finalists = []; if (scored.length) last = scored;
+  for (const it of scored.slice(0, SOLO ? 90 : 36)) {
     _sp.set(it.c.p.x, it.c.p.y + 1.2, it.c.p.z);
     let threat = 0;
     for (const e of enemies) {
@@ -117,16 +121,18 @@ function chooseRespawn(r) {
         threat += t * (facing > 0.5 ? 1.6 : 1);
       }
     }
-    if (threat >= 1) continue;                           // in someone's sight: never
+    it.threat = threat; if (threat >= 1) continue;                           // in someone's sight: never
     finalists.push({ c: it.c, s: it.s - threat * 45 });
     if (finalists.length >= 8) break;
   }
+  if (finalists.length) break;
+  }
   // Fallbacks: least-bad option if every spot is watched (e.g. a 1v4 late game).
-  let pool = finalists.length ? finalists : scored.slice(0, 3);
+  let pool = finalists.length ? finalists : SOLO ? last.slice(0, 90).sort((a, b) => (a.threat || 0) - (b.threat || 0) || b.s - a.s).slice(0, 3) : last.slice(0, 3);
   if (!pool.length) return { p: SPAWNS[team][Math.floor(rand(0, SPAWNS[team].length))].clone(), c: null };
   pool.sort((a, b) => b.s - a.s);
   // Weighted pick among the top three so spawns stay a little unpredictable.
-  pool = pool.slice(0, 3);
+  pool = pool.slice(0, SOLO ? 6 : 3);
   const base = pool[pool.length - 1].s - 5, w = pool.map(x => x.s - base), sum = w.reduce((a, b) => a + b, 0);
   let roll = rand(0, sum), pick = pool[0];
   for (let i = 0; i < pool.length; i++) { roll -= w[i]; if (roll <= 0) { pick = pool[i]; break; } }
@@ -134,8 +140,8 @@ function chooseRespawn(r) {
   return { p: pick.c.p.clone(), c: pick.c };
 }
 // Face toward where the action is, but not straight into an open lane: the longest clear view that isn't at an enemy.
-function spawnFacing(p, team) {
-  const enemies = ENTITIES.filter(e => !e.dead && e.team !== team);
+function spawnFacing(p, clan) {
+  const enemies = ENTITIES.filter(e => !e.dead && e.clan !== clan);
   const target = enemies.length ? enemies.reduce((a, e) => a.add(e.pos), V3()).multiplyScalar(1 / enemies.length) : V3();
   const toward = yawTo(p, target);
   let best = toward, bestScore = -1e9;

@@ -41,7 +41,7 @@ function toggleRota(kind, id, only) {
 // Stand-ins for the roster (the bots themselves are built when you deploy); game.reset takes their players over (`takeLobby`).
 function rollLobby() {
   aside(() => {
-    const side = dice(2), place = dice(6), R = [{ name: 'YOU', team: side, player: true }];
+    const solo = MODES[settings.mode]?.solo, side = solo ? 0 : dice(2), place = solo ? 0 : dice(6), R = [{ name: 'YOU', team: side, player: true }];
     const add = (names, team, home) => names.forEach((name, i) => R.push({ name, team, home: home ?? i, ent: {} }));
     add(['ACE'], 0, 0); R[1].ace = true; ALLY_NAMES.forEach((name, i) => R.push({ name, team: 0, home: i + 1, ent: {} })); add(ENEMY_NAMES, 1);
     setupLobby(R, settings.difficulty); ROTA.lobby = { side, place, level: settings.difficulty, R: R.filter(r => r.player || !(r.team === side && r.home === place)) };

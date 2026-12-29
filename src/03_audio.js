@@ -283,7 +283,7 @@ function gunSound(ent, name, pos, own, late = 0, gap = 0) {
     const P = pick(name); if (!P || !takeVoice(100)) return; const ctx = audio.ctx, at = when - now;
     startVoice(P[0], P[1] * dB(TRIM.own), rand(0.97, 1.03), at, 100, (s, g) => { const parts = [s, g]; g.connect(audio.bus.own); for (const [v, to] of [[OWN_ROOM, audio.rev], [OWN_SLAP, audio.echo]]) { const r = ctx.createGain(); r.gain.value = v * dB(TRIM.ownEcho); g.connect(r).connect(to); parts.push(r); } freeAfter([s], parts); });
     duck('back', w + 1, 0.05, 0.1, Math.max(0, at)); duck('front', w * 0.5, 0.04, 0.08, Math.max(0, at));
-  } else { const foe = ent.team !== viewTeam(); playAt(name, pos, (foe ? 1 : 0.6) * dB(TRIM.guns), rand(0.96, 1.04), 130, { far: FAR_OF[name], travel: true, threat: foe, delay: when - now }); }
+  } else { const foe = ent.clan !== viewClan(); playAt(name, pos, (foe ? 1 : 0.6) * dB(TRIM.guns), rand(0.96, 1.04), 130, { far: FAR_OF[name], travel: true, threat: foe, delay: when - now }); }
 }
 // An explosion: up close it takes your hearing for a moment.
 function boomSound(name, pos, vol = 1, rate = 1) {

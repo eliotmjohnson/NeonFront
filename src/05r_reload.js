@@ -271,6 +271,7 @@ function poseTwins(p, P, dt) {
   });
 }
 function applyReloadPose(p, P, dt) {
+  const bare = !!VM.gun.fists; VM.rh.visible = VM.larm.visible = VM.rarm.visible = !bare; if (FV.rig) FV.rig.visible = bare; if (bare) { VM.lh.visible = VM.lg.visible = VM.shell.visible = false; tickSteam(dt); poseFists(p, dt); return; }
   const twins = !!VM.gun.pair; VM.lh.visible = !twins; VM.lg.visible = twins; tickSteam(dt); if (twins) { poseTwins(p, P, dt); poseForearms([[VM.lg, VM.larm, TWIN_ELBOW[1]], [VM.rh, VM.rarm, TWIN_ELBOW[0]]]); VM.shell.visible = false; return; }
   const h = P.h;
   VM.lh.position.set(h[0], h[1], h[2]); VM.lh.rotation.set(D2R(h[3]), D2R(h[4]), D2R(h[5]));

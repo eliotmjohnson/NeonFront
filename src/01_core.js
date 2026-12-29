@@ -122,6 +122,10 @@ const WEAPONS = {
     hip: 2, ads: 0.2, range: 120, fall0: 18, fall1: 50, minScale: 0.6, kickP: 2, kickY: 0.4, punch: 1.3, adsFov: 72, move: 1.04, adsTime: 0.15, swap: 0.28, ideal: 12, reach: 28, aimAt: 0.78,
     tracer: rgb(1, 0.1, 0.55), width: 0.02, sound: 'judge', blurb: 'Tap to shoot, or hold to charge one huge shot that kills. They can hear it hum.' },
 };
+// The last step of Gun Game: charged gauntlets. Not a gun you can pick: loops over WEAPONS don't see it, `WEAPONS.fists` does. reach / lunge: metres; from, to: when a punch lands (s).
+const FISTS = { id: 'fists', slot: 'fists', cat: 'fists', fists: true, name: 'FISTS', short: 'FISTS', dmg: 55, head: 1, interval: 0.42, mode: 'fists', auto: true, mag: 1, reserve: 1, reload: 1, empty: 1, pellets: 1, hip: 0, ads: 0, range: 2.4, fall0: 9, fall1: 10, minScale: 1,
+  kickP: 0, kickY: 0, punch: 0.4, adsFov: 90, move: 1.19, adsTime: 0.2, swap: 0.35, ideal: 1.2, reach: 2.3, lunge: 4, from: 0.1, to: 0.24, burst: 5, tracer: rgb(0.25, 0.8, 1), trim: rgb(0.45, 0.85, 1), width: 0.01, sound: 'melee', blurb: 'Charged gauntlets. Two punches kill.' };
+Object.defineProperty(WEAPONS, 'fists', { value: FISTS, enumerable: false });
 for (const id in WEAPONS) { const w = WEAPONS[id]; w.id = id; w.slot = w.cat === 'pistol' ? 'pistol' : 'primary'; w.auto = w.mode === 'auto' || w.mode === 'spin';
   w.trim = w.tracer.clone().lerp(rgb(1, 1, 1), 0.18); }   // trim: its colour in menus
 const CATEGORIES = [['ar', 'Assault rifles'], ['smg', 'SMGs'], ['shotgun', 'Shotguns'], ['lmg', 'Machine guns'], ['sniper', 'Snipers'], ['pistol', 'Pistols']];

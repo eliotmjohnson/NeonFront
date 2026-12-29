@@ -340,6 +340,7 @@ function boltHandle(K, M, ac) { return K.G().box(M.metal, [0, 0, 0], [2.4, 0.8, 
 const REST_L = [-0.012, -0.083, -0.2, 20, 0, -15], GRAB_L = [-0.01, -0.17, -0.05], HANDLE_L = [-0.05, -0.05, 0.07], REST_R = [0.004, -0.122, 0.045];
 // The first-person model of a gun, built the first time it's needed. The VX-9 and ARC-12 come from 04g_guns.js.
 function gunVM(id) {
+  if (id === 'fists') return fistsVM();   // no gun at all (05w_fists.js)
   let g = VM.guns[id];
   if (g && g.ready) return g;
   const at = ([f, r, u]) => V3(r / 100, u / 100, -f / 100), part = (b, p) => { const o = b.into(new THREE.Group()); if (p) o.position.copy(at(p)); return o; };
@@ -401,6 +402,7 @@ function showGun(id) {
 const WORLD_GUNS = {}, WORLD_GUN_MAT = giLit(used(new THREE.MeshStandardMaterial({ map: GUN_MAT.metal.map, normalMap: GUN_MAT.metal.normalMap, roughnessMap: GUN_MAT.metal.roughnessMap, metalness: 0.55, roughness: 0.9, envMapIntensity: 1, vertexColors: true }), { lamp: 2.6 }), { off: 0.1 });
 function worldGun(id) {
   if (WORLD_GUNS[id]) return WORLD_GUNS[id];
+  if (id === 'fists') { const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(worldGun('rifle').geo[0].attributes)) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a.itemSize * 3), a.itemSize)); g.setIndex([0, 1, 2]); return (WORLD_GUNS.fists = { fists: true, dual: false, geo: [g, WORLD_GUN_MAT], muzzle: V3(0, 0, -0.3), pistol: true, grip: null, fore: null }); }   // empty hands
   const K = { ...VM.kit, G: () => new GunBuilder(1) }, D = GUN_BUILD[id](K, GUN_MAT, K.neon(WEAPONS[id].tracer, 1)), parts = [D.b.merged()], pistol = WEAPONS[id].slot === 'pistol';
   for (const k of ['mag', 'charge', 'fore', 'lid', 'spin', 'slide', 'bolt']) if (D[k]) { const [f, r, u] = D[k + 'At'], g = D[k].merged(); if (k === 'mag') g.rotateX(D2R0(D.tilt || 0)); parts.push(g.translate(r / 100, u / 100, -f / 100)); }
   if (D.fins) D.fins.forEach((F, i) => { const [f, r, u] = D.finAt; parts.push(F.merged().translate((i ? -r : r) / 100, u / 100, -f / 100)); });

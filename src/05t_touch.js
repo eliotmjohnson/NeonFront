@@ -43,7 +43,7 @@ function touchLayout() {
   if (![...TOUCH.fingers.values()].some(f => f.job === 'move')) placeStick(TOUCH.home.x, TOUCH.home.y, 0, 0);
 }
 function placeStick(x, y, kx, ky) { tcStick.style.transform = `translate(${x}px,${y}px)`; tcKnob.style.transform = `translate(${kx}px,${ky}px)`; }
-const tcShown = id => id !== 'streak' || game.rewards.length > 0;
+const tcShown = id => (id === 'frag' || id === 'swap' ? !rules().fixed : id !== 'streak' || game.rewards.length > 0);
 // The button under a finger: the nearest one it's inside of, with a little forgiveness round small ones.
 function tcButton(x, y) {
   let best = null, bd = 1;
@@ -61,7 +61,7 @@ const aimFiring = () => [...TOUCH.fingers.values()].some(f => f.aimFire && f.fir
 function aimFireTick() {
   if (TOUCH.shot && !--TOUCH.shot) { input.fire = tcHolding('fire'); tcAim(tcHolding('aim')); }
   for (const f of TOUCH.fingers.values()) if (f.aimFire && !sniping()) {
-    if (!f.fired && !player.ra && !player.reloading && (player.ads > 0.85 || gameTime - f.t > 0.45)) { f.fired = true; input.fire = true; input.pressed.add('Fire'); }   // never cuts a reload short
+    if (!f.fired && !player.ra && !player.reloading && (player.weapon.fists || player.ads > 0.85 || gameTime - f.t > 0.45)) { f.fired = true; input.fire = true; input.pressed.add('Fire'); }   // never cuts a reload short
     else if (f.fired && player.weapon.mode === 'semi') input.pressed.add('Fire');   // a new trigger pull each frame: the gun's own fire rate sets the pace
   }
 }

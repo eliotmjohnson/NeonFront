@@ -17,13 +17,15 @@
 //   prompt(p)         the line by the crosshair: { html, frac, col } or null
 //   spawnScore(r, p)  added to a spawn spot's score                                  respawn(r) seconds until r is back
 //   box(p)            the status box under the score:  { label, stat, col, time, frac, locked }        markers(p)  signs over things on the map (`marker` in 07_game.js)
+//   solo modes: rank(e) = the players, best first, as e sees them     pair(p) = the two at the top of the screen: { name, n, of }      startAt(r) = { pos, yaw }
+//   fixed             true: the mode hands out the guns, guns(e) = what e holds now. No loadout, grenades or killstreaks
 //   def.cut on a zone: it has a hole in it, draw only where there is floor
 //   minimap(g, my)    drawn in world metres                                          cols       extra scoreboard columns:  [[heading, r => text]]
 const MODE_BASE = {
   limit: 0, length: 600, hasBox: false, cols: [],
   build() {}, reset() {}, tick() {}, visuals() {}, timeUp: () => false,
   kill(k) { if (!game.over) game.scores[k.killer.team]++; },
-  use: () => null, hands: () => false, prompt: () => null, down() {}, errand: () => null, nerve: () => 0, lean: () => 1, stay: false, strip: null, stripKey: () => '',
+  use: () => null, hands: () => false, prompt: () => null, down() {}, errand: () => null, nerve: () => 0, lean: () => 1, stay: false, strip: null, stripKey: () => '', solo: false, fixed: false, guns: null, startAt: null,
   focus: () => null, objective: () => null, doing: () => '', spawnScore: () => 0, respawn: () => 3,
   box: () => null, markers: () => [], minimap() {},
   target() { return this.limit ? `first to ${this.limit}` : 'most when the time runs out'; },

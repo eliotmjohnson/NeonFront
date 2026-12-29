@@ -13,7 +13,7 @@ function botAct(kind, why) { const k = kind + ':' + why; BOT_STATS.acts[k] = (BO
 // ---------------------------------------------------------------- team knowledge
 // What each team knows about enemy positions: last place a teammate saw (or heard / got shot by) each enemy.
 // Bots plan with this instead of the enemies' true positions.
-const TEAM_INTEL = [new Map(), new Map()];
+const TEAM_INTEL = Array.from({ length: CLANS }, () => new Map());   // by clan: 0 and 1 are the teams, in a free-for-all everyone has their own
 function noteEnemy(team, e, p = e.pos) { TEAM_INTEL[team].set(e, { p: p.clone(), t: gameTime }); }
 // An unseen attacker's position as a person would judge it from a hit: correct direction, distance off by up to ~30%.
 function roughGuess(from, actual) {
@@ -22,11 +22,11 @@ function roughGuess(from, actual) {
 }
 // Minimap parity: what the player's radar shows is what each team's bots get. Unsuppressed fire pings the shooter
 // for the other team; an active recon drone sweeps every enemy every 1.5 s. Called once per frame.
-const _pingT = [-9, -9];
+const _pingT = [-9, -9], clansNow = () => (SOLO ? game.roster.filter(r => !r.inactive).map(r => r.ent.clan) : [0, 1]);
 function teamPings() {
   // Only a fresh shot pings, at the shooter's position then (a shot fired right before dying must not ping
   // the shooter's respawn spot 3 s later).
-  for (const e of ENTITIES) if (e.lastFire > (e.pingNoted ?? -9)) { e.pingNoted = e.lastFire; if (!e.dead && gameTime - e.lastFire < 0.25) noteEnemy(1 - e.team, e); }
+  for (const e of ENTITIES) if (e.lastFire > (e.pingNoted ?? -9) && !e.weapon.fists) { e.pingNoted = e.lastFire; if (!e.dead && gameTime - e.lastFire < 0.25) { if (SOLO) { for (const c of clansNow()) if (c !== e.clan) noteEnemy(c, e); } else noteEnemy(1 - e.team, e); } }
   for (const team of [0, 1]) if (game.reconActive(team) && gameTime - _pingT[team] >= 1.5) {
     _pingT[team] = gameTime; for (const e of ENTITIES) if (!e.dead && e.team !== team) noteEnemy(team, e);
   }
@@ -37,7 +37,7 @@ function knownEnemies(team, maxAge = 4) {
 // Danger grid: cells a known enemy can see (cheap cell-by-cell line of sight through tall cells), refreshed twice
 // a second per team. Paths cost more through danger so bots route around open sightlines (Killzone-style
 // tactical path-finding), and they avoid picking fighting spots exposed to a second enemy.
-const DANGER = [null, null], _dangerT = [-9, -9];
+const DANGER = [], _dangerT = Array(CLANS).fill(-9);
 const T_safe = bot => gameTime >= bot.fleeUntil;   // fleeing a grenade: shortest way out, no detours
 function cellBlocksSight(x, y) { const h = HEIGHTS[MAP.at(x, y)]; return h !== undefined && h >= 1.8; }
 // The same on a map with height: the line from eye to eye, over or under what stands in each cell.
@@ -112,7 +112,7 @@ class Bot extends Combatant {
     if (!this.P) assignPersona(this);
     Object.assign(this, { dead: false, health: 100, lastDamage: -100, reloading: false, grenades: 2, nextFire: 0, nextMelee: 0, nextThrow: 0, switchReady: 0 });
     if (!this.P.gun) rollGuns(this.P);
-    this.give([botGun(this.P.gun), botGun(this.P.pistol)]); this.bank = null; this.nextBank = 0; this.lieInWait = 0;
+    this.give(rules().guns?.(this) || [botGun(this.P.gun), botGun(this.P.pistol)]); if (rules().fixed) this.grenades = 0; this.bank = null; this.nextBank = 0; this.lieInWait = 0;
     this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = yaw; this.pitch = 0; this.onGround = true;
     Object.assign(this, { corner: null, cornerFight: null, lookCommit: null, lookPend: null, look: null, lookKT: -9, lookTry: 0, fixLook: null, viewCache: null, knownE: null, escape: null, guard: null, clearSpot: null, rotating: null, using: null, huntRaw: null, wasMoving: false, cornerDone: new Map(), nextCorner: 0, windup: null, watchThreat: null, sprayUntil: 0, trauma: 0, state: 'roam', target: null, eng: null, lastAttacker: null, acquired: 0, lastKnown: V3(), lastKnownT: -100, aim: V3(),
       path: [], pathIdx: 0, pathGoal: V3(1e9, 0, 0), nextThink: gameTime + rand(0, 0.2), lastThinkT: gameTime, nextRepath: 0, strafe: 1, nextStrafe: 0, still: false,
@@ -147,7 +147,7 @@ class Bot extends Combatant {
   // Closer than this it shoots from the hip: earlier with an SMG or shotgun, never by choice with a sniper.
   hipRange() { return this.ab.hipRange * ({ smg: 1.25, shotgun: 0.7, lmg: 0.9, sniper: 0, pistol: 1.1 }[this.weapon.cat] ?? 1); }
   // Swapping guns takes a reason. Out comes the pistol when the main gun is empty or wrong for this fight.
-  swapTo(i, why) { if (this.cur === i || gameTime < this.switchReady || !this.ammo[i].mag) return false; this.switchTo(i); botAct('swap', why); return true; }
+  swapTo(i, why) { if (this.cur === i || gameTime < this.switchReady || !this.ammo[i]?.mag) return false; this.switchTo(i); botAct('swap', why); return true; }
   // Your gun's kick.
   onFired(R) {
     this.flashT = gameTime;
@@ -158,20 +158,20 @@ class Bot extends Combatant {
   onShieldHit() { playAt('shield', this.pos, 1, rand(0.95, 1.05), 40); glowAt(this.eyePos(V3()).setY(this.pos.y + 1.1), TEAM_COLOR[this.team], 1.3, 0.12, 3); }
   onDamaged(amount, source) {
     this.hurtAt = gameTime; this.trauma = Math.min(1, (this.trauma || 0) + amount / 60);   // flinch, as yours
-    if (!source || source === this || source.team === this.team) return;   // own frag / teammate: not enemy information
+    if (!source || source === this || source.clan === this.clan) return;   // own frag / teammate: not enemy information
     this.lastAttacker = source; this.dmgLog = (this.dmgLog || []).filter(d => gameTime - d.t < 1.5); this.dmgLog.push({ t: gameTime, a: amount });
     // Seen: exact. Unseen: like a damage indicator, the right direction but only a rough distance/offset.
     const est = this.canSee(source) ? source.pos.clone() : roughGuess(this.pos, source.pos);
-    this.lastKnown.copy(est); this.lastKnownT = gameTime; this.shareIntel(est); noteEnemy(this.team, source, est); this.know(source, est);
+    this.lastKnown.copy(est); this.lastKnownT = gameTime; this.shareIntel(est); noteEnemy(this.clan, source, est); this.know(source, est);
     this.hitFrom = { p: est, t: gameTime };   // turn toward it, as you would toward the damage indicator
     if (!this.target) this.nextThink = gameTime + 0.05;
   }
-  shareIntel(p) { const i = game.intel[this.team]; i.p.copy(p); i.t = gameTime; }
+  shareIntel(p) { const i = game.intel[this.clan]; i.p.copy(p); i.t = gameTime; }
   onKill(victim) { if (!this.P) return; this.P.kills++; moodShift(this, 0.22); this.lastKillT = gameTime; this.lastKillAt = victim.pos.clone(); }
   onDeath(killer) {
     if (this.P) { this.P.deaths++; moodShift(this, -0.2); }
-    if (killer && killer.team !== this.team && killer !== this) {
-      const est = this.canSee(killer) ? killer.pos.clone() : roughGuess(this.pos, killer.pos); this.shareIntel(est); noteEnemy(this.team, killer, est);
+    if (killer && killer.clan !== this.clan && killer !== this) {
+      const est = this.canSee(killer) ? killer.pos.clone() : roughGuess(this.pos, killer.pos); this.shareIntel(est); noteEnemy(this.clan, killer, est);
       if (this.P) this.P.revenge = { e: killer, p: est, t: gameTime };
       if (killer.onKill) killer.onKill(this);
     }
@@ -206,13 +206,15 @@ class Bot extends Combatant {
   // ---------------------------------------------------------------- squad spacing
   // Bots spread out like a real squad: each takes its own lane when pushing, picks goals away from teammates,
   // doesn't share cover spots, and steers apart when it gets too close to a teammate.
-  mates() { return ENTITIES.filter(e => !e.dead && e.team === this.team && e !== this); }
+  mates() { return ENTITIES.filter(e => !e.dead && e.clan === this.clan && e !== this); }
   // Stable lane per bot: -1 (left), 0 (centre), +1 (right), ... based on its place in the squad.
   lane() {
-    const squad = ENTITIES.filter(e => !e.isPlayer && e.team === this.team).sort((a, b) => a.rosterIndex - b.rosterIndex);
-    const i = squad.indexOf(this), L = [0, -1, 1, -2, 2];
+    const squad = ENTITIES.filter(e => !e.isPlayer && e.clan === this.clan).sort((a, b) => a.rosterIndex - b.rosterIndex);
+    const i = SOLO ? this.rosterIndex : squad.indexOf(this), L = [0, -1, 1, -2, 2];
     return L[i % L.length] ?? 0;
   }
+  // Which end of the map is home (0: the south one). In a free-for-all the half it stands in, so its plans lead across the map.
+  homeEnd() { return SOLO ? (this.pos.z > 0 ? 0 : 1) : endOf(this.team); }
   crowdAt(p, r) { let n = 0; for (const m of this.mates()) { if (Math.hypot(m.pos.x - p.x, m.pos.z - p.z) < r) n++; if (!m.isPlayer && m.pathGoal && Math.hypot(m.pathGoal.x - p.x, m.pathGoal.z - p.z) < r) n += 0.6; } return n; }
   // A nearby cell, next to something solid, that the threat can't see from where it stands.
   findCover(threat) {
@@ -246,7 +248,7 @@ class Bot extends Combatant {
   // range, next to something solid (ideally low cover facing them), not exposed to other known enemies, not crowded.
   findFightPos(nt) {
     const [cx, cy] = MAP.cellOf(this.pos), te = V3(nt.pos.x, nt.pos.y + 1.4, nt.pos.z), ideal = this.weapon.ideal, want = lerp(14, 22, this.style.hold) * lerp(0.8, 1.1, this.P.rank) * ideal / 18, W = MAP.w;
-    const danger = dangerGrid(this.team), [tx, ty] = MAP.cellOf(nt.pos);
+    const danger = dangerGrid(this.clan), [tx, ty] = MAP.cellOf(nt.pos);
     let best = null, bs = -1e9;
     for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
       const x = cx + dx, y = cy + dy; if (!MAP.walkable(x, y)) continue;
@@ -298,7 +300,7 @@ class Bot extends Combatant {
     // Jumping the void: good movers treat it as a shortcut, weak ones take the walkway when there is one.
     const jk = lerp(4, 0.8, this.ab.tech);
     // Short guns also keep off wide open ground, where every other gun beats them.
-    const shy = tac && this.weapons[0].ideal < 10 ? closeOnly(this.weapons[0]) ? 1.6 : 0.3 : 0, grid = tac ? shy ? dangerGrid(this.team).map((v, i) => v + EXPOSED[i] * shy) : dangerGrid(this.team) : null;
+    const shy = tac && this.weapons[0].ideal < 10 ? closeOnly(this.weapons[0]) ? 1.6 : 0.3 : 0, grid = tac ? shy ? dangerGrid(this.clan).map((v, i) => v + EXPOSED[i] * shy) : dangerGrid(this.clan) : null;
     const cells = findPath(sx, sy, gx, gy, grid, tac ? tact * (this.state === 'obj' ? (shy > 1 ? 0.6 : 0.3) : 1) : 0, jk) || (tac ? findPath(sx, sy, gx, gy, null, 0, jk) : null);
     if (!cells) return;
     const pts = cells.slice(1).map(([x, y], i) => {
@@ -332,7 +334,7 @@ class Bot extends Combatant {
     // Not on top of our own squad.
     if (this.mates().some(m => Math.hypot(m.pos.x - best.pos.x, m.pos.z - best.pos.z) < 18)) return false;
     STRIKES.push(new OrbitalStrike(this, atFloor(best.pos.x, 0, best.pos.z)));
-    if (this.team !== viewTeam()) game.say('⚠ ENEMY ORBITAL STRIKE INBOUND', '#ff3b4e'); else game.say('FRIENDLY ORBITAL STRIKE INBOUND · ' + this.name, '#22d3ff');   // friendly: just a heads-up, no danger warning
+    if (this.clan !== viewClan()) game.say('⚠ ENEMY ORBITAL STRIKE INBOUND', '#ff3b4e'); else game.say('FRIENDLY ORBITAL STRIKE INBOUND · ' + this.name, '#22d3ff');   // friendly: just a heads-up, no danger warning
     return true;
   }
   // Pick a platform top that overlooks where the enemy was last seen, isn't taken by a teammate and is close.
@@ -383,7 +385,7 @@ class Bot extends Combatant {
       const reach = disc < 0 ? -1 : along + v * (vy + Math.sqrt(disc)) / 12.25;
       if (reach < landing + 0.3 && vy < 1.2) {
         this.boostUsed = true; this.vel.y = 6.4; this.vel.x = this.vel.x * 0.8 + dir.x * 3.2; this.vel.z = this.vel.z * 0.8 + dir.z * 3.2; botAct('dbl', 'gap');
-        playAt('boost', this.pos, this.team === viewTeam() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.team !== viewTeam() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35);
+        playAt('boost', this.pos, this.clan === viewClan() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.clan !== viewClan() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35);
       }
     }
     return true;
@@ -405,7 +407,7 @@ class Bot extends Combatant {
       return true;
     }
     if (tall && !this.onGround && !this.boostUsed && this.vel.y < 1.6 - G.wake * 12.25 && along < CELL + 0.4) {
-      this.boostUsed = true; this.vel.y = 6.4; botAct('dbl', 'tall-box'); playAt('boost', this.pos, this.team === viewTeam() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.team !== viewTeam() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35);
+      this.boostUsed = true; this.vel.y = 6.4; botAct('dbl', 'tall-box'); playAt('boost', this.pos, this.clan === viewClan() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.clan !== viewClan() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35);
     }
     if (this.onGround && this.pos.y < G.from.y + 0.3) { if (along > CELL + 0.6) return done(true); if (T - G.t0 > 0.6) return done(false); }
     return true;
@@ -432,7 +434,7 @@ class Bot extends Combatant {
         if (this.onGround && d < 2.9) { this.vel.y = 5.4; this.onGround = false; P.jumped = true; this.boostUsed = false; }
       } else {
         this.vel.x = dir.x * 4.2; this.vel.z = dir.z * 4.2;                       // pull toward the top while airborne
-        if (!this.boostUsed && this.vel.y < 1.3) { this.boostUsed = true; this.vel.y = 6.6; playAt('boost', this.pos, this.team === viewTeam() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.team !== viewTeam() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35); }
+        if (!this.boostUsed && this.vel.y < 1.3) { this.boostUsed = true; this.vel.y = 6.6; playAt('boost', this.pos, this.clan === viewClan() ? 0.4 : 1, rand(0.97, 1.05), 34, { threat: this.clan !== viewClan() }); burst(V3(this.pos.x, this.pos.y + 0.6, this.pos.z), TEAM_COLOR[this.team], 10, 3, 0.35); }
         if (this.onGround && this.pos.y > P.top.y - 0.3) { P.phase = 'hold'; P.until = T + rand(7, 15) * (0.6 + this.style.camp); botAct('dbl', 'perch'); this.vel.x = this.vel.z = 0; BOT_STATS.perch++; return true; }
       }
       if (T - P.t0 > 2.4) { if (++P.tries >= 2) { this.perch = null; BOT_STATS.perchFail++; this.nextPerchTry = T + rand(10, 16); } else { P.phase = 'go'; this.pathTo(P.from); } }
@@ -528,6 +530,7 @@ class Bot extends Combatant {
       if (this.floorStep(hv.x, 0)) hv.z = 0; else if (this.floorStep(0, hv.z)) hv.x = 0; else hv.set(0, 0, 0);
       this.slideUntil = Math.min(this.slideUntil, T);
     }
+    if (this.lungeTo) this.lunging(hv);
     this.vel.x = hv.x; this.vel.z = hv.z; this.blocked = false;
     moveBody(this, dt); if (edge) this.blocked = true;
     // Walking into something: hop and find another way, as a person would.
@@ -546,12 +549,12 @@ class Bot extends Combatant {
     const T = gameTime, sl = T < this.slideUntil, off = sstep(this.offA || 0), a = (this.adsA || 0) * (1 - off), sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
     this.airA = approach(this.airA || 0, this.onGround || sl ? 0 : 1, dt * 8); this.slA = approach(this.slA || 0, sl ? 1 : 0, dt * 9); this.runA = approach(this.runA || 0, this.sprinting && !sl ? 1 : 0, dt * 7);
     poseSoldier(m, { sp: this.onGround ? sp : 0, vx: this.vel.x * cs - this.vel.z * sn, vz: -this.vel.x * sn - this.vel.z * cs, crouch: Math.max(this.pC, off * 0.3), prone: this.pP, slide: this.slA, air: this.airA, ads: a * a * (3 - 2 * a), run: this.runA,
-      pitch: lerp(this.pitch, -0.95, off), side: this.side, heat: this.heatA(), rl: this.reloading ? this.reloadProgress() : 0, kick: Math.max(0, 1 - (T - this.flashT) / 0.1), hurt: Math.max(0, 1 - (T - (this.hurtAt ?? -9)) / 0.25) }, dt);
+      pitch: lerp(this.pitch, -0.95, off), side: this.side, punch: this.weapon.fists ? T - this.lastFire : 9, heat: this.heatA(), rl: this.reloading ? this.reloadProgress() : 0, kick: Math.max(0, 1 - (T - this.flashT) / 0.1), hurt: Math.max(0, 1 - (T - (this.hurtAt ?? -9)) / 0.25) }, dt);
     const pos = Math.sin(this.walk) >= 0;
     // Footsteps: you hear enemies when they're close (heavier, louder when sprinting), without them taking over;
     // teammates and your own are almost silent.
     if (pos !== this.stepPos && sp > 1.5 && this.onGround) {
-      if (this.team === viewTeam()) playAt('step', this.pos, TEAM_STEP, rand(0.92, 1.04), 8);
+      if (this.clan === viewClan()) playAt('step', this.pos, TEAM_STEP, rand(0.92, 1.04), 8);
       else playAt('step', this.pos, 1 + clamp(sp / 8, 0, 1) * 0.5, rand(0.8, 0.9), STEP_RANGE, { threat: true });
     }
     this.stepPos = pos;

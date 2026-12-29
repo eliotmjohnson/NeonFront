@@ -85,6 +85,8 @@ done(){if(over)return;over=true;clearInterval(poll);to(1,.25);setTimeout(()=>{$(
 #sv{color:var(--cyan);text-align:right}#ss{color:var(--red)}
 #timer{font-size:20px;font-weight:600;text-align:center}
 #score .bar{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px;height:3px}
+#snames{grid-column:1/-1;display:flex;justify-content:space-between;gap:18px;font-size:13px;font-weight:600;color:#c9d2ea;margin-top:-2px}#snames.hidden{display:none}
+#board.one{width:min(94vw,620px)}#board.one .cols{grid-template-columns:1fr}#board.one td{padding:2px 0}#board.one th:nth-child(6),#board.one td:nth-child(6){width:82px;white-space:nowrap}#board.one .cols>div+div{display:none}#board.one #bvh{color:var(--paper)!important}
 #score .bar i{display:block;height:100%;background:#ffffff1a;position:relative}
 #score .bar i span{position:absolute;inset:0 auto 0 0;width:0}
 #bv{transform:scaleX(-1)}#bv span{background:var(--cyan)}#bs span{background:var(--red)}
@@ -171,7 +173,7 @@ body.intro #hud,body.intro #overlay{display:none}
 <div id="stage"></div>
 <canvas id="overlay"></canvas>
 <div id="hud" class="hidden">
-  <div id="score" class="hp"><b id="sv">0</b><div id="timer">10:00</div><b id="ss">0</b><div class="bar"><i id="bv"><span></span></i><i id="bs"><span></span></i></div></div>
+  <div id="score" class="hp"><b id="sv">0</b><div id="timer">10:00</div><b id="ss">0</b><div class="bar"><i id="bv"><span></span></i><i id="bs"><span></span></i></div><div id="snames" class="hidden"><span id="svn"></span><span id="ssn"></span></div></div>
   <div id="recon" class="hp hidden"></div>
   <div id="spec" class="hp hidden"><div id="specname"></div><div id="specinfo"></div><div id="spechint"></div></div>
   <canvas id="strip" class="hp hidden" width="440" height="136"></canvas>

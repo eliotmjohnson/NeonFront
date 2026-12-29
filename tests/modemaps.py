@@ -41,6 +41,11 @@ const CHECK = {
     for (const t of [0, 1]) { const c = BR.core[t], B = BLOCKS.filter(b => b.site)[t]; let lo = 1e9, hi = -1e9; for (const x of [B.minx, B.maxx]) for (const z of [B.minz, B.maxz]) { const y = MAP.floorAt(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); } must(hi - lo < 0.02 && MAP.roofAt(c.x, c.z) > c.y + CORE.h, `breach: core ${t} stands level, under a high enough roof`); must(!BLOCKS.some(q => q !== B && q.minx < B.maxx - 0.01 && q.maxx > B.minx + 0.01 && q.minz < B.maxz - 0.01 && q.maxz > B.minz + 0.01 && q.maxy > B.miny + 0.05), `breach: core ${t} touches nothing else`); must([0, 1, 2, 3, 4, 5].every(i => startSlot(t, i).pos.distanceTo(c) > 2.2), `breach: nobody starts in core ${t}`); }
     sitesOnMap(false);
   },
+  gun(must) {
+    const old = game.mode; game.mode = 'gun'; resetGun(); const P = GUNG.starts.map(s => s.pos), home = startSlot(0, 0).pos, apart = Math.min(...P.map((p, i) => Math.min(...P.filter((q, j) => j !== i).map(q => p.distanceTo(q)))));
+    const pairs = P.flatMap((p, i) => P.slice(i + 1).map(q => [p, q])), seen = pairs.filter(([p, q]) => p.distanceTo(q) < 60 && lineClear(V3(p.x, p.y + 1.5, p.z), V3(q.x, q.y + 1.5, q.z))).length;
+    must(P.length === 12 && apart >= 9, `gun: 12 starting places, ${apart.toFixed(0)} m apart at least`); must(P.every(p => MAP.floorUnder(p.x, p.z) && walk(home, p) < 400), 'gun: all on solid floor and connected'); must(seen <= 6, `gun: hardly anyone starts in someone's view (${seen} of 66 pairs)`); game.mode = old; resetGun();
+  },
 };
 window.__map = id => { if (id !== MAP_ID) switchMap(id); const out = []; for (const k in CHECK) CHECK[k]((ok, t) => out.push((ok ? 'PASS ' : 'FAIL ') + id + ' ' + t)); return out; };
 '''

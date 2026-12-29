@@ -1,6 +1,6 @@
 import asyncio, re, subprocess, time, sys
 args=sys.argv[1:]
-MODES=('tdm','hp','dom','demo','breach','sing')
+MODES=('tdm','hp','dom','demo','breach','sing','gun')
 MAPH=next(('#map='+m for m in args if m not in MODES and m[0] != '-'),'')
 MODE=next((m for m in args if m in MODES),'tdm')
 SECS=180
@@ -16,24 +16,24 @@ hook='''window.__wallhack = (mode, secs) => {
   const T = () => gameTime, R = { notes: 0, bad: [], intel: 0, badIntel: [], targets: 0, badTargets: 0, focusChecks: 0, focusSus: 0, huntChecks: 0, huntSus: 0, reasons: {} };
   const toldAt = new Map(), lastHit = new Map();   // enemy -> time it last damaged anyone on the other team
   const origDamage = Combatant.prototype.damage;
-  Combatant.prototype.damage = function (amount, source, ...rest) { if (source && source.team !== this.team && amount > 0) lastHit.set(source, T()); return origDamage.call(this, amount, source, ...rest); };
+  Combatant.prototype.damage = function (amount, source, ...rest) { if (source && source.clan !== this.clan && amount > 0) lastHit.set(source, T()); return origDamage.call(this, amount, source, ...rest); };
   const eyeOf = e => V3(e.pos.x, e.pos.y + (e.eye || 1.6), e.pos.z);
-  const seenBy = (team, e) => ENTITIES.some(t => t.team === team && !t.dead && t.pos.y > -20 && (lineClear(eyeOf(t), V3(e.pos.x, e.pos.y + (e.eye || 1.6) - 0.1, e.pos.z)) || lineClear(eyeOf(t), V3(e.pos.x, e.pos.y + Math.min(1.0, e.height - 0.15), e.pos.z))));
+  const seenBy = (team, e) => ENTITIES.some(t => t.clan === team && !t.dead && t.pos.y > -20 && (lineClear(eyeOf(t), V3(e.pos.x, e.pos.y + (e.eye || 1.6) - 0.1, e.pos.z)) || lineClear(eyeOf(t), V3(e.pos.x, e.pos.y + Math.min(1.0, e.height - 0.15), e.pos.z))));
   /* the test's own look, never the bots' canSee: that one is under test (broken on purpose it went unnoticed, 2026-12-27). Nobody below the floor counts as seen */
   const sees = (b, e) => { if (e.pos.y < -1.5 && fallen(e)) return false; const o = eyeOf(b); return [(e.eye || 1.6) - 0.1, Math.min(1.0, e.height - 0.15)].some(h => lineClear(o, V3(e.pos.x, e.pos.y + h, e.pos.z))); };
   function why(team, e) {
     if (seenBy(team, e)) return 'seen';
-    if (T() - (e.lastFire ?? -9) < 1.0) return 'gunfire (minimap ping / heard)';
+    if (!e.weapon.fists && T() - (e.lastFire ?? -9) < 1.0) return 'gunfire (minimap ping / heard)';
     if (T() - (lastHit.get(e) ?? -9) < 1.0) return 'shot a teammate';
     if (game.reconActive(team)) return 'recon drone';
     /* Singularity: everyone sees where a Sentient is, every 1.5 s, never oftener (tests/modes.py checks the beat) */
     if (mode === 'sing' && game.roster[e.rosterIndex].pw >= 800 && T() - (toldAt.get(e) ?? -9) >= 1.45 && new Error().stack.includes('singTick')) { toldAt.set(e, T()); return 'a Sentient, shown to all'; }
     const sp = Math.hypot(e.vel.x, e.vel.z);
-    if (sp > 1.2 && ENTITIES.some(t => t.team === team && !t.dead && t.pos.distanceTo(e.pos) < 28)) return 'footsteps';
+    if (sp > 1.2 && ENTITIES.some(t => t.clan === team && !t.dead && t.pos.distanceTo(e.pos) < 28)) return 'footsteps';
     /* a spinning Cyclone or a charging Judge can be heard (you hear it too, up to 35-40 m) */
-    if ((e.charging() || e.spin > 0.3) && ENTITIES.some(t => t.team === team && !t.dead && t.pos.distanceTo(e.pos) < 23.5)) return 'spin-up / charge hum';
+    if ((e.charging() || e.spin > 0.3) && ENTITIES.some(t => t.clan === team && !t.dead && t.pos.distanceTo(e.pos) < 23.5)) return 'spin-up / charge hum';
     /* an Ember letting its heat out hisses (you hear that up to 40 m) */
-    if (e.venting() && ENTITIES.some(t => t.team === team && !t.dead && t.pos.distanceTo(e.pos) < 23.5)) return 'venting';
+    if (e.venting() && ENTITIES.some(t => t.clan === team && !t.dead && t.pos.distanceTo(e.pos) < 23.5)) return 'venting';
     return null;
   }
   const origNote = noteEnemy;
@@ -41,9 +41,9 @@ hook='''window.__wallhack = (mode, secs) => {
   const origShare = Bot.prototype.shareIntel;
   Bot.prototype.shareIntel = function (p) {
     R.intel++;
-    const exact = ENTITIES.find(e => !e.dead && e.team !== this.team && e.pos.distanceTo(p) < 0.05);
-    const ok = exact ? !!why(this.team, exact) : ENTITIES.some(e => e.team !== this.team && T() - (lastHit.get(e) ?? -9) < 1.0);
-    if (!ok) R.badIntel.push(`${this.name} shared at t=${T().toFixed(1)} :: ` + (new Error().stack.split(String.fromCharCode(10)).slice(2, 5).map(l => l.trim().split(' ')[1]).join(' < ')) + ' :: nearest enemy ' + Math.min(...ENTITIES.filter(e => e.team !== this.team && !e.dead).map(e => e.pos.distanceTo(p))).toFixed(1) + 'm');
+    const exact = ENTITIES.find(e => !e.dead && e.clan !== this.clan && e.pos.distanceTo(p) < 0.05);
+    const ok = exact ? !!why(this.clan, exact) : ENTITIES.some(e => e.clan !== this.clan && T() - (lastHit.get(e) ?? -9) < 1.0);
+    if (!ok) R.badIntel.push(`${this.name} shared at t=${T().toFixed(1)} :: ` + (new Error().stack.split(String.fromCharCode(10)).slice(2, 5).map(l => l.trim().split(' ')[1]).join(' < ')) + ' :: nearest enemy ' + Math.min(...ENTITIES.filter(e => e.clan !== this.clan && !e.dead).map(e => e.pos.distanceTo(p))).toFixed(1) + 'm');
     return origShare.call(this, p);
   };
   const origFind = Bot.prototype.findTarget;
@@ -64,8 +64,8 @@ hook='''window.__wallhack = (mode, secs) => {
     if (game.live && i % 6 === 0) for (const b of ENTITIES) {
       if (b.isPlayer || b.dead) continue;
       for (const e of ENTITIES) {
-        if (e.team === b.team || e.dead || e.pos.y < -20) continue;
-        const k = TEAM_INTEL[b.team].get(e), informed = (k && T() - k.t < 10 && k.p.distanceTo(e.pos) < 6) || (T() - b.lastKnownT < 10 && b.lastKnown.distanceTo(e.pos) < 6) || (T() - game.intel[b.team].t < 10 && game.intel[b.team].p.distanceTo(e.pos) < 6);
+        if (e.clan === b.clan || e.dead || e.pos.y < -20) continue;
+        const k = TEAM_INTEL[b.clan].get(e), informed = (k && T() - k.t < 10 && k.p.distanceTo(e.pos) < 6) || (T() - b.lastKnownT < 10 && b.lastKnown.distanceTo(e.pos) < 6) || (T() - game.intel[b.clan].t < 10 && game.intel[b.clan].p.distanceTo(e.pos) < 6);
         if (informed || T() - (e.lastFire ?? -9) < 2) continue;
         if (b.focus) { R.focusChecks++; if (Math.hypot(b.focus.x - e.pos.x, b.focus.z - e.pos.z) < 1.2 && !sees(b, e)) R.focusSus++;
           const old = hist.length > 60 ? hist[hist.length - 61].get(e) : null;

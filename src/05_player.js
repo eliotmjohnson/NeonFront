@@ -145,7 +145,7 @@ class Player extends Combatant {
   spawn(pos, yaw) {
     this.lift = 0;
     Object.assign(this, { dead: false, health: 100, lastDamage: -100, reloading: false, grenades: 2, nextFire: 0, nextMelee: 0, nextThrow: 0, switchReady: 0 });
-    this.give(loadoutGuns());
+    this.give(rules().guns?.(this) || loadoutGuns()); if (rules().fixed) this.grenades = 0;
     this.pos.copy(pos); this.vel.set(0, 0, 0); this.yaw = yaw; this.pitch = 0; this.onGround = true;
     Object.assign(this, { crouch: false, slide: false, slideEnd: 0, sprint: false, boostUsed: false, padCd: 0, sprintBlock: 0,
       ads: 0, sprintA: 0, kick: 0, bloom: 0, swap: 1, bob: 0, bobPos: true, melee: 0, throwA: 0, gn: null, holdA: 0, sway: { x: 0, y: 0 },
@@ -193,8 +193,9 @@ class Player extends Combatant {
     if (R.hit) { this.hitT = gameTime; this.hitKill = R.kill; this.hitHead = R.head; if (!R.kill) play2D(R.head ? 'headhit' : 'hit', 1, rand(0.98, 1.03), this.weapon.dual ? 0.022 : 0.045); }   // a moment after the bang, in the gap between shots, or your own gun buries it (kills have their own sound: notifyKilled)
     if (this.mag.mag <= 0) this.startReload();
   }
+  onPunch(R) { this.hitT = gameTime; this.hitKill = R.kill; this.hitHead = false; if (!R.kill) play2D('hit', 1, rand(0.98, 1.03), 0.03); padRumble(0.12, 0.9, 0.7); addTrauma(this, 0.16); }
   onDamaged(amount, source, dir) {
-    if (source && source.team !== this.team) noteEnemy(this.team, source);
+    if (source && source.clan !== this.clan) noteEnemy(this.clan, source);
     this.hitFlash = Math.min(1, (this.hitFlash || 0) + 0.35 + amount / 60);
     this.dmgInd.push({ from: source ? source.pos.clone() : V3().copy(this.pos).addScaledVector(dir, -5), t: gameTime });
     if (this.dmgInd.length > 6) this.dmgInd.shift();
@@ -218,7 +219,7 @@ class Player extends Combatant {
     applyTouchLook(this, dt);
 
     // Infinite reserve ammo (setting, on by default): the reserve is kept topped up; you still reload mags.
-    if (settings.infAmmo) for (let i = 0; i < this.ammo.length; i++) this.ammo[i].reserve = this.weapons[i].reserve;
+    if (settings.infAmmo || rules().fixed) for (let i = 0; i < this.ammo.length; i++) this.ammo[i].reserve = this.weapons[i].reserve;
     // Before GO you can look around, aim, reload and swap, but not move, shoot or throw.
     // Holding the use button at something (E, or Reload held on a controller): both hands are busy, you stand still. A short tap on the controller still reloads.
     const U = game.live && !game.over && !this.gn && this.onGround ? rules().use(this) : null, padUse = PAD.usingPad && PAD.active;
@@ -253,7 +254,8 @@ class Player extends Combatant {
     if (P.has('KeyQ') || P.has('Swap')) this.switchTo((this.cur + 1) % this.weapons.length);
     if (P.has('KeyG') && !this.gn && this.grenades > 0 && T >= this.nextThrow) this.startGrenade();
     this.updateGrenade(T, D);
-    if (P.has('KeyV')) { const R = this.tryMelee(); if (R.fired) { if (this.ra && !this.ra.cancelT) cancelPlayerReload(this); this.melee = 1; this.sprint = false; this.sprintBlock = T + 0.4; if (R.hit) { this.hitT = T; this.hitKill = R.kill; this.hitHead = false; if (!R.kill) play2D('hit'); } } }
+    if (P.has('KeyV') && this.weapon.fists) this.shotWant = T + PRESS_KEEP;
+    else if (P.has('KeyV')) { const R = this.tryMelee(); if (R.fired) { if (this.ra && !this.ra.cancelT) cancelPlayerReload(this); this.melee = 1; this.sprint = false; this.sprintBlock = T + 0.4; if (R.hit) { this.hitT = T; this.hitKill = R.kill; this.hitHead = false; if (!R.kill) play2D('hit'); } } }
     if (P.has('KeyF')) this.useStreak();
     if (P.has('BracketRight')) { settings.sens = clamp(settings.sens * 1.15, 0.1, 6); saveSettings(); hud.toast(`Mouse sensitivity ${settings.sens.toFixed(2)}`); }
     if (P.has('BracketLeft')) { settings.sens = clamp(settings.sens / 1.15, 0.1, 6); saveSettings(); hud.toast(`Mouse sensitivity ${settings.sens.toFixed(2)}`); }
@@ -283,6 +285,7 @@ class Player extends Combatant {
       hv.addScaledVector(wish, 14 * dt);
       const cap = Math.max(before, speed); if (hv.length() > cap) hv.setLength(cap);
     }
+    if (this.lungeTo) this.lunging(hv);
     this.vel.x = hv.x; this.vel.z = hv.z;
     this.airVy = this.vel.y; const vBefore = Math.hypot(this.vel.x, this.vel.z);
     moveBody(this, dt);
@@ -297,7 +300,7 @@ class Player extends Combatant {
     }
 
     // Shoot
-    const wantAds = aimHeld && !this.swapId && T >= this.switchReady && !this.sprint && !this.slide && !this.gn && !this.bolting();
+    const wantAds = aimHeld && !this.weapon.fists && !this.swapId && T >= this.switchReady && !this.sprint && !this.slide && !this.gn && !this.bolting();
     this.ads = approach(this.ads, wantAds ? 1 : 0, dt / (wantAds ? this.weapon.adsTime : this.swapId ? 0.13 : 0.17));   // switching guns takes the sights down; still holding aim, they come up again with the new gun
     // Scoped in: Sprint holds your breath for up to 3 s, which steadies the scope; out of breath, it sways more for a while.
     const holdBreath = scopeOn(this) && steadyHeld(D) && !this.winded;
@@ -318,8 +321,8 @@ class Player extends Combatant {
     if (this.weapon.mode === 'charge') this.chargeFire(T, held, click, pull);
     else if (pull && !held && !(this.ra && !this.ra.cancelT) && (this.weapon.auto || !this.consumed)) {
       const empty = this.mag.mag <= 0;
-      if (this.sprint) { this.sprintBlock = T + 0.35; this.sprint = false; this.nextFire = Math.max(this.nextFire, T + 0.12); }
-      else if (this.tryFire().fired) { this.consumed = true; this.shotWant = 0; const h = this.weapon.punch > 1.2; padRumble(h ? 0.12 : 0.05, h ? 0.75 : 0.15, h ? 0.6 : 0.45); }
+      if (this.sprint && !this.weapon.fists) { this.sprintBlock = T + 0.35; this.sprint = false; this.nextFire = Math.max(this.nextFire, T + 0.12); }
+      else if (this.tryFire().fired) { this.consumed = true; if (this.weapon.fists) { this.sprintBlock = T + 0.3; this.sprint = false; } this.shotWant = 0; const h = this.weapon.punch > 1.2; padRumble(h ? 0.12 : 0.05, h ? 0.75 : 0.15, h ? 0.6 : 0.45); }
       else if (empty) this.shotWant = 0;
     }
     this.updateViewModel(dt);
@@ -437,7 +440,7 @@ class Player extends Combatant {
     const ha = sstep(this.holdA), mel = Math.sin(this.melee * Math.PI), thr = Math.sin(this.throwA * Math.PI);
     const uA = chargeHands(this, dt); VM.root.visible = uA < 0.98;   // both hands on the breaching charge: the gun goes down out of view
     const sw2 = this.swap * this.swap;   // sets off gently, and settles gently
-    const G = VM.gun, Q = gunPath(this, dt), am = (Q.ax + Q.ay) / 2, run = G.pair ? 0 : Q.s;   // a gun in each hand: each runs its own path (poseTwins)
+    const G = VM.gun, Q = gunPath(this, dt), am = (Q.ax + Q.ay) / 2, run = G.pair || G.fists ? 0 : Q.s;   // a gun in each hand: each runs its own path (poseTwins)
     const hip = V3().copy(HIP), aim = G.adsAt ? V3(...G.adsAt) : V3().copy(ADS); if (G.hip) hip.add(_pv.set(...G.hip)); if (G.adsZ) aim.z += G.adsZ - ADS.z;
     const p = V3(lerp(hip.x, aim.x, Q.ax), lerp(hip.y, aim.y, Q.ay), lerp(hip.z, aim.z, am));
     const wk = bobAmt * (1 - run) * (1 - Q.c) * (1 - (0.45 + 0.35 * this.ads) * (GSP.sa || 0)), dip = Math.sin(Q.ph - 0.4);   // walking: held a little lower and further out, lowest just after each side
@@ -449,12 +452,12 @@ class Player extends Combatant {
       if (Q.late > 0) { _pf.set(D2R(PATH.turn[0] + PATH.flat * M), _pe.y, _pe.z, 'YXZ'); at.lerp(swungAt(G, PATH.at[0] - PATH.left * M, PATH.at[1] + PATH.low * M, _pf, Q.mx, Q.my, _pe, hip.z + 0.02, V3()), Q.late); }
       p.lerp(at, run);
     }
-    const cr = Q.c * (1 - this.ads) * (1 - run), lie = G.pair ? 0 : cr;
+    const cr = Q.c * (1 - this.ads) * (1 - run), lie = G.pair || G.fists ? 0 : cr;
     if (lie > 0.001) {
       _pe.set(D2R(CRAWL.turn[0] - Q.cy * 90), D2R(CRAWL.turn[1] + Q.cr * 0.8), D2R(CRAWL.turn[2] + Q.cr), 'YXZ');
       p.lerp(heldAt(G, CRAWL.at[0] + Q.cx, CRAWL.at[1] + Q.cy, _pe, hip.z + 0.02 + Q.cz, _pv), lie);
     } else if (G.pair) { p.x += Q.cx * 0.5 * cr; p.y -= (0.02 + Q.cy * 0.6) * cr; }
-    p.x += PATH.wind * Math.abs(Q.s1 - Q.s) * (G.pair ? 0 : 1) - this.sway.x * 0.0085 * nonAds - 0.08 * mel;
+    p.x += PATH.wind * Math.abs(Q.s1 - Q.s) * (G.pair || G.fists ? 0 : 1) - this.sway.x * 0.0085 * nonAds - 0.08 * mel;
     p.y += this.kick * 0.004 * (1 - this.ads) + this.sway.y * 0.0085 * nonAds
       - 0.2 * sw2 - 0.18 * thr - 0.2 * ha - 0.42 * uA - 0.02 * this.slideA;
     p.z += this.kick * 0.025 - 0.12 * mel;
