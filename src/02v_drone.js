@@ -175,11 +175,12 @@ let brLast = 0;
 // How it glides (Eliot, 2026-12-29): the rules move it at once, the machine you see follows with some weight. follow = how closely, turn / rate / gain = how it swings round (per second, radians).
 const GLIDE = { follow: 8, turn: 2.5, rate: 1.9, gain: 6 };
 function glide(L, D, T, dt) {
-  const m = BR.u * BR.L, w = GLIDE.follow; if (L.m === undefined || Math.abs(m - L.m) > 4) { L.m = m; L.mv = 0; }
-  const x = L.m - m, k = (L.mv + w * x) * dt, e = Math.exp(-w * dt); L.mv = (L.mv - w * k) * e; L.m = m + (x + k) * e; brAt(clamp(L.m / BR.L, -1, 1), D.g.position);
+  // A soft spring towards where the rules have it, in all three directions, so bends and ledges come out round as well. Stiffer on the quick way back to the middle.
+  const p = D.g.position, w = BR.back ? 24 : GLIDE.follow, e = Math.exp(-w * dt), v = L.vel ||= V3(); if (!L.set || p.distanceTo(BR.pos) > 4) { L.set = true; p.copy(BR.pos); v.set(0, 0, 0); }
+  for (const c of ['x', 'y', 'z']) { const x = p[c] - BR.pos[c], k = (v[c] + w * x) * dt; v[c] = (v[c] - w * k) * e; p[c] = BR.pos[c] + (x + k) * e; }
   if (BR.who === 0 || BR.who === 1) L.face = BR.who === 1 ? -1 : 1; else L.face ||= 1;   // contested or alone it looks where it was going
-  const way = brDir(clamp(L.m / BR.L, -1, 1), _brV), err = wrapAngle(Math.atan2(-way.x * L.face, -way.z * L.face) - L.yaw), go = clamp(err * GLIDE.turn, -GLIDE.rate, GLIDE.rate);
-  L.yv = approach(L.yv || 0, go, GLIDE.gain * dt); L.yaw = wrapAngle(L.yaw + L.yv * dt); D.g.rotation.y = L.yaw; D.lean = -0.075 * L.mv * L.face; D.bank = 0.09 * L.yv; return way;
+  const way = brDir(BR.u, _brV), err = wrapAngle(Math.atan2(-way.x * L.face, -way.z * L.face) - L.yaw), go = clamp(err * GLIDE.turn, -GLIDE.rate, GLIDE.rate);
+  L.yv = approach(L.yv || 0, go, GLIDE.gain * dt); L.yaw = wrapAngle(L.yaw + L.yv * dt); D.g.rotation.y = L.yaw; D.lean = -0.075 * (v.x * way.x + v.z * way.z) * L.face; D.bank = 0.09 * L.yv; return way;
 }
 function breachVisuals(T) {
   const on = modeOn('breach') && !!BR.model; if (BR.off && (!on || BR.won < 0)) wakeUp(); BR.root.visible = on; if (!on) return; if (BR.won >= 0) shutDown(T); const L = BR.model, v = viewTeam(), dt = clamp(T - brLast, 0, 0.1); brLast = T; SITE_T.value = T;

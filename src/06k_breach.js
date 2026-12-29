@@ -39,7 +39,9 @@ function droneWay(stops) {
   let P = []; for (let i = 0; i < L.length - 1; i++) { const n = Math.max(1, Math.round(L[i].distanceTo(L[i + 1]) / 0.5)); for (let k = 0; k < n; k++) P.push(L[i].clone().lerp(L[i + 1], k / n)); } P.push(L[L.length - 1].clone());
   for (let r = 0; r < 60; r++) P = P.map((p, i) => { if (!i || i === P.length - 1) return p; const q = P[i - 1].clone().add(P[i + 1]).multiplyScalar(0.5).lerp(p, 0.3); return droneRoom(q.x, q.z, droneRoom(p.x, p.z, 1.2) ? 1.2 : 0.75) ? q : p; });
   // Height: over the floor below, easing up and down before steps and ramps.
-  const f = P.map(p => floorOrNear(p.x, p.z)); P.forEach((p, i) => { let s = 0, w = 0, top = -1e9; for (let k = -5; k <= 5; k++) { const h = f[clamp(i + k, 0, f.length - 1)], q = 6 - Math.abs(k); s += h * q; w += q; if (Math.abs(k) < 2) top = Math.max(top, h); } p.y = Math.max(s / w, top - 0.35) + DRONE_Y; });
+  const f = P.map(p => floorOrNear(p.x, p.z)), f2 = []; P.forEach((p, i) => { let s = 0, w = 0, top = -1e9; for (let k = -5; k <= 5; k++) { const h = f[clamp(i + k, 0, f.length - 1)], q = 6 - Math.abs(k); s += h * q; w += q; if (Math.abs(k) < 2) top = Math.max(top, h); } p.y = s / w; f2[i] = Math.max(0, top - 0.35 - s / w); });
+  // At a ledge it has to be up in time: the lift it needs there starts two and a half metres before, and is spread out softly (never less than it needs).
+  { const n = P.length, R = 5, wide = P.map((p, i) => { let m = 0; for (let k = -R; k <= R; k++) m = Math.max(m, f2[clamp(i + k, 0, n - 1)]); return m; }); P.forEach((p, i) => { let s = 0, w = 0; for (let k = -R; k <= R; k++) { const q = R + 1 - Math.abs(k); s += wide[clamp(i + k, 0, n - 1)] * q; w += q; } p.y += s / w + DRONE_Y; }); }
   const len = [0]; for (let i = 1; i < P.length; i++) len.push(len[i - 1] + P[i].distanceTo(P[i - 1])); return { P, len, L: len[len.length - 1] };
 }
 function wayAt(W, m, out) { const { P, len } = W; let a = 0, b = P.length - 1; while (b - a > 1) { const c = (a + b) >> 1; if (len[c] <= m) a = c; else b = c; } return out.copy(P[a]).lerp(P[b], clamp((m - len[a]) / (len[b] - len[a] || 1), 0, 1)); }

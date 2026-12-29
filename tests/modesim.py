@@ -48,7 +48,7 @@ def demo(rs):
     return bad
 def breach(rs):
     st = [r['stats'] for r in rs]; n = len(st); av = lambda f: sum(f(s) for s in st) / n; bad = []; print(f"   the core was hacked in {sum(s['hack'] >= 0 for s in st)} of {n}, {sum(bool(s['extra']) for s in st)} went to extra time, {av(lambda s: sum(s['cuts'])):.1f} gates cut a match; the drone: nobody {av(lambda s: s['who']['-1']):.0f}%, contested {av(lambda s: s['who']['2']):.0f}%")
-    if av(lambda s: s['who']['-1']) > 40: bad.append('the drone is left alone too much')
+    if av(lambda s: s['who']['-1']) > (40 if n >= 8 else 50): bad.append('the drone is left alone too much')   # 35% on average, one match alone 25-44%
     if n >= 4 and av(lambda s: sum(s['cuts'])) < 1: bad.append('hardly any gate is cut')
     if min(s['spawn'][0] for s in st) < 15: bad.append('someone came back right at the drone')
     return bad
