@@ -4,6 +4,7 @@
 //  - 2:30 on the clock, 2:30 more when the first machine goes; a planted charge always plays out. Both destroyed: the attackers win the round
 //  - round two: the teams swap ends. At 1-1 a third round, the team with more kills so far defends
 const DEMO_T = { plant: 5, defuse: 5, fuse: 45, clock: 150, more: 150, after: 3.5 }, DEMO_PTS = 200, SITE = { w: 2.1, d: 1.25, h: 1.15, wreck: 0.7, reach: 1.25 };
+const DEMO_SPAWN = { side: 1, att: 30, def: 20, pull: 1.5 };   // nobody comes back nearer to a machine than this (m); attackers towards the middle rather than at their far end
 const DEMO = { sites: [], root: new THREE.Group(), round: 1, att: 0, kills: [0, 0], over: 0, plan: null, def: null };
 scene.add(DEMO.root);
 const demoSite = s => !s.dead, ticking = () => DEMO.sites.filter(s => s.bomb && !s.dead);
@@ -85,7 +86,7 @@ const crew = t => game.roster.filter(r => r.team === t && !r.player && !r.inacti
 const toSite = (b, s) => Math.hypot(b.pos.x - s.at.x, b.pos.z - s.at.z);
 function attackPlan() {
   const T = gameTime, t = DEMO.att, P = DEMO.plan ||= { next: 0, to: dice(2), split: false, fails: [0, 0], lost: 0, from: T, tries: 0, of: new Map() }; if (T < P.next) return P; P.next = T + 0.8;
-  const live = DEMO.sites.filter(demoSite); if (!live.length) return P; if (DEMO.sites[P.to].dead) { P.to = live[0].i; P.split = false; P.lost = 0; P.from = T; }
+  const live = DEMO.sites.filter(demoSite); if (!live.length) return P; if (live.length < 2) P.split = false; if (DEMO.sites[P.to].dead) { P.to = live[0].i; P.split = false; P.lost = 0; P.from = T; }
   const hot = ticking(), L = crew(t), old = P.of; P.of = new Map(); if (hot.length) { P.lost = 0; P.from = T; }
   if (!hot.length && (P.lost >= 3 || T - P.from > 45)) {   // that push is over
     P.fails[P.to] += P.lost >= 3 ? 1 : 0.6; P.lost = 0; P.from = T; P.tries++;
@@ -171,7 +172,8 @@ addMode('demo', {
   doing: (b, o) => o.away ? 'Getting clear of the blast' : o.wait ? `Waiting for someone to go to ${o.hill.name} with` : b.using ? (b.team === DEMO.att ? 'Planting at ' : 'Defusing at ') + o.hill.name : o.role === 'plant' ? `Going to plant at ${o.hill.name}` : o.role === 'defuse' ? `Going to defuse ${o.hill.name}` : `Watching the ways in to ${o.hill.name}`,
   spawnScore(r, p) {   // each team only on its own side of this round, the defenders not beside a machine
     const a = demoEnd(DEMO.att), d = demoEnd(1 - DEMO.att), da = Math.hypot(p.x - a.x, p.z - a.z), dd = Math.hypot(p.x - d.x, p.z - d.z), att = r.team === DEMO.att; let s = 0;
-    if (att ? da > dd * 0.8 : dd > da * 0.8) s -= 1000; for (const q of DEMO.sites) if (!q.dead) { const e = Math.hypot(p.x - q.at.x, p.z - q.at.z); if (e < (att ? 26 : 13)) s -= (att ? 400 : 60); }
+    if (att ? da > dd * DEMO_SPAWN.side : dd > da * 0.8) s -= 1000; let near = 1e9; for (const q of DEMO.sites) if (!q.dead) { const e = Math.hypot(p.x - q.at.x, p.z - q.at.z); near = Math.min(near, e); if (e < (att ? DEMO_SPAWN.att : DEMO_SPAWN.def)) s -= att ? 400 : 250; }
+    if (att) s -= Math.max(0, near - DEMO_SPAWN.att - 8) * DEMO_SPAWN.pull;   // not all the way back again for every try
     return s;
   },
   box(p) {

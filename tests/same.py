@@ -21,7 +21,7 @@ window.__view = (cx, cy, yaw, pitch, h) => { game.state = 'play'; game.phase = '
 '''
 # The scenery (city, stars) is scattered with random numbers: start them afresh right before it, so that new code earlier on doesn't move the towers.
 def SEEDED(h):
-    for k in ('await inSteps(worldSteps());', 'buildSky();\nif (!PHONE)'): assert h.count(k) == 1; h = h.replace(k, 'window.__seed(7); ' + k)
+    for k in ('await inSteps(worldSteps());', '\nbuildSky();'): assert h.count(k) == 1; h = h.replace(k, ('\n' if k[0] == '\n' else '') + 'window.__seed(7); ' + k.lstrip())
     return h
 VIEWS = {'skydock': [(2.5, 21.5, -25, -4, 1.65), (14, 21, 25, -6, 1.65), (14, 40, 0, -35, 40)], 'spire': [(3, 22, -8, -4, 1.65), (13, 18, 40, -5, 1.65), (2, 14, 90, -2, 1.65)], 'zenith': [(10.5, 34.6, 0, -4, 1.65), (16.5, 21.5, 20, -6, 1.65), (17, 55, 0, -35, 45)]}
 

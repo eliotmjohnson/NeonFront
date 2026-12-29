@@ -435,6 +435,7 @@ class Player extends Combatant {
     this.slide1 = damp(this.slide1 || 0, this.slide ? 1 : 0, this.slide ? 14 : 12, dt); this.slideA = damp(this.slideA || 0, this.slide1, this.slide ? 14 : 12, dt);   // tilted for a slide: eased in and, slower, out again
     const RA = reloadPose(this, T), nonAds = 1 - this.ads * 0.85;
     const ha = sstep(this.holdA), mel = Math.sin(this.melee * Math.PI), thr = Math.sin(this.throwA * Math.PI);
+    const uA = chargeHands(this, dt); VM.root.visible = uA < 0.98;   // both hands on the breaching charge: the gun goes down out of view
     const sw2 = this.swap * this.swap;   // sets off gently, and settles gently
     const G = VM.gun, Q = gunPath(this, dt), am = (Q.ax + Q.ay) / 2, run = G.pair ? 0 : Q.s;   // a gun in each hand: each runs its own path (poseTwins)
     const hip = V3().copy(HIP), aim = G.adsAt ? V3(...G.adsAt) : V3().copy(ADS); if (G.hip) hip.add(_pv.set(...G.hip)); if (G.adsZ) aim.z += G.adsZ - ADS.z;
@@ -455,7 +456,7 @@ class Player extends Combatant {
     } else if (G.pair) { p.x += Q.cx * 0.5 * cr; p.y -= (0.02 + Q.cy * 0.6) * cr; }
     p.x += PATH.wind * Math.abs(Q.s1 - Q.s) * (G.pair ? 0 : 1) - this.sway.x * 0.0085 * nonAds - 0.08 * mel;
     p.y += this.kick * 0.004 * (1 - this.ads) + this.sway.y * 0.0085 * nonAds
-      - 0.2 * sw2 - 0.18 * thr - 0.2 * ha - 0.02 * this.slideA;
+      - 0.2 * sw2 - 0.18 * thr - 0.2 * ha - 0.42 * uA - 0.02 * this.slideA;
     p.z += this.kick * 0.025 - 0.12 * mel;
     // Aiming down sights: keep the reload subtle so the sights stay roughly on target.
     if (this.ads > 0) { const k = 1 - 0.75 * this.ads; RA.g = RA.g.map((v, i) => v * (i === 5 ? k * 0.8 : k)); }

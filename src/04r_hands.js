@@ -40,6 +40,8 @@ function paintHands(team) { if (team === handTeam) return; handTeam = team; for 
   // With a gun in each hand the left one is the right one's mirror image.
   VM.lg = new THREE.Group(); VM.root.add(VM.lg); VM.lg.visible = false; fit(VM.lg, 'l', V3(1, 0, 0), V3(0.05, 0.02, -1), V3(0, -0.018, -0.07), V3(-0.014, 0.005, 0), [0.95, 1.35, 0.9], { trigger: 0.78, thumb: 0.6, hold: 'r' });
   VM.larm.add(forearm('l')); VM.rarm.add(forearm('r'));
+  // A pair for the breaching charge (05v_charge.js), made when first needed: wrist at 0, the hand turns inside `o`, the forearm points where it's told.
+  VM.chargeHand = s => { const o = new THREE.Group(), hand = new THREE.Group(), palm = V3(0, 0, 1), fing = V3(s === 'l' ? 1 : -1, 0, 0); fit(hand, s, palm, fing, V3(), V3(), [0.6, 0.6, 0.5], { thumb: 0.4, hold: 'c' + s }); const arm = forearm(s); o.add(hand, arm); return { o, hand, arm, inv: new THREE.Quaternion().setFromRotationMatrix(handBasis(palm, fing)).invert() }; };
   // The frag, held upright in the left hand, with its forearm.
   const h = fit(VM.gren, 'l', V3(1, 0, 0.25), V3(0.25, 0.12, -1), V3(0, -0.018, -0.082), V3(-0.024, -0.006, 0.004), [0.8, 1.1, 0.8], { thumb: 0.5, hold: 'g' }), fa = forearm('l'); fa.position.copy(h.position); fa.lookAt(V3(-0.1, -0.3, 0.25)); VM.gren.add(fa); VM.fragArm = fa; fa.userData.q = fa.quaternion.clone(); VM.fragBase = handBasis(V3(1, 0, 0.25), V3(0.25, 0.12, -1)).invert(); VM.fragHold = HAND_PARTS.find(p => p.hold === 'g').pose;
 }
