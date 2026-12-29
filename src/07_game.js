@@ -554,6 +554,15 @@ function pause() {
   game.state = 'paused'; input.fire = input.ads = false; player.chargeT = -1; player.shotWant = 0; input.down.clear(); syncSettingsUI(); syncPause(); showControls(false);
   $('pause').classList.remove('hidden'); $('hud').classList.add('hidden'); $('cine').classList.add('hidden'); $('fade').style.opacity = 0; hud.show('death', false); hud.show('board', false); hud.show('endbar', false);
 }
+// The mouse cursor. Capturing the mouse hides it, but the browser refuses that when a controller starts or resumes the match, so it lay over the game (Eliot, 2026-12-28).
+// Gone while a controller is in use (menus too), in a full-screen match, and in any match once it has lain still for 1.5 s. Moving the mouse brings it back for menus.
+let mouseT = 0; addEventListener('mousemove', e => { if (e.movementX || e.movementY) mouseT = performance.now(); });
+const FULL = matchMedia('(display-mode: fullscreen)');
+function tickCursor() {
+  const play = game.state === 'play', still = performance.now() - mouseT > 1500, full = document.fullscreenElement || FULL.matches;
+  const off = !TOUCH.on && (PAD.usingPad || play && (still || full && !game.over && !game.spectate));
+  if (document.body.classList.contains('nocursor') !== off) document.body.classList.toggle('nocursor', off);
+}
 // Esc is left to the browser (it releases the mouse / leaves fullscreen); it never opens the menu.
 // P opens and closes the pause menu. Losing the mouse just asks you to click back in.
 document.addEventListener('pointerlockchange', () => {
@@ -945,7 +954,7 @@ function frame(ts) {
   wasPlay = game.state === 'play';
   const late = raw > smoothDt * 1.6; if (raw > 0.1) { smoothDt = 1 / 60; clockOff = 0; } else smoothDt = lerp(smoothDt, raw, late ? 0.1 : 0.25);
   const dt = Math.min(raw > 0.1 ? 1 / 60 : (late ? raw : smoothDt) + clamp(clockOff * 0.15, -0.06 * smoothDt, 0.06 * smoothDt), 1 / 20); if (raw <= 0.1) clockOff = clamp(clockOff + raw - dt, -0.03, 0.03);
-  touchTick(); pollPad(dt);
+  touchTick(); pollPad(dt); tickCursor();
   if (game.state === 'play') trackPerf(PHONE && !phone60() ? raw / 2 : raw, player.ads > 0.01 && player.ads < 0.99 || input.fire, player.dead || game.phase !== 'live');
   if (game.state === 'play') {
     gameTime += dt;

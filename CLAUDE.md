@@ -229,6 +229,10 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   A test page that draws the game itself must call `setNear(0.12)`: without it the floor close to a prone player is cut away, which looks as if they sink into it.
 - **Poses flow into each other** (Eliot, 2026-12-28; `tests/transitions.py`, in the suite, `--shots` for film strips): sprint into a slide now eases like sprint into a walk (a slide no longer counts as `quick`, and the gun's swing dies away instead of being cut off); after a reload the left elbow comes home together
   with the gun (`elbowStay`; it used to set off only when the reload was over); the grenade's pin is tugged out and falls while the band runs from cyan to red (`fragHot`), the empty hand follows through after the throw, and a grenade out of a reload no longer snaps the hands.
+  Same day: thrown at once (no cooking), the pin swung along with the throwing hand and vanished in mid-air; it now falls by itself (`VM.pinRig`), the same however long you hold. The overheating Ember's left wrist bent 103 degrees sideways on the lever: only the magazine
+  grips had been refitted when the reload arm went low. Its lever hold (`ventElbow` in `tests/_grip.js`) and the turns on the way (`pullLever`) now fit that arm (under 30); `home` = when the elbow is back. Too early, and the forearm swings up across the screen.
+  **The throw** (same day; "abrupt": the hand only cocked back and dropped): overhand like a ball, palm forward, his wish. `TOSS` is one smooth path given by which way palm and fingers point; the grenade leaves in mid-swing at the same moment as before (`WIND_T`), the hand opens and swings through, gone before the gun is up.
+  Turns run through quaternions: blending the directions themselves flipped the wrist 33 degrees in one picture. The forearm keeps pointing at `TOSS_ELBOW`. `transitions.py --shots` films it (`toss`).
   Anything that changes at one moment (visible, colour, a pose going to null) shows as a jerk: give it a blend. A pulse that changes speed needs its own phase, not `sin(T * rate)`.
 - **Surfaces**: `worn()` lays photo scans (`SCAN`: painted steel on walls and crates, hangar concrete on floors) over the drawn panels by world position, so they never
   repeat with the panels. The scans hold brightness, rust and roughness only; the colour is still the map's paint (`PALETTE`).
@@ -565,6 +569,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   page each); after that it wakes by itself. Cable only, Chrome or Edge on a computer only; no rumble; GL, GR and C unused. `pro2Pad` puts its buttons and sticks in the standard order. Never send it `0x15` (Bluetooth pairing, in most copied sequences).
   Woken for real on his: 0 reports before, 250 a second after. He played with it: feels good. `tests/pro2.py` (in the suite) uses a pretend one; Chrome's USB list can't be clicked by a script, so `--real` needs a person to pick it.
 - The Hardpoint is a tinted floor with a glowing line round it, nothing standing up: its light walls made enemies hard to see (Eliot, 2026-12-26).
+- **Mouse cursor** (Eliot, 2026-12-28: it stayed in full screen): only capturing the mouse hid it, and the browser refuses that when a controller starts or resumes the match. `tickCursor` hides it while a controller is in use, in a full-screen match, and in any match after 1.5 s without moving. In `tests/endpad.py`.
 - Jump while crouched or prone only stands you up; the next press jumps. Out of a slide it still jumps (slide cancels).
 - Match end on a controller: the bottom bar is a normal menu (`navItems` with state `play` and `game.over`), left / right and A, X = main menu. The first 0.6 s ignores presses, because A is also crouch. `tests/endpad.py`. The match result hides while the loadout or pause screen is open (it lay over the loadout; Eliot, 2026-12-28).
 
@@ -735,6 +740,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - New maps checked 2026-12-23: 40 full matches, no errors. Open: fights on Dreadnought are rather long range; Gemini 0.66-0.86 K/D (weak beyond 22 m on purpose). Judge both by Eliot's playtest.
 - Live since 2026-12-23, at his word: graphics overhaul and reshaped maps, then phone support, the androids and reshaped guns, the loading screen and the loadout changes.
 - Live since 2026-12-27, at his word: gun movement after his videos, depth of field while aiming, fitted hands and grips, smooth gun switching, no lost trigger presses, the Gemini's sprint.
+- Live since 2026-12-28, at his word (third round): overhand grenade throw, the pin falling by itself, the overheating Ember's left hand, the mouse cursor hidden with a controller and in full screen.
 - Live since 2026-12-28, at his word (second round): smooth slide, reload end and grenade cook, no battle sounds carried into the next match or map.
 - Live since 2026-12-28, at his word: the Ember's relaxed left hand on every gun, fingers round both pistols, the arm low while reloading, the match result hidden behind the loadout.
 - Eliot plays a match with the final sounds and levels: does the grenade beep warn him in time, is his own gun too dominant?

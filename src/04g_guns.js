@@ -296,7 +296,7 @@ const VM = { root: new THREE.Group(), guns: {}, gun: null, kit: null };
   VM.grenBand = new THREE.Mesh(new THREE.CylinderGeometry(0.0305, 0.0305, 0.007, 22), new THREE.MeshBasicMaterial({ color: NEON.cyan.clone().multiplyScalar(2) }));
   VM.grenPin = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0025, 8, 16), new THREE.MeshStandardMaterial({ color: 0xb8bcc6, metalness: 1, roughness: 0.25 }));
   VM.grenPin.position.set(0.018, 0.035, 0); VM.grenPin.rotation.y = Math.PI / 2;
-  VM.gren.add(VM.grenBand); VM.frag = [...VM.gren.children]; VM.gren.add(VM.grenPin); VM.gren.visible = false; vmScene.add(VM.gren);
+  VM.gren.add(VM.grenBand); VM.frag = [...VM.gren.children]; VM.gren.visible = false; VM.pinRig = new THREE.Group(); VM.pinRig.add(VM.grenPin); VM.pinRig.visible = false; vmScene.add(VM.gren, VM.pinRig);   // pinRig: goes with the grenade, but not with the throw
   // Muzzle flash: a small ragged burst of burning gas, brightest off-centre. Never the same twice (turned and scaled per shot).
   const star = canvasTex(256, (g, s) => {
     const c = s / 2, rnd = seeded(5); g.translate(c, c); g.globalCompositeOperation = 'lighter';

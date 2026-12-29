@@ -25,13 +25,18 @@ HOOK = r'''
     const end = S.at(-1), off = S.map(s => s.arm.angleTo(end.arm) * 57.3); let handHome = 0, armHome = 0, gone = S.findIndex(s => !s.ra), jump = 0; S.forEach((s, i) => { if (s.hand > 0.004) handHome = i; if (off[i] > 1.5) armHome = i; if (i && i > gone - 24 && !cut) jump = Math.max(jump, s.arm.angleTo(S[i - 1].arm) * 57.3); });
     return { kind, hand: +(handHome * DT).toFixed(2), arm: +(armHome * DT).toFixed(2), over: +(gone * DT).toFixed(2), atEnd: +off[gone].toFixed(1), jump: +jump.toFixed(1) }; };
   const lum = c => c.r + c.g + c.b, G = () => VM.gren;
-  window.__nade = (hold, extra) => { begin(); fresh(); player.grenades = 2; player.nextThrow = 0; if (extra === 'sprint') { input.down.add('KeyW'); input.down.add('ShiftLeft'); for (let i = 0; i < 60; i++) step(); } input.down.add('KeyG'); player.startGrenade(); let a = null, worst = { move: 0, turn: 0, hue: 0, jolt: 0, pin: 0 }, at = {}, last = 0;
-    for (let i = 0; i < 100 + hold * 60; i++) { if (i === Math.round(hold * 60)) input.down.delete('KeyG'); step(); const g = G(); if (!g.visible) { if (a && a.y > -0.27) { worst.cut = +a.y.toFixed(3); } a = null; continue; }
-      const c = VM.grenBand.material.color, s = lum(c), b = { p: g.position.clone(), y: g.position.y, q: g.quaternion.clone(), hue: c.r / s, pin: VM.grenPin.visible, pp: VM.grenPin.position.clone() };
-      if (a) { const mv = b.p.distanceTo(a.p) * 100, tn = b.q.angleTo(a.q) * 57.3, W = { move: mv, turn: tn, hue: Math.abs(b.hue - a.hue), jolt: Math.abs(mv - last), pin: a.pin && !b.pin && a.pp.distanceTo(new THREE.Vector3(0.018, 0.035, 0)) < 0.02 ? 1 : 0 }; last = mv; for (const k in W) if (W[k] > worst[k]) { worst[k] = +W[k].toFixed(2); at[k] = +(i * DT).toFixed(2); } } a = b; }
-    input.down.clear(); return { ...worst, at }; };
+  window.__nade = (hold, extra) => { begin(); fresh(); player.grenades = 2; player.nextThrow = 0; if (extra === 'sprint') { input.down.add('KeyW'); input.down.add('ShiftLeft'); for (let i = 0; i < 60; i++) step(); } input.down.add('KeyG'); player.startGrenade(); let a = null, worst = { move: 0, turn: 0, toss: 0, hue: 0, jolt: 0 }, at = {}, last = 0, pin = [], gone = null;
+    /* the pin as you see it, share of the screen: it goes the same way whether you throw at once or hold, and is below the picture before it disappears */
+    const pinFall = () => { const m = VM.grenPin; let on = m.visible; for (let o = m.parent; o; o = o.parent) on = on && o.visible; if (!on) { if (pin.length && gone === null) gone = pin.at(-1)[1]; return; } m.updateWorldMatrix(true, false); const s = m.getWorldPosition(new THREE.Vector3()).project(vmCamera); pin.push([+(s.x / 2).toFixed(3), +(s.y / 2).toFixed(3)]); };
+    for (let i = 0; i < 100 + hold * 60; i++) { if (i === Math.round(hold * 60)) input.down.delete('KeyG'); step(); pinFall(); const g = G(); if (!g.visible) { if (a && a.y > -0.27) { worst.cut = +a.y.toFixed(3); } a = null; continue; }
+      const c = VM.grenBand.material.color, s = lum(c), b = { p: g.position.clone(), y: g.position.y, q: g.quaternion.clone(), hue: c.r / s };
+      if (a) { const mv = b.p.distanceTo(a.p) * 100, tn = b.q.angleTo(a.q) * 57.3, thrown = player.fragGone || player.gn?.throwAt >= 0, W = { move: mv, turn: thrown ? 0 : tn, toss: thrown ? tn : 0, hue: Math.abs(b.hue - a.hue), jolt: Math.abs(mv - last) }; last = mv; for (const k in W) if (W[k] > worst[k]) { worst[k] = +W[k].toFixed(2); at[k] = +(i * DT).toFixed(2); } } a = b; }
+    input.down.clear(); return { ...worst, at, gone, path: pin.filter((q, i) => i % 6 === 0) }; };
+  window.__pull = () => { begin(); settings.primary = 'ember'; fresh(); player.mag.mag = 0; player.startReload(); let side = 0, up = 0; while (player.ra) { const t = (gameTime - player.ra.t0) * player.ra.rate; step(); if (t > 0.85 && t < 1.85) continue; VM.root.updateMatrixWorld(true);
+    const H = new THREE.Matrix4().makeRotationFromQuaternion(VM.lh.getWorldQuaternion(new THREE.Quaternion())).multiply(handBasis(LH_PALM, LH_FING)).invert(), d = new THREE.Vector3(0, 0, 1).applyQuaternion(VM.larm.getWorldQuaternion(new THREE.Quaternion())).transformDirection(H); side = Math.max(side, Math.abs(Math.atan2(d.x, d.z)) * 57.3); up = Math.max(up, Math.abs(Math.asin(d.y)) * 57.3); } return { side: Math.round(side), up: Math.round(up) }; };
   window.__film = (what, every) => { film = { n: -1e9, every, out: [] }; const o = film; const go = f => { f(); film = null; return o.out; };
     if (what === 'nade') return go(() => { begin(); fresh(); player.grenades = 2; o.n = -1; input.down.add('KeyG'); player.startGrenade(); for (let i = 0; i < 84; i++) { if (i === 60) input.down.delete('KeyG'); step(); } input.down.clear(); });
+    if (what === 'toss') return go(() => { begin(); fresh(); player.grenades = 2; input.down.add('KeyG'); player.startGrenade(); for (let i = 0; i < 64; i++) { if (i === 3) input.down.delete('KeyG'); if (i === 20) o.n = -1; step(); } });
     if (what === 'nadereload') return go(() => { begin(); fresh(); player.grenades = 2; player.mag.mag = 5; player.mag.reserve = 99; player.startReload(); for (let i = 0; i < 40; i++) step(); o.n = -1; input.down.add('KeyG'); player.startGrenade(); for (let i = 0; i < 24; i++) step(); input.down.clear(); });
     if (what === 'slide') return go(() => { begin(); sprint(110); o.n = -1; player.toggleCrouch(); for (let i = 0; i < 36; i++) step(); input.down.clear(); });
     return go(() => { begin(); fresh(); player.mag.mag = 0; player.mag.reserve = 99; player.startReload(); while (player.ra && (gameTime - player.ra.t0) * player.ra.rate < player.ra.dur - 0.5) step(); o.n = -1; for (let i = 0; i < 48; i++) step(); }); };
@@ -53,7 +58,7 @@ async def main():
         await pg.goto(f'http://localhost:{PORT}/{PAGE}#map=skydock&mode=tdm'); await ready(pg); await pg.evaluate("document.getElementById('play').click()")
         if '--shots' in sys.argv:
             from PIL import Image
-            for what, every in (('nade', 4), ('slide', 2), ('reload', 4), ('nadereload', 3)):
+            for what, every in (('nade', 4), ('toss', 2), ('slide', 2), ('reload', 4), ('nadereload', 3)):
                 fr = [Image.open(io.BytesIO(base64.b64decode(x.split(',')[1]))).resize((480, 270)) for x in await pg.evaluate(f"__film('{what}', {every})")]
                 s = Image.new('RGB', (480 * 4, 270 * ((len(fr) + 3) // 4))); [s.paste(f, (480 * (i % 4), 270 * (i // 4))) for i, f in enumerate(fr)]; s.save(f"{OUT}/trans_{what}{os.environ.get('TAG', '')}.jpg", quality=85)
         for k in (30, 110):
@@ -64,8 +69,10 @@ async def main():
                 r = await pg.evaluate(f"__reload('{g}', {args})")
                 if r.get('err'): out.append(f'  -- {g} {args}: {r}'); continue
                 must(r['arm'] <= r['over'] and r['atEnd'] < 0.5 and r['jump'] < 8, f'{g} ({args}): the arm is home when the reload ends, and gets there evenly {r}')
+        r = await pg.evaluate('__pull()'); must(r['side'] < 40 and r['up'] < 60, f'overheated Ember: the left wrist never bends further than a wrist can {r}'); falls = []
         for a in ('1.0', '0.05', '1.6', "1.0, 'sprint'"):
-            r = await pg.evaluate(f'__nade({a})'); must(r['turn'] < 9 and r['move'] < 4 and r['hue'] < 0.2 and not r['pin'] and 'cut' not in r, f'grenade held {a}: nothing snaps {r}')
+            r = await pg.evaluate(f'__nade({a})'); must(r['turn'] < 9 and r['toss'] < 14 and r['move'] < 4 and r['hue'] < 0.2 and 'cut' not in r, f'grenade held {a}: nothing snaps {r}'); must(r['gone'] is not None and r['gone'] < -0.5, f'grenade held {a}: the pin falls out of view before it disappears ({r["gone"]})'); falls.append(r['path'])
+        must(all(abs(p - q) < 0.02 for f in falls[1:3] for u, v in zip(falls[0], f) for p, q in zip(u, v)) and len({len(f) for f in falls[:3]}) == 1, f'the pin falls the same way however long you hold {falls[:3]}')
         r = await pg.evaluate('__lateCall()'); must(r['during'] and not r['after'], f'bots call no strike once the match is over {r}')
         for how in ('again', 'menu', 'next'):
             r = await pg.evaluate(f"__sound('{how}')"); must(r.get('before', 0) > 0 and r['after'] == 0 and r['late'] == 0 and r['strikes'] == 0 and r['back'], f'{how}: the last battle falls silent {r}')

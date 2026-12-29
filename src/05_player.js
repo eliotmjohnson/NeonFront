@@ -118,6 +118,22 @@ function heldAt(G, u, v, e, z, out) {
   out.copy(G.muzzle).add(G.group.position).applyEuler(e); const H = Math.tan(vmCamera.fov * Math.PI / 360) * -(z + out.z);
   return out.set((2 * u - 1) * H * vmCamera.aspect - out.x, (1 - 2 * v) * H - out.y, z);
 }
+// The throwing hand from the hold on, thrown overhand like a ball (Eliot, 2026-12-28): [seconds since the wind-up began, where the grenade is, which way the palm faces, which way
+// the fingers point], seen from your eyes; without a turn of its own a key lies on the way (62%) to the next. The palm turns forward as the hand goes up and back, it whips forward, the grenade leaves at WIND_T in mid-swing (just where it appears in
+// the world), then the palm comes down and the arm sinks away before the gun is back up.
+const TOSS = [[0, -0.15, -0.135, -0.36, 0.98, 0.117, 0.298, 0.221, 0.455, -0.906], [0.12, -0.18, -0.07, -0.31], [0.22, -0.12, -0.03, -0.42, 0.15, -0.3, -1, 0.1, 1, -0.3], [0.33, -0.07, -0.14, -0.5, 0.15, -1, -0.25, 0.1, 0.05, -1], [0.52, -0.05, -0.47, -0.44, 0.1, -0.9, 0.4, 0.1, -0.5, -0.9]];
+const TOSS_ELBOW = V3(-0.34, -0.44, -0.1), _tq1 = new THREE.Quaternion(), _tq2 = new THREE.Quaternion(), _tv1 = V3(), _tv2 = V3(), _tq0 = new THREE.Quaternion();
+let TOSS_K = null;   // the same with each turn as a quaternion, so the wrist turns evenly from one to the next
+const tossKeys = () => {
+  const turn = k => new THREE.Quaternion().setFromRotationMatrix(handBasis(V3(k[4], k[5], k[6]), V3(k[7], k[8], k[9])).multiply(VM.fragBase)); let p = null;
+  return TOSS.map((k, i) => { const q = k.length > 4 ? turn(k) : p.clone().slerp(turn(TOSS[i + 1]), 0.62); if (p && p.dot(q) < 0) q.set(-q.x, -q.y, -q.z, -q.w); p = q; return [...k.slice(0, 4), ...q.toArray()]; });
+};
+// Smooth through every key (no stop at each one), standing still at the first.
+function tossAt(s) {
+  const K = TOSS_K ??= tossKeys(), n = K.length - 1; if (s <= 0) return K[0].slice(1); if (s >= K[n][0]) return K[n].slice(1);
+  let i = 0; while (s > K[i + 1][0]) i++; const a = K[i], b = K[i + 1], h = b[0] - a[0], u = (s - a[0]) / h, slope = (k, j) => (k === 0 ? 0 : k === n ? (K[n][j] - K[n - 1][j]) / (K[n][0] - K[n - 1][0]) : (K[k + 1][j] - K[k - 1][j]) / (K[k + 1][0] - K[k - 1][0]));
+  return a.slice(1).map((v, q) => { const j = q + 1, d = b[j] - v, m = slope(i, j) * h, w = slope(i + 1, j) * h; return v + u * (m + u * (3 * d - 2 * m - w + u * (m + w - 2 * d))); });
+}
 const PIN_T = 0.38, WIND_T = 0.22;   // grenade: seconds until the pin is out, and from letting go until it leaves the hand
 const PRESS_KEEP = 0.25;   // seconds a press of the trigger is kept while the gun isn't ready (single-shot guns)
 class Player extends Combatant {
@@ -387,7 +403,7 @@ class Player extends Combatant {
       const f = this.aimDir(), right = V3(1, 0, 0).applyQuaternion(camera.quaternion), up = V3(0, 1, 0).applyQuaternion(camera.quaternion);
       const start = this.eyePos().addScaledVector(f, 0.4).addScaledVector(right, -0.1).addScaledVector(up, -0.05);
       const vel = f.clone().multiplyScalar(18).add(V3(0, 3.1, 0)).addScaledVector(this.vel, 0.5);   // ~25% further than before
-      if (this.throwGrenade(start, vel, g.cookT || 0)) { this.throwA = 1; this.sprintBlock = T + 0.4; }
+      if (this.throwGrenade(start, vel, g.cookT || 0)) { this.throwA = 1; this.tossT = T; this.sprintBlock = T + 0.4; }
       this.gn = null; this.fragGone = true;
     }
   }
@@ -449,15 +465,27 @@ class Player extends Combatant {
     VM.root.rotation.x += GSP.x[3]; VM.root.rotation.y += GSP.x[4]; VM.root.rotation.z += GSP.x[5];
     applyReloadPose(this, RA, dt);
     // Held frag. One movement from the pocket to the throw, nothing switches from one picture to the next (Eliot, 2026-12-28): it rises, the pin is tugged
-    // out and falls away while the band runs from cyan to red, then it pulses faster and faster; after the throw the empty hand follows through.
-    const g = this.gn; VM.gren.visible = ha > 0.02;
-    this.windA = g ? (g.throwAt >= 0 ? clamp(1 - (g.throwAt - T) / WIND_T, 0, 1) : 0) : approach(this.windA || 0, 0, dt / 0.22);
+    // out and falls away while the band runs from cyan to red, then it pulses faster and faster; after the throw the empty hand opens and follows through.
+    const g = this.gn, sw = g ? (g.throwAt >= 0 ? T - g.throwAt + WIND_T : -1) : this.fragGone && T >= (this.tossT ?? 1e9) ? T - this.tossT + WIND_T : -1; VM.gren.visible = sw >= 0 ? sw < TOSS.at(-1)[0] : ha > 0.02;
+    if (g && g.pinned) this.pinAt = g.t0 + PIN_T;
+    // The pin, once out, falls by itself: it stays out of the wind-up and the throw, and is still falling after the grenade has left (Eliot, 2026-12-28:
+    // thrown at once, it swung along with the hand and vanished in mid-air).
+    const pt = g ? T - g.t0 : T - (this.pinAt ?? -9) + PIN_T, gone = Math.max(0, pt - PIN_T); VM.pinRig.visible = gone < 0.4 && (g ? ha > 0.02 : pt > PIN_T);
+    if (VM.pinRig.visible) {
+      const pull = sstep(clamp((pt - 0.2) / (PIN_T - 0.2), 0, 1)), tug = pull * (1 - sstep(clamp((pt - PIN_T) / 0.24, 0, 1)));
+      VM.pinRig.position.set(-0.15 - 0.012 * tug, lerp(-0.3, -0.135, gone > 0 ? 1 : ha) + 0.006 * tug, -0.36); VM.pinRig.rotation.set(0.3, 0.16 * tug, 0.2 + 0.2 * tug);
+      VM.grenPin.position.set(0.018 + 0.035 * pull + 0.4 * gone, 0.035 + 0.012 * pull + 0.25 * gone - 3.2 * gone * gone, 0.1 * gone); VM.grenPin.rotation.set(9 * gone, Math.PI / 2, 14 * gone);
+    }
     if (VM.gren.visible) {
-      const t = g ? T - g.t0 : 9, wind = sstep(this.windA), pull = sstep(clamp((t - 0.2) / (PIN_T - 0.2), 0, 1)), tug = pull * (1 - sstep(clamp((t - PIN_T) / 0.24, 0, 1))), out = Math.max(0, t - PIN_T);
-      VM.gren.position.set(-0.15 + 0.06 * wind - 0.012 * tug, lerp(-0.3, -0.135, ha) + 0.06 * wind + 0.006 * tug, -0.36 + 0.08 * wind);
-      VM.gren.rotation.set(0.3 + wind * 1.2, 0.16 * tug, 0.2 + 0.2 * tug);
+      const t = g ? T - g.t0 : 9, k = tossAt(sw), pull = sstep(clamp((t - 0.2) / (PIN_T - 0.2), 0, 1)), tug = pull * (1 - sstep(clamp((t - PIN_T) / 0.24, 0, 1)));
+      VM.gren.position.set(k[0] - 0.012 * tug, (sw >= 0 ? k[1] : lerp(-0.3, k[1], ha)) + 0.006 * tug, k[2]);
+      VM.gren.rotation.set(0.3, 0.16 * tug, 0.2 + 0.2 * tug);
+      if (sw > 0) VM.gren.quaternion.premultiply(_tq1.fromArray(k, 3).normalize().multiply(_tq0.fromArray(TOSS_K[0], 4).invert()));
+      // The forearm keeps coming from the elbow, however the hand turns.
+      const F = VM.fragArm; F.quaternion.copy(F.userData.q);
+      if (sw > 0) { _tq1.copy(VM.gren.quaternion).multiply(F.userData.q); _tv1.set(0, 0, 1).applyQuaternion(_tq1); _tv2.copy(F.position).applyQuaternion(VM.gren.quaternion).add(VM.gren.position); _tv2.subVectors(TOSS_ELBOW, _tv2).normalize().sub(_tv1).multiplyScalar(sstep(clamp(sw / 0.12, 0, 1))).add(_tv1).normalize(); F.quaternion.copy(VM.gren.quaternion).invert().multiply(_tq2.setFromUnitVectors(_tv1, _tv2)).multiply(_tq1); }
+      const open = sstep(clamp((sw - WIND_T + 0.03) / 0.1, 0, 1)); poseHand('g', VM.fragHold.map((v, i) => lerp(v, HAND_OPEN[i], open)));
       for (const m of VM.frag) m.visible = !this.fragGone;
-      VM.grenPin.visible = !this.fragGone && out < 0.4; VM.grenPin.position.set(0.018 + 0.035 * pull + 0.4 * out, 0.035 + 0.012 * pull + 0.25 * out - 3.2 * out * out, 0.1 * out); VM.grenPin.rotation.set(9 * out, Math.PI / 2, 14 * out);
       if (g) this.fragHot = sstep(clamp((t - PIN_T + 0.08) / 0.28, 0, 1));
       const left = g && g.cookT !== undefined ? GREN_FUSE - g.cookT : GREN_FUSE, hot = this.fragHot || 0; if (g && g.pinned) this.fragPh += dt * Math.PI * (left < 0.8 ? 14 : left < 1.5 ? 8 : 4);   // its own beat, so it can speed up without a jump
       VM.grenBand.material.color.copy(NEON.cyan).lerp(NEON.red, hot).multiplyScalar(lerp(2, 2 + 0.8 * Math.sin(this.fragPh || 0), hot));

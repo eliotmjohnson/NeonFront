@@ -23,6 +23,7 @@ if(matchMedia('(hover: none) and (pointer: coarse)').matches){const l=document.c
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 "Chakra Petch",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
 canvas{display:block}
+body.nocursor,body.nocursor *{cursor:none!important}
 button,select,input{font:inherit;color:inherit}
 .hidden{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

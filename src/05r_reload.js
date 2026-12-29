@@ -49,9 +49,9 @@ const RELOADS = {
   },
   // The Ember lets its heat out: the left hand pulls the lever, the flaps swing open and steam pours out. (ventHot: it has locked itself.)
   ventHot: {
-    dur: 2.6, ready: 2.2, chargeKeys: [[0, [0]], [0.62, [0]], [0.76, [0.055]], [1.86, [0.055]], [1.96, [0]]], fins: [[0, [0]], [0.05, [1.2]], [0.13, [0.95]], [0.2, [1.02]], [1.95, [1]], [2.06, [0]]], steam: [0.03, 1.8], shake: 0.5,
+    dur: 2.6, ready: 2.2, home: 2.48, chargeKeys: [[0, [0]], [0.62, [0]], [0.76, [0.055]], [1.86, [0.055]], [1.96, [0]]], fins: [[0, [0]], [0.05, [1.2]], [0.13, [0.95]], [0.2, [1.02]], [1.95, [1]], [2.06, [0]]], steam: [0.03, 1.8], shake: 0.5,
     g: [[0, Z6], [0.08, [0, 0.004, 0.03, 5, -3, 4]], [0.3, [0.012, -0.01, 0.02, 3, -7, -20]], [0.6, [0.012, -0.012, 0.02, 3, -7, -20]], [0.76, [0.014, -0.012, 0.038, 6, -9, -26]], [0.98, [-0.022, -0.004, -0.02, 7, -28, -14]], [1.8, [-0.02, -0.004, -0.016, 8, -24, -13]], [2.05, [0.006, -0.006, 0.01, 0, -3, -8]], [2.6, Z6]],
-    path: g => { const k = pullLever(g, [0.56, 0.76, 0.94, 1.78, 2.1]); k.splice(1, 0, [0.12, [g.rest[0] - 0.045, g.rest[1] - 0.06, g.rest[2] + 0.03, g.rest[3] - 14, g.rest[4], g.rest[5] - 14]]); return k; }, ev: [[0.6, 'bolt'], [2.0, 'magin']],   // the hand jumps off the hot guard first
+    path: g => { const k = pullLever(g, [0.56, 0.76, 0.94, 1.78, 2.3]); k.splice(1, 0, [0.12, [g.rest[0] - 0.045, g.rest[1] - 0.06, g.rest[2] + 0.03, 15, 29, -5]]); return k; }, ev: [[0.6, 'bolt'], [2.0, 'magin']],   // the hand jumps off the hot guard first
   },
   // Two guns at once: both magazines fall, the guns dip to the belt one after the other, come up loaded, and both slides slam shut.
   // pair: right and left, each [x, y, z, pitch, yaw, roll] on top of how it's held; magAt: out, in.
@@ -63,9 +63,10 @@ const RELOADS = {
   },
 };
 // The left hand's way to the lever and back. at: hand on the lever, pulled, well clear of the steam, coming back, on the handguard.
+// The turns in between are fitted to the low arm: the wrist stays under 30 degrees sideways all the way (Eliot, 2026-12-28; it went to 103).
 function pullLever(g, at) {
   const [x, y, z] = g.handle, r = g.handleRot, H = d => [x, y, z + d, ...r];
-  return [[0, g.rest], [at[0] * 0.55, [lerp(g.rest[0], x, 0.45) - 0.035, lerp(g.rest[1], y, 0.4) - 0.02, lerp(g.rest[2], z, 0.45), lerp(g.rest[3], r[0], 0.5), lerp(g.rest[4], r[1], 0.5), lerp(g.rest[5], r[2], 0.5)]], [at[0], H(0)], [at[1], H(0.055)], [at[2], [x - 0.07, y - 0.44, z + 0.1, lerp(g.rest[3], r[0], 0.4) - 12, lerp(g.rest[4], r[1], 0.4), g.rest[5] - 24]], [at[3], [x - 0.07, y - 0.42, z + 0.08, g.rest[3] - 12, g.rest[4], g.rest[5] - 24]], [at[4], g.rest]];
+  return [[0, g.rest], [at[0] * 0.55, [lerp(g.rest[0], x, 0.45) - 0.035, lerp(g.rest[1], y, 0.4) - 0.02, lerp(g.rest[2], z, 0.45), 82, 43, -46]], [at[0], H(0)], [at[1], H(0.055)], [at[2], [x - 0.07, y - 0.44, z + 0.1, 85, 66, -53]], [at[3], [x - 0.07, y - 0.42, z + 0.08, 41, 58, -39]], [at[4], g.rest]];
 }
 // The hand's keyframes for a gun: starts and ends on its handguard, everything else shifted to its magazine (or handle).
 const racks0 = R => !!R.chargeKeys;   // an empty reload
@@ -87,7 +88,7 @@ function handShapes(kind, g) {
   const { l: L, m: M, h: H } = g.hold, O = HAND_OPEN;
   if (g.front && kind === 'rifleTac') { const half = M.map((v, i) => lerp(v, O[i], 0.45)); return [[0, L], [0.15, half], [0.3, M], [1.1, M], [1.22, half], [1.5, half], [1.8, L]]; }
   return kind === 'rifleTac' ? [[0, L], [0.1, O], [0.19, O], [0.3, M], [1.1, M], [1.22, O], [1.6, O], [1.8, L]] : kind === 'rifleEmpty' && !canRack(g) ? [[0, L], [0.1, O], [0.34, O], [0.5, M], [1, M], [1.12, O], [1.58, O], [1.82, L]] : kind === 'rifleEmpty' ? [[0, L], [0.1, O], [0.34, O], [0.5, M], [1, M], [1.1, O], [1.25, O], [1.35, H], [1.49, H], [1.58, O], [2.02, O], [2.2, L]]
-    : kind === 'ventHot' ? [[0, L], [0.08, O], [0.44, O], [0.56, H], [0.77, H], [0.9, O], [1.9, O], [2.1, L]] : null;
+    : kind === 'ventHot' ? [[0, L], [0.08, O], [0.44, O], [0.56, H], [0.77, H], [0.9, O], [1.9, O], [2.3, L]] : null;
 }
 // Scatter: start, one insert per shell, end (pump).
 const SC = { start: 0.45, each: 0.42, push: 0.24, end: 0.5, pump: 0.22 };
@@ -311,7 +312,7 @@ function applyReloadPose(p, P, dt) {
   poseForearms([[VM.lh, VM.larm, _le], [VM.rh, VM.rarm, VM.rElbow]]);
 }
 // The elbow comes home together with the gun, not after it: it used to set off only once the reload was over, and the arm settled ~0.25 s late (Eliot, 2026-12-28).
-const elbowStay = (ra, T) => sstep(clamp((ra.dur - 0.06 - (T - ra.t0) * (ra.rate || 1) * (ra.fast ? 1.6 : 1)) / 0.44, 0, 1)) * (ra.cancelT && ra.snap ? 1 - sstep(clamp((T - ra.cancelT) / 0.2, 0, 1)) : 1);
+const elbowStay = (ra, T) => sstep(clamp(((RELOADS[ra.kind]?.home ?? ra.dur - 0.06) - (T - ra.t0) * (ra.rate || 1) * (ra.fast ? 1.6 : 1)) / 0.44, 0, 1)) * (ra.cancelT && ra.snap ? 1 - sstep(clamp((T - ra.cancelT) / 0.2, 0, 1)) : 1);
 const ARM_LOW = V3(-0.25, -0.44, -0.17), _le = V3(), _lw = V3();   // seen from your eyes
 // Forearms: stretch from the wrist back to a fixed elbow point off screen.
 const TWIN_ELBOW = [V3(0.3, -0.4, 0.16), V3(-0.3, -0.4, 0.16)], heatOf = p => Combatant.prototype.heatA.call(p);
