@@ -159,7 +159,7 @@ function touchTick() {
   tcLayer.classList.toggle('busy', input.fire || input.ads);
   for (const b of TOUCH.btns) $('tc-' + b.id).classList.toggle('on', b.id === 'aim' ? input.ads : tcHolding(b.id));
   tcStick.classList.toggle('on', tcHolding('move')); tcStick.classList.toggle('run', TOUCH.sprint);
-  $('tc-streak').classList.toggle('hidden', !tcShown('streak')); $('tc-frag').classList.toggle('none', !player.grenades);
+  $('tc-streak').classList.toggle('hidden', !tcShown('streak')); $('tc-swap').classList.toggle('hidden', !tcShown('swap')); $('tc-frag').classList.toggle('none', !player.grenades);
   if (mode === 'live') {
     const use = !!player.canUse, e = $('tc-reload'); e.style.visibility = player.weapon.heat && !use ? 'hidden' : '';   // the Ember has no reload
     if (TOUCH.use !== use) { TOUCH.use = use; e.classList.toggle('use', use); $('tc-reload-i').innerHTML = TC_ICON[use ? 'use' : 'reload']; }

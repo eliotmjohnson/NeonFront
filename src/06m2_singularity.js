@@ -42,7 +42,7 @@ function spill(e, value, killer) {
   SI.piles.push(P);
 }
 function singDown({ V, valid, killer }) {   // someone died, however it happened
-  const had = V.pw ?? SG.start, fresh = valid ? SG.kill * (SI.late ? SG.twice : 1) : 0; if (game.over) return; setPower(V, had * (1 - SG.share), true); spill(V.ent, fresh + had * SG.share, valid ? killer : null);
+  const had = V.pw ?? SG.start, fresh = valid ? SG.kill * (SI.late ? SG.twice : 1) : 0; if (game.over) return; V.had = had; setPower(V, had * (1 - SG.share), true); spill(V.ent, fresh + (valid ? had * SG.share : had - V.pw), valid ? killer : null);   // by their own hand only what they really lose, or jumping off would make power out of nothing
 }
 const singTotals = () => { const t = [0, 0]; for (const r of game.roster) if (!r.inactive) t[r.team] += r.pw; return t; };
 function singTick(dt) {
@@ -127,7 +127,7 @@ addMode('sing', {
   how: ['Kills spill power. Walk over the shards to take it.', 'Power makes you faster. At 800 you turn Sentient, and everyone sees you.', 'Most power held after 10 minutes wins. The last 2 minutes spill double.'],
   cols: [['Power', r => String(r.pw ?? SG.start)]], target: () => 'most power after 10 minutes',
   reset: resetSing, tick: singTick, visuals: singVisuals, down: singDown, errand: singErrand,
-  kill({ K, V, T }) { if ((V.pw ?? 0) < SG_STEP[SENT].at) return; K.s += 100; if (K.player) game.objKill = { t: T, label: 'SENTIENT DOWN' }; },
+  kill({ K, V, T }) { if ((V.had ?? 0) < SG_STEP[SENT].at) return; K.s += 100; if (K.player) game.objKill = { t: T, label: 'SENTIENT DOWN' }; },
   // Someone with a lot to lose plays more carefully, above all when ahead late. Beginners forget what they carry.
   nerve(bot) { const r = game.roster[bot.rosterIndex], [a, b] = [game.scores[bot.team], game.scores[1 - bot.team]]; return -(r.step || 0) * 0.07 * clamp(bot.ab.sense * 1.4 - 0.25, 0, 1) * (a > b && game.timeLeft() < 150 ? 2 : 1); },
   stripKey: p => { const r = game.roster[p.rosterIndex] || {}; return [r.pw, gameTime - (r.gotT ?? -9) < 1.2 ? r.gotN : 0, SI.late].join(); },

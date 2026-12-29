@@ -74,7 +74,7 @@ const pushing = () => (BR.on[0] && BR.on[1] ? 2 : BR.on[0] ? 0 : BR.on[1] ? 1 : 
 
 function resetBreach() {
   const on = game.mode === 'breach' && !!MAP_DEF.breach; if (on) readyBreach();
-  Object.assign(BR, { u: 0, on: [0, 0], who: -1, far: [0, 0], alone: 0, hack: [{ prog: 0 }, { prog: 0 }], extra: 0, back: false, won: -1, busyT: -100, sayT: {}, plan: [null, null], moved: 0, cutT: -100 }); for (const g of BR.gates) { g.cut = false; g.prog = 0; }
+  Object.assign(BR, { u: 0, on: [0, 0], who: -1, far: [0, 0], alone: 0, hack: [{ prog: 0 }, { prog: 0 }], extra: 0, back: false, won: -1, busyT: -100, sayT: {}, plan: [null, null], moved: 0, cutT: -100 }); for (const g of BR.gates) { g.cut = false; g.prog = 0; } for (const r of game.roster) r.pt = r.cu = 0;
   wakeUp(); if (on) { coresOnMap(); placeDrone(); if (!BR.model) breachLooks(); } BR.root.visible = false;
 }
 // The cores are solid, only in this mode (Demolition's reset takes them off the map again).
@@ -100,12 +100,13 @@ function breachTick(dt) {
     const dir = brDirOf(t), stop = stopOf(t), at = BR.u * dir;
     for (const r of game.roster) if (r.onDrone && r.team === t) { r.pt = (r.pt || 0) + dt; r.s += 12 * dt; }
     if (at < stop - 0.0005) { BR.u = Math.min(stop, at + BR_T.speed[Math.min(3, BR.on[t]) - 1] * dt / BR.L) * dir; brSay('push' + t, 14, 'PUSHING THE DRONE', 'ENEMY IS PUSHING THE DRONE', t); }
+    else if (BR.extra) { game.scores[t]++; return game.finish(false, t); }   // next gate wins: being there is enough
     else {
       const g = nextGate(t), J = jobAt(t); J.prog += dt / (g ? BR_T.cut : BR_T.hack); sustain(BR_HUM, 'cutter', BR.pos, 1, (g ? 0.95 : 1.15) + 0.15 * J.prog);
       if (g) brSay('cut' + t + g.i, 30, `CUTTING GATE ${g.i}`, `ENEMY IS CUTTING GATE ${g.i}`, t); else brSay('hack' + t, 12, 'HACKING THEIR CORE', 'OUR CORE IS UNDER ATTACK', t);
       if (J.prog >= 1) {
         J.prog = 1; for (const r of game.roster) if (r.onDrone && r.team === t) { r.s += BR_PTS; r.cu = (r.cu || 0) + 1; if (r.player) game.setMedal(g ? 'GATE CUT' : 'CORE HACKED'); }
-        if (g) { g.cut = true; BR.cutT = gameTime; boomSound('gatecut', BR.pos.clone()); game.scores[t]++; BR.far[t] = Math.max(BR.far[t], stop + 0.03); if (BR.extra) return game.finish(false, t); game.say(t === viewTeam() ? 'GATE CUT' : 'WE LOST A GATE', t === viewTeam() ? DOM_COL.ours : DOM_COL.foe, t !== viewTeam()); for (const P of BR.plan) if (P) P.lost = 0; }
+        if (g) { g.cut = true; BR.cutT = gameTime; boomSound('gatecut', BR.pos.clone()); game.scores[t]++; BR.far[t] = Math.max(BR.far[t], stop + 0.03); game.say(t === viewTeam() ? 'GATE CUT' : 'WE LOST A GATE', t === viewTeam() ? DOM_COL.ours : DOM_COL.foe, t !== viewTeam()); for (const P of BR.plan) if (P) P.lost = 0; }
         else { game.scores[t]++; BR.won = t; BR.wonT = gameTime; return game.finish(false, t); }
       }
     }

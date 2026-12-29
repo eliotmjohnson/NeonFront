@@ -74,7 +74,7 @@ function demoNext() {
   DEMO.round++; const [a, b] = DEMO.kills, last = DEMO.won[DEMO.won.length - 1];
   DEMO.att = DEMO.round === 2 ? 1 : a === b ? dice(2) : a > b ? 1 : 0;   // the third round: more kills so far defends
   SWAP = DEMO.att === 1; newRound(); game.length = DEMO_T.clock; const v = viewTeam();
-  game.nextRound(`<b>${last === v ? 'Round won' : 'Round lost'}</b><br>${DEMO.round === 3 ? `Deciding round. ${DEMO.att === v ? 'They have more kills: you attack' : 'You have more kills: you defend'}` : DEMO.att === v ? 'Now you attack: destroy A and B' : 'Now you defend A and B'}`);
+  game.nextRound(`<b>${last === v ? 'Round won' : 'Round lost'}</b><br>${DEMO.round === 3 ? `Deciding round. ${a === b ? `Level on kills, a coin decided: you ${DEMO.att === v ? 'attack' : 'defend'}` : DEMO.att === v ? 'They have more kills: you attack' : 'You have more kills: you defend'}` : DEMO.att === v ? 'Now you attack: destroy A and B' : 'Now you defend A and B'}`);
 }
 function demoVisuals(T) { const on = modeOn('demo'); if (on) chargePlace(); else if (CH.shown) chargeOff(); for (const s of DEMO.sites) { s.zone.grp.visible = false; if (!s.model) continue; s.model.grp.visible = on; if (on) { siteLook(s, T); if (s.dead) smoulder(s, T); } } }
 // A wreck smokes: thick at first, a thin wisp to the end of the round.
@@ -190,7 +190,7 @@ addMode('demo', {
   },
   prompt(p) {
     const s = !p.dead && game.live && demoUse(p); if (!s) { const q = !p.dead && game.live && !DEMO.over && DEMO.sites.find(q => !q.dead && q.user && q.user !== p && q.user.team === p.team && edgeTo(p.pos, q.block) < SITE.reach); return q ? { html: `${q.user.name} is ${q.bomb ? 'defusing' : 'planting'}`, frac: q.prog, col: DOM_COL.ours } : null; }
-    return s.user === p ? { html: s.bomb ? 'Defusing' : 'Planting', frac: s.prog, col: DOM_COL.ours } : { html: `Hold ${KEYH('use')} to ${useText(p, s)}`, frac: 0 };
+    return s.user === p ? { html: s.bomb ? 'Defusing' : 'Planting', frac: s.prog, col: DOM_COL.ours } : game.spectate ? null : { html: `Hold ${KEYH('use')} to ${useText(p, s)}`, frac: 0 };
   },
   markers(p) {   // none at the machine you're standing at: it hung over the text
     const v = viewTeam(), att = v === DEMO.att;

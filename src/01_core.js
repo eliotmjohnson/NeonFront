@@ -294,7 +294,7 @@ const MAPS = {
 };
 Object.assign(MAPS, MAP_FILES);
 // The active map can be swapped in place (no page reload), so everything map-dependent is rebuilt by setMapData().
-let MAP_ID = MAPS[settings.map] ? settings.map : 'skydock';
+let MAP_ID = settings.map = MAPS[settings.map] ? settings.map : 'skydock';   // a link or an old setting may name one that doesn't exist
 let MAP_DEF = MAPS[MAP_ID];
 const CELL = 3;
 const HEIGHTS = { '#': 5, W: 5, H: 9, P: 2.5, m: 1.9, c: 1.05, L: 6.5 };

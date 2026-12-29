@@ -48,7 +48,7 @@ const game = {
   },
   // Another round of the same match: back to the pens (rules().tick has set everything else), a short countdown, no intro.
   nextRound(text) {
-    clearExplosives(); clearSpawnHistory(); TEAM_INTEL.forEach(m => m.clear()); this.pings = []; this.intel.forEach(i => (i.t = -100)); rebuildBarriers(); this.lineUp();
+    clearExplosives(); clearSpawnHistory(); TEAM_INTEL.forEach(m => m.clear()); this.pings = []; this.intel.forEach(i => (i.t = -100)); rebuildBarriers(); for (const r of this.roster) r.respawnAt = -1; this.lineUp();   // who died after the round's end is up again already
     this.again = true; this.phase = 'countdown'; this.phaseT = 0; this.lastCount = 0; $('cine').classList.remove('hidden'); $('cine').classList.add('off'); $('countsub').innerHTML = text; player.updateCamera(0);
   },
   get live() { return this.phase === 'live'; },
@@ -211,10 +211,10 @@ const hud = {
       $('hpfill').style.width = `${hp * 100}%`; $('hpfill').style.background = hp > 0.5 ? '#22d3ff' : hp > 0.25 ? '#ffc83d' : '#ff3b4e';
       this.set('boost', p.boostUsed ? 'BOOST SPENT' : 'BOOST READY'); this.set('boost', p.boostUsed ? '#8f9bb3' : '#22d3ff', 'color');
       const w = p.weapon, a = p.mag, low = a.mag <= Math.max(1, w.mag / 4), heat = w.heat ? p.heatA() : -1, hc = heat < 0 ? '' : a.over ? (T * 5 % 1 < 0.5 ? '#ff3b4e' : '#ff9a5a') : heat > 0.75 ? '#ff5a2a' : heat > 0.45 ? '#ff9f3d' : '#ffffff';
-      this.set('wname', w.name); this.set('mag', heat < 0 ? String(a.mag) : `${Math.round(heat * 100)}`); this.set('mag', hc || (low ? '#ffc83d' : '#ffffff'), 'color'); this.set('res', heat >= 0 ? (a.over ? '% LOCKED' : '% HEAT') : settings.infAmmo ? '/ ∞' : `/ ${a.reserve}`);
+      this.set('wname', w.name); this.set('mag', w.fists ? '' : heat < 0 ? String(a.mag) : `${Math.round(heat * 100)}`); this.set('mag', hc || (low ? '#ffc83d' : '#ffffff'), 'color'); this.set('res', w.fists ? '' : heat >= 0 ? (a.over ? '% LOCKED' : '% HEAT') : settings.infAmmo ? '/ ∞' : `/ ${a.reserve}`);
       const big = w.mag > 40 || heat >= 0; if ($('pips').classList.contains('heat') !== heat >= 0) $('pips').classList.toggle('heat', heat >= 0);
-      if (heat >= 0) this.set('pips', `<u style="width:${(heat * 100).toFixed(1)}%"></u>`, 'html'); else if (big) this.set('pips', `<u style="width:${(a.mag / w.mag * 100).toFixed(1)}%"></u>`, 'html'); else this.set('pips', Array.from({ length: w.mag }, (_, i) => `<i class="${i < a.mag ? '' : 'e'}"></i>`).join(''), 'html'); this.set('pips', hc || (low ? '#ffc83d' : '#ffffff'), 'color');
-      this.set('equip', rules().fixed ? '' : `Frag ×${p.grenades}`); if (w.fists) { this.set('mag', ''); this.set('res', ''); this.set('pips', '', 'html'); }
+      if (w.fists) this.set('pips', '', 'html'); else if (heat >= 0) this.set('pips', `<u style="width:${(heat * 100).toFixed(1)}%"></u>`, 'html'); else if (big) this.set('pips', `<u style="width:${(a.mag / w.mag * 100).toFixed(1)}%"></u>`, 'html'); else this.set('pips', Array.from({ length: w.mag }, (_, i) => `<i class="${i < a.mag ? '' : 'e'}"></i>`).join(''), 'html'); this.set('pips', hc || (low ? '#ffc83d' : '#ffffff'), 'color');
+      this.set('equip', rules().fixed ? '' : `Frag ×${p.grenades}`);
       const other = !game.spectate && p.weapons && p.weapons[1 - p.cur]; if ($('pips').classList.contains('bar') !== big) $('pips').classList.toggle('bar', big);
       this.set('slots', other ? `${other.short} · ${other.heat ? `${Math.round((1 - p.ammo[1 - p.cur].mag / other.mag) * 100)}%` : p.ammo[1 - p.cur].mag}` : ''); this.set('wname', '#' + w.trim.getHexString(), 'color');
       const reward = game.rewards[0];
@@ -282,7 +282,7 @@ const hud = {
     // Scoreboard: hold Tab any time in a match (alive, dead, intro, countdown), and always at match end.
     const board = game.state === 'play' && (game.over || input.down.has('Tab'));
     this.show('board', board); this.show('boarddim', board); this.show('endbar', game.state === 'play' && game.over); this.show('score', !game.over);
-    const head = `<tr><th>Callsign</th><th>Rank</th><th>K</th><th>A</th><th>D</th>${rules().cols.map(c => `<th>${c[0]}</th>`).join('')}<th>Score</th></tr>`, line = r => `<tr class="${r.player ? 'me' : ''}"><td>${this.esc(r.name)}</td><td>${r.ent.P ? Math.round(r.ent.P.rank * 100) : '—'}</td><td>${r.k}</td><td>${r.a || 0}</td><td>${r.d}</td>${rules().cols.map(c => `<td>${c[1](r)}</td>`).join('')}<td>${r.s}</td></tr>`;
+    const head = `<tr><th>Callsign</th><th>Rank</th><th>K</th><th>A</th><th>D</th>${rules().cols.map(c => `<th>${c[0]}</th>`).join('')}<th>Score</th></tr>`, line = r => `<tr class="${r.player ? 'me' : ''}"><td>${this.esc(r.name)}</td><td>${r.ent.P ? Math.round(r.ent.P.rank * 100) : '—'}</td><td>${r.k}</td><td>${r.a || 0}</td><td>${r.d}</td>${rules().cols.map(c => `<td>${c[1](r)}</td>`).join('')}<td>${Math.round(r.s)}</td></tr>`;
     if (board && $('board').classList.contains('one') !== SOLO) $('board').classList.toggle('one', SOLO);
     if (board && SOLO) { this.set('bvh', 'Everyone for themselves'); this.set('bvt', head + rules().rank(viewEnt()).map(line).join(''), 'html'); }
     else if (board) for (const team of [0, 1]) {
@@ -592,7 +592,7 @@ function toMenu() {
   game.state = 'menu'; intro.hide(); setMusic(true); hud.show('board', false); hud.show('boarddim', false); hud.show('endbar', false); hud.show('death', false);
   for (const id of ['pause', 'hud', 'result']) $(id).classList.add('hidden'); $('menu').classList.remove('hidden');
   // Back from Spectate: its map and mode were its own. After a match: on to the next one in the rotation.
-  if (game.spectate) { game.spectate = false; if (settings.map !== MAP_ID) switchMap(settings.map); updateMapTexts(); saveLink(); syncMenu(); } else if (game.over && game.vote && !game.vote.left) { game.vote.left = true; setNext(game.vote.opts[0] || nextUp()); } else { ROTA.lobby || rollLobby(); syncMenu(); }
+  if (game.spectate) { game.spectate = false; if (settings.map !== MAP_ID) switchMap(settings.map); updateMapTexts(); saveLink(); ROTA.lobby || rollLobby(); syncMenu(); } else if (game.over && game.vote && !game.vote.left) { game.vote.left = true; setNext(game.vote.opts[0] || nextUp()); } else { ROTA.lobby || rollLobby(); syncMenu(); }
 }
 function calmQuit() { quitT = -1e9; $('quit').classList.remove('warn'); $('quit').textContent = game.state === 'settings' ? 'Back' : game.over ? 'Main menu' : 'End match'; }
 $('quit').addEventListener('click', () => {

@@ -48,7 +48,7 @@ const SPV = { b: null, boostUsed: false, gn: null, dmgInd: [],
   get health() { return this.b.health; }, get maxHealth() { return this.b.maxHealth; }, get weapon() { return this.b.weapon; }, get mag() { return this.b.mag; },
   get grenades() { return this.b.grenades; }, get spin() { return this.b.spin; }, heatA() { return this.b.heatA(); }, charging() { return this.b.charging(); }, chargeA() { return this.b.chargeA(); }, get reloading() { return this.b.reloading; }, reloadProgress() { return this.b.reloadProgress(); },
   get dead() { return this.b.dead; }, get pos() { return this.b.pos; }, get yaw() { return this.b.yaw; }, get ads() { return this.b.adsA || 0; },
-  get sprint() { return SV.sprint; }, get cur() { return this.b.cur; }, spreadDeg() { return this.b.spreadDeg(); }, get hitT() { return this.b.hitT ?? -100; }, get hitKill() { return !!this.b.hitKill; }, get hitHead() { return !!this.b.hitHead; }, get team() { return this.b.team; }, get clan() { return this.b.clan; } };
+  get sprint() { return SV.sprint; }, get cur() { return this.b.cur; }, spreadDeg() { return this.b.spreadDeg(); }, get hitT() { return this.b.hitT ?? -100; }, get hitKill() { return !!this.b.hitKill; }, get hitHead() { return !!this.b.hitHead; }, get team() { return this.b.team; }, get rosterIndex() { return this.b.rosterIndex; }, get clan() { return this.b.clan; } };
 function specView() { const b = specTarget(); if (!b) return null; SPV.b = b; return SPV; }
 
 // The team whose side the screen shows: yours, or the watched bot's in Spectate. Objective text, colours, scores,
