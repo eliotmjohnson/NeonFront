@@ -27,6 +27,8 @@ body.nocursor,body.nocursor *{cursor:none!important}
 button,select,input{font:inherit;color:inherit}
 .hidden{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* the outline belongs to controller and keyboard: with the mouse in use it stayed on a tile you weren't on */
+body:not(.keys) .padfocus,body:not(.keys) .scr :focus-visible{outline-color:transparent!important;box-shadow:none!important}body:not(.keys) #rail .tab.padfocus::before,body:not(.keys) #rail .tab:focus-visible::before{content:none!important}body:not(.keys) .pset label.padfocus{background:none}
 </style>
 <style>
 /* The loading screen. Everything that moves here uses transform or opacity only: the browser keeps those going even while the game is busy building the map. */

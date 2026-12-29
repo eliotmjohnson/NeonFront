@@ -63,8 +63,7 @@ function domVisuals(T) {
   const on = modeOn('dom'), v = viewTeam();
   for (const f of DOM.flags) {
     f.grp.visible = on; if (!on) continue;
-    let col = flagLook(f, v); if (BRIGHTMAP.on && col === DOM_COL.none) col = '#3b3f63';
-    f.floorMat.color.set(col); f.edgeMat.color.set(col); f.edgeMat.opacity = 0.85; f.floorMat.opacity = BRIGHTMAP.on ? 0.3 : 0.1; f.pole.mat.color.set(col);
+    const col = flagLook(f, v); zonePaint(f, col === DOM_COL.none ? null : col); f.pole.mat.color.copy(f.edgeMat.color);
     f.pole.geos.forEach((q, k) => { const a = q.attributes.position, b = f.pole.base[k]; for (let i = 0; i < a.count; i++) { const x = b[i * 3]; a.array[i * 3 + 2] = b[i * 3 + 2] + Math.sin(T * 3.2 - x * 7 + f.i) * 0.06 * x; } a.needsUpdate = true; });
   }
 }

@@ -61,8 +61,9 @@ function singTick(dt) {
 }
 
 // ---------------------------------------------------------------- looks: one crystal a hand's breadth over the floor, knee high at most. Violet, pink, orange, gold: the more it holds
-const SHARD_COL = [[100, [0.42, 0.24, 1.7]], [250, [1.35, 0.17, 1.3]], [500, [1.8, 0.42, 0.08]], [1000, [2.1, 1.15, 0.12]]].map(([v, c]) => [v, new THREE.Color(...c)]), SHARD_DARK = ['#4a2fd0', '#c0209a', '#d9480a', '#c98a00'].map(c => new THREE.Color(c)), _shC = new THREE.Color();
-function shardCol(v, out = _shC, dark = BRIGHTMAP.on) { let i = 0; while (i < 2 && v > SHARD_COL[i + 1][0]) i++; const a = SHARD_COL[i], b = SHARD_COL[i + 1], k = clamp((v - a[0]) / (b[0] - a[0]), 0, 1); return out.copy(dark ? SHARD_DARK[i] : a[1]).lerp(dark ? SHARD_DARK[i + 1] : b[1], k); }
+// The same strong colours on every map (Eliot, 2026-12-29: on the dark ones they burnt out to white, on Foundry they didn't): kept below what the final picture washes out.
+const SHARD_COL = [[100, [0.1, 0.04, 0.8]], [250, [0.6, 0.02, 0.46]], [500, [0.8, 0.09, 0.008]], [1000, [0.8, 0.36, 0.008]]].map(([v, c]) => [v, new THREE.Color(...c)]), _shC = new THREE.Color();
+function shardCol(v, out = _shC) { let i = 0; while (i < 2 && v > SHARD_COL[i + 1][0]) i++; const a = SHARD_COL[i], b = SHARD_COL[i + 1]; return out.copy(a[1]).lerp(b[1], clamp((v - a[0]) / (b[0] - a[0]), 0, 1)); }
 const shardSize = v => lerp(1, 2.3, Math.sqrt(clamp((v - 100) / 900, 0, 1)));
 function shardShape() {   // six long sides, a tall tip and a short one, each face in its own brightness
   const P = [], C = [], R = [0.085, 0.06, 0.09, 0.07, 0.082, 0.064], ring = (i, y, k) => { const a = i / 6 * 6.2832; return [Math.cos(a) * R[i % 6] * k, y, Math.sin(a) * R[i % 6] * k]; }, tri = (a, b, c, k) => { P.push(...a, ...b, ...c); for (let i = 0; i < 9; i++) C.push(k); };
@@ -87,7 +88,7 @@ function singVisuals(T) {
   body.count = spot.count = SI.S.length;
   SI.S.forEach((s, i) => {
     const age = T - s.t, k = clamp(age / 0.45, 0, 1), e = 1 - (1 - k) ** 2, left = SG.fade - age, big = (0.35 + 0.65 * e) * clamp(left / 0.6, 0, 1) * (left < 4 ? 0.75 + 0.25 * Math.sin(T * 9 + s.a) : 1) * shardSize(s.v);
-    o.position.set(lerp(s.from.x, s.p.x, e), lerp(s.from.y, s.p.y + 0.06 + 0.19 * shardSize(s.v) + Math.sin(T * 1.9 + s.a) * 0.03, e) + Math.sin(k * Math.PI) * 0.35, lerp(s.from.z, s.p.z, e)); o.rotation.set(0.25, T * 1.3 + s.a, 0.18); o.scale.setScalar(Math.max(0.001, big)); o.updateMatrix(); body.setMatrixAt(i, o.matrix); body.setColorAt(i, shardCol(s.v)); spot.setColorAt(i, _shC.multiplyScalar(0.6));
+    o.position.set(lerp(s.from.x, s.p.x, e), lerp(s.from.y, s.p.y + 0.06 + 0.19 * shardSize(s.v) + Math.sin(T * 1.9 + s.a) * 0.03, e) + Math.sin(k * Math.PI) * 0.35, lerp(s.from.z, s.p.z, e)); o.rotation.set(0.25, T * 1.3 + s.a, 0.18); o.scale.setScalar(Math.max(0.001, big)); o.updateMatrix(); body.setMatrixAt(i, o.matrix); body.setColorAt(i, shardCol(s.v)); spot.setColorAt(i, _shC.multiplyScalar(1.3));
     o.position.set(s.p.x, s.p.y + 0.03, s.p.z); o.rotation.set(0, 0, 0); o.scale.setScalar(Math.max(0.001, big * e)); o.updateMatrix(); spot.setMatrixAt(i, o.matrix);
   });
   body.instanceMatrix.needsUpdate = spot.instanceMatrix.needsUpdate = body.instanceColor.needsUpdate = spot.instanceColor.needsUpdate = true;
@@ -151,5 +152,5 @@ addMode('sing', {
     const out = [], T = gameTime, v = viewTeam(); for (const r of game.roster) { const e = r.ent; if (r.inactive || e.dead || e === p || r.step !== SENT) continue; if (r.team === v) out.push({ at: e.pos, h: e.pos.y - MAP.floorAt(e.pos.x, e.pos.z) + 2.7, shape: 'circle', text: '', col: DOM_COL.ours, fill: 0, word: 'COVER' }); else { const k = SI.seen.get(e); if (k && T - k.t < 2) out.push({ at: k.p, h: k.p.y - MAP.floorAt(k.p.x, k.p.z) + 2.5, shape: 'triangle', text: '', col: DOM_COL.foe, fill: 0, word: 'SENTIENT' }); } }
     return out;
   },
-  minimap(g) { for (const P of SI.piles) { g.fillStyle = '#' + shardCol(P.v, new THREE.Color(), false).multiplyScalar(0.6).getHexString(); g.beginPath(); g.arc(P.at.x, P.at.z, 0.55 * shardSize(P.v), 0, 7); g.fill(); } },
+  minimap(g) { for (const P of SI.piles) { g.fillStyle = '#' + shardCol(P.v, new THREE.Color()).multiplyScalar(1.25).getHexString(); g.beginPath(); g.arc(P.at.x, P.at.z, 0.55 * shardSize(P.v), 0, 7); g.fill(); } },
 });

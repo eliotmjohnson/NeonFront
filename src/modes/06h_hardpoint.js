@@ -59,14 +59,8 @@ function hpVisuals(T) {
   const h = on ? activeHill() : null, nx = on ? (nextHill() || (HP.idx < 0 && game.live ? HP.hills[0] : null)) : null;
   for (const hill of HP.hills) {
     const vis = hill === h || hill === nx; hill.grp.visible = vis; if (!vis) continue;
-    let col, line, floor;
-    if (hill === h) {
-      col = HP.contested ? '#ff8a2a' : HP.owner === viewTeam() ? '#22d3ff' : HP.owner >= 0 ? '#ff3b4e' : '#f4f6ff';   // nobody on it: white (contested is orange)
-      line = 0.85; floor = 0.1;
-    } else { col = '#8a96bd'; line = 0.6 + 0.25 * Math.sin(T * 2); floor = 0.03; }   // next / locked hill: dim, pulsing slate
-    if (BRIGHTMAP.on) { floor *= 3; if (hill === h && HP.owner < 0 && !HP.contested) col = '#3b3f63'; else if (hill !== h) col = '#6d76a0'; }   // white on white can't be seen: dark slate there
-    hill.floorMat.color.set(col); hill.edgeMat.color.set(col);
-    hill.edgeMat.opacity = line; hill.floorMat.opacity = floor;
+    if (hill === h) zonePaint(hill, HP.contested ? '#ff8a2a' : HP.owner === viewTeam() ? '#22d3ff' : HP.owner >= 0 ? '#ff3b4e' : null);   // nobody on it: pale (contested is orange)
+    else zonePaint(hill, BRIGHTMAP.on ? '#6d76a0' : '#8a96bd', 0.6 + 0.25 * Math.sin(T * 2), 0.3);   // next / locked hill: dim, pulsing slate
   }
 }
 

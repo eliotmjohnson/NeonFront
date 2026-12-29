@@ -60,6 +60,13 @@ function hillShape([x1, y1, x2, y2], grp, floorMat, edgeMat) {
   }
   for (const [A, m, o] of [[F, floorMat, 2], [L, edgeMat, 2]]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A, 3)); m.side = THREE.DoubleSide; const q = new THREE.Mesh(g, m); q.renderOrder = o; grp.add(q); }
 }
+// The floor and line of a zone, the same on every map (Eliot, 2026-12-29: white shone far brighter than cyan and red, and differently on each map). The floor is tinted, not lit: added light washed out where the floor
+// was bright already. `none` is nobody's: a pale blue-grey as bright as the team colours; on Foundry's white floor its line is darker, or it couldn't be seen.
+const ZONE_NONE = '#b4bedc', ZONE_NONE_LINE = '#d5dcf0', ZONE_NONE_WHITE = '#5d678f';
+function zonePaint(z, col, line = 0.85, k = 1) {
+  const none = !col, on = BRIGHTMAP.on; z.floorMat.color.set(none ? (on ? ZONE_NONE_WHITE : ZONE_NONE) : col).multiplyScalar(on ? 1 : 0.55); z.floorMat.opacity = (on ? 0.3 : 0.2) * k;
+  z.edgeMat.color.set(none ? (on ? ZONE_NONE_WHITE : ZONE_NONE_LINE) : col); z.edgeMat.opacity = line;
+}
 // def: { name, r: [x1, y1, x2, y2] } in grid cells, both ends included.
 function makeZone(h, i, root) {
   const [x1, y1, x2, y2] = h.r, a = MAP.toWorld(x1, y1), b = MAP.toWorld(x2, y2);
@@ -69,7 +76,7 @@ function makeZone(h, i, root) {
   const center = min.clone().add(max).multiplyScalar(0.5); center.y = cells.length ? cells.reduce((q, c) => Math.min(q, c.y), 1e9) : 0; const w = max.x - min.x, d = max.z - min.z;
   // Visual: faint floor and a glowing line round it, in one colour that the state sets. Nothing stands up: the light walls it had hid enemies (Eliot, 2026-12-26).
   const grp = new THREE.Group(); grp.visible = false;
-  const floorMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.1, blending: lookNow().solid ? THREE.NormalBlending : THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const floorMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.2, depthWrite: false, fog: false });
   const edgeMat = new THREE.MeshBasicMaterial({ fog: false, transparent: true, opacity: 0.85 });
   // Drawn 0.25 m inside the hill's edge: hill edges sit on cell boundaries, exactly where wall and cover faces
   // are, and coplanar surfaces z-fight (that was the flicker). Polygon offset keeps the floor off the deck too.
