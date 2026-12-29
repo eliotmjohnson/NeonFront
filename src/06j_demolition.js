@@ -17,14 +17,14 @@ function sitesOnMap(on) {
   MAP.rows = MAP_DEF.rows; NEAR_BLOCKS.clear(); if (!on) return;
   MAP.rows = MAP_DEF.rows.slice();
   for (const s of DEMO.sites) { const w = s.turn % 2 ? SITE.d : SITE.w, d = s.turn % 2 ? SITE.w : SITE.d; MAP.rows[s.y] = MAP.rows[s.y].slice(0, s.x) + 'c' + MAP.rows[s.y].slice(s.x + 1);
-    BLOCKS.push(s.block = { minx: s.at.x - w / 2, maxx: s.at.x + w / 2, minz: s.at.z - d / 2, maxz: s.at.z + d / 2, miny: s.at.y, maxy: s.at.y + SITE.h, kind: 'c', cx: s.x, cy: s.y, site: s }); }
+    BLOCKS.push(s.block = { minx: s.at.x - w / 2, maxx: s.at.x + w / 2, minz: s.at.z - d / 2, maxz: s.at.z + d / 2, miny: s.at.y, maxy: s.at.y + SITE.h, kind: 'c', cx: s.x, cy: s.y, site: s, parts: solidOf(MAP_ID, s.at, s.turn) }); }
 }
 function resetDemo() {
   const on = game.mode === 'demo'; if (SWAP) { SWAP = false; rebuildBarriers(); }
   Object.assign(DEMO, { round: 1, att: 0, kills: [0, 0], over: 0, won: [] }); sitesOnMap(on); if (on && DEMO.sites.some(s => !s.model)) { for (const s of DEMO.sites) s.model ||= buildSite(s.i, s.at, s.turn); warmSites(DEMO.sites); }
   newRound(); for (const s of DEMO.sites) { s.zone.grp.visible = false; if (s.model) s.model.grp.visible = false; }
 }
-function newRound() { DEMO.over = 0; DEMO.def = null; DEMO.plan = null; for (const s of DEMO.sites) { Object.assign(s, { smokeAt: 0, dead: false, bomb: null, user: null, prog: 0, blown: -100 }); if (s.block) s.block.maxy = s.block.miny + SITE.h; siteState(s); } }
+function newRound() { DEMO.over = 0; DEMO.def = null; DEMO.plan = null; for (const s of DEMO.sites) { Object.assign(s, { smokeAt: 0, dead: false, bomb: null, user: null, prog: 0, blown: -100 }); if (s.block) { s.block.maxy = s.block.miny + SITE.h; s.block.parts = solidOf(MAP_ID, s.at, s.turn); } siteState(s); } }
 const demoEnd = t => startSlot(endOf(t), 0).pos;   // where a team comes from this round
 
 const edgeTo = (p, b) => Math.hypot(Math.max(b.minx - p.x, 0, p.x - b.maxx), Math.max(b.minz - p.z, 0, p.z - b.maxz));
@@ -60,7 +60,7 @@ function demoTick(dt) {
   if (!DEMO.sites.some(demoSite)) endRound(DEMO.att);
 }
 function blowSite(s) {
-  const by = s.bomb.by; s.dead = true; s.bomb = null; s.user = null; s.blown = gameTime; if (s.block) s.block.maxy = s.block.miny + SITE.wreck; siteState(s);
+  const by = s.bomb.by; s.dead = true; s.bomb = null; s.user = null; s.blown = gameTime; if (s.block) { s.block.maxy = s.block.miny + SITE.wreck; s.block.parts = solidOf(MAP_ID, s.at, s.turn, true); } siteState(s);
   const p = V3(s.at.x, s.at.y + 0.9, s.at.z); explosionFx(p, new THREE.Color(1, 0.5, 0.18), 2.4); boomSound('lance', p, 1, 0.8); radialDamage(p, 7.5, 260, by, by.team, 'CHARGE', false);
   { const cd = camera.position.distanceTo(p); if (cd < 40) addTrauma(viewEnt() === player ? player : (viewEnt().specRig || player), 0.9 * (1 - cd / 40)); }
   if (DEMO.sites.some(demoSite)) { game.length += DEMO_T.more; if (game.timeLeft() < DEMO_T.more) game.length += DEMO_T.more - game.timeLeft(); }

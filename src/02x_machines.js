@@ -205,3 +205,41 @@ SITE_BUILD.foundry = (b, M, C) => {
     const turn = new THREE.Group(); turn.add(head, ghost); for (const q of [head, ghost]) { q.scale.set(1.4, 1.22, 1.4); q.position.y = -0.125; } g.add(turn, ring); return T => { const y = 0.76 + 0.17 * Math.sin(T * 0.35); CUT.value = (y + 0.125) / 1.22; ring.position.y = y; turn.rotation.y = 0.5 * Math.sin(T * 0.21) + (T * 0.1); };
   } };
 };
+
+// ---------------------------------------------------------------- what stops a shot or a look: the machine as you see it, not its whole box (see `b.parts` in 01_core.js)
+// In cm: B = box [right, right, forward, forward, up, up], U / R / F = round pieces upright, along the machine, front to back [radius, centre, centre, from, to], O = ball, E = both ends from a side view.
+const SITE_SOLID = (() => {
+  const box = (r0, r1, f0, f1, u0, u1) => [[1, 0, 0, r1], [-1, 0, 0, -r0], [0, 0, -1, f1], [0, 0, 1, -f0], [0, 1, 0, u1], [0, -1, 0, -u0]], both = fn => [-1, 1].map(fn), side = (r0, r1, f0, f1, u0, u1) => both(s => s > 0 ? box(r0, r1, f0, f1, u0, u1) : box(-r1, -r0, f0, f1, u0, u1));
+  const ring = fn => Array.from({ length: 12 }, (_, i) => fn(Math.cos((i + 0.5) / 12 * 6.2832), Math.sin((i + 0.5) / 12 * 6.2832))), U = (q, r, f, a, b) => [...ring((c, s) => [c, 0, s, q + c * r - s * f]), [0, 1, 0, b], [0, -1, 0, -a]], R = (q, f, u, a, b) => [...ring((c, s) => [0, c, s, q + c * u - s * f]), [1, 0, 0, b], [-1, 0, 0, -a]], F = (q, r, u, a, b) => [...ring((c, s) => [c, s, 0, q + c * r + s * u]), [0, 0, -1, b], [0, 0, 1, -a]];
+  const O = (q, u) => { const L = []; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) { const l = Math.hypot(x, y, z); L.push([x / l, y / l, z / l, q + y / l * u]); } return L; };
+  // ends: half depth, height of the shoulder, half depth and height of the top
+  const E = (r0, r1, w, s, t, h) => { const l = Math.hypot(h - s, w - t), n = [(w - t) / l, (h - s) / l]; return side(r0, r1, -w, w, 31, h).map(P => [...P, [0, n[0], -n[1], n[0] * s + n[1] * w], [0, n[0], n[1], n[0] * s + n[1] * w]]); }, skid = box(-103, 103, -60, 60, 0, 31.5);
+  return {
+    skydock: [skid, ...E(60, 103, 57, 78, 36, 109), R(40, 0, 68, -62, 62), box(-62, 62, -11, 11, 104, 113), ...both(s => R(3, s * 45, 95, -64, 64)), ...both(s => R(3, s * 49, 42, -64, 64)), ...side(68, 92, -10, 10, 108, 115)],
+    spire: [skid, ...E(60, 103, 55, 104, 46, 114), box(-61, 61, -52, 52, 31, 114)],
+    zenith: [skid, ...E(60, 103, 52, 70, 43, 81), ...both(s => F(17.5, s * 83, 95, -45, 45)), U(52, 0, 0, 31, 96), U(38, 0, 0, 96, 100), ...both(s => R(4.5, s * 15, 90, -70, 70))],
+    asteroid: [skid, ...E(65, 103, 53, 64, 38, 78), ...both(s => s > 0 ? R(28.5, 0, 72, 65, 96) : R(28.5, 0, 72, -96, -65)), ...both(s => s > 0 ? R(13, 0, 72, 56, 66) : R(13, 0, 72, -66, -56)), R(15, 0, 72, -48, 48), ...both(s => side(58.4, 65.6, s * 50 - 3.6, s * 50 + 3.6, 31, 113)).flat(), ...both(s => box(-62, 62, s * 50 - 3.6, s * 50 + 3.6, 105.4, 112.6)), ...side(58.5, 65.5, -50, 50, 105.4, 112.6), ...side(34, 58, -5, 5, 95, 104)],
+    dreadnought: [skid, ...E(61, 103, 57, 75, 43, 105), ...side(66, 100, -39, 39, 103, 112.5), ...side(36, 62, -13, 13, 40, 90), O(31, 76), U(52, 0, 0, 31, 40)],
+    tether: [skid, ...E(60, 103, 57, 91, 41, 112), box(-64, 64, -34, 34, 46, 59), box(-64, 64, -34, 34, 87, 100), U(14, 0, 0, 31, 101), U(26, 0, 0, 101, 114), U(33, 0, 0, 31, 38), ...both(s => side(27, 64, s * 44 - 7, s * 44 + 7, 46, 59)).flat()],
+    undercity: [skid, ...E(61, 103, 55, 87, 48, 94), box(-62, 62, -53, 53, 33, 59), box(-61, 61, -38, 38, 31, 63), ...[-36, 0, 36].map(r => U(16.5, r, 0, 62, 102)), box(-64, 64, -6, 6, 102, 109), ...both(s => [-28, 0, 28].map(f => U(7.5, s * 83, f, 94, 112))).flat()],
+    foundry: [skid, ...E(61, 103, 56, 81, 31, 110), U(46, 0, 0, 31, 40), U(16, 0, 0, 40, 101), U(40, 0, 0, 101, 114), ...side(39, 45, -3, 3, 31, 101), ...both(s => side(45, 63, -9, 9, 41 + (s > 0 ? 51 : 0), 49 + (s > 0 ? 51 : 0))).flat()],
+  };
+})();
+// The same pieces as planes in the world, for a machine standing at `at`, turned by quarter turns.
+function solidOf(id, at, turn, wreck = false) {
+  const c = Math.cos(turn * Math.PI / 2), s = Math.sin(turn * Math.PI / 2), put = P => { const Q = P.map(([x, y, z, d]) => { const X = c * x + s * z, Z = -s * x + c * z; return [X, y, Z, d / 100 + X * at.x + y * at.y + Z * at.z]; }); if (P.in) Q.in = P.in.map(put); return Q; };
+  return (wreck ? wreckSolid(id) : SITE_SOLID[id] || SITE_SOLID.skydock).map(put);
+}
+// A wreck is measured: cubes of about 7.5 cm wherever there is torn metal, each shrunk to the metal in it, so there is air under and beside a piece that sticks out.
+const WRECK_SOLID = {};
+function wreckSolid(id) {
+  if (WRECK_SOLID[id]) return WRECK_SOLID[id]; const nx = 28, nz = 16, ny = 16, k = 5, C = new Map(), p = siteParts(id).wreck.attributes.position, a = V3(), b = V3(), c = V3(), out = [];
+  for (let i = 0; i < p.count; i += 3) { a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2); const n = 1 + Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.02);
+    for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) { const w = n - u - v, x = ((a.x * u + b.x * v + c.x * w) / n + 1.05) / 2.1 * nx, z = ((a.z * u + b.z * v + c.z * w) / n + 0.625) / 1.25 * nz, y = (a.y * u + b.y * v + c.y * w) / n / 1.2 * ny; if (x < 0 || z < 0 || y < 0 || x >= nx || z >= nz || y >= ny) continue;
+      const j = (Math.floor(y) * nz + Math.floor(z)) * nx + Math.floor(x); let e = C.get(j); if (!e) C.set(j, e = { s: new Set(), b: [9e9, -9e9, 9e9, -9e9, 9e9, -9e9] }); e.s.add((Math.floor(y % 1 * k) * k + Math.floor(z % 1 * k)) * k + Math.floor(x % 1 * k)); const B = e.b; B[0] = Math.min(B[0], x); B[1] = Math.max(B[1], x); B[2] = Math.min(B[2], y); B[3] = Math.max(B[3], y); B[4] = Math.min(B[4], z); B[5] = Math.max(B[5], z); } }
+  // The base is one box; the pieces above it are sorted into groups of 4 x 4 x 4 cubes, so a shot that misses a group skips all of it.
+  const f = 125 / nz, g = 210 / nx, h = 120 / ny, box = B => [[1, 0, 0, B[1]], [-1, 0, 0, -B[0]], [0, 1, 0, B[3]], [0, -1, 0, -B[2]], [0, 0, 1, B[5]], [0, 0, -1, -B[4]]], base = 24, G = new Map(); out.push(box([-103, 103, 0, base, -60, 60]));
+  for (const [j, { s, b }] of C) { if (s.size < 13 || b[3] * h <= base) continue; const B = [b[0] * g - 105, b[1] * g - 105, b[2] * h, b[3] * h, b[4] * f - 62.5, b[5] * f - 62.5], x = j % nx, z = Math.floor(j / nx) % nz, y = Math.floor(j / nx / nz), q = [x >> 2, y >> 2, z >> 2].join(); let e = G.get(q); if (!e) G.set(q, e = { b: B.slice(), in: [] }); e.in.push(box(B)); for (let i = 0; i < 6; i++) e.b[i] = i & 1 ? Math.max(e.b[i], B[i]) : Math.min(e.b[i], B[i]); }
+  for (const e of G.values()) { const P = box(e.b); P.in = e.in; out.push(P); }
+  return (WRECK_SOLID[id] = out);
+}

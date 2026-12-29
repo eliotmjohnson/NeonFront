@@ -1,5 +1,5 @@
 """Invisible walls round cover: shots that stop at a piece of cover where nothing is drawn (the crystals on Asteroid, Eliot, 2026-12-26). Shoots at every piece from all round, standing and crouched,
-and looks along the same line for anything visible in the block. Usage: tests/phantom.py [maps] [--all: list every kind]"""
+and looks along the same line for anything visible in the block. Usage: tests/phantom.py [maps] [--all: list every kind] [--demo: the machines of Demolition instead, whole and as wrecks; also shots that go through something you can see]"""
 import asyncio, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clips import page_html, ROOT
@@ -22,7 +22,29 @@ window.__phantom = () => { const R = seeded(5), M = [], rc = new THREE.Raycaster
       e.n++; ray.set(o, d); let seen = false; for (const T of b._t) if (ray.intersectTriangle(T[0], T[1], T[2], false, hit)) { const u = hit.distanceTo(o); if (u > t - 0.12 && u < t1 + 0.12) { seen = true; break; } } if (!seen) { e.bad++; worst++; e.deep = Math.max(e.deep, t1 - t); if (worst === 1 && !e.at) e.at = [MAP.gx(cx).toFixed(1), MAP.gy(cz).toFixed(1)].join(','); } } b._t = null; }
   return Object.entries(kinds).map(([k, e]) => [k, e.blocks, e.n, +(e.bad / Math.max(1, e.n) * 100).toFixed(1), +e.deep.toFixed(2), e.at]); };
 """
+SITES = r"""
+window.__sites = () => { game.setup(); game.state = 'play'; game.phase = 'live'; game.start = gameTime; const R = seeded(5), A = V3(), B = V3(), C = V3(), hit = V3(), out = [];
+  for (const dead of [false, true]) { const s = DEMO.sites[0], b = s.block; s.dead = dead; if (dead) { b.maxy = b.miny + SITE.wreck; b.parts = solidOf(MAP_ID, s.at, s.turn, true); } siteState(s); demoVisuals(gameTime); s.model.grp.updateMatrixWorld(true); const T = [];
+    s.model.grp.traverseVisible(o => { if (!o.isMesh || o.geometry.type === 'PlaneGeometry' && !(o.material === SITE_M.glass)) return; const p = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : p.count; for (let i = 0; i < n; i += 3) T.push([0, 1, 2].map(k => V3().fromBufferAttribute(p, ix ? ix.getX(i + k) : i + k).applyMatrix4(o.matrixWorld))); });
+    let n = 0, air = 0, ghost = 0, seenN = 0, far = 0; const ray = new THREE.Ray(), keep = BLOCKS.splice(0, BLOCKS.length, b);
+    for (let i = 0; i < 900; i++) { const a = R() * 6.283, o = V3(s.at.x + Math.cos(a) * 6, b.miny + [1.65, 1.1, 1.65][i % 3], s.at.z + Math.sin(a) * 6), d = V3(lerp(b.minx, b.maxx, R()), lerp(b.miny + 0.1, b.maxy, R()), lerp(b.minz, b.maxz, R())).sub(o).normalize(), t = rayWorld(o, d, 9), end = Math.min(9, d.y < 0 ? (o.y - s.at.y - 0.02) / -d.y : 9), stop = t < end; ray.set(o, d); let near = 99; for (const q of T) if (ray.intersectTriangle(q[0], q[1], q[2], false, hit)) near = Math.min(near, hit.distanceTo(o));
+      if (stop) { n++; if (near > 90) air++; else if (Math.abs(near - t) > 0.25) far++; } if (near < 90) { seenN++; if (!stop) ghost++; } }
+    let cost = performance.now(); { const o = V3(s.at.x + 6, s.at.y + 1.65, s.at.z), d = V3(-6, -1.2, 0.1).normalize(); for (let i = 0; i < 2000; i++) rayWorld(o, d, 9); } cost = (performance.now() - cost) / 2; BLOCKS.splice(0, 1, ...keep); out.push([dead ? 'wreck' : 'whole', +(air / n * 100).toFixed(1), +(ghost / seenN * 100).toFixed(1), +(far / n * 100).toFixed(1), b.parts.reduce((a, P) => a + (P.in?.length || 1), 0), +cost.toFixed(1)]); }
+  return out; };
+"""
+async def sites(maps):
+    open(f'{ROOT}/tests/{PAGE}', 'w').write(page_html(SITES)); srv = serve(); bad = []
+    async with async_playwright() as p:
+        b = await p.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS)
+        async def one(m):
+            pg = await b.new_page(); pg.on('pageerror', lambda e: bad.append(f'{m}: {e}')); await pg.goto(f'http://localhost:{PORT}/{PAGE}#map={m}&mode=demo'); await ready(pg)
+            # wrecks 8%: their bent bars are thinner than the 7.5 cm cubes that stand for them
+            for state, air, ghost, off, parts, us in await pg.evaluate('__sites()'): no = air > (8 if state == 'wreck' else LIMIT) or ghost > 8; no and bad.append(m); print('FAIL' if no else 'PASS', m, state, f'{air}% of shots stopped by nothing, {ghost}% go through something you can see, {off}% stop more than 25 cm off ({parts} pieces, {us} us a shot)')
+            await pg.close()
+        await few([one(m) for m in maps], 3); await b.close()
+    srv.terminate(); print('PHANTOM: ' + ('ALL PASS' if not bad else 'FAILED'), *bad); sys.exit(bool(bad))
 async def main():
+    if '--demo' in sys.argv: return await sites([x for x in sys.argv[1:] if x[0] != '-'] or MAPS)
     maps = [x for x in sys.argv[1:] if x[0] != '-'] or MAPS; open(f'{ROOT}/tests/{PAGE}', 'w').write(page_html(HOOK)); srv = serve(); bad = []
     async with async_playwright() as p:
         b = await p.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS)

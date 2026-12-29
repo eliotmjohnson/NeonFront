@@ -65,7 +65,7 @@ const SITE_BUILD = {
     // Tie rods and the spine keep the housings apart
     for (const [f, u] of [[45, 95], [-45, 95], [49, 42], [-49, 42]]) { paintOn(b, C.steel).tube(S, [f, -64, u], [[0, 3], [128, 3]], 'r', 18); for (const r of [-61, -22, 22, 61]) paintOn(b, C.dark).tube(S, [f, r - 2.5, u], [[0, 3.9], [0.6, 4.4], [4.4, 4.4], [5, 3.9]], 'r', 18); }
     for (const s of [-1, 1]) for (const r of [-22, 22]) paintOn(b, C.dark).box(S, [s * 47, r, 68], [3, 4.4, 50], { bevel: 0.8 });
-    paintOn(b, C.armor).slab(P, [[-9, 104.5], [9, 104.5], [12, 108], [9, 112], [-9, 112], [-12, 108]], 0, 124, { bevel: 0.8, round: 1 }); for (let i = -4; i <= 4; i++) paintOn(b, C.dark).box(S, [0, i * 12, 112.4], [13, 5, 1.2], { bevel: 0.3 });
+    paintOn(b, C.armor).slab(P, [[-9, 104.5], [9, 104.5], [12, 108], [9, 112], [-9, 112], [-12, 108]], 0, 127, { bevel: 0.8, round: 1 }); for (let i = -4; i <= 4; i++) paintOn(b, C.dark).box(S, [0, i * 12, 112.4], [13, 5, 1.2], { bevel: 0.3 });
     // Control desk at the front, sloping, with a real little display
     paintOn(b, C.armor).box(P, [55, 0, 41], [9, 46, 13], { bevel: 1.2, pitch: -14 }); paintOn(b, C.dark).box(S, [59.6, -6, 42.2], [1.2, 28, 8.6], { bevel: 0.4, pitch: -14 }); paintOn(b, C.steel).box(S, [59.6, 16, 42.2], [1.6, 10, 8.6], { bevel: 0.4, pitch: -14 });
     for (let i = 0; i < 9; i++) paintOn(b, glow.map(v => v * 0.6), true).box(S, [60.3, -17.5 + i * 2.7, 39.6 + [0, 1, 2.2, 1.4, 2.8, 2, 1, 1.8, 0.8][i] / 2], [0.4, 1.5, 0.8 + [0, 1, 2.2, 1.4, 2.8, 2, 1, 1.8, 0.8][i]], { bevel: 0.05, pitch: -14 });
@@ -91,6 +91,7 @@ function wreckOf(parts) {
     const up = Math.max(0, y - 0.2), k = up / 0.95, side = x > seam(y, z) ? 1 : -1; let X = x, Y = y, Z = z;
     const crush = 0.5 + 0.16 * n1(x * 0.5, 0.3, z * 0.6) - (side > 0 ? 0.16 : 0); Y = 0.2 * Math.min(1, y / 0.2) + up * crush; X += side * k * 0.1 * (1 - Math.abs(x) / 1.05); Z += k * 0.1 * n1(x * 0.7, y, z * 0.5) + (side > 0 ? k * 0.09 : 0); Y += k * 0.09 * n1(x * 1.3, y * 1.2, z * 1.1);
     if (y < 0.2) { const near = Math.exp(-((x - 0.1) ** 2) / 0.05); Y -= near * 0.06 * Math.min(1, y / 0.1); }
+    if (Y > 0.56) Y = 0.56 + 0.14 * (1 - Math.exp((0.56 - Y) / 0.14));   // squeezed, not cut off: tops at one height would flicker
     return [clamp(X, -1.05, 1.05), clamp(Y, 0.004, 0.7), clamp(Z, -0.625, 0.625)];
   };
   const put = (p, u, c) => {
