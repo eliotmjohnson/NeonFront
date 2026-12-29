@@ -7,6 +7,7 @@ import argparse, asyncio, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clips import page_html, ROOT
 from _harness import PAGE, PORT, OUT, serve, ready, CHROME_ARGS
+from _maps import MAPS
 from playwright.async_api import async_playwright
 SEED = "{ let s = 12345; Math.random = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; window.__seed = v => { s = v; }; }"
 HOOK = r'''
@@ -25,24 +26,26 @@ def SEEDED(h):
 VIEWS = {'skydock': [(2.5, 21.5, -25, -4, 1.65), (14, 21, 25, -6, 1.65), (14, 40, 0, -35, 40)], 'spire': [(3, 22, -8, -4, 1.65), (13, 18, 40, -5, 1.65), (2, 14, 90, -2, 1.65)], 'zenith': [(10.5, 34.6, 0, -4, 1.65), (16.5, 21.5, 20, -6, 1.65), (17, 55, 0, -35, 45)]}
 
 async def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--save', action='store_true'); ap.add_argument('--secs', type=int, default=60); a = ap.parse_args(); d = f'{OUT}/same'; os.makedirs(d, exist_ok=True); bad = []
+    ap = argparse.ArgumentParser(); ap.add_argument('--save', action='store_true'); ap.add_argument('--secs', type=int, default=170); a = ap.parse_args(); d = f'{OUT}/same'; os.makedirs(d, exist_ok=True); bad = []
     open(f'{ROOT}/tests/{PAGE}', 'w').write(SEEDED(page_html(HOOK))); srv = serve()
     async with async_playwright() as p:
         b = await p.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS)
+        gate = asyncio.Semaphore(4)   # a page takes about 1 GB
         async def one(m, mode):
-            pg = await b.new_page(viewport={'width': 960, 'height': 600}); pg.on('pageerror', lambda e: bad.append(f'{m}: {e}')); await pg.add_init_script(SEED); await pg.goto(f'http://localhost:{PORT}/{PAGE}#map={m}&mode={mode}'); await ready(pg); f = f'{d}/{m}_{mode}'
-            if mode == 'tdm':
-                for i, v in enumerate(VIEWS[m]):
-                    await pg.evaluate(f"window.__view({','.join(map(str, v))})"); await pg.locator('#stage canvas').screenshot(path=f'{f}_{i}{"" if a.save else "_now"}.png')
-                    if not a.save:
-                        from PIL import Image, ImageChops
-                        A, B = (Image.open(q).convert('RGB') for q in (f'{f}_{i}.png', f'{f}_{i}_now.png')); D = ImageChops.difference(A, B).convert('L'); h = D.histogram(); n = sum(h[13:]) / (D.size[0] * D.size[1])
-                        print('PASS' if n < 0.002 else 'FAIL', m, 'view', i, f'{n * 100:.3f}% of pixels differ'); n < 0.002 or bad.append(f'{m} view {i}')
-            log = await pg.evaluate(f'window.__match({a.secs})')
-            if a.save: json.dump(log, open(f + '.json', 'w'))
-            else:
-                old = json.load(open(f + '.json')); k = next((i for i, (x, y) in enumerate(zip(old, log)) if x != y), None); print('PASS' if k is None else 'FAIL', m, mode, 'match is the same' if k is None else f'differs from second {k}'); k is None or bad.append(f'{m} {mode}')
-            await pg.close()
-        await asyncio.gather(*(one(m, q) for m in VIEWS for q in ('tdm', 'hp'))); await b.close()
+          async with gate:
+              pg = await b.new_page(viewport={'width': 960, 'height': 600}); pg.on('pageerror', lambda e: bad.append(f'{m}: {e}')); await pg.add_init_script(SEED); await pg.goto(f'http://localhost:{PORT}/{PAGE}#map={m}&mode={mode}'); await ready(pg); f = f'{d}/{m}_{mode}'
+              if mode == 'tdm':
+                  for i, v in enumerate(VIEWS.get(m, [])):
+                      await pg.evaluate(f"window.__view({','.join(map(str, v))})"); await pg.locator('#stage canvas').screenshot(path=f'{f}_{i}{"" if a.save else "_now"}.png')
+                      if not a.save:
+                          from PIL import Image, ImageChops
+                          A, B = (Image.open(q).convert('RGB') for q in (f'{f}_{i}.png', f'{f}_{i}_now.png')); D = ImageChops.difference(A, B).convert('L'); h = D.histogram(); n = sum(h[13:]) / (D.size[0] * D.size[1])
+                          print('PASS' if n < 0.002 else 'FAIL', m, 'view', i, f'{n * 100:.3f}% of pixels differ'); n < 0.002 or bad.append(f'{m} view {i}')
+              log = await pg.evaluate(f'window.__match({a.secs})')
+              if a.save: json.dump(log, open(f + '.json', 'w'))
+              else:
+                  old = json.load(open(f + '.json')); k = next((i for i, (x, y) in enumerate(zip(old, log)) if x != y), None); print('PASS' if k is None else 'FAIL', m, mode, 'match is the same' if k is None else f'differs from second {k}'); k is None or bad.append(f'{m} {mode}')
+              await pg.close()
+        await asyncio.gather(*(one(m, q) for m in MAPS for q in ('tdm', 'hp'))); await b.close()
     srv.terminate(); print('saved' if a.save else 'SAME TEST: ' + ('ALL PASS' if not bad else 'FAILED'), *bad); sys.exit(bool(bad))
 asyncio.run(main())

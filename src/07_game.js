@@ -20,7 +20,7 @@ const game = {
   },
   reset() {
     hushBattle(); clearExplosives(); clearDebris(); clearSpawnHistory(); TEAM_INTEL.forEach(m => m.clear());
-    this.mode = modeId(); this.limit = MODES[this.mode].limit; this.length = MODES[this.mode].length; resetHP(); updateMapTexts();
+    this.mode = modeId(); this.limit = rules().limit; this.length = rules().length; for (const id in MODES) MODES[id].reset(); updateMapTexts();
     this.scores = [0, 0]; this.feed = []; this.rewards = []; this.recon = [-1, -1]; this.pings = []; this.intel.forEach(i => (i.t = -100));
     this.over = false; this.draw = false; this.start = gameTime; this.streak = 0; this.multi = 0; this.lastKill = -100; this.medalT = -100; this.announceT = -100;
     // You are drawn into one of the teams, and into one of its six starting places (Eliot, 2026-12-26). The bot whose place that is sits out (his idea). Spectate: always Vanguard's first, ACE's. Tests fix the draw (`window.__teamDraw`).
@@ -94,7 +94,7 @@ const game = {
   notifyKilled(killer, victim, head, weaponName) {
     const T = gameTime, valid = killer && killer !== victim && killer.team !== victim.team;
     const V = this.roster[victim.rosterIndex];
-    V.d++; V.respawnAt = this.over ? -1 : T + 3; recordDeath(victim, killer); V.streak = 0;
+    V.d++; V.respawnAt = this.over ? -1 : T + rules().respawn(V); recordDeath(victim, killer); V.streak = 0;
     if (V.player) { this.streak = 0; this.killerName = valid ? killer.name : killer === victim ? 'YOUR OWN FRAG' : 'THE VOID'; }
     if (valid) {
       const K = this.roster[killer.rosterIndex];
@@ -107,12 +107,7 @@ const game = {
         if (A.player) { this.assistT = T; this.assistPts = pts; this.assistVictim = victim.name; }
       } K.streak = (K.streak || 0) + 1;
       if (!K.player && K.streak === 5) killer.pendingOrbital = true;   // bots earn the orbital strike too
-      if (!this.over && !isHP()) this.scores[killer.team]++;
-      // Hardpoint: kills on or at the hill are worth more (defending it, or clearing it).
-      if (isHP() && activeHill() && (inHill(victim, activeHill()) || inHill(killer, activeHill()))) {
-        const defend = inHill(killer, activeHill()) && !inHill(victim, activeHill());
-        K.s += 50; if (K.player) this.objKill = { t: T, label: defend ? 'HARDPOINT DEFEND' : 'HARDPOINT ASSAULT' };
-      }
+      rules().kill({ K, V, killer, victim, T, head, weapon: weaponName });
       if (K.player) {
         this.multi = T - this.lastKill < 3.5 ? this.multi + 1 : 1;
         this.lastKill = T; this.lastVictim = victim.name; this.lastHead = head; this.streak++;
@@ -130,7 +125,7 @@ const game = {
     }
     this.feed.push({ killer: valid ? killer.name : '', kt: valid ? killer.team : 0, victim: victim.name, vt: victim.team, weapon: valid ? weaponName : killer === victim ? 'SUICIDE' : 'FELL', head, t: T });
     if (this.feed.length > 6) this.feed.shift();
-    if (!this.over && valid && this.scores[killer.team] >= this.limit) this.finish(false, killer.team);
+    if (!this.over && valid && this.limit && this.scores[killer.team] >= this.limit) this.finish(false, killer.team);
   },
   setMedal(m) { this.medal = m; this.medalT = gameTime; },
   say(text, col) { this.announce = text; this.announceCol = col; this.announceT = gameTime; play2D('streak'); },
@@ -155,7 +150,7 @@ const game = {
   },
   update(dt) {
     const T = gameTime;
-    if (!this.over && this.live && this.timeLeft() <= 0) { const [a, b] = this.scores; this.finish(a === b, a > b ? 0 : 1); }
+    if (!this.over && this.live && this.timeLeft() <= 0 && !rules().timeUp()) { const [a, b] = this.scores; this.finish(a === b, a > b ? 0 : 1); }
     if (this.over) {
       if (this.moving) return;   // on its way to the next map
       this.next ||= pickNextMap(); const left = Math.ceil(Math.max(0, 12 - (T - this.end)));
@@ -169,12 +164,13 @@ const game = {
     if (!this.live) return;
     for (const r of this.roster) if (r.respawnAt >= 0 && T >= r.respawnAt) { r.respawnAt = -1; this.spawn(r); }
     teamPings();
-    if (isHP()) hpTick(dt);
+    rules().tick(dt);
     this.feed = this.feed.filter(f => T - f.t < 7);
   },
 };
 
 // =====================================================================  HUD
+const SIGN_SIDES = { hex: 6, triangle: 3, square: 4 };   // circle: none
 const _mmV = V3(), _tagV = V3(), _tagW = V3();
 const hud = {
   cv: $('overlay'), g: $('overlay').getContext('2d'), cache: {}, w: 1, h: 1, dpr: 1,
@@ -192,8 +188,9 @@ const hud = {
     const my = viewTeam(), th = 1 - my;
     this.set('sv', String(game.scores[my])); this.set('ss', String(game.scores[th]));
     this.set('timer', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
-    $('bv').firstChild.style.width = `${(game.scores[my] / game.limit) * 100}%`; $('bs').firstChild.style.width = `${(game.scores[th] / game.limit) * 100}%`;
-    { const vt = my; this.show('recon', game.reconActive(vt)); if (game.reconActive(vt)) this.set('recon', TOUCH.on ? `calc(max(6px, env(safe-area-inset-top)) + ${isHP() ? 112 : 46}px)` : isHP() ? '180px' : '96px', 'top'), this.set('recon', `RECON DRONE ACTIVE · ${Math.ceil(game.recon[vt] - T)}`); }
+    const full = game.limit || Math.max(1, game.scores[0], game.scores[1]), barA = game.scores[my] / full, barB = game.scores[th] / full;   // no limit: against whoever has more
+    $('bv').firstChild.style.width = `${barA * 100}%`; $('bs').firstChild.style.width = `${barB * 100}%`;
+    { const vt = my; this.show('recon', game.reconActive(vt)); if (game.reconActive(vt)) this.set('recon', TOUCH.on ? `calc(max(6px, env(safe-area-inset-top)) + ${rules().hasBox ? 112 : 46}px)` : rules().hasBox ? '180px' : '96px', 'top'), this.set('recon', `RECON DRONE ACTIVE · ${Math.ceil(game.recon[vt] - T)}`); }
     this.set('feed', game.feed.slice().reverse().map(f => `<div>${f.killer ? `<span style="color:${TEAM_CSS[f.kt === my ? 0 : 1]}">${this.esc(f.killer)}</span> <span class="w">[${this.esc(f.weapon)}${f.head ? ' · HS' : ''}]</span> ` : `<span class="w">[${this.esc(f.weapon)}]</span> `}<span style="color:${TEAM_CSS[f.vt === my ? 0 : 1]}">${this.esc(f.victim)}</span></div>`).join(''), 'html');
 
     this.show('vitals', alive); this.show('ammo', alive);
@@ -258,24 +255,12 @@ const hud = {
 
     this.show('death', game.state === 'play' && p.dead && !game.over);
     if (p.dead && !game.over) { this.set('dby', `Taken out by ${game.killerName}`); const r = game.roster[0].respawnAt; this.set('dtime', `Redeploying in ${Math.max(0, r - T).toFixed(1)}`); this.set('dload', `${KEYH('loadout')} change loadout`, 'html'); }
-    // Hardpoint status: what the hill is doing, from your team's side, and how long it has left.
-    const hpOn = isHP() && game.state === 'play' && game.phase !== 'intro' && !game.over;
-    this.show('hpbox', hpOn && !(clear && (TOUCH.on || this.h < 600))); if (clear) this.show('recon', false);
-    if (hpOn) {
-      const h = activeHill(), mine = h && inHill(p, h) && !p.dead;
-      let stat, col, label = h ? `HARDPOINT ${h.num} · ${h.name.toUpperCase()}` : 'HARDPOINT';
-      if (!game.live) { stat = 'STANDBY'; col = '#c9d2e6'; }
-      else if (!h) { stat = 'ACTIVATING'; col = '#c9d2e6'; label = `HARDPOINT 1 · ${HP.hills[0].name.toUpperCase()}`; }
-      else if (HP.contested) { stat = 'CONTESTED'; col = '#ff9a3d'; }
-      else if (HP.owner === viewTeam()) { stat = mine ? 'SECURING' : 'DEFEND'; col = '#22d3ff'; }
-      else if (HP.owner === 1 - viewTeam()) { stat = 'ATTACK'; col = '#ff3b4e'; }
-      else { stat = mine ? 'CAPTURING' : 'CAPTURE'; col = '#f4f6ff'; }
-      const left = game.live ? HP.left : HP_FIRST, nx = nextHill();
-      this.set('hplabel', nx && h ? `NEXT: ${nx.name.toUpperCase()}` : label);
-      this.set('hpstat', stat); this.set('hpbox', col, 'color');
-      this.set('hptime', `0:${String(Math.ceil(left)).padStart(2, '0')}`);
-      $('hpleft').style.width = `${clamp(left / (h ? HP_LIFE : HP_FIRST), 0, 1) * 100}%`;
-      $('hpbox').classList.toggle('locked', !h);
+    // The mode's own status box.
+    const B = rules().hasBox && game.state === 'play' && game.phase !== 'intro' && !game.over ? rules().box(p) : null;
+    this.show('hpbox', !!B && !(clear && (TOUCH.on || this.h < 600))); if (clear) this.show('recon', false);
+    if (B) {
+      this.set('hplabel', B.label); this.set('hpstat', B.stat); this.set('hpbox', B.col, 'color'); this.set('hptime', B.time);
+      $('hpleft').style.width = `${clamp(B.frac, 0, 1) * 100}%`; $('hpbox').classList.toggle('locked', !!B.locked);
     }
     // Scoreboard: hold Tab any time in a match (alive, dead, intro, countdown), and always at match end.
     const board = game.state === 'play' && (game.over || input.down.has('Tab'));
@@ -283,7 +268,7 @@ const hud = {
     if (board) for (const team of [0, 1]) {
       this.set(team !== my ? 'bsh' : 'bvh', `${TEAM_NAME[team]} · ${game.scores[team]}`);
       const rows = game.roster.filter(r => r.team === team && !r.inactive).sort((a, b) => b.s - a.s);
-      this.set(team !== my ? 'bst' : 'bvt', `<tr><th>Callsign</th><th>Rank</th><th>K</th><th>A</th><th>D</th>${isHP() ? '<th>Time</th>' : ''}<th>Score</th></tr>` + rows.map(r => `<tr class="${r.player ? 'me' : ''}"><td>${this.esc(r.name)}</td><td>${r.ent.P ? Math.round(r.ent.P.rank * 100) : '—'}</td><td>${r.k}</td><td>${r.a || 0}</td><td>${r.d}</td>${isHP() ? `<td>${Math.floor((r.ht || 0) / 60)}:${String((r.ht || 0) % 60).padStart(2, '0')}</td>` : ''}<td>${r.s}</td></tr>`).join(''), 'html');
+      this.set(team !== my ? 'bst' : 'bvt', `<tr><th>Callsign</th><th>Rank</th><th>K</th><th>A</th><th>D</th>${rules().cols.map(c => `<th>${c[0]}</th>`).join('')}<th>Score</th></tr>` + rows.map(r => `<tr class="${r.player ? 'me' : ''}"><td>${this.esc(r.name)}</td><td>${r.ent.P ? Math.round(r.ent.P.rank * 100) : '—'}</td><td>${r.k}</td><td>${r.a || 0}</td><td>${r.d}</td>${rules().cols.map(c => `<td>${c[1](r)}</td>`).join('')}<td>${r.s}</td></tr>`).join(''), 'html');
     }
     this.draw();
   },
@@ -342,7 +327,7 @@ const hud = {
         g.fillText('!', cx + Math.sin(ang) * 130, cy - Math.cos(ang) * 130 + 8);
       }
     }
-    this.hpMarker(g, T, p);
+    this.markers(g, T, p);
     this.nameTags(g, T, p, cx, cy);
     this.minimap(g, T, p);
   },
@@ -363,39 +348,36 @@ const hud = {
     g.fillStyle = '#ff3b4e'; g.beginPath(); g.arc(cx, cy, 2.2, 0, Math.PI * 2); g.fill();
     if (cp.breath !== undefined && cp.breath < 0.995) { g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(cx - 60, cy + R * 0.66, 120, 3); g.fillStyle = cp.winded ? '#ff7a1a' : '#bfefff'; g.fillRect(cx - 60, cy + R * 0.66, 120 * cp.breath, 3); }
   },
-  // Hardpoint waypoint: a hexagon over the hill (clamped to the screen edge when it's off-screen or behind you),
-  // coloured by who holds it, with what to do and how far. The next hill shows locked with its countdown.
-  hpMarker(g, T, p) {
-    if (!isHP() || game.phase === 'intro' || game.over || game.state !== 'play') return;
-    const h = activeHill(), nx = nextHill() || (!h && game.live ? HP.hills[0] : null);
+  // The mode's signs over things on the map (clamped to the screen edge when off-screen or behind you): a shape in the colour of whoever holds it,
+  // what to do there and how far. shape: hex, circle, triangle or square; fill: 0..1 of the edge drawn thick (progress); locked: small, with a padlock.
+  markers(g, T, p) {
+    if (game.phase === 'intro' || game.over || game.state !== 'play') return;
+    const list = rules().markers(p); if (!list.length) return;
     camera.updateMatrixWorld();
-    for (const [hill, locked] of [[h, false], [nx, true]]) {
-      if (!hill || (!locked && !p.dead && inHill(p, hill))) continue;
-      const v = _tagV.set(hill.center.x, MAP.floorAt(hill.center.x, hill.center.z) + 2.4, hill.center.z).project(camera), behind = v.z > 1;
+    for (const M of list) {
+      const v = _tagV.set(M.at.x, MAP.floorAt(M.at.x, M.at.z) + M.h, M.at.z).project(camera), behind = v.z > 1;
       let x = (v.x * 0.5 + 0.5) * this.w, y = (-v.y * 0.5 + 0.5) * this.h;
       if (behind) { x = this.w - x; y = this.h - y; }
       const m = 54, dx = x - this.w / 2, dy = y - this.h / 2;
       const k = Math.min((this.w / 2 - m) / Math.max(Math.abs(dx), 1e-3), (this.h / 2 - m) / Math.max(Math.abs(dy), 1e-3));
       if (behind || k < 1) { x = this.w / 2 + dx * k; y = this.h / 2 + dy * k; }
-      let col, word;
-      if (locked) { col = '#9aa6cc'; word = `${h ? 'NEXT' : 'ACTIVE IN'} ${Math.ceil(HP.left)}`; }
-      else if (HP.contested) { col = '#ff9a3d'; word = 'CONTESTED'; }
-      else if (HP.owner === viewTeam()) { col = '#22d3ff'; word = 'DEFEND'; }
-      else if (HP.owner === 1 - viewTeam()) { col = '#ff3b4e'; word = 'ATTACK'; }
-      else { col = '#f4f6ff'; word = 'CAPTURE'; }
-      const dist = Math.round(Math.hypot(hill.center.x - p.pos.x, hill.center.z - p.pos.z)), r = locked ? 12 : 15, a = locked ? 0.75 : 1;
-      g.save(); g.globalAlpha = a; g.translate(x, y);
-      g.beginPath(); for (let i = 0; i < 6; i++) { const t = Math.PI / 3 * i - Math.PI / 2; g[i ? 'lineTo' : 'moveTo'](Math.cos(t) * r, Math.sin(t) * r); } g.closePath();
-      g.fillStyle = 'rgba(6,8,20,.55)'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = col; g.stroke();
-      g.fillStyle = col;
-      if (locked) {   // padlock
-        g.fillRect(-5, -2, 10, 8); g.lineWidth = 2; g.beginPath(); g.arc(0, -2, 3.6, Math.PI, 0); g.stroke();
-      } else { g.font = '800 13px "Chakra Petch",sans-serif'; g.textAlign = 'center'; g.fillText(String(hill.num), 0, 5); }
+      const dist = Math.round(Math.hypot(M.at.x - p.pos.x, M.at.z - p.pos.z)), r = M.locked ? 12 : 15;
+      g.save(); g.globalAlpha = M.locked ? 0.75 : 1; g.translate(x, y);
+      this.sign(g, M.shape, r, M.col, M.text, M.locked, M.fill, M.fillCol);
       g.font = '700 12px "Chakra Petch",sans-serif'; g.textAlign = 'center';
       g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 4;
-      g.fillText(word, 0, r + 15); g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText(`${dist}m`, 0, r + 29);
+      g.fillStyle = M.col; g.fillText(M.word, 0, r + 15); g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText(`${dist}m`, 0, r + 29);
       g.restore();
     }
+  },
+  sign(g, shape, r, col, text, locked, fill, fillCol) {
+    const n = SIGN_SIDES[shape], R = shape === 'triangle' ? r * 1.3 : shape === 'square' ? r * 1.25 : r, turn = shape === 'square' ? Math.PI / 4 : 0;
+    g.beginPath(); if (!n) g.arc(0, 0, R, 0, Math.PI * 2); else for (let i = 0; i < n; i++) { const t = Math.PI * 2 / n * i - Math.PI / 2 + turn; g[i ? 'lineTo' : 'moveTo'](Math.cos(t) * R, Math.sin(t) * R); } g.closePath();
+    g.fillStyle = 'rgba(6,8,20,.55)'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = col; g.stroke();
+    if (fill > 0) { const len = n ? n * 2 * R * Math.sin(Math.PI / n) : Math.PI * 2 * R; g.save(); g.setLineDash([len * Math.min(fill, 1), len]); g.lineWidth = 5; g.strokeStyle = fillCol; g.stroke(); g.restore(); }
+    g.fillStyle = col;
+    if (locked) { g.fillRect(-5, -2, 10, 8); g.lineWidth = 2; g.beginPath(); g.arc(0, -2, 3.6, Math.PI, 0); g.stroke(); }   // padlock
+    else { g.font = '800 13px "Chakra Petch",sans-serif'; g.textAlign = 'center'; g.fillText(text, 0, 5); }
   },
   // Name tags. Teammates: always, in team colour, even through walls. Enemies: only while your crosshair is
   // on or near them with a clear line of sight, as a red diamond and name that fades a moment after you look away.
@@ -488,11 +470,7 @@ const hud = {
         g.fillStyle = `rgba(34,211,255,${0.22 * (1 - i / 14)})`; g.fill();
       }
     }
-    if (isHP() && game.phase !== 'intro') {   // the hill (filled, team colour) and the next one (dashed)
-      const h = activeHill(), nx = nextHill() || (!h ? HP.hills[0] : null);
-      if (h) { const col = HP.contested ? '255,154,61' : HP.owner === my ? '34,211,255' : HP.owner === 1 - my ? '255,59,78' : '244,246,255'; g.fillStyle = `rgba(${col},.32)`; g.fillRect(h.min.x, h.min.z, h.w, h.d); g.strokeStyle = `rgb(${col})`; g.lineWidth = 0.8; g.strokeRect(h.min.x, h.min.z, h.w, h.d); }
-      if (nx) { g.setLineDash([1.6, 1.2]); g.strokeStyle = 'rgba(154,166,204,.85)'; g.lineWidth = 0.6; g.strokeRect(nx.min.x, nx.min.z, nx.w, nx.d); g.setLineDash([]); }
-    }
+    if (game.phase !== 'intro') rules().minimap(g, my, p);
     for (const s of STRIKES) { g.strokeStyle = s.team !== my ? '#ff3b4e' : '#ff7a1a'; g.lineWidth = 0.7; g.beginPath(); g.arc(s.target.x, s.target.z, s.radius, 0, 7); g.stroke(); }
     // Enemy pings: solid, then fade.
     const edgeR = range - 1.6, offMap = [];
@@ -606,8 +584,8 @@ addEventListener('keydown', e => { if (e.code === 'KeyM' && game.state === 'play
 // What the pause screen says about the match.
 function syncPause() {
   calmQuit(); if (!game.roster.length) return;
-  const t = Math.ceil(game.timeLeft()), my = viewTeam(), me = game.roster[0], M = MODES[game.mode];
-  $('pstat').innerHTML = `<div class="sc">${game.scores[my]} – ${game.scores[1 - my]}<small>${TEAM_NAME[my]} against ${TEAM_NAME[1 - my]}, first to ${game.limit}</small></div><div>${MAP_DEF.name}<small>${M.name === 'HARDPOINT' ? 'Hardpoint' : 'Team Deathmatch'}, ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} left</small></div>`
+  const t = Math.ceil(game.timeLeft()), my = viewTeam(), me = game.roster[0], M = rules();
+  $('pstat').innerHTML = `<div class="sc">${game.scores[my]} – ${game.scores[1 - my]}<small>${TEAM_NAME[my]} against ${TEAM_NAME[1 - my]}, ${M.target()}</small></div><div>${MAP_DEF.name}<small>${M.title}, ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} left</small></div>`
     + (game.spectate ? '<div>Watching bots<small>You are not in this match</small></div>' : `<div>${me.k} kills, ${me.a || 0} assists, ${me.d} deaths<small>Your match so far</small></div>`);
 }
 $('fs').addEventListener('click', toggleFullscreen);
@@ -837,7 +815,7 @@ syncSettingsUI();
 function updateMapTexts() {
   const M = MODES[modeId()];
   $('ctitle').firstElementChild.textContent = MAP_DEF.title;
-  $('cmode').textContent = M.name; $('climit').textContent = `FIRST TO ${M.limit} · 6 V 6`;
+  $('cmode').textContent = M.name; $('climit').textContent = `${M.target().toUpperCase()} · 6 V 6`;
   for (const b of document.querySelectorAll('.mapbtn')) { b.classList.toggle('on', b.dataset.map === MAP_ID); b.setAttribute('aria-pressed', b.dataset.map === MAP_ID); }
   for (const b of document.querySelectorAll('.modebtn')) { b.classList.toggle('on', b.dataset.mode === modeId()); b.setAttribute('aria-pressed', b.dataset.mode === modeId()); }
   $('mplace').textContent = MAP_DEF.name; $('mblurb').textContent = MAP_DEF.blurb;
@@ -854,7 +832,7 @@ updateMapTexts();
 // so menu music keeps playing.
 function switchMap(id) {
   if (id === MAP_ID || !MAPS[id]) return;
-  setMapData(id); rebuildWorld(); rebuildBotMapData(); rebuildSpawnCandidates(); rebuildBarriers(); setBarriers(0, 0); buildHills(); resetHP();
+  setMapData(id); rebuildWorld(); rebuildBotMapData(); rebuildSpawnCandidates(); rebuildBarriers(); setBarriers(0, 0); for (const id in MODES) { MODES[id].build(); MODES[id].reset(); }
   settings.map = MAP_ID; saveSettings();
   saveLink();
   updateMapTexts();
@@ -987,7 +965,7 @@ function frame(ts) {
   }
   setNear(game.state === 'play' || game.state === 'paused' ? (game.phase === 'intro' ? 0.3 : 0.12) : game.state === 'loadout' && LOAD.from !== 'menu' ? 0.12 : MAP_DEF.tour ? 0.4 : 1);
   menuView();
-  hpVisuals(gameTime);
+  for (const id in MODES) MODES[id].visuals(gameTime);
   const frozen = game.state === 'paused' || (game.state === 'loadout' && LOAD.from !== 'menu');
   updateDebris(frozen ? 0 : dt);
   updateFx(frozen ? 0 : dt);

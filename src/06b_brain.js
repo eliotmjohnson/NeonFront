@@ -122,9 +122,9 @@ Object.assign(Bot.prototype, {
 
   // ---------------------------------------------------------------- planning
   makePlan(why) {
-    const T = gameTime, S = this.style, A = this.ab, hp = isHP() && HP.hills.length > 0;
+    const T = gameTime, S = this.style, A = this.ab, F = rules().focus(this), hp = !!F;
     const opts = [], lean = this.P.planLean, add = (kind, w) => { if (w > 0) opts.push({ kind, w: w * (0.7 + Math.random() * 0.6) * (lean && lean[kind] !== undefined ? lean[kind] : 1) }); };   // planLean, leaveAt: only set by tests/brainduel.py
-    if (hp) { add('hill', (0.45 + S.obj * 1.2) * (this.P.hillPull ?? HILL_PULL)); if (A.sense > 0.25) add('anchor', S.camp * 0.8 + S.hold * 0.2); }
+    if (hp) { add('hill', (0.45 + S.obj * 1.2) * (this.P.hillPull ?? F.pull ?? HILL_PULL)); if (A.sense > 0.25) add('anchor', S.camp * 0.8 + S.hold * 0.2); }
     // The gun shapes the plan: short guns go looking for close fights, long ones for sightlines.
     const G = { smg: { push: 1.2, flank: 1.3, power: 0.3, perch: 0.6 }, shotgun: { push: 1.1, flank: 1.4, power: 0.15, perch: 0.3 }, lmg: { push: 0.6, flank: 0.4, power: 1.5, perch: 0.9 }, sniper: { push: 0.35, flank: 0.5, power: 2.1, perch: 1.5 } }[this.weapons[0].cat] || { push: 1, flank: 1, power: 1, perch: 1 };
     add('push', aggroNow(this) * (hp ? 0.55 : 1) * G.push);
@@ -139,16 +139,16 @@ Object.assign(Bot.prototype, {
     const kind = opts[0].kind, P = { kind, made: T, why, text: '' };
     this.plan = P; this.hpAnchor = false; this.path = []; this.pathIdx = 0; this.search = null; this.respondTo = null;
     const enemySide = this.team === 0 ? -1 : 1, laneX = MAP_DEF.laneX;
-    if (kind === 'hill') P.text = 'play the hill';
-    else if (kind === 'anchor') { this.hpAnchor = true; P.kind = 'hill'; P.text = 'guard the hill approach'; }
+    if (kind === 'hill') P.text = 'play ' + F.name;
+    else if (kind === 'anchor') { this.hpAnchor = true; P.kind = 'hill'; P.text = `guard the way to ${F.name}`; }
     else if (kind === 'push') { P.goal = this.pushGoal(); P.text = 'push up'; }
     else if (kind === 'flank') {
       const side = this.lane() !== 0 ? Math.sign(this.lane()) : chance(0.5) ? 1 : -1, sx = side * laneX * (this.team === 0 ? 1 : -1) * 1.5;
-      P.via = this.snap(V3(sx, 0, rand(-6, 6))); const h = hp ? (activeHill() || nextHill() || HP.hills[0]) : null;
+      P.via = this.snap(V3(sx, 0, rand(-6, 6))); const h = hp ? (F.now || F.next || F.first) : null;
       P.goal = h ? h.center.clone() : [0, 1, 2, 3].map(() => this.snap(V3(sx * rand(0.3, 0.9), 0, enemySide * rand(12, 32)))).sort((a, b) => this.onward(b) - this.onward(a))[0];
       if (why !== 'spawn' && (this.onward(P.via) < 0 || P.via.z * enemySide < this.pos.z * enemySide - 4)) P.viaDone = true;
       if (h && P.via.distanceTo(this.pos) + P.via.distanceTo(h.center) > 1.7 * h.center.distanceTo(this.pos)) P.viaDone = true;   // the side route would mean running past the hill and back   // already past the side route
-      P.toHill = !!h; P.text = `flank ${side * (this.team === 0 ? 1 : -1) > 0 ? 'right' : 'left'}${h ? ' to the hill' : ''}`;
+      P.toHill = !!h; P.text = `flank ${side * (this.team === 0 ? 1 : -1) > 0 ? 'right' : 'left'}${h ? ' to ' + F.name : ''}`;
     } else if (kind === 'power') {
       const spot = this.pickPower(); if (!spot) return this.fallbackPlan(P);
       P.goal = spot.p.clone(); P.look = this.threatLook(spot); P.low = spot.low; P.hold = rand(10, 22) * (0.5 + S.camp); P.text = 'hold a power position';
@@ -193,7 +193,7 @@ Object.assign(Bot.prototype, {
     return best;
   },
   pickPower() {
-    const enemySide = this.team === 0 ? -1 : 1, h = isHP() ? activeHill() || nextHill() : null;
+    const enemySide = this.team === 0 ? -1 : 1, F = rules().focus(this), h = F ? F.now || F.next : null;
     let best = null, bs = -1e9;
     for (const s of POWER) {
       const d = s.p.distanceTo(this.pos); if (d > 60) continue;
@@ -207,7 +207,7 @@ Object.assign(Bot.prototype, {
   // Which way to watch from a held spot: the sightline facing where enemies come from (the hill, recent sightings,
   // the enemy's side of the map), not just the widest view.
   threatLook(spot) {
-    const W = MAP.w, H = MAP.h, enemySide = this.team === 0 ? -1 : 1, h = isHP() ? activeHill() || nextHill() : null;
+    const W = MAP.w, H = MAP.h, enemySide = this.team === 0 ? -1 : 1, F = rules().focus(this), h = F ? F.now || F.next : null;
     const tx = h ? h.center.x - spot.p.x : 0, tz = h ? h.center.z - spot.p.z : enemySide * 30, tl = Math.hypot(tx, tz) || 1;
     const known = this.myKnown(8);
     let sx = 0, sz = 0;
@@ -269,7 +269,7 @@ Object.assign(Bot.prototype, {
       if (d < (target === P.via ? 6 : 2.2) || (this.pathIdx >= this.path.length && this.pathGoal.distanceTo(target) < 1 && d < 6)) {
         if (target === P.via) { P.viaDone = true; if (!P.toHill) this.keepGoing(P); this.path = []; this.pathIdx = 0; return; }
         P.arrived = true; P.holdUntil = T + (P.hold || (P.kind === 'push' || P.kind === 'flank' || P.kind === 'roam' ? rand(1, 2.2) + this.style.hold * 2 : 0));   // got there: stop and watch a moment before deciding what's next
-        if (P.toHill) this.planHill('play the hill');
+        if (P.toHill) this.planHill('play the objective');
         return;
       }
       if (this.pathGoal.distanceTo(target) > 1 || this.pathIdx >= this.path.length || T >= this.nextRepath) { this.pathTo(target); this.nextRepath = T + 4; }
@@ -282,10 +282,10 @@ Object.assign(Bot.prototype, {
     const g = goal.clone(); g.x += -dir.z * lane * off; g.z += dir.x * lane * off;
     return this.snap(g);
   },
-  // Hardpoint: get on (or guard) the hill; reuses the shared hill logic (06h_hardpoint.js).
+  // Get on (or guard) what the mode is about: a hill, a flag ... Where exactly is the mode's own business (`objective` in its rulebook).
   playHill(T) {
-    const obj = hpObjective(this); this.obj = obj;
-    if (!obj) { if (isHP() && !game.live) { this.state = 'plan'; return; } return this.makePlan('done'); }
+    const obj = rules().objective(this); this.obj = obj;
+    if (!obj) { if (rules().focus(this) && !game.live) { this.state = 'plan'; return; } return this.makePlan('done'); }
     this.state = 'obj';
     let threat = T - this.lastKnownT < 3 && Math.hypot(this.lastKnown.x - this.pos.x, this.lastKnown.z - this.pos.z) < 14 ? this.lastKnown : null;
     if (!threat) { let bd = 14; for (const k of this.myKnown(3)) { const d = Math.hypot(k.p.x - this.pos.x, k.p.z - this.pos.z); if (d < bd) { bd = d; threat = k.p; } } }
@@ -319,7 +319,8 @@ Object.assign(Bot.prototype, {
       }
     }
     // Hardpoint: the hill moved or is about to; objective players drop what they're doing.
-    if (isHP() && this.plan && this.plan.kind !== 'hill' && HP.left > 0 && HP.left < 6 && S.obj > 0.6 && !this.plan.rotated) { this.plan.rotated = true; this.planHill('rotate to the next hill'); }
+    const F = rules().focus(this);
+    if (F && this.plan && this.plan.kind !== 'hill' && F.left > 0 && F.left < 6 && S.obj > 0.6 && !this.plan.rotated) { this.plan.rotated = true; this.planHill('rotate to the next hill'); }
   },
   // Hurt with no one in view: get to cover and let health come back. Smart players also back off to reload.
   coverThink(T) {
@@ -353,7 +354,7 @@ Object.assign(Bot.prototype, {
       return;
     }
     if (this.grenades <= 0 || T < this.nextGrenade) return;
-    const S = this.style, A = this.ab;
+    const S = this.style, A = this.ab, F = rules().focus(this);
     for (const [e, k] of TEAM_INTEL[this.team]) {
       if (e.dead || T - k.t > 4) continue;
       const key = e.name + '@' + Math.floor(k.t / 6);   // one decision per enemy per few seconds, not per sighting
@@ -368,12 +369,12 @@ Object.assign(Bot.prototype, {
       if (!why) continue;   // no reason yet: decide when there is one
       this.nadeDone.add(key);
       if (this.mates().some(m => m.pos.distanceTo(k.p) < 5)) continue;
-      if (chance((0.25 + S.nade * 0.75) * lerp(0.35, 0.75, A.sense) * (bunch ? 1.6 : ducked || camper ? 1.5 : 1) * (isHP() ? 0.6 : 1.4)) && this.throwArc(this.eyePos(V3()), k.p)) { this.windup = { p: this.nadeSpot(k.p), why, until: T + 1.2, cd: rand(5, 9) }; return; }
+      if (chance((0.25 + S.nade * 0.75) * lerp(0.35, 0.75, A.sense) * (bunch ? 1.6 : ducked || camper ? 1.5 : 1) * (F ? 0.6 : 1.4)) && this.throwArc(this.eyePos(V3()), k.p)) { this.windup = { p: this.nadeSpot(k.p), why, until: T + 1.2, cd: rand(5, 9) }; return; }
     }
     // Clearing an enemy-held hill before pushing in.
-    const h = isHP() ? activeHill() : null;
-    if (h && this.plan && this.plan.kind === 'hill' && HP.owner === 1 - this.team && !inHill(this, h)) {
-      const dh = Math.hypot(h.center.x - this.pos.x, h.center.z - this.pos.z), key = 'hill' + HP.idx + ':' + Math.floor(T / 15);
+    const h = F && F.now;
+    if (h && this.plan && this.plan.kind === 'hill' && F.foe && !inHill(this, h)) {
+      const dh = Math.hypot(h.center.x - this.pos.x, h.center.z - this.pos.z), key = F.key + ':' + Math.floor(T / 15);
       if (dh > 8 && dh < 26 && !this.nadeDone.has(key)) {
         this.nadeDone.add(key);
         if (chance((0.25 + S.nade * 0.75) * lerp(0.25, 0.7, A.sense))) {
@@ -432,7 +433,7 @@ Object.assign(Bot.prototype, {
     }
     // Hardpoint hill players fight from the hill rather than chasing.
     if (this.plan && this.plan.kind === 'hill' && !this.hpAnchor) {
-      const obj = hpObjective(this); this.obj = obj;
+      const obj = rules().objective(this); this.obj = obj;
       if (obj && Math.hypot(obj.goal.x - this.pos.x, obj.goal.z - this.pos.z) > 3 && (T >= this.nextRepath || this.pathGoal.distanceTo(obj.goal) > 2)) { this.pathTo(obj.goal); this.nextRepath = T + 1.2; }
       return;
     }
@@ -485,7 +486,7 @@ Object.assign(Bot.prototype, {
     const away = L.vel.lengthSq() > 4 && (L.vel.x * (L.p.x - this.pos.x) + L.vel.z * (L.p.z - this.pos.z)) > 0;
     if (away) p -= 0.25;
     if (this.mates().some(m => Math.hypot(m.pos.x - this.pos.x, m.pos.z - this.pos.z) < 12)) p -= 0.15;
-    const h = isHP() ? activeHill() : null;
+    const F = rules().focus(this), h = F && F.now;
     if (h && this.plan && this.plan.kind === 'hill') {
       const pred = this.predictedSpot(T), dH = Math.hypot(pred.x - h.center.x, pred.z - h.center.z);
       if (!this.hpAnchor || dH > Math.max(h.w, h.d) / 2 + 14) p = 1; else p -= 0.2;
@@ -562,7 +563,7 @@ Object.assign(Bot.prototype, {
     if (this.state === 'hunt' && A.tech > 0.5 && aggroNow(this) > 0.5 && this.health > 60 && this.pos.distanceTo(this.lastKnown) > 7) return 'sprint';   // good, aggressive movers go in fast and slide
     if (this.state === 'hunt') return A.sense > 0.3 && this.pos.distanceTo(this.lastKnown) < 25 ? 5.2 : 'sprint';
     if (near && A.sense > 0.2) return 5.2;
-    if (this.angleAhead && A.sense > 0.5 && !(isHP() && this.plan && this.plan.kind === 'hill' && HP.left < 8)) return 5.2;
+    if (this.angleAhead && A.sense > 0.5 && !(this.plan && this.plan.kind === 'hill' && rules().focus(this)?.left < 8)) return 5.2;
     return 'sprint';
   },
   // Strafing in a fight, in this player's own style.
@@ -634,7 +635,7 @@ Object.assign(Bot.prototype, {
     const out = [], A = this.ab;
     for (const k of this.myKnown(lerp(3, 9, A.sense))) out.push({ p: k.p, w: 1.1 - (T - k.t) / 14, why: 'contact' });
     if (this.hitFrom && T - this.hitFrom.t < 8) out.push({ p: this.hitFrom.p, w: 1, why: 'shot-from' });
-    const h = isHP() ? activeHill() : null; if (h && HP.owner === 1 - this.team && !inHill(this, h)) out.push({ p: h.center, w: 0.7, why: 'enemy-hill' });
+    const F = rules().focus(this), h = F && F.now; if (h && F.foe && !inHill(this, h)) out.push({ p: h.center, w: 0.7, why: 'enemy-hill' });
     const side = this.threatSpots().pop().p, sl = Math.hypot(side.x, side.z) || 1;
     for (const c of POWER) {
       const d = Math.hypot(c.p.x - this.pos.x, c.p.z - this.pos.z);
@@ -674,7 +675,7 @@ Object.assign(Bot.prototype, {
     const { s, i, key } = best, out = pts[i], aggro = aggroNow(this);
     this.cornerDone.set(key, T + 8);
     if (this.mates().some(m => m.pos.distanceTo(out) < 5 && m.pos.distanceTo(s.p) < this.pos.distanceTo(s.p))) return false;   // a teammate is already going through first
-    const rush = isHP() && this.plan && this.plan.kind === 'hill' ? (HP.owner === this.team ? 0.7 : 0.15) : 1;   // the clock is running: getting on the hill beats being careful, unless the team already holds it
+    const F = rules().focus(this), rush = F && this.plan && this.plan.kind === 'hill' ? (F.ours ? 0.7 : 0.15) : 1;   // the clock is running: getting on the hill beats being careful, unless the team already holds it
     if (!chance(care * lerp(1.1, 0.45, aggro) * Math.min(1, s.w * 1.4) * rush)) return false;
     const kind = this.style.peek;
     this.corner = { spot: s.p.clone(), why: s.why, key, out, in: pts[Math.max(0, i - 2)], kind, phase: 'walk', t0: T, n: 0, peeks: kind === 'wide' ? 1 : rush === 1 && (kind === 'jiggle' || s.w > 0.85) ? 2 : 1 };
@@ -985,7 +986,7 @@ Object.assign(Bot.prototype, {
   threatSpots() {
     const out = [];
     for (const k of this.myKnown(10)) out.push({ p: k.p, w: 2.2 * (1 - (gameTime - k.t) / 13) });
-    const h = isHP() ? activeHill() || nextHill() || HP.hills[0] : null, nx = isHP() && HP.left < 12 ? nextHill() : null;
+    const F = rules().focus(this), h = F ? F.now || F.next || F.first : null, nx = F && F.left < 12 ? F.next : null;
     if (h && !inHill(this, h)) out.push({ p: h.center, w: 1.3 });
     if (nx && nx !== h) out.push({ p: nx.center, w: 0.9 });
     const c = this.pos.clone(); let n = 1; for (const m of this.mates()) { c.add(m.pos); n++; } c.multiplyScalar(-1 / n).setY(0);

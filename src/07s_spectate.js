@@ -114,14 +114,14 @@ function specHud() {
   const r = game.roster.find(q => q.ent === b), lvl = b.P ? `${b.P.S.label.toUpperCase()} · ${b.weapon.short} · RANK ${Math.round(b.P.rank * 100)}` : '';
   const team = r.team === 0 ? 'VANGUARD' : 'SYNDICATE', col = r.team === 0 ? 'var(--cyan)' : 'var(--red)';
   let doing = b.dead ? 'Eliminated · respawning' : SPEC_STATE[b.state] || b.state;
-  if (!b.dead && b.state === 'obj' && b.obj) doing = b.obj.wait ? 'Waiting for a teammate to push the hill' : b.obj.anchor ? 'Guarding the hill approach' : inHill(b, b.obj.hill) ? 'Holding the hill' : b.obj.hill === activeHill() ? 'Heading to the hill' : 'Rotating to the next hill';
+  if (!b.dead && b.state === 'obj' && b.obj) doing = rules().doing(b, b.obj);
   if (!b.dead && b.state === 'hunt' && b.respondTo) doing = 'Checking a teammate\'s callout';
   if (!b.dead && b.perch && b.state !== 'engage') doing = 'Taking high ground';
   if (!b.dead && b.reloading) doing += ' · reloading';
   if (!b.dead && b.plan && b.plan.text && b.state !== 'engage') doing += ` · plan: ${b.plan.text}`;
   const html = `<span style="color:${col}">${hud.esc(r.name)}</span> <small>${lvl} · ${team} · ${SPEC.idx + 1}/${specBots().length}</small>`;
   if (hud._specName !== html) { $('specname').innerHTML = html; hud._specName = html; }
-  hud.set('specinfo', `K ${r.k}  ·  D ${r.d}${isHP() ? `  ·  hill ${r.ht || 0}s` : ''}  ·  ${doing}`);
+  hud.set('specinfo', `K ${r.k}  ·  D ${r.d}${rules().cols.map(([n, f]) => `  ·  ${n.toLowerCase()} ${f(r)}`).join('')}  ·  ${doing}`);
   const pad = PAD.usingPad && PAD.active, touch = TOUCH.on && !pad;
   const hint = pad ? `${padGlyph(4)} ${padGlyph(5)} switch bot · ${padGlyph(3)} ${SPEC.third ? 'first' : 'third'} person · ${padGlyph(9)} pause`
     : touch ? 'Tap the right or left half to switch bot'

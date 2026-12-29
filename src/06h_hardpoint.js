@@ -1,58 +1,16 @@
-// =====================================================================  game modes: Team Deathmatch and Hardpoint
+// =====================================================================  game mode: Hardpoint
 // Hardpoint follows current Call of Duty rules:
 //  - the first hill activates 20 s into the match, every hill lasts 60 s, then the next one in a fixed rotation
 //  - 10 s before a rotation the next hill is revealed (locked) so both teams can set up on it
 //  - 1 team point per second while only your team is inside; both teams inside = contested, nobody scores
 //  - first to 250, or the higher score when the 10-minute clock runs out
-const MODES = {
-  tdm: { name: 'TEAM DEATHMATCH', limit: 75, length: 600, blurb: 'First to 75 kills' },
-  hp: { name: 'HARDPOINT', limit: 250, length: 600, blurb: 'Hold the rotating hill · first to 250' },
-};
-const modeId = () => (MODES[settings.mode] ? settings.mode : 'tdm');
 const isHP = () => game.mode === 'hp';
 const HP_FIRST = 20, HP_LIFE = 60, HP_REVEAL = 10, HP_PTS = 10;   // HP_PTS: personal score per second on the hill
 
 const HP = { hills: [], idx: -1, nextIdx: -1, left: 0, counts: [0, 0], acc: [0, 0], owner: -1, contested: false, lastSay: -100, root: new THREE.Group() };
 scene.add(HP.root);
 
-// A hill whose floor isn't level: the same look, laid over it cell by cell, with the line following the ground round its edge.
-function hillShape([x1, y1, x2, y2], grp, floorMat, edgeMat) {
-  const F = [], L = [], quad = (A, a, b, c, d) => A.push(...a, ...b, ...c, ...a, ...c, ...d), ins = 0.25;
-  for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) {
-    if (!MAP.hasFloor(x, y)) continue; const i = y * MAP.w + x, X = (x - MAP.w / 2) * CELL, Z = (y - MAP.h / 2) * CELL, at = (a, b, h) => { const px = X + a, pz = Z + b; return [px, planeAt(MAP.T, i, x, y, px, pz) + h, pz]; };
-    const a0 = x === x1 ? ins : 0, a1 = x === x2 ? CELL - ins : CELL, b0 = y === y1 ? ins : 0, b1 = y === y2 ? CELL - ins : CELL; quad(F, at(a0, b0, 0.06), at(a0, b1, 0.06), at(a1, b1, 0.06), at(a1, b0, 0.06));
-    for (const [on, p, q, nx, nz] of [[x === x1, [a0, b0], [a0, b1], 1, 0], [x === x2, [a1, b0], [a1, b1], -1, 0], [y === y1, [a0, b0], [a1, b0], 0, 1], [y === y2, [a0, b1], [a1, b1], 0, -1]]) if (on) {
-      quad(L, at(...p, 0.1), at(...q, 0.1), at(q[0] + nx * 0.2, q[1] + nz * 0.2, 0.1), at(p[0] + nx * 0.2, p[1] + nz * 0.2, 0.1)); }
-  }
-  for (const [A, m, o] of [[F, floorMat, 2], [L, edgeMat, 2]]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A, 3)); m.side = THREE.DoubleSide; const q = new THREE.Mesh(g, m); q.renderOrder = o; grp.add(q); }
-}
-function buildHills() {
-  for (const ch of [...HP.root.children]) { HP.root.remove(ch); ch.traverse(o => { o.geometry?.dispose?.(); }); }
-  HP.hills = (MAP_DEF.hills || []).map((h, i) => {
-    const [x1, y1, x2, y2] = h.r, a = MAP.toWorld(x1, y1), b = MAP.toWorld(x2, y2);
-    const min = V3(a.x - CELL / 2, 0, a.z - CELL / 2), max = V3(b.x + CELL / 2, 0, b.z + CELL / 2);
-    const cells = [];
-    for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) if (MAP.walkable(x, y)) cells.push(MAP.toWorld(x, y));
-    const center = min.clone().add(max).multiplyScalar(0.5); center.y = cells.length ? cells.reduce((q, c) => Math.min(q, c.y), 1e9) : 0; const w = max.x - min.x, d = max.z - min.z;
-    // Visual: faint floor and a glowing line round it, in one colour that the state sets. Nothing stands up: the light walls it had hid enemies (Eliot, 2026-12-26).
-    const grp = new THREE.Group(); grp.visible = false;
-    const floorMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.1, blending: lookNow().solid ? THREE.NormalBlending : THREE.AdditiveBlending, depthWrite: false, fog: false });
-    const edgeMat = new THREE.MeshBasicMaterial({ fog: false, transparent: true, opacity: 0.85 });
-    // Drawn 0.25 m inside the hill's edge: hill edges sit on cell boundaries, exactly where wall and cover faces
-    // are, and coplanar surfaces z-fight (that was the flicker). Polygon offset keeps the floor off the deck too.
-    const terrain = MAP.T && !cells.every(c => c.y === center.y); if (MAP.T) grp.position.y = terrain ? 0 : center.y;
-    const ins = 0.25, iw = w - ins * 2, id = d - ins * 2;
-    for (const m of [floorMat, edgeMat]) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; }
-    if (terrain) hillShape(h.r, grp, floorMat, edgeMat); else {
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(iw, id), floorMat); floor.rotation.x = -Math.PI / 2; floor.position.set(center.x, 0.06, center.z); floor.renderOrder = 2; grp.add(floor);
-    for (const [px, pz, len, rot] of [[center.x, min.z + ins, iw, 0], [center.x, max.z - ins, iw, 0], [min.x + ins, center.z, id, Math.PI / 2], [max.x - ins, center.z, id, Math.PI / 2]]) {
-      const edge = new THREE.Mesh(new THREE.BoxGeometry(len + 0.2, 0.05, 0.2), edgeMat); edge.position.set(px, 0.08, pz); edge.rotation.y = rot; grp.add(edge);
-    } }
-    HP.root.add(grp);
-    return { name: h.name, num: i + 1, min, max, center, cells, w, d, grp, floorMat, edgeMat };
-  });
-}
-buildHills();
+function buildHills() { clearZones(HP.root); HP.hills = (MAP_DEF.hills || []).map((h, i) => makeZone(h, i, HP.root)); }
 
 function inHill(e, h) { return !!h && e.pos.x >= h.min.x && e.pos.x <= h.max.x && e.pos.z >= h.min.z && e.pos.z <= h.max.z && e.pos.y < MAP.floorAt(e.pos.x, e.pos.z) + 6 && e.pos.y > MAP.floorAt(e.pos.x, e.pos.z) - 1; }
 const activeHill = () => (HP.idx >= 0 ? HP.hills[HP.idx] : null);
@@ -97,7 +55,7 @@ function hpTick(dt) {
 
 // Colours and looks of the hills each frame (also while dead or paused).
 function hpVisuals(T) {
-  const on = isHP() && game.state !== 'menu' && game.phase !== 'intro';
+  const on = modeOn('hp');
   const h = on ? activeHill() : null, nx = on ? (nextHill() || (HP.idx < 0 && game.live ? HP.hills[0] : null)) : null;
   for (const hill of HP.hills) {
     const vis = hill === h || hill === nx; hill.grp.visible = vis; if (!vis) continue;
@@ -210,9 +168,50 @@ function hpObjective(bot) {
 }
 // Objective score for a spawn spot: near enough to get back into the fight, never on or right beside the hill.
 function hpSpawnScore(p) {
-  if (!isHP()) return 0;
   const h = activeHill() || nextHill() || HP.hills[0]; if (!h) return 0;
   const d = Math.hypot(p.x - h.center.x, p.z - h.center.z), edge = Math.max(h.w, h.d) / 2;
   if (d < edge + 6) return -60;
   return d < 48 ? 10 - Math.abs(d - (edge + 22)) * 0.35 : -(d - 48) * 0.5;
 }
+
+addMode('hp', {
+  name: 'HARDPOINT', title: 'Hardpoint', limit: 250, hasBox: true, goal: 'Hold the hill, it keeps moving. First to 250.',
+  how: ['Hold the marked zone. It moves to a new place every minute.', 'A point a second while only your team is inside.', 'First to 250, or ahead after 10 minutes.'],
+  cols: [['Time', r => clockText(r.ht || 0)]],
+  build: buildHills, reset: resetHP, tick: hpTick, visuals: hpVisuals, objective: hpObjective, spawnScore: (r, p) => hpSpawnScore(p),
+  // Kills on or at the hill are worth more (defending it, or clearing it).
+  kill({ K, killer, victim, T }) {
+    const h = activeHill(); if (!h || !(inHill(victim, h) || inHill(killer, h))) return;
+    K.s += 50; if (K.player) game.objKill = { t: T, label: inHill(killer, h) && !inHill(victim, h) ? 'HARDPOINT DEFEND' : 'HARDPOINT ASSAULT' };
+  },
+  focus(bot) { return HP.hills.length ? { now: activeHill(), next: nextHill(), first: HP.hills[0], foe: HP.owner === 1 - bot.team, ours: HP.owner === bot.team, left: HP.left, key: 'hill' + HP.idx, name: 'the hill' } : null; },
+  doing: (b, o) => o.wait ? 'Waiting for a teammate to push the hill' : o.anchor ? 'Guarding the hill approach' : inHill(b, o.hill) ? 'Holding the hill' : o.hill === activeHill() ? 'Heading to the hill' : 'Rotating to the next hill',
+  // What the hill is doing, from your team's side, and how long it has left.
+  box(p) {
+    const h = activeHill(), mine = h && inHill(p, h) && !p.dead, nx = nextHill(), left = game.live ? HP.left : HP_FIRST;
+    let stat, col, label = h ? `HARDPOINT ${h.num} · ${h.name.toUpperCase()}` : 'HARDPOINT';
+    if (!game.live) { stat = 'STANDBY'; col = '#c9d2e6'; }
+    else if (!h) { stat = 'ACTIVATING'; col = '#c9d2e6'; label = `HARDPOINT 1 · ${HP.hills[0].name.toUpperCase()}`; }
+    else if (HP.contested) { stat = 'CONTESTED'; col = '#ff9a3d'; }
+    else if (HP.owner === viewTeam()) { stat = mine ? 'SECURING' : 'DEFEND'; col = '#22d3ff'; }
+    else if (HP.owner === 1 - viewTeam()) { stat = 'ATTACK'; col = '#ff3b4e'; }
+    else { stat = mine ? 'CAPTURING' : 'CAPTURE'; col = '#f4f6ff'; }
+    return { label: nx && h ? `NEXT: ${nx.name.toUpperCase()}` : label, stat, col, time: `0:${String(Math.ceil(left)).padStart(2, '0')}`, frac: left / (h ? HP_LIFE : HP_FIRST), locked: !h };
+  },
+  // A hexagon over the hill, coloured by who holds it. The next hill shows locked with its countdown.
+  markers(p) {
+    const h = activeHill(), nx = nextHill() || (!h && game.live ? HP.hills[0] : null), out = [];
+    if (h && (p.dead || !inHill(p, h))) {
+      const [col, word] = HP.contested ? ['#ff9a3d', 'CONTESTED'] : HP.owner === viewTeam() ? ['#22d3ff', 'DEFEND'] : HP.owner === 1 - viewTeam() ? ['#ff3b4e', 'ATTACK'] : ['#f4f6ff', 'CAPTURE'];
+      out.push({ at: h.center, h: 2.4, shape: 'hex', text: String(h.num), col, word });
+    }
+    if (nx) out.push({ at: nx.center, h: 2.4, shape: 'hex', locked: true, col: '#9aa6cc', word: `${h ? 'NEXT' : 'ACTIVE IN'} ${Math.ceil(HP.left)}` });
+    return out;
+  },
+  minimap(g, my) {   // the hill (filled, team colour) and the next one (dashed)
+    const h = activeHill(), nx = nextHill() || (!h ? HP.hills[0] : null);
+    if (h) { const col = HP.contested ? '255,154,61' : HP.owner === my ? '34,211,255' : HP.owner === 1 - my ? '255,59,78' : '244,246,255'; g.fillStyle = `rgba(${col},.32)`; g.fillRect(h.min.x, h.min.z, h.w, h.d); g.strokeStyle = `rgb(${col})`; g.lineWidth = 0.8; g.strokeRect(h.min.x, h.min.z, h.w, h.d); }
+    if (nx) { g.setLineDash([1.6, 1.2]); g.strokeStyle = 'rgba(154,166,204,.85)'; g.lineWidth = 0.6; g.strokeRect(nx.min.x, nx.min.z, nx.w, nx.d); g.setLineDash([]); }
+  },
+});
+for (const id in MODES) MODES[id].build();   // modes in later files build themselves when they load

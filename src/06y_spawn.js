@@ -94,7 +94,7 @@ function chooseRespawn(r) {
     if (myDeath && myDeath.killer && Math.hypot(myDeath.killer.x - p.x, myDeath.killer.z - p.z) < SPAWN.killerAvoid) s -= 60;
     // Don't reuse a point that was just used.
     const used = T - c.lastUsed; if (used < 12) s -= (12 - used) * 4;
-    s += hpSpawnScore(p);   // Hardpoint: spawn a short run from the hill, never on it
+    s += rules().spawnScore(r, p);   // the mode's own wishes, e.g. a short run from the hill, never on it
     // Occupied right now.
     let blocked = false; for (const e of ENTITIES) if (!e.dead && e !== me && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 1.6) blocked = true;
     if (blocked) continue;
