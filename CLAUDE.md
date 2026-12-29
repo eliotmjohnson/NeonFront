@@ -651,6 +651,8 @@ Folders in `src/`: `game` (core, loop, menu, sound), `maps`, `graphics`, `weapon
 - A decision with an end time (`windup`) must be ended where it is used, not only where it was made: cover skipped `nadeCheck`, and bots stared at a grenade spot for up to 4.7 s.
 - A change that wins can still make the bots worse to play against: count each playstyle's plans before and after, not only wins.
 - One wall-hack run failed on hunts onto hidden enemies (Dreadnought HP, 5 hunts); 9 repeats each of the new and old bots gave 0-2. Repeat that match before believing it; the strict counts must be 0 every time.
+- `zfight.py` picks its viewpoints partly by chance: a pair (Asteroid's railing stripes) passed twice before it was seen. After a find, repeat with `--n=700`. A page without the whole game (the sound board) can't run with `draw=False` in `run.py`.
+- Judge full runs by what they're for (Eliot, 2026-12-29): while things still change, only the tests a change touches; the full run once, at the end.
 - A test that crashes prints no FAIL: `holes.py` had an indentation error for several suite runs and only an odd extra line in the output showed it. Look for `Error` and for each test's own ALL PASS line.
 - **Flicker and twinkling** (Eliot, 2026-12-23: ramp sides, "twinkly textures" in the showcase shots). `tests/maps/twinkle.py --overlap` finds surfaces in the same place, `tests/maps/twinkle.py --save` pixels that jump back and forth, `tests/maps/holes.py`
   (in the suite) places you can see through. Causes found: near plane too close (0.05 told depths apart to only 4 mm at 60 m; now `setNear`: 0.12 playing, 0.3 intro, 0.4-1 menu); surfaces exactly level (`layer(material, n)` gives a fixed order:
@@ -767,6 +769,9 @@ Folders in `src/`: `game` (core, loop, menu, sound), `maps`, `graphics`, `weapon
 - A material that looks up its map cell by position gets the neighbour's at the very edge: Undercity's canal rim was painted as water, pixel by pixel. Check the height too.
 
 ## Planned next
+- **Five new modes and the new menu: finished on branch `modes` (2026-12-29), not live.** Six review rounds, the last one clean. Waiting for Eliot to play; all five go live together, at his word. His to judge: Sentient comes ~78 times a match, longest 5 min (800 -> 1,000?);
+  Gun Game lasts ~2.5 min (two kills per gun?); Domination often runs the full 10 min. Phone buttons and the new menu untried on a real phone. Demolition after the bot fixes: 54-50 in 104 matches, attackers win 45% of rounds.
+  Gun Game cost: a frame the same with fists as with a rifle (13 ms on High); bots 15 ms per game second on Skydock (TDM 12-13), 22 on Undercity (TDM 13).
 - Foundry: Eliot plays it live. Balance (2026-12-26, 200 matches each): Vanguard won 41% in TDM (likely 34-48), 53% in Hardpoint; the Cradle kills 9% within 3 s of walking in, Paint Shop 23%, Showroom 21%; frame rate on his Mac and phone, glare in the Showroom.
 - New maps checked 2026-12-23: 40 full matches, no errors. Open: fights on Dreadnought are rather long range; Gemini 0.66-0.86 K/D (weak beyond 22 m on purpose). Judge both by Eliot's playtest.
 - Live since 2026-12-23, at his word: graphics overhaul and reshaped maps, then phone support, the androids and reshaped guns, the loading screen and the loadout changes.
