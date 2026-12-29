@@ -9,7 +9,7 @@ await BOOT.step('Assembling the guns', 0.74);
 // aFx.x = 2 marks a lamp: it glows in its own painted colour, so lights need no material (or draw call) of their own.
 function used(mat, { edge = 1, grime = 1, smudge = 1, bare = [0.42, 0.42, 0.45], bareMetal = 0.9, scan = 1, lamp = 3 } = {}) {
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uScanK: { value: new THREE.Vector2(scan, lamp) }, tScanD: { value: MODEL_MAPS.s_steel_d }, tScanN: { value: MODEL_MAPS.s_steel_n }, uHi: FX_HI, tWear: { value: WEAR }, uUsed: { value: V3(edge, grime, smudge) }, uBare: { value: new THREE.Vector4(...bare, bareMetal) } });
+    Object.assign(sh.uniforms, { uScanK: { value: (mat.userData.scanK ||= new THREE.Vector2(scan, lamp)) }, tScanD: { value: MODEL_MAPS.s_steel_d }, tScanN: { value: MODEL_MAPS.s_steel_n }, uHi: FX_HI, tWear: { value: WEAR }, uUsed: { value: V3(edge, grime, smudge) }, uBare: { value: new THREE.Vector4(...bare, bareMetal) } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aFx; varying vec2 vFx;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFx = aFx;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFx; uniform sampler2D tWear, tScanD, tScanN; uniform vec2 uScanK; uniform float uHi; uniform vec3 uUsed; uniform vec4 uBare;')
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -219,7 +219,7 @@ class GunBuilder {
 
 // =====================================================================  armour, shared by the soldiers and your own arms
 // One material for all of it: paint and lamps are vertex colours. Colours are linear and lie under a grey texture, so they look high.
-const ARMOR_MAT = giLit(used(new THREE.MeshStandardMaterial({ map: GUN_MAT.plate.map, normalMap: GUN_MAT.plate.normalMap, roughnessMap: GUN_MAT.plate.roughnessMap, metalness: 0.55, roughness: 0.9, envMapIntensity: 1, vertexColors: true }), { edge: 0.9 }), { soldier: true, off: 0.1 });
+const LAMP_K = 3, ARMOR_MAT = giLit(used(new THREE.MeshStandardMaterial({ map: GUN_MAT.plate.map, normalMap: GUN_MAT.plate.normalMap, roughnessMap: GUN_MAT.plate.roughnessMap, metalness: 0.55, roughness: 0.9, envMapIntensity: 1, vertexColors: true }), { edge: 0.9 }), { soldier: true, off: 0.1 });
 const ARMOR_FP = giLit(used(ARMOR_MAT.clone(), { edge: 0.9, lamp: 1.6 }), { gun: true, off: 0 });
 const armorTints = team => ({ dark: [0.05, 0.053, 0.066], armor: [0.31, 0.34, 0.45], plate: [0.82, 0.87, 1.05], steel: [0.5, 0.53, 0.6], paint: team ? [0.85, 0.045, 0.075] : [0.03, 0.46, 0.72], lamp: team ? [1, 0.05, 0.09] : [0.05, 0.72, 1] });
 // Forearm plating, elbow at 0, wrist 29 cm down (up/down axis).

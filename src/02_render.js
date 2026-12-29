@@ -175,6 +175,9 @@ const SHINE = { strip: 32, edge: 14, seam: 3, ring: 22, pad: 1.4, banner: 1.4, l
 // Still keep things that share a place 3 steps apart, or better, leave a real gap of 1 cm. tests/zfight.py and tests/coplanar.py check.
 // The order everywhere: floor blocks -4, walls and plates 0, trim 3-5, light strips 7.
 THREE.ShaderChunk.project_vertex += '\n#ifdef LAYER\n  gl_Position.z += projectionMatrix[ 3 ][ 2 ] * LAYER;\n#endif';
+// Values of its own for one mesh although the material is shared: set() puts them into the uniforms just before it is drawn. three.js only sends uniforms when the material or the
+// program changes (`uniformsNeedUpdate` works on shader materials only), so the program is let go first. Every mesh that shares the material needs one, or it gets the last one's values.
+function ownValues(mesh, set) { mesh.onBeforeRender = () => { set(); renderer.state.useProgram(null); }; }
 function layer(mat, n) { mat.polygonOffset = true; mat.polygonOffsetUnits = -n; if (!mat.isShaderMaterial) (mat.defines ||= {}).LAYER = `( ${(n * 2e-5).toFixed(7)} )`; return mat; }
 // Light strips far away are thinner than a pixel and break up into dancing dashes: repeated ones never get thinner than 1.5 pixels, and as much dimmer as they got thicker.
 const PIX = { value: 1 / 900 };   // one over the picture's height in pixels

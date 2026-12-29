@@ -543,10 +543,10 @@ class Bot extends Combatant {
     const sp = Math.hypot(this.vel.x, this.vel.z);
     this.walk += dt * sp * 2.2;
     const dC = this.stance === 'crouch', dP = this.stance === 'prone'; this.pC = approach(this.pC || 0, dC ? 1 : 0, dt * (dC ? 4 : 3.7)); this.pP = approach(this.pP || 0, dP ? 1 : 0, dt * (dP ? 2 : 1.85));   // looks only: crouching 0.25 s, going prone 0.5 s (poseSoldier)
-    const T = gameTime, sl = T < this.slideUntil, a = this.adsA || 0, sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
+    const T = gameTime, sl = T < this.slideUntil, off = sstep(this.offA || 0), a = (this.adsA || 0) * (1 - off), sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
     this.airA = approach(this.airA || 0, this.onGround || sl ? 0 : 1, dt * 8); this.slA = approach(this.slA || 0, sl ? 1 : 0, dt * 9); this.runA = approach(this.runA || 0, this.sprinting && !sl ? 1 : 0, dt * 7);
-    poseSoldier(m, { sp: this.onGround ? sp : 0, vx: this.vel.x * cs - this.vel.z * sn, vz: -this.vel.x * sn - this.vel.z * cs, crouch: this.pC, prone: this.pP, slide: this.slA, air: this.airA, ads: a * a * (3 - 2 * a), run: this.runA,
-      pitch: this.pitch, side: this.side, heat: this.heatA(), rl: this.reloading ? this.reloadProgress() : 0, kick: Math.max(0, 1 - (T - this.flashT) / 0.1), hurt: Math.max(0, 1 - (T - (this.hurtAt ?? -9)) / 0.25) }, dt);
+    poseSoldier(m, { sp: this.onGround ? sp : 0, vx: this.vel.x * cs - this.vel.z * sn, vz: -this.vel.x * sn - this.vel.z * cs, crouch: Math.max(this.pC, off * 0.3), prone: this.pP, slide: this.slA, air: this.airA, ads: a * a * (3 - 2 * a), run: this.runA,
+      pitch: lerp(this.pitch, -0.95, off), side: this.side, heat: this.heatA(), rl: this.reloading ? this.reloadProgress() : 0, kick: Math.max(0, 1 - (T - this.flashT) / 0.1), hurt: Math.max(0, 1 - (T - (this.hurtAt ?? -9)) / 0.25) }, dt);
     const pos = Math.sin(this.walk) >= 0;
     // Footsteps: you hear enemies when they're close (heavier, louder when sprinting), without them taking over;
     // teammates and your own are almost silent.

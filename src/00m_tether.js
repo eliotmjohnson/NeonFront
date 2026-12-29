@@ -24,7 +24,7 @@ MAP_FILES.tether = {
   start: { gx: [8.5, 7.2, 9.7, 10.55], gy: 32.4, back: [[8.1, 33.5], [9.4, 33.5]] }, pen: [[5, 31, 11, 31], [11, 34, 11, 36]],
   banners: { y: 7, w: 10, h: 2.5, xs: [-18, 18] }, orbit: [78, 30],
   crane: [[17, 35.5, 26], [13.5, 26.5, 11]],
-  demo: [[19, 5], [36, 17]], dom: [{ name: 'A', r: [13, 32, 16, 34] }, { name: 'B', r: [18, 18, 21, 21] }, { name: 'C', r: [23, 5, 26, 7] }],
+  breach: { core: [32, 9], from: [18, 18], mirror: true, gates: 3 }, demo: [[19, 5], [36, 17]], dom: [{ name: 'A', r: [13, 32, 16, 34] }, { name: 'B', r: [18, 18, 21, 21] }, { name: 'C', r: [23, 5, 26, 7] }],
   hills: [{ name: 'Anchor Core', r: [17, 17, 22, 22] }, { name: 'West Hall', r: [6, 15, 10, 23] }, { name: 'East Hall', r: [29, 16, 33, 24] }, { name: 'South Yard', r: [16, 30, 25, 34] }, { name: 'North Yard', r: [14, 5, 23, 9] }],
   // Walls follow the circles (their steps are cut at 45 degrees), the core and its columns are round, containers stay containers.
   shape(b, { x, y, p, pick, next, alone, open, cutCorners }) {

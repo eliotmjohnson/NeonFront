@@ -121,7 +121,7 @@ function buildSite(i, at, turn) {
   for (const [g, m] of S.geo) { const q = new THREE.Mesh(g, m); q.castShadow = q.receiveShadow = true; whole.add(q); } wreck.castShadow = wreck.receiveShadow = true; wreck.visible = false;
   const D = S.D; SITE_M.coreC.value.setRGB(...(D.light || [0.12, 0.42, 1])).multiplyScalar(D.k ?? 1); SITE_M.coreP.value.y = D.at ?? 0.68; SITE_M.coreW.value = D.wide ?? 0.12; const turnCore = D.core(core); whole.add(core); for (const [x, y, z, s, r] of D.letters || LETTER_AT.skydock) { const q = new THREE.Mesh(new THREE.PlaneGeometry(s, s), siteLetter(i, !!D.ink)); q.position.set(x, y, z); q.rotation.y = r; whole.add(q); }
   const charge = buildCharge(SITE_M); charge.g.visible = false; grp.add(whole, wreck, charge.g); grp.visible = false; scene.add(grp);
-  const M = { grp, whole, wreck, turnCore, charge, heat: 0, mounts: D.mounts || MOUNT_AT.skydock }; wreck.onBeforeRender = () => { SITE_M.hot.value = M.heat; SITE_M.wreck.uniformsNeedUpdate = true; }; return M;   // each wreck cools by itself
+  const M = { grp, whole, wreck, turnCore, charge, heat: 0, mounts: D.mounts || MOUNT_AT.skydock }; ownValues(wreck, () => { SITE_M.hot.value = M.heat; }); return M;   // each wreck cools by itself
 }
 // Handed back to the graphics chip when the map changes. The shapes of a map's machine go too: only this map's are ever needed.
 function dropSite(s) { const m = s.model; if (!m) return; s.model = null; scene.remove(m.grp); m.grp.traverse(o => { o.geometry?.dispose(); if (o.material?.map?.isCanvasTexture && m.charge.g.getObjectById(o.id)) { o.material.map.dispose(); o.material.dispose(); } }); for (const id in SITE_GEO) delete SITE_GEO[id]; }

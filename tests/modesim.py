@@ -16,6 +16,10 @@ let S = null; const X = {
       DEMO.sites.forEach((s, i) => { const b = s.bomb ? 1 : 0, d = s.dead ? 1 : 0; if (b && !S.bombs[i]) S.plants++; if (d && !S.dead[i]) S.blown++; else if (!b && S.bombs[i] && !d && !DEMO.over) S.defuses++; S.bombs[i] = b; S.dead[i] = d; });
       for (const r of game.roster) if (!r.inactive && !r.ent.dead) { const b = r.ent, k = b.using ? 'using' : b.state === 'obj' && b.obj ? b.obj.role || 'x' : b.state; S.jobs[k] = (S.jobs[k] || 0) + dt; } },
     out: S => ({ rounds: S.rounds, why: S.why, plants: S.plants, defuses: S.defuses, blown: S.blown, split: S.split / Math.max(1, S.plan), jobs: Object.fromEntries(Object.entries(S.jobs).map(([k, v]) => [k, Math.round(v / S.t / 12 * 100)])) }) },
+  breach: { begin: () => ({ t: 0, who: { '-1': 0, 0: 0, 1: 0, 2: 0 }, last: -1, turns: 0, cuts: [0, 0], jobs: {}, u: [], next: 0, mode: {}, near: 0, spawnD: [], alive: new Map(), stuck: 0 }),
+    each(S, dt) { S.t += dt; S.who[BR.who] += dt; if (BR.who === 0 || BR.who === 1) { if (S.last >= 0 && S.last !== BR.who) S.turns++; S.last = BR.who; } S.cuts = [cutBy(0), cutBy(1)]; if (S.t > S.next) { S.next += 30; S.u.push(+BR.u.toFixed(2)); } for (const P of BR.plan) if (P) S.mode[P.mode] = (S.mode[P.mode] || 0) + dt; S.extra = !!BR.extra; S.hack = BR.won;
+      for (const r of game.roster) if (!r.inactive) { const b = r.ent; if (!b.dead && S.alive.get(b) === false) S.spawnD.push(Math.hypot(b.pos.x - BR.pos.x, b.pos.z - BR.pos.z)); S.alive.set(b, !b.dead); if (!b.dead) { const k = b.state === 'obj' && b.obj ? b.obj.role + (b.obj.wait ? ' wait' : b.obj.clearing ? ' clear' : '') : b.state; S.jobs[k] = (S.jobs[k] || 0) + dt; } } },
+    out: S => { const d = S.spawnD.sort((a, b) => a - b), q = k => Math.round(d[Math.floor(k * (d.length - 1))] || 0); return { cuts: S.cuts, hack: S.hack, extra: S.extra, u: S.u.join(' '), who: Object.fromEntries(Object.entries(S.who).map(([k, v]) => [k, Math.round(v / S.t * 100)])), turns: S.turns, spawn: [q(0), q(0.1), q(0.5), q(0.9)], mode: Object.fromEntries(Object.entries(S.mode).map(([k, v]) => [k, Math.round(v / S.t / 2 * 100)])), jobs: Object.fromEntries(Object.entries(S.jobs).map(([k, v]) => [k, Math.round(v / S.t / 12 * 100)])) }; } },
 };
 window.__begin = o => { S = X[o.mode]?.begin(o); }; window.__each = (dt, o) => { if (S && game.live) X[o.mode].each(S, dt); }; window.__out = o => S && X[o.mode].out(S);
 '''
@@ -31,7 +35,13 @@ def demo(rs):
     if sum(s['plants'] for s in st) / len(st) < 1: bad.append('hardly anyone plants')
     if len(R) >= 60 and not 0.4 <= w <= 0.6: bad.append(f'attackers win {w:.0%} of the rounds')
     return bad
-CHECK = {'dom': dom, 'demo': demo}
+def breach(rs):
+    st = [r['stats'] for r in rs]; n = len(st); av = lambda f: sum(f(s) for s in st) / n; bad = []; print(f"   the core was hacked in {sum(s['hack'] >= 0 for s in st)} of {n}, {sum(bool(s['extra']) for s in st)} went to extra time, {av(lambda s: sum(s['cuts'])):.1f} gates cut a match; the drone: nobody {av(lambda s: s['who']['-1']):.0f}%, contested {av(lambda s: s['who']['2']):.0f}%")
+    if av(lambda s: s['who']['-1']) > 40: bad.append('the drone is left alone too much')
+    if av(lambda s: sum(s['cuts'])) < 1: bad.append('hardly any gate is cut')
+    if min(s['spawn'][0] for s in st) < 15: bad.append('someone came back right at the drone')
+    return bad
+CHECK = {'dom': dom, 'demo': demo, 'breach': breach}
 arg = lambda k, d: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
 def short(v): return {k: short(x) for k, x in v.items()} if isinstance(v, dict) else round(v, 2) if isinstance(v, float) else v
 def main():
