@@ -3,8 +3,9 @@ let ver = 'new', where = 'own', yaw = 0, src = V3(), oldBus = null, meter = null
 const LABEL = { rifle: 'VX-9', kodiak: 'Kodiak', ember: 'Ember', wasp: 'Wasp-7', hornet: 'Hornet', gemini: 'Gemini', shotgun: 'ARC-12', rebound: 'Rebound', bastion: 'Bastion', cyclone: 'Cyclone', longbow: 'Longbow', lancer: 'Lancer', sidearm: 'P-20', judge: 'Judge', judgebig: 'Judge, charged' };
 const GROUPS = { 'Hits and warnings': { hit: 'Hit', headhit: 'Headshot', frag: 'Kill', fraghead: 'Headshot kill', hurt: 'You are hit', heart: 'Heartbeat', beep: 'Grenade beep', shield: 'Spawn shield', whiz: 'Bullet past your head', impact: 'Bullet on metal', ricochet: 'Ricochet' },
   'Explosions': { explode: 'Grenade', orbital: 'Orbital warning', lance: 'Orbital blast' }, 'Movement': { step: 'Footstep', land: 'Landing', slide: 'Slide', jump: 'Jump', boost: 'Thruster', pad: 'Jump pad', melee: 'Knife', throw: 'Throw' },
-  'Handling': { magout: 'Magazine out', magin: 'Magazine in', magdrop: 'Magazine drops', bolt: 'Bolt', pump: 'Pump', shell: 'Shell in', swap: 'Swap gun', empty: 'Empty click', overheat: 'Ember overheats', whir: 'Cyclone spin-up', hum: 'Judge charging', breath: 'Hold breath' }, 'Match': { intro: 'Match opening', streak: 'Reward', kill: 'Match end' } };
-const OLDNAME = { slide: ['boost', 0.7], count: ['beep', 0.85], lance: ['explode', 0.82], kill: ['kill', 0.6] }, NOOLD = new Set(['intro', 'jump', 'whiz', 'impact', 'ricochet', 'shield', 'ember', 'gemini', 'overheat']);
+  'Handling': { magout: 'Magazine out', magin: 'Magazine in', magdrop: 'Magazine drops', bolt: 'Bolt', pump: 'Pump', shell: 'Shell in', swap: 'Swap gun', empty: 'Empty click', overheat: 'Ember overheats', whir: 'Cyclone spin-up', hum: 'Judge charging', breath: 'Hold breath' }, 'Match': { intro: 'Match opening', streak: 'Reward', kill: 'Match end' },
+  'New modes': { fist: 'Gun Game: charged punch', fisthit: 'Gun Game: punch lands', clamp: 'Demolition: charge clamps on', armed: 'Demolition: charge planted', fuse: 'Demolition: charge ticking', defused: 'Demolition: charge defused', drone: 'Breach: drone hum', cutter: 'Breach: cutting a gate', gatecut: 'Breach: gate cut', shutdown: 'Breach: androids shut down', shard: 'Singularity: shard picked up', evolve: 'Singularity: you evolve', sentient: 'Singularity: Sentient' } };
+const OLDNAME = { slide: ['boost', 0.7], count: ['beep', 0.85], lance: ['explode', 0.82], kill: ['kill', 0.6] }, NOOLD = new Set(['intro', 'jump', 'whiz', 'impact', 'ricochet', 'shield', 'ember', 'gemini', 'overheat', 'fist', 'fisthit', 'clamp', 'armed', 'fuse', 'defused', 'drone', 'cutter', 'gatecut', 'shutdown', 'shard', 'evolve', 'sentient']);
 const FOE = { team: 1, rosterIndex: 8 }, ME = { team: 0, rosterIndex: 0 }, byId = i => document.getElementById(i);
 // The old game's chain, as it was: volume, one compressor, plain left / right.
 async function buildOld(ctx) {
@@ -24,6 +25,9 @@ function play(name, own = where === 'own', pos = src) {
   if (LABEL[name]) return gunSound(own ? ME : FOE, name, pos, own);
   if (name === 'explode' || name === 'lance') return boomSound(name, pos);
   if (name === 'whir' || name === 'hum') { let i = 0; const id = setInterval(() => { sustain(own ? ME : FOE, name, own ? null : pos, name === 'hum' ? 0.55 + 0.03 * i : Math.min(1, i / 7), name === 'hum' ? 0.7 + 0.07 * i : 0.55 + 0.8 * Math.min(1, i / 7)); if (++i > 14) clearInterval(id); }, 100); return; }
+  if (name === 'fuse') { [0, 1, 2, 2.5, 3, 3.2, 3.4, 3.6].forEach((s, i) => at(s, () => playAt('fuse', own ? me : pos, 1, i < 3 ? 1 : i < 5 ? 1.12 : 1.3, 45, { threat: true }))); return; }
+  if (name === 'drone' || name === 'cutter') { let i = 0; const id = setInterval(() => { sustain({ rosterIndex: 'dr' }, name, own ? null : pos, 1, name === 'cutter' ? 0.95 + 0.005 * i : i < 14 ? 0.9 : 1.12); if (++i > 32) clearInterval(id); }, 100); return; }
+  if (name === 'gatecut') return boomSound(name, pos);
   if (name === 'whiz') { const p = me.clone().add(V3(Math.random() < 0.5 ? 1 : -1, 0, 0).applyQuaternion(camera.quaternion)); return playAt('whiz', p, 0.8, rand(0.88, 1.15), 10, { threat: true }); }
   if (own || FEEDBACK.has(name) && name !== 'beep') play2D(name, name === 'step' ? 0.4 : 1); else playAt(name, pos, name === 'step' ? 1.4 : 1, rand(0.96, 1.04), name === 'step' ? STEP_RANGE : 60, { threat: true });
 }

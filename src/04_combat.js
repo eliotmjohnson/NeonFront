@@ -187,10 +187,12 @@ class Combatant {
     return R;
   }
 
+  // It makes a sound anyone near can hear, bots too (punches, a charge clamping on, evolving).
+  noise(sec) { this.noisyTill = gameTime + sec; }
   // Fists: left and right in turn, a short lunge at someone close in front, and the hit lands a moment into the punch.
   punch(R) {
     const w = this.weapon, T = gameTime, o = this.eyePos(), d = this.aimDir(); this.nextFire = T + w.interval; this.punchAt = this.lastFire = T; this.punchHit = false; this.side ^= 1; this.shieldUntil = 0; R.fired = true; this.lungeTo = 0;
-    if (this.isPlayer) camKick(this, 0, -0.22, this.side ? -0.42 : 0.42); this.isPlayer ? play2D('melee') : playAt('melee', o, 1, rand(0.94, 1.06), 30, { threat: this.clan !== viewClan() });
+    if (this.isPlayer) camKick(this, 0, -0.22, this.side ? -0.42 : 0.42); this.noise(0.6); this.isPlayer ? play2D('fist', 1, rand(0.94, 1.06)) : playAt('fist', o, 1, rand(0.94, 1.06), 30, { threat: this.clan !== viewClan() });
     const v = this.punchable(o, d, w.lunge, 0.85); if (v && this.onGround) {
       const x = v.pos.x - this.pos.x, z = v.pos.z - this.pos.z, l = Math.hypot(x, z), go = Math.min(l - 1.05, 2.4);
       if (go > 0.15 && [0.5, 1].every(k => MAP.walkable(...MAP.cellOf(V3(this.pos.x + x / l * go * k, 0, this.pos.z + z / l * go * k))))) { this.lungeX = x / l * 11; this.lungeZ = z / l * 11; this.lungeTo = T + go / 11; this.lungeOn = v; }
@@ -297,7 +299,7 @@ function radialDamage(center, radius, maxDmg, inst, team, weaponName, hurtSelf =
 // The charge in the knuckles going off: a white-blue flash, sparks forward, a thin ring of dust.
 function punchBurst(at, d, kill) {
   const c = FISTS.tracer; glowAt(at, c, kill ? 0.24 : 0.17, 0.12, 2.2); glowAt(at, rgb(1, 1, 1), 0.07, 0.06, 2.5); burst(at, c, kill ? 22 : 13, kill ? 6 : 4.5, 0.3, d); flash(at, c, kill ? 2.2 : 1.4, 0.1, 5);   // small: it goes off half a metre from your eyes
-  playAt('land', at, 2.4, rand(1.15, 1.3), 30);
+  playAt('fisthit', at, 1, rand(0.95, 1.05), 40, { threat: true });
 }
 
 let _frag = null; const fragGeo = () => _frag ??= fragParts(new GunBuilder(), GUN_MAT).merged();

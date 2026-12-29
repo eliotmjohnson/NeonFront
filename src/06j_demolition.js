@@ -41,19 +41,19 @@ function demoTick(dt) {
   for (const s of DEMO.sites) {
     if (s.dead) continue;
     if (s.user && (s.user.dead || s.user.using !== s || demoUse(s.user) !== s)) { s.user = null; s.prog = 0; }
-    if (!s.user) { const r = game.roster.find(r => !r.inactive && !r.ent.dead && r.ent.using === s && demoUse(r.ent) === s); if (r) { s.user = r.ent; s.prog = 0; } }
+    if (!s.user) { const r = game.roster.find(r => !r.inactive && !r.ent.dead && r.ent.using === s && demoUse(r.ent) === s); if (r) { s.user = r.ent; s.prog = 0; r.ent.noise(0.8); playAt('clamp', s.at, 1, s.bomb ? 1.1 : 1, 30, { threat: r.team !== v }); } }
     if (s.user) {
       s.prog += dt / (s.bomb ? DEMO_T.defuse : DEMO_T.plant);
       if (s.prog >= 1) {
         const e = s.user, r = game.roster[e.rosterIndex], mine = e.team === v; e.using = null; s.user = null; s.prog = 0; r.s += DEMO_PTS; r.pl = (r.pl || 0) + 1;
-        if (s.bomb) { s.bomb = null; siteState(s); game.say(`CHARGE AT ${s.name} DEFUSED`, mine ? DOM_COL.ours : DOM_COL.foe, !mine); if (r.player) game.setMedal('DEFUSED'); }
+        playAt(s.bomb ? 'defused' : 'armed', s.at, 1, 1, 60, { threat: !mine }); if (s.bomb) { s.bomb = null; siteState(s); game.say(`CHARGE AT ${s.name} DEFUSED`, mine ? DOM_COL.ours : DOM_COL.foe, !mine); if (r.player) game.setMedal('DEFUSED'); }
         else { s.bomb = { t: gameTime, by: e, beep: 0, at: mountNear(s, e.pos) }; siteState(s); game.say(`CHARGE PLANTED AT ${s.name}`, mine ? DOM_COL.ours : DOM_COL.foe, !mine); if (r.player) game.setMedal('PLANTED'); }
         continue;
       }
     }
     if (s.bomb) {
       const left = DEMO_T.fuse - (gameTime - s.bomb.t);
-      if (gameTime > s.bomb.beep) { s.bomb.beep = gameTime + (left > 20 ? 1 : left > 8 ? 0.5 : 0.2); playAt('beep', s.at, 0.9, left > 8 ? 1.25 : 1.5, 45, { threat: v !== DEMO.att }); }
+      if (gameTime > s.bomb.beep) { s.bomb.beep = gameTime + (left > 20 ? 1 : left > 8 ? 0.5 : 0.2); playAt('fuse', s.at, 1, left > 20 ? 1 : left > 8 ? 1.12 : 1.3, 45, { threat: v !== DEMO.att }); }
       if (left <= 0) blowSite(s);
     }
   }

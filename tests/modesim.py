@@ -64,7 +64,7 @@ def gun(rs):
     for s in st:
         for i, t in zip(s['ids'], s['at']): T[i] += t / n
     seen = sum(s['seen'] for s in st) / max(1, sum(s['spawns'] for s in st)); print(f"   {sum(s['top'] == 14 for s in st)} of {n} reached the fists ({av(lambda s: s['fists']):.1f} players), knocked back {av(lambda s: s['back']):.1f} times, lead changed {av(lambda s: s['lead']):.0f} times; spawns: {seen:.0%} in someone's view, {av(lambda s: s['close']):.1f} a match within 8 m, usually {av(lambda s: s['near']):.0f} m from the nearest; {av(lambda s: s['short']):.0%} of lives under 3 s\n   player-seconds on each step: {' '.join(f'{k} {v:.0f}' for k, v in T.items())}")
-    if seen > 0.12: bad.append('people come back in view')
+    if seen > 0.03: bad.append('people come back in view')
     if av(lambda s: s['top']) < 12: bad.append('nobody gets far')
     return bad
 CHECK = {'gun': gun, 'sing': sing, 'dom': dom, 'demo': demo, 'breach': breach}

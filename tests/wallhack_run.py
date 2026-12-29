@@ -34,6 +34,8 @@ hook='''window.__wallhack = (mode, secs) => {
     if ((e.charging() || e.spin > 0.3) && ENTITIES.some(t => t.clan === team && !t.dead && t.pos.distanceTo(e.pos) < 23.5)) return 'spin-up / charge hum';
     /* an Ember letting its heat out hisses (you hear that up to 40 m) */
     if (e.venting() && ENTITIES.some(t => t.clan === team && !t.dead && t.pos.distanceTo(e.pos) < 23.5)) return 'venting';
+    /* a punch, a charge clamping onto a machine, someone evolving: you hear those too */
+    if (e.noisyTill > T() && ENTITIES.some(t => t.clan === team && !t.dead && t.pos.distanceTo(e.pos) < 23.5)) return 'punch / clamp / evolving';
     return null;
   }
   const origNote = noteEnemy;

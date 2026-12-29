@@ -3,7 +3,7 @@
 //  - it moves towards the enemy's core while your team is within 6 m of it and no enemy is: faster with more of you. Both teams there: it stops. Alone for 10 s: it drifts back to the middle
 //  - shield gates guard each core (`breach` in each map: three, two on small maps). At a gate it cuts for 15 s, a cut gate stays open. Hacking the core for 15 s wins at once
 //  - after 8 minutes: more gates, then the furthest push; while it's being pushed or fought over the match plays on. Dead level: back to the middle, the first team at any uncut gate (or the core) wins
-const BR_T = { speed: [0.9, 1.2, 1.5], near: 6, cut: 15, hack: 15, idle: 10, drift: 0.6, length: 480, last: 3, extra: 120, late: 5 }, BR_PTS = 150, DRONE_Y = 2;
+const BR_T = { speed: [0.9, 1.2, 1.5], near: 6, cut: 15, hack: 15, idle: 10, drift: 0.6, length: 480, last: 3, extra: 120, late: 5 }, BR_PTS = 150, DRONE_Y = 2, BR_HUM = { rosterIndex: 'drone' };
 const BR = { root: new THREE.Group(), ways: [null, null], gates: [], core: [null, null], u: 0, v: 0, on: [0, 0], far: [0, 0], alone: 0, prog: 0, pos: V3(), zone: null, plan: [null, null], extra: 0, won: -1 };
 scene.add(BR.root);
 
@@ -90,6 +90,7 @@ function breachTick(dt) {
   if (game.over || !BR.ways[0]) return;
   if (BR.back) { const s = Math.sign(BR.u), n = Math.abs(BR.u) - 9 * dt / BR.L; BR.u = Math.max(0, n) * s; BR.on = [0, 0]; if (n <= 0) BR.back = false; placeDrone(); return; }
   BR.on = [0, 0]; for (const r of game.roster) { r.onDrone = !r.inactive && !r.ent.dead && byDrone(r.ent); if (r.onDrone) BR.on[r.team]++; }
+  if (!game.over) sustain(BR_HUM, 'drone', BR.pos, BR.who === 0 || BR.who === 1 ? 1 : 0.6, BR.who === 0 || BR.who === 1 ? 1.12 : 0.9);
   const t = pushing(); if (t >= 0) { BR.busyT = gameTime; BR.alone = 0; } else BR.alone += dt;
   if (t !== BR.who) { if (t === 2 && gameTime - (BR.sayT.both ?? -100) > 5) { BR.sayT.both = gameTime; game.say('DRONE CONTESTED', DOM_COL.both); } BR.who = t; }
   const was = BR.u;
@@ -98,11 +99,11 @@ function breachTick(dt) {
     for (const r of game.roster) if (r.onDrone && r.team === t) { r.pt = (r.pt || 0) + dt; r.s += 12 * dt; }
     if (at < stop - 0.0005) { BR.u = Math.min(stop, at + BR_T.speed[Math.min(3, BR.on[t]) - 1] * dt / BR.L) * dir; brSay('push' + t, 14, 'PUSHING THE DRONE', 'ENEMY IS PUSHING THE DRONE', t); }
     else {
-      const g = nextGate(t), J = jobAt(t); J.prog += dt / (g ? BR_T.cut : BR_T.hack);
+      const g = nextGate(t), J = jobAt(t); J.prog += dt / (g ? BR_T.cut : BR_T.hack); sustain(BR_HUM, 'cutter', BR.pos, 1, (g ? 0.95 : 1.15) + 0.15 * J.prog);
       if (g) brSay('cut' + t + g.i, 30, `CUTTING GATE ${g.i}`, `ENEMY IS CUTTING GATE ${g.i}`, t); else brSay('hack' + t, 12, 'HACKING THEIR CORE', 'OUR CORE IS UNDER ATTACK', t);
       if (J.prog >= 1) {
         J.prog = 1; for (const r of game.roster) if (r.onDrone && r.team === t) { r.s += BR_PTS; r.cu = (r.cu || 0) + 1; if (r.player) game.setMedal(g ? 'GATE CUT' : 'CORE HACKED'); }
-        if (g) { g.cut = true; BR.cutT = gameTime; game.scores[t]++; BR.far[t] = Math.max(BR.far[t], stop + 0.03); if (BR.extra) return game.finish(false, t); game.say(t === viewTeam() ? 'GATE CUT' : 'WE LOST A GATE', t === viewTeam() ? DOM_COL.ours : DOM_COL.foe, t !== viewTeam()); for (const P of BR.plan) if (P) P.lost = 0; }
+        if (g) { g.cut = true; BR.cutT = gameTime; boomSound('gatecut', BR.pos.clone()); game.scores[t]++; BR.far[t] = Math.max(BR.far[t], stop + 0.03); if (BR.extra) return game.finish(false, t); game.say(t === viewTeam() ? 'GATE CUT' : 'WE LOST A GATE', t === viewTeam() ? DOM_COL.ours : DOM_COL.foe, t !== viewTeam()); for (const P of BR.plan) if (P) P.lost = 0; }
         else { game.scores[t]++; BR.won = t; BR.wonT = gameTime; return game.finish(false, t); }
       }
     }

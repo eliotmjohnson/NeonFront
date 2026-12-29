@@ -17,6 +17,7 @@ const MIX = {
   step: -19, land: -26, slide: -29, boost: -27, jump: -26, pad: -19, melee: -19, throw: -26, breath: -30,
   magout: -27, magin: -25, magdrop: -29, bolt: -20, pump: -23, shell: -27, reload: -28, swap: -28, empty: -26, overheat: -20,
   impact: -35, whiz: -23, ricochet: -25, whir: -26, hum: -24,
+  fist: -20, fisthit: -11, clamp: -20, armed: -16, fuse: -21, defused: -16, drone: -27, cutter: -24, gatecut: -7, shard: -24, evolve: -17, sentient: -14, shutdown: -17,   // the new modes
 };
 // On top of MIX, in dB: whose sound it is. (MIX sets one gun against another; this sets yours against everyone else's.)
 const TRIM = { own: 10, ownEcho: 6, guns: 0, ownStep: -24, step: -8 };
@@ -27,7 +28,8 @@ const SPACE = {
   gun: { ref: 5, roll: 0.62, rev: 0.075, pri: 3, occ: 9 }, boom: { ref: 8, roll: 0.6, rev: 0.16, pri: 5, occ: 5 }, step: { ref: 3, roll: 1.15, rev: 0.035, pri: 4, occ: 4 },
   small: { ref: 2.5, roll: 0.9, rev: 0.05, pri: 1, occ: 8 }, warn: { ref: 6, roll: 0.6, rev: 0.04, pri: 6, occ: 3 }, body: { ref: 4, roll: 0.75, rev: 0.05, pri: 2, occ: 6 },
 };
-const KIND = { explode: 'boom', lance: 'boom', farboom: 'boom', orbital: 'warn', beep: 'warn', step: 'step', impact: 'small', ricochet: 'small', throw: 'small', whiz: 'small' };
+const KIND = { explode: 'boom', lance: 'boom', farboom: 'boom', orbital: 'warn', beep: 'warn', step: 'step', impact: 'small', ricochet: 'small', throw: 'small', whiz: 'small', fuse: 'warn', armed: 'warn', defused: 'warn', gatecut: 'boom' };
+const LOOP_LEN = { hum: 1, drone: 2.2, cutter: 1.3 };   // seconds of a sound that goes round (whir: 1.2)
 // What a gun turns into far away, and how hard firing it pushes other sounds down (dB).
 const FAR_OF = { rifle: 'farrifle', kodiak: 'farheavy', wasp: 'farsmg', ember: 'farrifle', gemini: 'farsmg', hornet: 'farsmg', shotgun: 'farshotgun', rebound: 'farshotgun', bastion: 'farheavy', cyclone: 'farheavy', longbow: 'farsniper', lancer: 'farsniper', sidearm: 'farpistol', judge: 'farpistol', judgebig: 'farsniper' };
 const HEAVY = { shotgun: 6, rebound: 5, longbow: 8, lancer: 5, judge: 5, judgebig: 8, kodiak: 4, bastion: 4 };
@@ -323,7 +325,7 @@ function sustain(owner, name, pos, vol, rate) {
   const d = pos ? pos.distanceTo(camera.position) : 0, K = SPACE.body, g = vol * (pos ? (d > 45 ? 0 : d < K.ref ? 1 : (K.ref / d) ** 0.9) : 1);
   if (!l) {
     if (g < 0.01) return; const [b, lv] = pick(name), s = ctx.createBufferSource(), n = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'lowpass'; n.gain.value = 0;
-    s.buffer = b; s.loop = true; s.loopStart = b.off + 0.02; s.loopEnd = s.loopStart + (name === 'hum' ? 1 : 1.2); s.playbackRate.value = rate;
+    s.buffer = b; s.loop = true; s.loopStart = b.off + 0.02; s.loopEnd = s.loopStart + (LOOP_LEN[name] || 1.2); s.playbackRate.value = rate;
     s.connect(n).connect(f); const p = pos && place(f, pos, audio.bus.front); if (!p) f.connect(audio.bus.own); freeAfter([s], [s, n, f, ...(p ? p.parts : [])]); s.start(now, s.loopStart); audio.loops.set(key, l = { s, g: n, f, p, lv });
   }
   l.until = now + 0.3; l.g.gain.setTargetAtTime(g * l.lv, now, 0.05); l.s.playbackRate.setTargetAtTime(rate, now, 0.06);

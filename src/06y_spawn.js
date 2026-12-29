@@ -53,6 +53,9 @@ function threatOf(enemy, spot) {
   return 0;
 }
 
+// Everyone against everyone: a head over a desk is in sight too (the check above looks at chest height; on Spire one in eight came back in view).
+function headSeen(e, p) { _eye.set(e.pos.x, e.pos.y + (e.eye || 1.6), e.pos.z); return lineClear(_eye, _peek.set(p.x, p.y + 1.62, p.z)) || lineClear(_eye, _peek.set(p.x, p.y + 1, p.z)); }
+
 function chooseRespawn(r) {
   const T = gameTime, team = r.team, me = r.ent;
   const enemies = ENTITIES.filter(e => !e.dead && e.clan !== me.clan), mates = ENTITIES.filter(e => !e.dead && e.clan === me.clan && e !== me);
@@ -64,7 +67,7 @@ function chooseRespawn(r) {
   // Pass 1: cheap scoring with distances only.
   // Everyone against everyone: no side of the map is yours, so nothing pulls you to its far end. Twelve people leave few spots 22 m from all of them: closer ones are tried only when none of those
   // is out of everyone's sight, and the pick is among more of them, so nobody can guess where you come back (Gun Game).
-  let finalists = [], last = [];
+  let finalists = [], last = [], unseen = []; const known = SOLO && new Map();   // unseen: nobody sees it now, but several could with one step
   for (const near of SOLO ? [22, 17, 12, 8] : [SPAWN.minEnemyDist]) {
   const scored = [];
   for (const c of SPAWN_CANDIDATES) {
@@ -108,9 +111,9 @@ function chooseRespawn(r) {
 
   // Pass 2: line-of-sight safety for the best few (expensive, so only the shortlist).
   finalists = []; if (scored.length) last = scored;
-  for (const it of scored.slice(0, SOLO ? 90 : 36)) {
+  for (const it of (SOLO ? scored : scored.slice(0, 36))) {
     _sp.set(it.c.p.x, it.c.p.y + 1.2, it.c.p.z);
-    let threat = 0;
+    let threat = 0; if (SOLO) { let h = known.get(it.c); if (h === undefined) known.set(it.c, h = enemies.some(e => headSeen(e, it.c.p))); if (h) { it.threat = 9; continue; } }
     for (const e of enemies) {
       const d = Math.hypot(e.pos.x - _sp.x, e.pos.z - _sp.z); if (d > SPAWN.sightRange) continue;
       const t = threatOf(e, _sp);
@@ -121,14 +124,14 @@ function chooseRespawn(r) {
         threat += t * (facing > 0.5 ? 1.6 : 1);
       }
     }
-    it.threat = threat; if (threat >= 1) continue;                           // in someone's sight: never
+    it.threat = threat; if (SOLO && threat >= 1) unseen.push(it); if (threat >= 1) continue;                           // in someone's sight: never
     finalists.push({ c: it.c, s: it.s - threat * 45 });
     if (finalists.length >= 8) break;
   }
   if (finalists.length) break;
   }
   // Fallbacks: least-bad option if every spot is watched (e.g. a 1v4 late game).
-  let pool = finalists.length ? finalists : SOLO ? last.slice(0, 90).sort((a, b) => (a.threat || 0) - (b.threat || 0) || b.s - a.s).slice(0, 3) : last.slice(0, 3);
+  let pool = finalists.length ? finalists : SOLO ? (unseen.length ? unseen : last).sort((a, b) => (a.threat || 0) - (b.threat || 0) || b.s - a.s).slice(0, 3) : last.slice(0, 3);
   if (!pool.length) return { p: SPAWNS[team][Math.floor(rand(0, SPAWNS[team].length))].clone(), c: null };
   pool.sort((a, b) => b.s - a.s);
   // Weighted pick among the top three so spawns stay a little unpredictable.

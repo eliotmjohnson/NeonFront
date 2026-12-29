@@ -20,7 +20,7 @@ const pwOf = e => game.roster[e.rosterIndex]?.pw ?? SG.start, stepOf = pw => { l
 function setPower(r, v, quiet) {
   const was = r.step || 0, k = stepOf(v), q = SG_STEP[k], e = r.ent; r.pw = Math.max(SG.start, Math.round(v)); r.step = k; e.pace = q.pace; e.quick = q.quick; e.healAfter = q.heal;
   if (quiet || k <= was) return;
-  const me = game.spectate ? specTarget() === e : !!r.player, v0 = viewTeam();
+  const me = game.spectate ? specTarget() === e : !!r.player, v0 = viewTeam(), snd = k === SENT ? 'sentient' : 'evolve'; e.noise(1); me ? play2D(snd) : playAt(snd, e.pos, 1, 1, k === SENT ? 60 : 30, { threat: r.team !== v0 });
   if (me) game.say(k === SENT ? 'SENTIENT · EVERYONE SEES YOU' : 'EVOLVED · ' + q.name, k === SENT ? '#ffbe3d' : DOM_COL.ours);
   else if (k === SENT && gameTime - SI.said > 6) { SI.said = gameTime; game.say(`${r.name} IS SENTIENT`, r.team === v0 ? DOM_COL.ours : DOM_COL.foe, r.team !== v0); }
   if (k === SENT) { r.sent = (r.sent || 0) + 1; r.sentT = gameTime; }
@@ -52,7 +52,7 @@ function singTick(dt) {
     const e = r.ent; if (r.inactive || e.dead) continue;
     if (e.onGround && e.pos.y > -1.5 && MAP.floorUnder(e.pos.x, e.pos.z)) (e.solid ||= V3()).copy(e.pos);
     let got = 0; for (let i = SI.S.length - 1; i >= 0; i--) { const s = SI.S[i], dx = s.p.x - e.pos.x, dz = s.p.z - e.pos.z; if (T - s.t < 0.35 || dx * dx + dz * dz > SG.reach * SG.reach || Math.abs(s.p.y - e.pos.y) > 1.7) continue; got += s.v; s.P.left--; SI.S.splice(i, 1); }
-    if (got) { r.gotN = (T - r.gotT < 1.2 ? r.gotN : 0) + got; r.gotT = T; r.got += got; r.s += Math.round(got / 2); if (e === viewEnt()) play2D('streak', 0.5, 1.35 + Math.min(r.gotN, 400) / 900); setPower(r, r.pw + got); }
+    if (got) { r.gotN = (T - r.gotT < 1.2 ? r.gotN : 0) + got; r.gotT = T; r.got += got; r.s += Math.round(got / 2); if (e === viewEnt()) play2D('shard', 1, 0.95 + Math.min(r.gotN, 400) / 1000); setPower(r, r.pw + got); }
     if (r.step === SENT && T >= (r.trail || 0) && Math.hypot(e.vel.x, e.vel.z) > 2 && !(game.spectate ? specVMOn() && specTarget() === e : r.player)) { r.trail = T + 0.14; burst(V3(e.pos.x, e.pos.y + 0.9, e.pos.z), TEAM_COLOR[e.team], 2, 0.9, 0.55); }
   }
   for (let i = SI.S.length - 1; i >= 0; i--) if (T - SI.S[i].t > SG.fade) { SI.S[i].P.left--; SI.S.splice(i, 1); } SI.piles = SI.piles.filter(p => p.left > 0);

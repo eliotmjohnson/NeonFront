@@ -346,13 +346,73 @@ def gear(g=.3): return mix((0, decay(c('keys_03.ogg', .02, .3, .75), .08), g))
 # The Ember and the Gemini (2026-12-23), picked by Eliot. Same recipe as the guns he likes: a real shot, thick and dry, peaks 12-15 dB over the average.
 def ember(near, mid, energy, i, **k): return gun(near, mid, energy, .5, i, **{**dict(low=(150, 48, .045), sublev=1.1, tau=.065, tail=.18, midlev=.35, mech=(clk, .03, .16), drive=2.9, click=.35, out=1.75, tone=(22, 36, 27, 12, 3), dry=True), **k})
 def twin(near, mid, energy, i, **k): return gun(near, mid, energy, .28, i, **{**dict(low=(210, 78, .026), sublev=.85, tau=.036, tail=.12, midlev=.25, mech=(clk, .02, .2), drive=2.8, click=.4, out=1.9, tone=(13, 35, 32, 16, 4), dry=True), **k})
-ALTS = {}
+# The new modes (2026-12-28): three ideas each, waiting for Eliot. Real recordings first, energy made here on top. Loops: 'drone', 'cutter'.
+def zap(sec, rate, tau, lo=1500, hi=8000): return crackle(sec, rate, tau, lo, hi)
+def rise(sec, a, b, idx=1.6, tau=9, p=1.0): t = np.linspace(0, 1, n(sec)); return fm(sec, a, b, 1.5, idx, .55, tau) * (t ** p)[:, None]
+def fall(sec, a, b, idx=2.0, ratio=1.5): return fm(sec, a, b, ratio, idx, 2.2, sec * .45)
+def chord(ns, sec, tau, gap=.0): return mix(*[(k * gap, modes(sec, [hz_(m), hz_(m) * 2.003], tau), .6) for k, m in enumerate(ns)])
+hz_ = lambda m: 440 * 2 ** ((m - 69) / 12)
+def grind(k, r, sec): return norm(decay(fade(load(f'scrape-{k}.wav', r, .1, sec), .02, .1), 9))
+ALTS = {
+    'fist': [
+        ('Suit servo and air', lambda i: foley((0, load('swish-1.wav', .62, 0, .22), 1), (0, bp(noise(.2), 500, 3200) * (np.sin(np.pi * np.linspace(0, 1, n(.2))) ** 2)[:, None], .55), (0, servo(.17, 380, 1050), .28), (.02, shot('metal_steps_25.wav', 0, 1.2, .1), .25), drive=1.6, r=.06, tone=(8, 38, 36, 15, 3))),
+        ('Charged swing', lambda i: foley((0, load('swish-4.wav', .55, 0, .24), 1), (0, fm(.2, 160, 520, 1.41, 3, .55, .3), .3), (.02, zap(.18, 700, .06), .4), (0, bp(noise(.2), 400, 2600) * (np.sin(np.pi * np.linspace(0, 1, n(.2))) ** 2)[:, None], .5), drive=1.8, r=.06, tone=(8, 34, 36, 18, 4))),
+        ('Heavy arm', lambda i: foley((0, load('metal_swing1.wav', 1.5, .05, .24), .8), (0, load('swish-7.wav', .5, 0, .26), 1), (0, pop(170, 70, .04, .16), .8), (.01, steam(3, .9, .16), .25), drive=1.7, r=.07, tone=(16, 40, 30, 11, 3)))],
+    'fisthit': [
+        ('Cracked plate and discharge', lambda i: foley((0, clank('metal_hit_05.ogg', .8, 900, .05, 300, i, .25), 1), (0, shot('slam_04.ogg', 0, .8, .35), .9), (0, pop(190, 46, .06, .3), 1.4), (.005, zap(.4, 1500, .07), .7), (0, fm(.25, 1900, 70, 1.41, 6, 6, .05), .4), drive=2.4, r=.1, tone=(26, 34, 25, 12, 3))),
+        ('Thunder punch', lambda i: foley((0, shot('impactMetal_004.ogg', 0, .8, .4), 1), (0, shot('slam_02.ogg', 0, .65, .4), .9), (0, pop(150, 36, .09, .4), 1.6), (0, tick_(1800, .004), .8), (.012, zap(.5, 900, .12, 800, 6000), .55), drive=3, r=.14, tone=(32, 36, 21, 9, 2))),
+        ('Hammer and arc', lambda i: foley((0, shot('hammer_04.ogg', 0, .7, .3), 1), (0, shot('metal_sheet_03.ogg', 0, .9, .3), .6), (0, pop(210, 58, .045, .25), 1.2), (.0, load('buzz_0.ogg', .7, .08, .22) * env(n(.22), .05), .5), (.004, zap(.25, 2600, .035, 2000, 9000), .6), drive=2.2, r=.08, tone=(22, 32, 27, 15, 4)))],
+    'clamp': [
+        ('Bolt-lock bite', lambda i: foley((0, shot('metal_interaction2.wav', 0, .8, .3), 1), (.12, c('assaultriflereload1_0.wav', 1.04, .3, .85), 1), (.12, pop(170, 60, .035, .15), 1), (.02, servo(.22, 300, 900), .22), drive=1.5, r=.08, tone=(14, 32, 34, 17, 3))),
+        ('Magnet slam', lambda i: foley((0, fm(.14, 90, 240, 1.0, 2, .55, .3), .4), (.1, shot('metal_slam_01.ogg', 0, .9, .4), 1), (.1, pop(160, 48, .05, .2), 1.1), (.18, shot('metal_steps_10.wav', 0, 1.2, .14), .4), drive=1.7, r=.12, tone=(20, 38, 28, 12, 2))),
+        ('Hydraulic grip', lambda i: foley((0, steam(2, .8, .3), .6), (0, servo(.3, 220, 640), .35), (.2, shot('Rack.mp3', 0, .8, .25), .9), (.2, pop(180, 62, .03, .14), .9), drive=1.5, r=.08, tone=(12, 32, 34, 18, 4)))],
+    'armed': [
+        ('Lock, then a rising charge', lambda i: done(sat(mix((0, c('assaultriflereload1_0.wav', 1.04, .3, .9), .9), (.1, rise(.6, 180, 620, 1.8, 9, 1.2), .5), (.1, zap(.6, 300, .5), .2), (.68, shot('metal_steps_25.wav', 0, 1, .2), .6), (.68, pop(200, 60, .05, .2), 1.1)), 1.8), 1.2, .1, (18, 32, 36, 12, 2))),
+        ('Two hard knocks', lambda i: foley((0, clank('metal_hit_01.ogg', .75, 620, .06, 220, 0, .22), 1), (.17, clank('metal_hit_01.ogg', .95, 830, .08, 260, 1, .3), 1), (.17, pop(170, 50, .06, .25), 1.2), (.17, fm(.4, 415, 415, 1.0, 1.1, 1, .12), .35), drive=1.8, r=.12, tone=(16, 30, 36, 15, 3))),
+        ('Core wakes up', lambda i: done(sat(mix((0, load('powerup.wav', 1.6, .1, .8), .8), (0, shot('slam_02.ogg', 0, .9, .3), .7), (0, pop(140, 48, .06, .25), 1), (.3, load('buzz_0.ogg', .5, .08, .4) * env(n(.4), .14), .25)), 1.7), 1.2, .15, (22, 32, 34, 10, 2)))],
+    'fuse': [
+        ('Dull clock', lambda i: foley((0, clank('metal_hit_02.ogg', .8, 540, .03, 260, 0, .12), 1), (0, fm(.12, 494, 494, 1.0, 1, 1, .035), .8), (0, pop(180, 90, .02, .08), .5), drive=1.4, r=.04, tone=(5, 28, 52, 13, 2))),
+        ('Relay and pulse', lambda i: foley((0, shot('sfx100v2_switch_02.ogg', 0, .8, .1), .8), (.008, fm(.14, 587, 580, 1.5, 1.4, 1, .04), .9), (0, pop(220, 110, .015, .06), .4), drive=1.5, r=.04, tone=(3, 20, 56, 18, 3))),
+        ('Deep heartbeat', lambda i: foley((0, pop(130, 58, .05, .18), 1.2), (0, fm(.18, 330, 326, 1.0, 1.6, 1, .05), .8), (0, shot('lightclunk2.wav', 0, .8, .12), .5), drive=1.7, r=.05, tone=(18, 38, 34, 8, 2)))],
+    'defused': [
+        ('Winds down and unlatches', lambda i: done(sat(mix((0, fall(.55, 620, 90), .55), (0, zap(.3, 700, .08), .3), (.38, shot('Rack.mp3', 0, .9, .3), .8), (.38, pop(170, 60, .035, .16), .9)), 1.6), 1.1, .1, (14, 32, 37, 14, 3))),
+        ('Power cut', lambda i: done(sat(mix((0, load('powerdown.wav', 1.7, 0, .8), .9), (0, shot('switch off.wav', 0, .9, .15), .8), (0, pop(150, 48, .05, .25), 1), (.1, steam(1, .9, .4), .25)), 1.6), 1.1, .15, (20, 32, 34, 11, 3))),
+        ('Pressure let out', lambda i: foley((0, c('gunreload1.wav', .17, .2, .8), 1), (.06, steam(3, .8, .6), .7), (.06, fall(.4, 380, 80), .35), (.45, shot('metal_steps_10.wav', 0, .9, .2), .5), drive=1.5, r=.12, tone=(12, 32, 35, 17, 4)))],
+    'drone': [
+        ('Heavy turbine', lambda i: loopify(balance(mix((0, load('spaceEngineLow_000.ogg', .9, .3, 2.6), 1), (0, bp(st(sg.sawtooth(2 * np.pi * 84 * np.arange(n(2.6)) / SR)) * (1 + .3 * np.sin(2 * np.pi * 5 * np.arange(n(2.6)) / SR))[:, None], 120, 1500), .35), (0, bp(noise(2.6), 700, 3200), .14)), (14, 40, 34, 10, 2)), 2.2)),
+        ('Turning core', lambda i: loopify(balance(mix((0, load('engineCircular_000.ogg', .8, .3, 2.6), 1), (0, st(np.sin(2 * np.pi * 165 * np.arange(n(2.6)) / SR + 1.6 * np.sin(2 * np.pi * 82.5 * np.arange(n(2.6)) / SR))), .3), (0, zap(2.6, 25, 90, 900, 4000), .12)), (14, 40, 34, 10, 2)), 2.2)),
+        ('Machine room', lambda i: loopify(balance(mix((0, load('sfx100v2_loop_machine_01.ogg', .9, .3, 2.6), 1), (0, load('loop_machine_02.ogg', .7, .2, 2.6), .45), (0, bp(noise(2.6), 900, 2600) * (1 + .5 * np.sin(2 * np.pi * 8 * np.arange(n(2.6)) / SR))[:, None], .12)), (14, 40, 34, 10, 2)), 2.2))],
+    'cutter': [
+        ('Plasma torch', lambda i: loopify(balance(mix((0, load('buzz_0.ogg', .55, .08, .95), .5), (0, bp(noise(1.7), 600, 4200) * (1 + .4 * np.sin(2 * np.pi * 47 * np.arange(n(1.7)) / SR))[:, None], .6), (0, zap(1.7, 600, 90, 1500, 7000), .5), (0, load('spaceEngineLow_000.ogg', 1.4, .5, 1.7), .6)), (7, 26, 37, 24, 6)), 1.3)),
+        ('Saw through steel', lambda i: loopify(balance(mix((0, grind(1, .8, 1.7), .8), (0, grind(4, .65, 1.7), .5), (0, bp(st(sg.sawtooth(2 * np.pi * 190 * np.arange(n(1.7)) / SR)), 200, 3000), .3), (0, zap(1.7, 250, 90, 1800, 7000), .35)), (7, 26, 37, 24, 6)), 1.3)),
+        ('Electric arc', lambda i: loopify(balance(mix((0, zap(1.7, 1400, 90, 1000, 5500), .8), (0, bp(st(sg.sawtooth(2 * np.pi * 100 * np.arange(n(1.7)) / SR)), 90, 2400), .5), (0, load('shieldloop.wav', 1, 0, .98), .3), (0, bp(noise(1.7), 300, 1400), .25)), (7, 26, 37, 24, 6)), 1.3))],
+    'gatecut': [
+        ('Shield bursts', lambda i: done(sat(mix((0, shot('metal_slam_01.ogg', 0, .7, .6), .9), (0, torn(), .7), (0, pop(160, 34, .14, .6), 1.5), (0, fall(.7, 900, 60, 5, 1.41), .5), (.02, zap(.9, 900, .22), .5)), 2.6), 1.2, .25, (30, 34, 24, 10, 2))),
+        ('Locks fall one by one', lambda i: done(sat(mix(*[(.13 * k, shot(('Rack.mp3', 'sfx100v2_door_05.ogg', 'metal_slam_01.ogg')[k], 0, .8, .4), .7 + .15 * k) for k in range(3)], (.26, pop(150, 36, .12, .5), 1.5), (.26, fall(.7, 500, 50, 3), .5), (.3, zap(.6, 500, .16), .35)), 2.1), 1.2, .25, (26, 34, 26, 12, 2))),
+        ('Power collapses', lambda i: done(sat(mix((0, load('powerdown.wav', 1.1, 0, 1.2), .8), (0, shot('slam_02.ogg', 0, .55, .5), 1), (0, pop(130, 30, .18, .7), 1.4), (.05, steam(1, .6, .8), .3)), 2.2), 1.2, .3, (30, 36, 24, 8, 2)))],
+    'shard': [
+        ('Soaked up', lambda i: foley((0, fm(.16, 300, 760, 1.5, 1.6, .55, .08), .9), (0, zap(.14, 900, .04), .35), (0, pop(180, 90, .02, .08), .5), drive=1.4, r=.06, tone=(4, 26, 50, 17, 3))),
+        ('Metal chip', lambda i: foley((0, clank('metal_hit_01.ogg', 1.05, 1180, .04, 420, i, .16), .9), (.03, fm(.14, 440, 660, 1.0, 1.2, .55, .06), .5), drive=1.4, r=.06, tone=(3, 22, 46, 24, 5))),
+        ('Low gulp', lambda i: foley((0, fm(.2, 130, 330, 1.0, 2.2, .55, .1), 1), (0, shot('lightclunk2.wav', 0, 1, .1), .4), (.02, zap(.12, 400, .05, 1000, 5000), .25), drive=1.6, r=.06, tone=(12, 42, 36, 8, 2)))],
+    'evolve': [
+        ('Suit powers up', lambda i: done(sat(mix((0, load('powerup.wav', 1.35, .1, 1.0), .7), (0, servo(.5, 240, 1100), .3), (.42, shot('assaultriflereload1_0.wav', 0, .9, .3), .5), (.42, pop(170, 50, .07, .3), 1.3), (.42, chord((50, 57, 62), .8, .25), .4)), 1.8), 1.2, .25, (22, 32, 34, 10, 2))),
+        ('Steel chord', lambda i: done(sat(mix((0, rise(.35, 110, 330, 2), .4), (.3, chord((45, 52, 57, 64), 1.3, .42, .02), .8), (.3, shot('gong_01.ogg', 0, .6, .9), .35), (.3, pop(150, 45, .09, .35), 1.3)), 1.7), 1.15, .35, (22, 34, 34, 8, 2))),
+        ('Plates lock in place', lambda i: done(sat(mix(*[(.1 * k, clank('metal_hit_01.ogg', .75 + .1 * k, 620 + 160 * k, .05, 220, 0, .2), .7) for k in range(3)], (.3, shot('metal_slam_01.ogg', 0, 1, .4), .7), (.3, pop(160, 46, .08, .3), 1.3), (.3, zap(.5, 500, .14), .3)), 1.9), 1.2, .2, (20, 32, 31, 14, 3)))],
+    'sentient': [
+        ('It wakes', lambda i: done(sat(mix((0, back(verb(chord((38, 45, 50), 1.0, .5), 1.6, .6), .9), .6), (.85, pop(110, 40, .2, .9), .8), (.85, bowed((38, 45, 51), 1.6, 1500), .7), (.85, shot('gong_02.ogg', 0, .5, 1.4), .45)), 1.8), 1.15, .5, (30, 38, 24, 7, 1))),
+        ('Machine choir', lambda i: done(sat(mix((0, bowed((45, 51, 57), 1.9, 2000), .9), (0, pop(110, 42, .16, .7), .8), (.0, fm(1.8, 55, 58, 1.5, 3, 1, 1.0), .5), (0, zap(1.6, 120, .8), .15)), 1.7), 1.1, .6, (24, 38, 28, 8, 2))),
+        ('Core at full power', lambda i: done(sat(mix((0, load('overloading.wav', .7, 3.4, 1.0) * np.linspace(0, 1, n(1.0))[:, None] ** 1.5, .5), (.9, shot('cannon_02.ogg', 0, .6, 1.2), .8), (.9, pop(120, 30, .22, .9), 1.5), (.9, chord((38, 45, 50, 53), 1.4, .5), .5)), 2.2), 1.2, .5, (32, 36, 23, 7, 2)))],
+    'shutdown': [
+        ('Drains away', lambda i: done(sat(mix((0, fall(.95, 420, 42, 2.4), .8), (0, load('powerdown.wav', 1.4, .1, 1.0), .5), (.7, shot('metal_steps_10.wav', 0, .7, .25), .6), (.7, pop(120, 44, .05, .2), .8)), 1.6), 1.1, .2, (22, 38, 30, 8, 2))),
+        ('Breaker trips', lambda i: done(sat(mix((0, shot('switch off.wav', 0, .7, .2), 1), (0, pop(160, 50, .05, .2), 1), (.03, zap(.35, 700, .09), .4), (.05, fall(.6, 260, 40, 1.6), .6), (.5, servo(.3, 500, 160), .25)), 1.6), 1.1, .15, (20, 34, 32, 12, 2))),
+        ('Joints go slack', lambda i: done(sat(mix((0, servo(.6, 900, 140), .5), (0, steam(2, .7, .5), .4), (.42, shot('metal_steps_25.wav', 0, .75, .25), .8), (.55, shot('slam_02.ogg', 0, .9, .3), .7), (.55, pop(110, 40, .06, .25), .9)), 1.6), 1.1, .15, (22, 36, 28, 12, 2)))],
+}
 # The Ember locks itself: the heat drum slams shut, a low falling warning, then a lot of steam.
 def overheat(): return done(sat(mix((0, shot('slam_04.ogg', 0, .9, .3), 1), (0, pop(150, 48, .06, .25), 1.2), (0, crackle(.5, 900, .12, 1500, 8000), .4), *[(.09 + .17 * k, fm(.15, f, f * .94, 1, 1.2, 1, .07), .5) for k, f in enumerate((520, 390))], (.12, fade(load('steam hisses - Marker #4.wav', .72, 0, 1.75), .05, .9), 1), (2.02, shot('sfx100v2_door_05.ogg', 0, 1.0, .22), .7)), 1.6), 1.2, .08, (9, 31, 37, 19, 4))
 def foley_raw(name, r): return decay(shot(name, 0, r, .22), .06)
 PICK = {}                                                      # e.g. {'hit': 1} puts B in the game
 def make(name, i=0): return CHOSEN[name](i) if name in CHOSEN else ALTS[name][PICK.get(name, 0)][1](i)
-TAKES = dict(shotgun=3, rebound=3, longbow=3, lancer=3, hit=3, hurt=3, ricochet=2, boost=1, ember=3, gemini=3)
+TAKES = dict(shotgun=3, rebound=3, longbow=3, lancer=3, hit=3, hurt=3, ricochet=2, boost=1, ember=3, gemini=3, fisthit=2, shard=2)
 
 # name: (maker(i), how many variations, stereo?, mp3 quality 0 best .. 1 smallest)
 S = {k: (f, 2 if k == 'judgebig' else 3, True, .35) for k, f in GUNS.items()}
@@ -363,7 +423,7 @@ S |= {'explode': (explode, 3, True, .4), 'lance': (lance, 2, True, .45), 'farboo
 S |= {k: (one(f), 1, False, .5) for k, f in dict(pad=pad, land=land, shield=shield, heart=heart, melee=melee, swap=swap, bolt=boltsnd,
       shell=shell, reload=reload_, empty=empty, overheat=overheat, kill=kill, streak=streak, ring=ring).items()}
 
-WIDE = {'intro', 'shotgun', 'rebound', 'longbow', 'lancer', 'frag', 'fraghead', 'hurt', 'orbital', 'boost', 'ember', 'gemini'}     # stereo
+WIDE = {'intro', 'shotgun', 'rebound', 'longbow', 'lancer', 'frag', 'fraghead', 'hurt', 'orbital', 'boost', 'ember', 'gemini', 'fisthit', 'gatecut', 'evolve', 'sentient'}     # stereo
 S |= {k: ((lambda i, k=k: make(k, i)), TAKES.get(k, 1), k in WIDE, .55 if k == 'intro' else .35 if k in WIDE else .4) for k in (*CHOSEN, *ALTS)}
 for k, L in ALTS.items():                                      # every idea, for the board: 'hit~0', 'hit~1' ...
     for a, (_, f) in enumerate(L): S[f'{k}~{a}'] = (f, min(2, TAKES.get(k, 1)), k in WIDE, .5)

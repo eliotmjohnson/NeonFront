@@ -162,7 +162,7 @@ function breachLooks() {
 // The core is hacked: their androids go dark where they stand, one after another, the closest to the core first. Lights flicker out, head and gun sink.
 function shutDown(T) {
   const lost = 1 - BR.won, c = BR.core[lost]; if (!BR.off) { BR.off = game.roster.filter(r => !r.inactive && r.team === lost && r.ent.model && !r.ent.dead).map(r => r.ent).sort((a, b) => a.pos.distanceTo(c) - b.pos.distanceTo(c)); ownLamps(e => { const o = e.offA || 0; return o <= 0 ? 1 : o >= 1 ? 0.02 : (1 - o) * (Math.sin(o * 60) > -0.2 ? 1 : 0.1); }); }
-  BR.off.forEach((b, i) => { b.offA = clamp((T - BR.wonT - 0.5 - i * 0.32) / 0.75, 0, 1); });
+  BR.off.forEach((b, i) => { if (!b.offA && T - BR.wonT - 0.5 - i * 0.32 > 0) playAt('shutdown', b.pos, 1, 1.06 - i * 0.03, 70, { threat: true }); b.offA = clamp((T - BR.wonT - 0.5 - i * 0.32) / 0.75, 0, 1); });
 }
 function wakeUp() { if (!BR.off) return; BR.off = null; ownLamps(null); for (const r of game.roster) r.ent.offA = 0; }
 let brLast = 0;
