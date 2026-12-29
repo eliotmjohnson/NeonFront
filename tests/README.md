@@ -70,3 +70,4 @@ Tests marked **m** are measurements or pictures: start them yourself (`.venv/bin
 |---|---|
 | `audio`, `audioload`, `audiolive` | How it sounds in numbers; it never gets too heavy; it comes back after a fault |
 | `music`, `opening` | Menu music; the opening music keeps step |
+| `soundboard` | The sound board still plays every sound |

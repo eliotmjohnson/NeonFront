@@ -64,6 +64,7 @@ down(1, ...at('frag')); ok(input.down.has('KeyG'), 'Frag cooks while held'); up(
 down(1, ...at('crouch')); T.wait(1); ok(input.down.has('KeyC'), 'Crouch can be held for prone'); reset();
 down(1, ...at('reload')); ok(input.pressed.has('KeyR'), 'the Reload button reloads'); { const y = player.yaw; move(1, at('reload')[0] - 40, at('reload')[1]); frame(); ok(player.yaw > y, 'and still turns the camera while dragged'); } reset();
 player.mag.mag = 5; T.tick(); ok(els['tc-reload'].classList.contains('low'), 'it lights up when low'); player.mag.mag = 30; T.tick(); ok(!els['tc-reload'].classList.contains('low'), 'and goes quiet again');
+player.weapon.fists = true; player.mag.mag = 1; T.tick(); ok(!els['tc-reload'].classList.contains('low') && els['tc-reload'].style.visibility === 'hidden', 'on fists there is no Reload button'); player.weapon.fists = false; player.mag.mag = 30; T.tick();
 down(1, W / 2, H - 25); ok(input.pressed.has('KeyR'), 'tapping the ammo reloads'); reset(); down(1, ...at('swap')); ok(input.pressed.has('Swap'), 'the arrows swap guns'); reset();
 down(1, ...at('streak')); up(1); ok(!input.pressed.has('KeyF'), 'no killstreak button without a killstreak'); reset(); game.rewards = ['orbital'];
 { const [x, y] = at('streak'); down(1, x, y); move(1, x - 60, y); up(1); ok(!input.pressed.has('KeyF'), 'turning the camera across the star never calls a killstreak'); reset(); down(1, x, y); up(1); ok(input.pressed.has('KeyF'), 'a clean tap does'); } reset(); game.rewards = [];

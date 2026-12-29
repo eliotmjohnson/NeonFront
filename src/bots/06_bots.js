@@ -123,7 +123,7 @@ class Bot extends Combatant {
       pC: 0, pP: 0, notice: new Map(), heard: null, hitFrom: null, plan: null, lifeStart: gameTime, nadeDone: new Set(), firing: false, burstLeft: 0, nextBurst: 0,
       look: null, nextLook: 0, hopping: false, trick: null, hpAnchor: false });
     this.makePlan('spawn');
-    if (!this.model) this.model = buildBotModel(this.team);
+    if (!this.model) { this.model = buildBotModel(this.team); lampHook(this); }
     this.model.group.visible = true; setModelGun(this.model, this.weapon.id);
     this.syncModel(0);
   }

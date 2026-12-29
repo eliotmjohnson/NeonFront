@@ -202,7 +202,7 @@ function syncVote(force) {   // the cards above the buttons at the end of a matc
   if (V !== syncVote.V) { syncVote.V = V; $('vote').innerHTML = V.opts.map((o, i) => `<button class="vopt" type="button" data-vote="${i}"><canvas></canvas><b>${mapName(o.map)}</b><span>${icon(MODES[o.mode].icon)}${MODES[o.mode].title}</span><i></i><u></u></button>`).join(''); document.querySelectorAll('.vopt').forEach((b, i) => drawPlan(b.firstElementChild, V.opts[i].map)); }
   const n = voteCount(V), top = Math.max(...n); document.querySelectorAll('.vopt').forEach((b, i) => { b.classList.toggle('on', V.mine === i); b.classList.toggle('lead', n[i] === top && top > 0); b.setAttribute('aria-pressed', V.mine === i); setHtml(b.children[3], '<s></s>'.repeat(n[i])); const w = `${n[i]} ${n[i] === 1 ? 'vote' : 'votes'}${V.mine === i ? ', yours too' : ''}`; if (b.children[4].textContent !== w) b.children[4].textContent = w; });
 }
-$('vote').addEventListener('click', e => { const b = e.target.closest('[data-vote]'); if (b) castVote(+b.dataset.vote); });
+$('vote').addEventListener('click', e => { const b = e.target.closest('[data-vote]'); if (b) { castVote(+b.dataset.vote); if (e.detail) b.blur(); } });   // a click must not keep the focus, or Enter votes again instead of playing again
 addEventListener('keydown', e => { const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (i >= 0 && game.state === 'play' && game.over) castVote(i); });
 
 // Where the highlight goes on the Play page when nothing lies in line: the column on the left and Deploy below it are one round.

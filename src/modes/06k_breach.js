@@ -215,14 +215,16 @@ addMode('breach', {
   focus(bot) { return BR.ways[0] ? { now: BR.zone, next: null, first: BR.zone, foe: BR.who === 1 - bot.team, ours: BR.who === bot.team, left: 99, key: 'drone', name: 'the drone', pull: 2.4 } : null; },
   lean: (bot, kind) => ({ push: 0, roam: 0, revenge: 0.3, perch: 0.3, power: 0.6, support: 0.6, flank: 0.2 })[kind] ?? 1,
   doing: (b, o) => o.role === 'regroup' ? 'Waiting for the others to go together' : o.wait ? 'Waiting for a teammate' : o.clearing ? 'Clearing the drone from outside' : o.role === 'gate' ? `Guarding ${o.hill.name}` : o.role === 'ahead' ? 'Clearing the way for the drone' : o.role === 'side' ? 'Going round the side' : byDrone(b) ? (BR.who === 2 ? 'Fighting for the drone' : 'Pushing the drone') : 'Heading for the drone',
-  // The way from core to core with the gates on it, your side always on the left.
-  stripKey: p => [Math.round(BR.u * 200), BR.who, BR.back, BR.gates.map(g => +g.cut).join(''), brStat(viewTeam()), Math.round((brWork(viewTeam())?.prog || 0) * 60), viewTeam()].join(),
+  why: () => game.draw ? 'Level on gates, and nobody reached the next one' : BR.won >= 0 ? `${TEAM_NAME[BR.won]} hacked the core` : BR.extra ? `${TEAM_NAME[game.winner]} reached the next gate first` : game.scores[0] === game.scores[1] ? `Level on gates, but ${TEAM_NAME[game.winner]} pushed the drone further` : '',
+  // The way from core to core with the gates on it, the small arrows under it: how far each side has pushed (level on gates, that decides); your side always on the left.
+  stripKey: p => [Math.round(BR.u * 200), BR.who, BR.back, BR.gates.map(g => +g.cut).join(''), brStat(viewTeam()), Math.round((brWork(viewTeam())?.prog || 0) * 60), viewTeam(), ...BR.far.map(f => Math.round(f * 100))].join(),
   strip(g, w, p) {
     const v = viewTeam(), dir = brDirOf(v), X = u => w / 2 + u * dir * 88, y = 22, col = brCol(v), W = brWork(v); g.lineCap = 'butt';
     g.fillStyle = 'rgba(6,8,20,.55)'; g.fillRect(w / 2 - 108, 4, 216, 36);
     g.lineWidth = 3; g.strokeStyle = '#ffffff30'; g.beginPath(); g.moveTo(X(-1), y); g.lineTo(X(1), y); g.stroke();
     if (Math.abs(BR.u) > 0.004) { g.strokeStyle = BR.u * dir > 0 ? DOM_COL.ours : DOM_COL.foe; g.beginPath(); g.moveTo(X(0), y); g.lineTo(X(BR.u), y); g.stroke(); }
     g.fillStyle = '#ffffff80'; g.fillRect(X(0) - 1, y - 4, 2, 8);
+    for (const t of [0, 1]) if (BR.far[t] > 0.02) { const x = X(Math.min(1, BR.far[t]) * brDirOf(t)); g.fillStyle = t === v ? DOM_COL.ours : DOM_COL.foe; g.beginPath(); g.moveTo(x, y + 10); g.lineTo(x - 4, y + 17); g.lineTo(x + 4, y + 17); g.closePath(); g.fill(); }
     for (const q of BR.gates) { const c = q.t === v ? DOM_COL.ours : DOM_COL.foe; g.fillStyle = c; if (q.cut) { g.globalAlpha = 0.4; g.fillRect(X(q.u) - 1.5, y - 9, 3, 5); g.fillRect(X(q.u) - 1.5, y + 4, 3, 5); g.globalAlpha = 1; } else g.fillRect(X(q.u) - 1.5, y - 9, 3, 18); }
     for (const t of [0, 1]) { const x = X(t ? 1 : -1); g.fillStyle = '#0b0f22'; g.strokeStyle = t === v ? DOM_COL.ours : DOM_COL.foe; g.lineWidth = 2; g.beginPath(); for (let k = 0; k < 6; k++) g[k ? 'lineTo' : 'moveTo'](x + Math.cos(k * Math.PI / 3) * 9, y + Math.sin(k * Math.PI / 3) * 9); g.closePath(); g.fill(); g.stroke(); g.fillStyle = g.strokeStyle; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
     g.save(); g.translate(X(BR.u), y); hud.sign(g, brShape(v), 9, col, '', false, W ? W.prog : 0, W && W.t === v ? DOM_COL.ours : DOM_COL.foe); g.restore();

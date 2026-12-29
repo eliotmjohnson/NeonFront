@@ -75,7 +75,7 @@ function touchDown(t) {
   if (y < TOUCH.insets.t + 62 && Math.abs(x - TOUCH.w / 2) < 95) { input.down.add('Tab'); return; }
   const pill = y > TOUCH.h - 78 && (game.spectate ? x > TOUCH.w - TOUCH.insets.r - 190 : Math.abs(x - TOUCH.w / 2) < 110);   // Change view sits at the bottom right, Loadout in the middle
   if (game.spectate) { if (pill) specToggleView(); else specCycle(x > TOUCH.w / 2 ? 1 : -1); return; }
-  if (player.dead) { if (pill) { touchRelease(); openLoadout(); } return; }
+  if (player.dead) { if (pill && !rules().fixed) { touchRelease(); openLoadout(); } return; }
   if (b === 'swap') { input.pressed.add('Swap'); return; }
   if (y > TOUCH.h - 62 && Math.abs(x - TOUCH.w / 2) < 58) { input.pressed.add('KeyR'); return; }   // tapping the ammo reloads too
   if (!b && x < TOUCH.w * 0.45) {
@@ -147,7 +147,7 @@ function touchTick() {
   if (document.body.classList.contains('touch') !== TOUCH.on) { document.body.classList.toggle('touch', TOUCH.on); touchLayout(); }
   if (mode !== TOUCH.mode) {
     if (mode !== 'live') touchRelease();
-    TOUCH.mode = mode; tcLayer.className = mode ? 'm-' + mode : 'hidden'; tcPill.textContent = mode === 'dead' ? 'Loadout' : 'Change view';
+    TOUCH.mode = mode; tcLayer.className = mode ? 'm-' + mode : 'hidden'; tcPill.textContent = mode === 'dead' ? 'Loadout' : 'Change view'; tcPill.style.visibility = mode === 'dead' && rules().fixed ? 'hidden' : '';
     if (mode) touchLayout(); keepAwake(!!mode);
     if (mode && mode !== 'intro' && TOUCH.h > TOUCH.w && !TOUCH.turnTip) { TOUCH.turnTip = true; hud.toast('Turn your phone sideways'); }
   }
@@ -161,10 +161,10 @@ function touchTick() {
   tcStick.classList.toggle('on', tcHolding('move')); tcStick.classList.toggle('run', TOUCH.sprint);
   $('tc-streak').classList.toggle('hidden', !tcShown('streak')); $('tc-swap').classList.toggle('hidden', !tcShown('swap')); $('tc-frag').classList.toggle('none', !player.grenades);
   if (mode === 'live') {
-    const use = !!player.canUse, e = $('tc-reload'); e.style.visibility = player.weapon.heat && !use ? 'hidden' : '';   // the Ember has no reload
+    const use = !!player.canUse, e = $('tc-reload'); e.style.visibility = (player.weapon.heat || player.weapon.fists) && !use ? 'hidden' : '';   // the Ember and the fists have no reload
     if (TOUCH.use !== use) { TOUCH.use = use; e.classList.toggle('use', use); $('tc-reload-i').innerHTML = TC_ICON[use ? 'use' : 'reload']; }
   }
-  if (mode === 'live') $('tc-reload').classList.toggle('low', !player.weapon.heat && !player.reloading && player.mag.mag <= Math.max(1, player.weapon.mag / 4));
+  if (mode === 'live') $('tc-reload').classList.toggle('low', !player.weapon.heat && !player.weapon.fists && !player.reloading && player.mag.mag <= Math.max(1, player.weapon.mag / 4));
 }
 // Looking: a drag turns you by the same angle for the same distance, always (no speed-up), slower in the sights, plus the controller's aim assist.
 function applyTouchLook(p, dt) {

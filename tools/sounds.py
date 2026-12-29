@@ -28,7 +28,7 @@ def build():
             n += (t[k] == '{') - (t[k] == '}'); k += 1
             if n == 0: break
         rooms.append(f"THEMES.{os.path.basename(f)[4:-3]} = {{ room: {t[j:k]} }};")
-    stubs = '\n'.join(rooms) + "\nconst themeNow = () => THEMES[MAP_DEF.theme] || null;\n" + "const camera = new THREE.PerspectiveCamera(), player = { team: 0 }, game = { state: 'play' }, viewTeam = () => 0;\n" + ('' if 'let gameTime' in core else 'let gameTime = 0;\n')
+    stubs = '\n'.join(rooms) + "\nconst themeNow = () => THEMES[MAP_DEF.theme] || null;\n" + "const camera = new THREE.PerspectiveCamera(), player = { team: 0 }, game = { state: 'play' }, viewTeam = () => 0, viewClan = () => 0;\n" + ('' if 'let gameTime' in core else 'let gameTime = 0;\n')
     js = '\n'.join([maps, core, stubs, src('00_sfx.js'), audio, old, open(os.path.join(ROOT, 'tools/sfx_alts.js')).read(), open(os.path.join(ROOT, 'tools/sounds.js')).read()])
     return open(os.path.join(ROOT, 'tools/sounds.html')).read().replace('<!--SCRIPT-->', '<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@%s/build/three.module.js"}}</script>\n<script type="module">\nimport * as THREE from \'three\';\n{\n%s\n}\n</script>' % (THREE, js))
 

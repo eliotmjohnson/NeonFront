@@ -214,7 +214,7 @@ body.intro #hud,body.intro #overlay{display:none}
 #board table{width:100%;border-collapse:collapse;font-size:16px;font-variant-numeric:tabular-nums}
 #board th{color:#a9b0b3;font-weight:500;text-align:left;font-size:14px;padding:4px 0}
 #board td{padding:5px 0;border-top:1px solid #ffffff14}
-#board th:not(:first-child),#board td:not(:first-child){text-align:right;width:52px}
+#board th:not(:first-child),#board td:not(:first-child){text-align:right;width:52px}#board:not(.one) :is(th,td):nth-child(6):not(:last-child){width:68px}
 #board tr.me td{color:#fff;font-weight:700;background:#ffffff14}
 #result{position:fixed;left:0;right:0;top:4vh;text-align:center;pointer-events:none;z-index:30;text-shadow:0 1px 4px #000}
 body:has(#loadout:not(.hidden),#pause:not(.hidden)) #result{display:none}

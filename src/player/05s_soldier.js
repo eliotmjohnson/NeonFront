@@ -417,7 +417,9 @@ function clearDebris() { for (const f of FALLEN) { scene.remove(f.m.group, f.m.g
 
 // How bright each soldier's armour lights are, although all share one material: of(entity) = x times the usual, or null = everyone as usual again.
 function setLamp(mat, k) { const v = mat.userData.scanK; if (v) v.y = k; }
+let lampOf = null;
+function lampHook(e) { if (lampOf && e.model) ownValues(e.model.mesh, () => setLamp(ARMOR_MAT, LAMP_K * (lampOf ? lampOf(e) : 1))); }   // also for the new body everyone gets when they come back
 function ownLamps(of) {
-  for (const r of game.roster) if (r.ent.model) { if (of) ownValues(r.ent.model.mesh, () => setLamp(ARMOR_MAT, LAMP_K * of(r.ent))); else r.ent.model.mesh.onBeforeRender = () => {}; }
+  lampOf = of; for (const r of game.roster) if (r.ent.model) { if (of) lampHook(r.ent); else r.ent.model.mesh.onBeforeRender = () => {}; }
   if (!of) setLamp(ARMOR_MAT, LAMP_K);
 }

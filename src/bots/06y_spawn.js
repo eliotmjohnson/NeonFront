@@ -71,6 +71,7 @@ function chooseRespawn(r) {
   for (const near of SOLO ? [22, 17, 12, 8] : [SPAWN.minEnemyDist]) {
   const scored = [];
   for (const c of SPAWN_CANDIDATES) {
+    if (!MAP.walkable(c.x, c.y)) continue;   // a core, a machine or its wreck stands there in this mode
     const p = c.p;
     let nearE = 1e9, s = rand(0, 6);
     for (const e of enemies) {
