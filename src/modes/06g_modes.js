@@ -60,12 +60,12 @@ function hillShape([x1, y1, x2, y2], grp, floorMat, edgeMat) {
   }
   for (const [A, m, o] of [[F, floorMat, 2], [L, edgeMat, 2]]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A, 3)); m.side = THREE.DoubleSide; const q = new THREE.Mesh(g, m); q.renderOrder = o; grp.add(q); }
 }
-// The floor and line of a zone, the same on every map (Eliot, 2026-12-29: white shone far brighter than cyan and red, and differently on each map). The floor is tinted, not lit: added light washed out where the floor
-// was bright already. `none` is nobody's: a pale blue-grey as bright as the team colours; on Foundry's white floor its line is darker, or it couldn't be seen.
-const ZONE_NONE = '#b4bedc', ZONE_NONE_LINE = '#d5dcf0', ZONE_NONE_WHITE = '#5d678f';
+// The floor and line of a zone, the same on every map (Eliot, 2026-12-29). A tint, not added light: that burnt out where the floor was bright already. Nobody's is white (he likes it), laid on more strongly than the
+// team colours, so every floor comes out about equally white; on Foundry's pale floor stronger still.
+const ZONE_NONE = '#f4f6ff';
 function zonePaint(z, col, line = 0.85, k = 1) {
-  const none = !col, on = BRIGHTMAP.on; z.floorMat.color.set(none ? (on ? ZONE_NONE_WHITE : ZONE_NONE) : col).multiplyScalar(on ? 1 : 0.55); z.floorMat.opacity = (on ? 0.3 : 0.2) * k;
-  z.edgeMat.color.set(none ? (on ? ZONE_NONE_WHITE : ZONE_NONE_LINE) : col); z.edgeMat.opacity = line;
+  const none = !col, on = BRIGHTMAP.on; z.floorMat.color.set(col || ZONE_NONE).multiplyScalar(none ? (on ? 1.05 : 0.42) : on ? 1 : 0.55); z.floorMat.opacity = (none ? (on ? 0.4 : 0.36) : on ? 0.3 : 0.2) * k;
+  z.edgeMat.color.set(col || ZONE_NONE).multiplyScalar(none && on ? 1.6 : 1); z.edgeMat.opacity = none ? 1 : line;
 }
 // def: { name, r: [x1, y1, x2, y2] } in grid cells, both ends included.
 function makeZone(h, i, root) {
