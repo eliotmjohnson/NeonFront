@@ -7,11 +7,12 @@ function siteMats() {
   if (SITE_M.plate) return SITE_M;
   const mk = (s, o, metal, rough) => { const m = giLit(used(new THREE.MeshStandardMaterial({ map: s.map, normalMap: s.normalMap, roughnessMap: s.roughnessMap, metalness: metal, roughness: rough, envMapIntensity: 1, vertexColors: true }), { lamp: 2.4, ...o }), { off: 0.1 }); const was = m.onBeforeCompile, key = m.customProgramCacheKey();
     // The core lights its own machine: a small light worked out right here, no lamp in the scene.
-    m.onBeforeCompile = (sh, r) => { was.call(m, sh, r); Object.assign(sh.uniforms, { uCoreP: SITE_M.coreP, uCoreC: SITE_M.coreC, uFill: SITE_M.fill }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP, vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vON = normal;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP, vON; uniform vec3 uCoreP, uCoreC, uFill;').replace('#include <opaque_fragment>', `{ vec3 l = uCoreP - vOP; l.x -= clamp(l.x, -0.12, 0.12); float d = length(l), k = max(dot(normalize(vON), l / d) * 0.85 + 0.15, 0.0) / (0.05 + d * d * 3.2) * smoothstep(1.5, 0.3, d); outgoingLight += uCoreC * k * (diffuseColor.rgb * 0.9 + 0.02) + diffuseColor.rgb * uFill * (0.6 + 0.4 * vON.y + 0.25 * vON.z * vON.z); }   // and a little light of its own, so it stands out in a dark corner\n#include <opaque_fragment>`); };
+    m.onBeforeCompile = (sh, r) => { was.call(m, sh, r); Object.assign(sh.uniforms, { uCoreP: SITE_M.coreP, uCoreC: SITE_M.coreC, uCoreW: SITE_M.coreW, uFill: SITE_M.fill }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP, vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vON = normal;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP, vON; uniform vec3 uCoreP, uCoreC, uFill; uniform float uCoreW;').replace('#include <opaque_fragment>', `{ vec3 l = uCoreP - vOP; l.x -= clamp(l.x, -uCoreW, uCoreW); float d = length(l), k = max(dot(normalize(vON), l / d) * 0.85 + 0.15, 0.0) / (0.05 + d * d * 3.2) * smoothstep(1.5, 0.3, d); outgoingLight += uCoreC * k * (diffuseColor.rgb * 0.9 + 0.02) + diffuseColor.rgb * uFill * (0.6 + 0.4 * vON.y + 0.25 * vON.z * vON.z); }   // and a little light of its own, so it stands out in a dark corner\n#include <opaque_fragment>`); };
     m.customProgramCacheKey = () => key + 'core'; return m; };
-  SITE_M.fill = { value: new THREE.Color(0.2, 0.22, 0.32) }; SITE_M.coreP = { value: V3(0, 0.68, 0) }; SITE_M.coreC = { value: new THREE.Color(0.12, 0.42, 1) };
+  SITE_M.fill = { value: new THREE.Color(0.2, 0.22, 0.32) }; SITE_M.coreW = { value: 0.12 }; SITE_M.coreP = { value: V3(0, 0.68, 0) }; SITE_M.coreC = { value: new THREE.Color(0.12, 0.42, 1) };
   SITE_M.plate = mk(GUN_MAT.plate, { edge: 0.8, grime: 0.9, scan: 0.8 }, 0.55, 0.9); SITE_M.metal = mk(GUN_MAT.metal, { edge: 0.9, grime: 0.9, scan: 0.7 }, 0.62, 0.85);
+  SITE_M.clean = mk(GUN_MAT.plate, { edge: 0.35, grime: 0.12, scan: 0.12 }, 0.12, 0.62);   // lacquered white, for the factory
   // Torn metal: soot, and a glow that lives in `aHot` (1 = the very edge) and cools by `uHot`.
   const hot = SITE_M.wreck = new THREE.MeshStandardMaterial({ map: GUN_MAT.metal.map, normalMap: GUN_MAT.metal.normalMap, metalness: 0.45, roughness: 0.95, vertexColors: true, side: THREE.DoubleSide }); giLit(hot, { off: 0.1 });
   const was = hot.onBeforeCompile; hot.onBeforeCompile = (sh, r) => { was.call(hot, sh, r); sh.uniforms.uHot = SITE_M.hot; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aHot; varying float vHot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHot = aHot;');
@@ -80,7 +81,7 @@ const SITE_BUILD = {
 const SITE_GEO = {};   // per map: built once and kept (two of the same kind stand on a map)
 function siteParts(id) {
   if (SITE_GEO[id]) return SITE_GEO[id]; const M = siteMats(), b = new GunBuilder(); M.ring ||= (() => { const m = M.metal.clone(); m.onBeforeCompile = M.metal.onBeforeCompile; m.customProgramCacheKey = M.metal.customProgramCacheKey; m.side = THREE.DoubleSide; return m; })();
-  const D = (SITE_BUILD[id] || SITE_BUILD.skydock)(b, M, siteTint), geo = b.geometries(); for (const [g, m] of geo) { const u = g.attributes.uv; for (let i = 0; i < u.array.length; i++) u.array[i] *= m === M.plate ? 0.2 : 0.42; }   // plates in the size of a machine, not of a gun
+  const D = (SITE_BUILD[id] || SITE_BUILD.skydock)(b, M, siteTint), geo = b.geometries(); for (const [g, m] of geo) { const u = g.attributes.uv; for (let i = 0; i < u.array.length; i++) u.array[i] *= m === M.plate || m === M.clean ? 0.2 : 0.42; }   // plates in the size of a machine, not of a gun
   return (SITE_GEO[id] = { geo, D, wreck: wreckOf(geo) });
 }
 // The wreck, from any machine: cut fine, everything above the skid crumpled and pushed down below 0.7 m, one half thrown open, a torn gap across the middle.
@@ -106,10 +107,10 @@ function wreckOf(parts) {
 }
 // The letter: stencilled paint on the housings, front, back and both ends.
 const SITE_LETTER = [];
-function siteLetter(i) {
-  if (SITE_LETTER[i]) return SITE_LETTER[i]; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#e9edf5'; g.font = '700 215px "Chakra Petch", sans-serif'; g.fillText('AB'[i], 128, 140);
+function siteLetter(i, dark = false) {
+  const k = i + (dark ? 2 : 0); if (SITE_LETTER[k]) return SITE_LETTER[k]; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = dark ? '#1b1d26' : '#e9edf5'; g.font = '700 215px "Chakra Petch", sans-serif'; g.fillText('AB'[i], 128, 140);
   g.globalCompositeOperation = 'destination-out'; for (let k = 0; k < 90; k++) { const r = Math.abs(Math.sin(k * 12.9898) * 43758.5453) % 1, q = Math.abs(Math.sin(k * 78.233) * 12543.123) % 1; g.globalAlpha = 0.5; g.fillRect(r * 256, q * 256, 2 + 9 * ((r * 7) % 1), 1 + 2 * ((q * 5) % 1)); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return (SITE_LETTER[i] = layer(giLit(new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.8, metalness: 0.1, depthWrite: false, emissive: 0xdfe8ff, emissiveMap: t, emissiveIntensity: 0.45 }), { off: 0.1 }), 3));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return (SITE_LETTER[k] = layer(giLit(new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.8, metalness: 0.1, depthWrite: false, emissive: 0xdfe8ff, emissiveMap: t, emissiveIntensity: dark ? 0 : 0.45 }), { off: 0.1 }), 3));
 }
 // Where a charge can sit: x, y, z of its back, turn. The one nearest to whoever plants it is taken.
 const MOUNT_AT = { skydock: [[-0.8, 0.70, 0.585, 0], [0.8, 0.70, -0.585, Math.PI], [1.06, 0.68, 0, Math.PI / 2], [-1.06, 0.68, 0, -Math.PI / 2]] };
@@ -117,8 +118,8 @@ const LETTER_AT = { skydock: [[0.80, 0.535, 0.6, 0.2, 0], [-0.80, 0.535, -0.6, 0
 function buildSite(i, at, turn) {
   const id = MAP_ID, S = siteParts(id), grp = new THREE.Group(), whole = new THREE.Group(), core = new THREE.Group(), wreck = new THREE.Mesh(S.wreck, SITE_M.wreck); grp.position.copy(at); grp.rotation.y = turn * Math.PI / 2;
   for (const [g, m] of S.geo) { const q = new THREE.Mesh(g, m); q.castShadow = q.receiveShadow = true; whole.add(q); } wreck.castShadow = wreck.receiveShadow = true; wreck.visible = false;
-  const turnCore = S.D.core(core); whole.add(core); for (const [x, y, z, s, r] of LETTER_AT[id] || LETTER_AT.skydock) { const q = new THREE.Mesh(new THREE.PlaneGeometry(s, s), siteLetter(i)); q.position.set(x, y, z); q.rotation.y = r; whole.add(q); }
-  const charge = buildCharge(SITE_M); charge.g.visible = false; grp.add(whole, wreck, charge.g); grp.visible = false; scene.add(grp); return { grp, whole, wreck, turnCore, charge, mounts: MOUNT_AT[id] || MOUNT_AT.skydock };
+  const D = S.D; SITE_M.coreC.value.setRGB(...(D.light || [0.12, 0.42, 1])).multiplyScalar(D.k ?? 1); SITE_M.coreP.value.y = D.at ?? 0.68; SITE_M.coreW.value = D.wide ?? 0.12; const turnCore = D.core(core); whole.add(core); for (const [x, y, z, s, r] of D.letters || LETTER_AT.skydock) { const q = new THREE.Mesh(new THREE.PlaneGeometry(s, s), siteLetter(i, !!D.ink)); q.position.set(x, y, z); q.rotation.y = r; whole.add(q); }
+  const charge = buildCharge(SITE_M); charge.g.visible = false; grp.add(whole, wreck, charge.g); grp.visible = false; scene.add(grp); return { grp, whole, wreck, turnCore, charge, mounts: D.mounts || MOUNT_AT.skydock };
 }
 function siteState(s) { const m = s.model; m.whole.visible = !s.dead; m.wreck.visible = s.dead; }
 const mountNear = (s, pos) => { const p = s.model.grp.worldToLocal(pos.clone()); return s.model.mounts.slice().sort((a, b) => Math.hypot(a[0] - p.x, a[2] - p.z) - Math.hypot(b[0] - p.x, b[2] - p.z))[0]; };
