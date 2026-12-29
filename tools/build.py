@@ -12,7 +12,7 @@ THREE = '0.180.0'
 def build(hook=''):
     """The game page. `hook` replaces /*TEST_HOOK*/ (tests)."""
     shell = open(os.path.join(ROOT, 'src/shell.html')).read()
-    js = '\n'.join(open(f).read() for f in sorted(glob.glob(os.path.join(ROOT, 'src/0*.js'))))
+    js = '\n'.join(open(f).read() for f in sorted(glob.glob(os.path.join(ROOT, 'src/*/0*.js')), key=os.path.basename))   # by file name, whatever the folder
     importmap = '<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@%s/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@%s/examples/jsm/"}}</script>\n' % (THREE, THREE)
     # Module code needs imports at top level, so hoist them out of the block.
     lines = js.split('\n')

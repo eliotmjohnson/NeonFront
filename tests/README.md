@@ -1,15 +1,15 @@
 # Tests
 
 `.venv/bin/python tests/run.py` runs everything a change can have broken (`--all`: everything, `--list`: what would run). One test: `tests/run.py weapons`. Setup and how to write a new one: `CLAUDE.md`, "Tests".
-Tests marked **m** are measurements or pictures: start them yourself (`.venv/bin/python tests/<name>.py`), they aren't part of the run. Pictures and logs go to `tests/out/`.
+Tests marked **m** are measurements or pictures: start them yourself (`.venv/bin/python tests/<folder>/<name>.py`), they aren't part of the run. Pictures and logs go to `tests/out/`.
 
 ## Shared
 | File | |
 |---|---|
 | `run.py`, `suite.sh`, `expect.py` | The runner; the same by another name; what the tests that only print numbers must print |
-| `_harness.py`, `_maps.py`, `_grip.js` | Test page, server and Chrome; the list of maps; hands and guns as solids |
+| `_harness.py`, `_maps.py`, `_paths.py`, `_grip.js` | Test page, server and Chrome; the list of maps; lets tests in different folders use each other; hands and guns as solids |
 
-## Game modes and matches
+## Game modes and matches: `matches/`
 | Test | Checks |
 |---|---|
 | `modes`, `modemaps`, `modesim` | The newer modes: their rules by the numbers, whether they fit every map, whole bot matches |
@@ -20,7 +20,7 @@ Tests marked **m** are measurements or pictures: start them yourself (`.venv/bin
 | `same` **m** | Nothing changed that shouldn't have: identical matches and pictures (run it alone) |
 | `soak` **m** | Full matches at every difficulty, map and mode |
 
-## Bots
+## Bots: `bots/`
 | Test | Checks |
 |---|---|
 | `wallhack.sh` (`wallhack_run`, `intel`) | Bots never know what they can't know |
@@ -29,7 +29,7 @@ Tests marked **m** are measurements or pictures: start them yourself (`.venv/bin
 | `aimshape`, `shots`, `awareness`, `jitter`, `sanity`, `styleprobe`, `vsplayer` **m** | Aim, hits, minimap sense, looks, lobby behaviour, one playstyle, how lethal they are to you |
 | `clips`, `fightshots`, `matchshots` **m** | Short films and stills of bots |
 
-## You: movement, guns, hands
+## You: movement, guns, hands: `player/`
 | Test | Checks |
 |---|---|
 | `weapons`, `firerate`, `rhythm`, `shotsound` | Every gun against its card; its rate; its beat on uneven screens |
@@ -38,7 +38,7 @@ Tests marked **m** are measurements or pictures: start them yourself (`.venv/bin
 | `camerabob`, `ledgeview`, `proneshot`, `slips` | Camera motion; the view glides over ledges; the gun when prone; small slips from the 2026-12-25 review |
 | `gunshots` **m** | Pictures of every gun |
 
-## Maps
+## Maps: `maps/`
 | Test | Checks |
 |---|---|
 | `maps` (`provemap.js`), `zenith`, `switch`, `mapmemory` | Layout, physics and bots on every map; Zenith's jumps; changing maps; memory handed back |
@@ -47,7 +47,7 @@ Tests marked **m** are measurements or pictures: start them yourself (`.venv/bin
 | `holes`, `backs`, `slivers`, `seethrough` **m** | Nothing to see through |
 | `coplanar`, `zfight`, `twinkle` **m**, `edgeflicker` **m** | Nothing flickers |
 
-## Picture and speed
+## Picture and speed: `picture/`
 | Test | Checks |
 |---|---|
 | `shaders`, `marks`, `screenlines` | Every shader builds; bullet holes; no lines stuck to the screen |
@@ -55,7 +55,7 @@ Tests marked **m** are measurements or pictures: start them yourself (`.venv/bin
 | `cost`, `modecost`, `lowcost`, `orbitalcost`, `gfx`, `hitches` **m** | What a frame costs, also in the new modes and on a phone's Low; still pictures |
 | `grades`, `fxshots` **m** | Colours and effects, to look at |
 
-## Menus, controls, display
+## Menus, controls, display: `menus/`
 | Test | Checks |
 |---|---|
 | `menus`, `dropdown`, `menushots`, `tourrate` | Every way through the menus; lists; the menu's camera |
@@ -65,7 +65,7 @@ Tests marked **m** are measurements or pictures: start them yourself (`.venv/bin
 | `introshots`, `introshots_spire`, `spec` | Intro; Spectate |
 | `record` **m** | The movement recorder |
 
-## Sound
+## Sound: `sound/`
 | Test | Checks |
 |---|---|
 | `audio`, `audioload`, `audiolive` | How it sounds in numbers; it never gets too heavy; it comes back after a fault |

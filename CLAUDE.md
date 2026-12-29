@@ -8,7 +8,7 @@ Owner: Eliot. He wants Claude to do the building; explain results plainly. Keep 
 important changes or a lesson is learned, add it here (especially to "Things to remember").
 
 ## Build and run
-- Source lives in `src/`; `tools/build.py` concatenates `src/0*.js` (sorted by name) into `src/shell.html`, all inside one
+- Source lives in `src/`; `tools/build.py` concatenates `src/*/0*.js` (sorted by file name, whatever the folder: the number in the name is the build order, the folder only says what it's about) into `src/shell.html`, all inside one
   module block (so `game`, `Bot` etc. are not globals; page scripts can't reach them, only test hooks can).
 - `python3 tools/build.py` writes `index.html` (project root).
 - Dev: `python3 tools/dev.py`, then play at http://localhost:8800 (the page is rebuilt from `src/` on every load). `--lan` also lets a phone on the same Wi-Fi in.
@@ -16,7 +16,7 @@ important changes or a lesson is learned, add it here (especially to "Things to 
   committed root `index.html` to https://eliotmjohnson.github.io/NeonFront/ on every push to `main`. Git hooks in
   `.githooks/` (`git config core.hooksPath .githooks`, set on this Mac): pre-commit builds `index.html` from
   exactly what is being committed (not from unfinished edits in the folder; since 2026-12-25) and adds it; pre-push to `main` builds the pushed commit and refuses if its `index.html` is stale.
-- Syntax check: `cat src/0*.js > /tmp/all.mjs && node --check /tmp/all.mjs`.
+- Syntax check: `python3 tools/build.py`, then `.venv/bin/python tests/run.py shaders`.
 - `#map=spire&mode=hp` (maps: skydock, spire, zenith, asteroid, dreadnought, tether, undercity, foundry) in the URL picks the map and mode. three.js comes from the CDN, so the game needs internet.
 - No machine learning any more (removed 2026-12-21 at Eliot's request: he didn't want to train bots, and had the
   backup patch and recordings deleted). The old neural Trained tier survives only in git history (`d269a88`).
@@ -111,19 +111,19 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 ## Game modes and menu (built 2026-12-28; Eliot approved every rule, one by one)
 Seven modes: TDM, Hardpoint, Domination, Demolition, Breach, Singularity, Gun Game. `#mode=tdm|hp|dom|demo|breach|sing|gun`. All numbers of a mode sit at the top of its file; don't change a rule without asking him.
 - **One rulebook per mode** (`addMode(id, {...})` over `MODE_BASE` in `06g_modes.js`): the game never asks which mode it is, it asks `rules()`. Every hook is listed there. A new mode = one file + an entry in the tests. TDM and Hardpoint
-  must stay exactly the same: `tests/same.py` (run it alone: beside other tests it fails for no reason).
+  must stay exactly the same: `tests/matches/same.py` (run it alone: beside other tests it fails for no reason).
 - **Friend or foe is `clan`, never `team`**: `team` is only armour and colours. In team modes they are equal; in Gun Game (`SOLO`) everyone has their own. Never write `1 - team` in anything Gun Game uses.
 - **Domination** (`06i_`): 10 / 6 / 4 s to take a flag in one step, progress stays, contested = yellow, 200 points. Bots hold two flags (middle and their current home), go for the third only when two can't win any more. On Foundry B is in the Cradle.
 - **Demolition** (`06j_`, looks `02w_`, `02x_`, `05v_charge.js`): plant 5 s, defuse 5 s, 45 s fuse, 2:30 + 2:30, ends swap, third round at 1-1. A machine of its own per map with its own wreck, built only when played. Bots' attack is judged during the match: together, split or the other site.
 - **Breach** (`06k_`, looks `02v_`): push the hacking drone through gates (three, two on Skydock, Spire, Undercity) to the enemy's AI core; hacked, the losing androids shut down one by one.
-  The rules move the drone at once; what you see follows with some weight (`glide`, `GLIDE`; Eliot asked, 2026-12-29: it started and stopped in one picture and spun round at 390 degrees a second). `tests/dronemove.py` (`--plant` must fail).
+  The rules move the drone at once; what you see follows with some weight (`glide`, `GLIDE`; Eliot asked, 2026-12-29: it started and stopped in one picture and spun round at 390 degrees a second). `tests/matches/dronemove.py` (`--plant` must fail).
   Zenith: which side of the reactor block it passes decides who wins (east 61-26 for Vanguard, west 67-89), north is even (`from`). A map that is the same after a half turn can still have a lopsided route: play 80 matches or more, and confirm a pick with fresh ones.
-- **Singularity** (`06m2_`): kills spill power, 300 / 500 / 800 make you faster and stronger, at 800 (Sentient) everyone sees you. Double power in the last 2 minutes doubles only the 100 new, not the victim's half: with both, one player ran up to 45,000.
+- **Singularity** (`06m2_`): kills spill power, 300 / 500 / 800 make you faster on foot, reload quicker and heal sooner (no extra damage or health), at 800 (Sentient) everyone sees you. Double power in the last 2 minutes doubles only the 100 new, not the victim's half: with both, one player ran up to 45,000.
 - **Gun Game** (`06m3_`): everyone for themselves, 14 guns, then fists. Categories in fixed order, guns within them shuffled every match. Melee knocks back one. Nobody is told that someone is on fists, so a punch counts nowhere as a gunshot (`shotAgo`).
 - **Fists** (`05w_fists.js`): `WEAPONS.fists` is not enumerable, so loadouts, bots' guns and tests that go through all guns don't see it. Two punches kill, 10% faster on foot. The movement is measured from two videos (named in the file). Effects half a metre from your eyes must be tiny: the first burst turned the screen white.
 - **Coming back in Gun Game** (2026-12-28): never in anyone's view. The shared check looks at chest height (a head over a desk counted as hidden) and only at its best few spots; Spire has ~26 hidden spots of 488, so there it searches all (`headSeen`, only when `SOLO`). 13% in view -> 0.
 - **Their sounds** (13, picked by Eliot on the sound board 2026-12-28, in `CHOSEN`: don't change them). Loops need their length in `LOOP_LEN`. Punches, a charge clamping on and evolving are heard by bots too (`noise`, `noisyTill`), like by you; the wall-hack test knows them.
-- **What a map must define for them**: `dom` (3 flags), `demo` (2 sites on Syndicate's half), `breach` (route, gates). `tests/modemaps.py` checks them. Gun Game finds its own starting places (`spreadOut`).
+- **What a map must define for them**: `dom` (3 flags), `demo` (2 sites on Syndicate's half), `breach` (route, gates). `tests/matches/modemaps.py` checks them. Gun Game finds its own starting places (`spreadOut`).
 - **Menu** (`06w_menu.js`): icon rail (opens on highlight), Play with the lobby and your android on the next map, Maps & modes (rotation; at first all maps, but only TDM, Hardpoint and Domination), Spectate with a pick of its own. After a match a vote between three, bots vote too, unevenly in time and by taste.
   Anything random outside a match goes through `luck` / `dice` / `aside`: `Math.random` belongs to matches, or `same.py` differs.
 - Things that glow stay low or flat and never hide enemies. Colours always from the viewer's side (`viewTeam()`), also in Spectate.
@@ -185,7 +185,7 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
   turn (`routeAhead`, `lookRange`), dropping a point as they pass it; `pickLook` commits to a view (`lookCommit`, `lookPend`).
   Running: `followPath` skips to the furthest waypoint with a clear walk (it used to run back to touch missed ones), `pathTo`
   keeps the current route unless the new one is much shorter, `onward` / `keepGoing` choose goals ahead. Objective players go
-  back to the hill after holding an angle, not off after someone. `tests/jitter.py`, before -> after per bot-minute: views
+  back to the hill after holding an angle, not off after someone. `tests/bots/jitter.py`, before -> after per bot-minute: views
   swung away and back ~8 -> ~4, over 70 deg ~2.4 -> ~1, running back 0.6 -> 0.4 (HP) and 2.1 -> 0.4 (TDM), facing a wall ~8.5% -> ~5.7%.
 - A committed view must yield to someone close (`lookNear`, under 14 m): without it weak bots missed an enemy walking up behind
   them 5-35% of the time (caught by the wall-hack suite's "walking is heard"; that failure was real, not a flake). New per-life
@@ -215,20 +215,20 @@ Eliot's choices: AR and SMG classic CoD; shotgun and pistol one normal, one wild
 
 ## Graphics overhaul (2026-12-22/23): real light, scanned surfaces, reshaped maps, our own soldiers and guns
 Eliot: "3D models, movements, animations are making the game look bad"; he wants photorealism, but **the dark purple / cyan / pink colours stay** (a sunny beige
-version was rejected). Free assets only, no logins. All assets are CC0, packed into `src/00_models.js` by `tools/models.py`; how they were prepared: `tools/assets/README.md`.
+version was rejected). Free assets only, no logins. All assets are CC0, packed into `src/assets/00_models.js` by `tools/models.py`; how they were prepared: `tools/assets/README.md`.
 - **Our own androids and guns, not downloaded ones** (Eliot, 2026-12-23): he had the downloaded soldier and 11 real-world guns taken out again. "The same treatment we did to the maps, starting with the
   old models": the 2026-12-21 designs, built in code, with scanned steel, the maps' baked light and shaped plates instead of boxes. Same on every device and quality level. Don't bring downloaded ones back.
 - **Soldiers** (`05s_soldier.js`): `androidShape(team, lod)` puts rigid armour pieces on each bone, merged into one skinned mesh with one material (near ~15,600 triangles, far ~4,700). The recorded human
   movement (Int16 clips written straight into the skin matrices) was kept for the body (the legs step by rule since 2026-12-25), with arms bent onto the gun, the head inside the head hit area, and falls that depend on where the shot came from.
 - **Guns** (`04g_guns.js`, `04h_arsenal.js`): `slab` makes a plate from any outline (receivers, stocks, grips), `hull` is the plating texture, `used()` lays the scanned steel over it. Accent strips are lamps
   baked into the mesh. `worldGun(id)` is the same gun with fewer parts (`new GunBuilder(1)`) merged into one mesh. Hands in first person are the soldier's own gauntlets, fitted per gun in `04r_hands.js`.
-  The forearms run from the wrist to `VM.lElbow` / `VM.rElbow`; they were once built back to front, so Eliot saw a hand without an arm (`tests/weapons.py` now checks).
+  The forearms run from the wrist to `VM.lElbow` / `VM.rElbow`; they were once built back to front, so Eliot saw a hand without an arm (`tests/player/weapons.py` now checks).
 - **City towers' neon** (Eliot, 2026-12-23: the tops flickered): the glowing ring had a lid exactly level with the roof, so the two fought over the same pixels. It's now a ring that stands proud of wall and roof and never gets
   thinner than ~2 pixels (`cityGlow`). To find flicker: move the camera about a tenth of a pixel per frame and count pixels that jump back and forth; faster movement also flags plain texture.
 - **Loading screen** (`BOOT` in `shell.html`, all devices; Eliot, 2026-12-23): follows how much of the page has arrived, then `await BOOT.step(text, share)` before each slow part of start-up. The skyline surges up row by row, then its
   lights come on (he wanted it smoother and more dramatic). Each row is a plain `<div>` with an `<svg>` in it, moved only by `transform` / `opacity`. Never animate the `<svg>` itself: Chrome then moves it on the page's
   thread (`compositeFailed` 1024 in a trace) and it freezes while the map is built. Only on a real Retina scale (`--force-device-scale-factor=2` or a real window; Playwright's `device_scale_factor` doesn't show it),
-  and counting drawn frames hid it too: Eliot saw it twice before the tests did. Check that things move, on his kind of screen. `tests/menus.py` now checks it. Says what's wrong if three.js doesn't load.
+  and counting drawn frames hid it too: Eliot saw it twice before the tests did. Check that things move, on his kind of screen. `tests/menus/menus.py` now checks it. Says what's wrong if three.js doesn't load.
   It was choppy on desktop only (he saw it, 2026-12-23): the light bake and the first picture each held the graphics chip for ~150-200 ms, and the menu ran at full cost under the fade. So on a computer `inSteps` runs `worldSteps()` and `warmUp()`
   in ~10 ms pieces (generators: `yield` = the screen may draw), and the menu holds still until the fade is over (`BOOT.still`). Wait with `fenceSync`: reading a pixel back returned before the work was done. It stops waiting after 3 s (`calmUntil`), or a busy computer would load for ever. Phones run it straight through. No `BOOT.step` between files 05 and 07: input is already listening there. `build.py` preloads three.js alongside the page.
 - **Loadout presses** (Eliot, 2026-12-23): one change per press, nothing while holding: a mouse takes the gun on the way down, a finger on lifting (the list scrolls). Unseen guns are built one by one in the background.
@@ -248,7 +248,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   Computers from Medium up, not on phones or Low; 0.5-0.8 ms (was 1.2-1.5), only while aiming. Not for the Gemini (nothing to focus on) or the Longbow's full scope. A gun with a sight of its own needs its own `K.focus`. It writes straight into the merged picture (`samples = 0`), so no second merge.
   Made cheaper the same day, same picture: it works only in the box round the gun (`gunBox`) and only near something blurred (`tile`, blocks of 16 pixels, so the blur may reach at most 7). 16 samples instead of 32 saved nothing more and looked different: undone. `whole` lets `warmUp` build its shaders with no gun on screen.
   A test page that draws the game itself must call `setNear(0.12)`: without it the floor close to a prone player is cut away, which looks as if they sink into it.
-- **Poses flow into each other** (Eliot, 2026-12-28; `tests/transitions.py`, in the suite, `--shots` for film strips): sprint into a slide now eases like sprint into a walk (a slide no longer counts as `quick`, and the gun's swing dies away instead of being cut off); after a reload the left elbow comes home together
+- **Poses flow into each other** (Eliot, 2026-12-28; `tests/player/transitions.py`, in the suite, `--shots` for film strips): sprint into a slide now eases like sprint into a walk (a slide no longer counts as `quick`, and the gun's swing dies away instead of being cut off); after a reload the left elbow comes home together
   with the gun (`elbowStay`; it used to set off only when the reload was over); the grenade's pin is tugged out and falls while the band runs from cyan to red (`fragHot`), the empty hand follows through after the throw, and a grenade out of a reload no longer snaps the hands.
   Same day: thrown at once (no cooking), the pin swung along with the throwing hand and vanished in mid-air; it now falls by itself (`VM.pinRig`), the same however long you hold. The overheating Ember's left wrist bent 103 degrees sideways on the lever: only the magazine
   grips had been refitted when the reload arm went low. Its lever hold (`ventElbow` in `tests/_grip.js`) and the turns on the way (`pullLever`) now fit that arm (under 30); `home` = when the elbow is back. Too early, and the forearm swings up across the screen.
@@ -258,10 +258,10 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Surfaces**: `worn()` lays photo scans (`SCAN`: painted steel on walls and crates, hangar concrete on floors) over the drawn panels by world position, so they never
   repeat with the panels. The scans hold brightness, rust and roughness only; the colour is still the map's paint (`PALETTE`).
 - **Map models** (`02m_models.js`): walls, towers, crates built from parts; ~70% of low cover is a stack of 8 scanned military cases (`caseStack`), some walls have a scanned
-  power box. Looks only: collision is the plain blocks, nothing may stand out more than 5 cm (`tests/mapmodels.py`).
+  power box. Looks only: collision is the plain blocks, nothing may stand out more than 5 cm (`tests/maps/mapmodels.py`).
 - **Light** (`02_gi.js`): neon, lamps and sky baked into a 3D grid when a map is built. Every new lit material needs `giLit(...)`, or it won't get the neon light.
 - **Final image** (`02_post.js`): corner shading (SSAO), bloom, filmic curve (ACES), one `GRADES` entry per map. Quality has a new top level, Ultra.
-- Cost in a crowded scene, 1440x900 at 2x on the M1 Pro (`tests/cost.py`): High ~16.2 ms on Skydock (Spire 16.0, Zenith 14.5), Ultra ~21.6 ms. High must stay under 16.7 (its corner
+- Cost in a crowded scene, 1440x900 at 2x on the M1 Pro (`tests/picture/cost.py`): High ~16.2 ms on Skydock (Spire 16.0, Zenith 14.5), Ultra ~21.6 ms. High must stay under 16.7 (its corner
   shading went from 8 to 6 samples and its pixel limit from 2.9 to 2.75 MP to pay for the round shapes). On battery the graphics chip can run at half speed: time old and new in turns. Page ~5.7 MB (12.9 with the downloaded models).
 - **Not so boxy, on every map, new ones too** (Eliot, 2026-12-23: "for new maps this is how it should be by default"): `shapeBlocks` in `01_core.js` cuts pieces off
   the blocks (`b.cut` planes, `b.corners`, `b.sloped`, `b.pod`). No flag needed: `mapStyle()` picks the style from the kind of map, sizes are in `CORNERS`, looks in `02k_shapes.js`:
@@ -270,12 +270,12 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
     `officeMat`). First tried with wood slats and blinds: read as an office of today, not the year 3000. Eliot compared both side by side and chose the metal: leave it.
   - `space` (Zenith, `space`): corners cut at 45 degrees like ship armour, sloped plates and equipment on the walls (`hullRoof`, `spaceRoofs`), eight-sided pods, bevelled low cover.
   A map with another theme needs its own entry in `CORNERS`, its own walls / cover and roofs. Movement, bullets, grenades, sight, corner shading, shadows, minimap and models all use the same cut shape
-  (`tests/shapes.py`, all maps, in the suite). Only ever cut away from a block, never add: then every path in the grid stays open and bots need no changes. Roofs above 5 m are looks only.
+  (`tests/maps/shapes.py`, all maps, in the suite). Only ever cut away from a block, never add: then every path in the grid stays open and bots need no changes. Roofs above 5 m are looks only.
 - **Zenith's warships** (`buildWarship`, `loft`, `hullMat` in `02s_space.js`): lofted hull, armour belts, hangar, engine bells. The old hull read as brick because its plates sat in staggered
   rows: split each cell its own way instead.
 - **Team signs** (`teamSign`, all maps; the old glowing banners were "cheeseball"): steel panel on posts, plain Helvetica-style raised letters lit from behind, a small team mark. Keep them calm.
 - The city has eight tower shapes (`CITY_KINDS`).
-- Small props stacked in rows read as brick from a distance; use a few big ones. Match pictures: `tests/matchshots.py`.
+- Small props stacked in rows read as brick from a distance; use a few big ones. Match pictures: `tests/bots/matchshots.py`.
 - The sections below add detail about surfaces, guns and soldiers; where they differ, this one is right.
 
 ## The four new maps (2026-12-23; Eliot's choices), all the same under a half turn, five hills each
@@ -303,26 +303,26 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   New block shapes must go into `fdGlossMap`. Time versions one at a time: two jobs at once gave nonsense.
 - **Foundry's whites are blue-grey in dimmer rooms on every device** (same day): cool shadows of the grade and the floor's paint; phones also have half contrast. Not a bug. A correction that made them whiter was tried on Low: he didn't love it, taken out. Leave the colours.
 - **Slabs out of the round roof, gaps high up** (Eliot, 2026-12-26, seen from the yard): solid cells behind the hall's wall had its 15 m roof (`5`), so closing panels stood outside the drum, drawn on the inside only. They now have the roof of the room beside them. Also closed: walls between a low and a taller
-  roof (`fdModels`), rounded wall corners under the hall's roof (`fdCeilings`), the ring's top (lids sunk 55 cm behind a mitred rim). `tests/backs.py` (in the suite; `--plant` must fail) stands on every spot, also at the top of a jump, and finds any face seen from behind. `slivers`, `holes` and pictures from above all missed these.
+  roof (`fdModels`), rounded wall corners under the hall's roof (`fdCeilings`), the ring's top (lids sunk 55 cm behind a mitred rim). `tests/maps/backs.py` (in the suite; `--plant` must fail) stands on every spot, also at the top of a jump, and finds any face seen from behind. `slivers`, `holes` and pictures from above all missed these.
 - **Flicker at the roof edges, slits at wall ends** (Eliot, 2026-12-26, from the yard): the panel over an opening was level with the lower roof's slab, two layer steps apart, and flickered in blocks, in the rooms too; it now stands 2 cm in front (`edge` in `fdCeilings`). `coplanar.py` trusted two layer
   steps; it now wants three on every map. Skydock, Tether, Undercity and Dreadnought had such spots too, now spaced out (floor -7, walls -3, towers 0). Beside a wall of another height the panels were open at the end (`fdEnd` closes them). A step up to a taller roof is a dark finned band, the lit roof edge (`fdEave`) runs on over walls:
   Eliot found the plain wall that first closed the gap weird. Closing pieces must not reach into the room behind (the first ones stuck through its ceiling).
 - Reflected light strips were wobbly (Eliot, 2026-12-26; he took it for low resolution): the ray was refined only 4 times, up to 30 cm off far away. 9 times on polished floors, almost free. On Ultra the reflections are drawn at 75% size (`POST.polishSize`; others 50%): Ultra +0.2-0.4 ms against before.
 - **Foundry from above** (same day): square roof cells stuck out of the round drum (now a disc), the hall's light lines followed the gallery's floor and came out of the dome (`FD_HALL_Y`). The menu walks through the map (`tour`), as on Spire and Dreadnought. When moving points, look for walls within 0.75 m of the curve.
 - **Slits in round walls** (same day, his find in the ring): blocks cover each other's sides in part, and a side was drawn or left out by its middle alone. `fdOpen` draws just the open stretches, in the ring and the hall; the panel above each display window was missing too.
-  `tests/slivers.py` (in the suite, `--plant` must fail). In `seethrough.py` Foundry's display windows count as looks through a wall: look at the pictures there, or use `--narrow`.
+  `tests/maps/slivers.py` (in the suite, `--plant` must fail). In `seethrough.py` Foundry's display windows count as looks through a wall: look at the pictures there, or use `--narrow`.
 - Test pages never run `updateTraffic`: the flying cars all sit at the map's centre there (a bright box). Not a fault of the game.
-- `tests/sides.py`: is one side stronger, who dies right after entering a room. `NF_NODRAW=1`: tests that only count start 2x faster (3x without a graphics chip); `NF_NODRAW=2`: no pictures at all; `NF_PAGES=n`: at most n pages at a time (timeouts on a slow machine are usually too many pages).
+- `tests/bots/sides.py`: is one side stronger, who dies right after entering a room. `NF_NODRAW=1`: tests that only count start 2x faster (3x without a graphics chip); `NF_NODRAW=2`: no pictures at all; `NF_PAGES=n`: at most n pages at a time (timeouts on a slow machine are usually too many pages).
 - **Rounded corners are smooth on every map** (Eliot, 2026-12-26): corners with 3 steps or more get 8 (`cutCorners`); one or two steps are meant to be edges and stay: never round what was square. Costs 6-15% more triangles on Skydock, Spire, Tether, Undercity, nothing measurable for bullets
   or bodies; the graphics chip still has to be measured on his Mac.
-- **You stand on the roofs you see** (Eliot sank into Skydock's caps): `roofTops` turns the models on walls and towers into a height grid (`TOPS`, `topAt`), for feet only. `tests/caps.py` (in the suite; `--off` must fail). Its height limit was once 2.2 m, and one still sank into the big domes and tanks.
+- **You stand on the roofs you see** (Eliot sank into Skydock's caps): `roofTops` turns the models on walls and towers into a height grid (`TOPS`, `topAt`), for feet only. `tests/maps/caps.py` (in the suite; `--off` must fail). Its height limit was once 2.2 m, and one still sank into the big domes and tanks.
 
 ## Adding a map (groundwork 2026-12-23)
-- **Two files per map**: `src/00m_<id>.js` = layout (`MAP_FILES.<id> = {...}`, same fields as the maps in `01_core.js`, plus `theme: '<id>'`), `src/02u_<id>.js` = looks (`THEMES.<id> = {...}`, also
+- **Two files per map**: `src/maps/00m_<id>.js` = layout (`MAP_FILES.<id> = {...}`, same fields as the maps in `01_core.js`, plus `theme: '<id>'`), `src/maps/02u_<id>.js` = looks (`THEMES.<id> = {...}`, also
   `LOOKS.<id>`, `PALETTE.<id>`, `GLOSS.<id>`, `GRADES.<id>`, `CORNERS.<id>`; the reverb is `THEMES.<id>.room`, as in `ROOMS`). Shared files stay untouched, or a map's change shows up on every map. The menu button, minimap and tests pick a new map up by themselves.
-  `tests/provemap.js` is the shortest full example. The file name decides the load order: `02u_` can use everything in 00-02 at load, later files only inside functions.
+  `tests/maps/provemap.js` is the shortest full example. The file name decides the load order: `02u_` can use everything in 00-02 at load, later files only inside functions.
 - **Height**: `floor` rows ('.' 0, `1`-`4` up 1.25 m each, `a`-`d` down 1.25 m each, `^ v < >` ramps that climb that way, at most 1.25 m a cell, nothing on them). `MAP.floorAt(x, z)`, `atFloor(x, h, z)`, `MAP.toWorld(x, y, h)` (h above the floor there),
-  `MAP.pass` (1 walk, 2 only down, 0 no), `fallen(e)`. Never write a height as if the floor were 0. No floor above another floor. `MAP.T` is null on flat maps, which must take exactly the old path (`tests/same.py`).
+  `MAP.pass` (1 walk, 2 only down, 0 no), `fallen(e)`. Never write a height as if the floor were 0. No floor above another floor. `MAP.T` is null on flat maps, which must take exactly the old path (`tests/matches/same.py`).
 - **Roofs**: `roof` rows (`1`-`5`: underside at 3.5 / 5 / 7 / 9 / 12 m measured from 0, 0.6 thick; `roofH` changes them). At least 2.9 m above the floor. Walls under a roof reach up to it. Shots, light, sound and grenades all stop at it; `pierce: true` lets orbital strikes
   through (for mostly roofed maps). Reverb: `tight` under a roof, `wide` in the open.
 - **Looks** (list of what a theme can set: above `themeNow` in `02_render.js`): `models(K, X, M)` replaces walls, cover, ledges and roofs (`standardModels` for the parts you don't draw), `scenery()`, `update(dt)`, `signs()`, `sky`, `sun`. Helpers: `eachSide`, `eachFacet`, `eachLedge`,
@@ -331,7 +331,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   generator (`yield` keeps the loading screen moving). On blocks: `b.bare` (no strips), `b.slim` (lets light past), `b.poly` (own outline).
 - Between a high roof and a lower one the wall is closed for shots, grenades and bodies; tests that march rays must know it too.
 - **`shape(b, tools)`** on the map gives blocks their own form (cut away only; return true when decided).
-- **Tests**: `tests/maps.py <id> --shots` (layout, physics, ramps, cameras, bots, pictures); `NF_MAPS="<id>" ` before any test that goes through all maps limits it to those; `tests/same.py` proves the other maps didn't change (`--save` first, on the old build).
+- **Tests**: `tests/maps/maps.py <id> --shots` (layout, physics, ramps, cameras, bots, pictures); `NF_MAPS="<id>" ` before any test that goes through all maps limits it to those; `tests/matches/same.py` proves the other maps didn't change (`--save` first, on the old build).
 
 ## Graphics: surfaces (2026-12-21, the "cheap step" towards a PS5 look; all in code, no downloads)
 - `makeSurface` paints colour, height (-> normal map) and roughness together with a fixed seed, for deck/wall/tower/plat/cover.
@@ -350,7 +350,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Hands stay out of the gun** (same day): after racking, the left hand went straight through the receiver (43% of it inside). `handPath` now leads it out to the left and below, and `rest` / `grab` were moved so fingers close round the handguard and the big magazines. A new gun: check hands against its solid parts, at rest and through both reloads.
 - **Every gun has its own grip** (Eliot, 2026-12-27: fingers went into the gun, the Wasp's for one; future guns too): one fixed curl can't fit both a slim and a thick handguard. `GRIPS` (`04f_grips.js`, built, don't edit) bends each finger joint by joint until it touches that gun.
   His picture of a real grip: the left hand lies across the underside, fingers up the far side, **thumb along the side pointing forward**, not round the gun; the right hand's last three fingers go round the grip under the trigger guard. **New gun, or a changed handguard or `rest`: `.venv/bin/python tools/grips.py [gun]`**
-  (~50 s for all). `tests/grips.py` (in the suite; `--plain` must fail) fails for a gun without a grip or a finger more than 4 mm deep.
+  (~50 s for all). `tests/player/grips.py` (in the suite; `--plain` must fail) fails for a gun without a grip or a finger more than 4 mm deep.
 - **Hands change shape while reloading** (Eliot, 2026-12-27: one stiff shape "looks dumb"): each finger bends at its joints (`bendHand`, a pose = 17 angles). `handShapes` sets the order: on the gun, open to reach, round the magazine, open, hooked on the handle, open, on the gun; a shell sits between thumb and
   fingertips. `tools/grips.py` works these out per gun as well (`m`, `h`, `shell`). A side handle is hooked with the fingers across the gun and the palm facing back; with the fingers along the gun they couldn't close. To judge it, look at a film strip of the whole reload, not single measurements.
 - Keep fixed: each gun's muzzle, sight openings and dot (aim line x = y = 0), and the moving parts' and hands' origins in `VM.guns[id]`
@@ -377,7 +377,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Stance changes** (`wayOf`): crouch 0.25 s (right foot steps back, chest dips, small spring); prone 0.5 s after the Army manual (knees, left hand on the floor, chest, legs back, hand to the gun); up 0.54 s (push up, knee, step). Down and up have their own curves over one time line, so they can be broken off anywhere.
 - The hit area still changes at once (`height` in `06_bots.js`), so the head goes first and never trails it more than before. A slower-looking change must keep that, or shots at a visible head miss.
 - Legs are turned by where the knee points (`turnLeg`), never by the shortest rotation from the old pose: that spun thighs by 140 degrees. The bend of a knee follows its leg: forwards standing, to the floor once the foot is behind.
-- `tests/movement.py` (in the suite with `--quick`; without it, film strips `tests/out/move_*.jpg`): sliding, bounce, floor, jumps, broken-off changes, quick strafes, head against hit area. Looks only: `tests/same.py` stayed identical.
+- `tests/player/movement.py` (in the suite with `--quick`; without it, film strips `tests/out/move_*.jpg`): sliding, bounce, floor, jumps, broken-off changes, quick strafes, head against hit area. Looks only: `tests/matches/same.py` stayed identical.
 
 - **The fallen lie on the floor** (Eliot, 2026-12-27: in the floor right after dying): the recorded falls know neither armour nor pack, so backs lay 20-30 cm deep and folding forwards dipped 35 cm. `layDown` tips the body about the feet until shoulders and head lie on the floor
   (up and down ramps too) and lifts what is still too low; `HULL` = the outermost points per bone. The pack may press in (`PACK`), or it props them up. Sinking away after 6 s is wanted.
@@ -407,7 +407,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   His levels are in (2026-12-22): own gun +10, its echo +6, beep -12, hurt -10. So under your own fire the beep and "you are hit" are masked, by his choice. The Longbow is +10, not the +20
   he pressed: with your gun already at +10 the limiter turned the rest into 0.6 dB. Past about +10 a gun only gets squashed, not louder.
 - **Opening music** (Eliot, 2026-12-22: hated the sound effects there; wants eerie intro music that sets up the match): one 15 s piece, `score` in `sfx_design.py`, cut to the camera shots, a drum on every
-  count, the hit on GO; no other sounds. `introMusic(t)` keeps it in step (skip, pause, late load). Changing `INTRO_LEN`, `COUNT_LEN` or the shots means changing the score's times. `tests/opening.py`.
+  count, the hit on GO; no other sounds. `introMusic(t)` keeps it in step (skip, pause, late load). Changing `INTRO_LEN`, `COUNT_LEN` or the shots means changing the score's times. `tests/sound/opening.py`.
 - **Kills** (same day): the open-hand pound he picked, but explosive and smashed into saturation on purpose (`killhit`, `frag`): peaks only ~5 dB over the average, where other sounds have 12+. The kill ducks
   everything hard. A headshot kill is the same hit with a short glass-and-spark ping on top (`fraghead`); he turned down pure rings, struck steel and a pure tone.
 - Metal (same day): the hitmarker and headshot are real struck metal (`clank`), and metal torn open (`torn`) goes into both kills before the saturation. EQ after saturation brings thin peaks back: saturate last.
@@ -416,8 +416,8 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   battle; own and team steps are ~25-30 dB under an enemy's close by.
 - **Audio stopping mid-match** (Eliot, 2026-12-22 and again 2026-12-23: gone for minutes, then back). Cause found by measuring: finished sounds stayed plugged into the mixer, so the work per second of sound grew
   from ~70 ms to over 700 ms in a minute (1000 = can't keep up) until the browser happened to clean up. Every sound now unplugs its parts when it ends (`freeAfter`): flat at ~60-150 ms. **Anything new that makes audio nodes
-  must go through `freeAfter`** (`tests/audioload.py`). `checkAudio` also watches 4x a second for a stopped, frozen, broken or too slow stream (state "running", but its clock behind the real one) and restarts or
-  rebuilds the mixer (`rebuildAudio`), also when the output device changes; the reason goes to the console (`NEON FRONT audio ...`). Anything that keeps audio nodes must survive a new `audio.ctx`. `tests/audiolive.py`.
+  must go through `freeAfter`** (`tests/sound/audioload.py`). `checkAudio` also watches 4x a second for a stopped, frozen, broken or too slow stream (state "running", but its clock behind the real one) and restarts or
+  rebuilds the mixer (`rebuildAudio`), also when the output device changes; the reason goes to the console (`NEON FRONT audio ...`). Anything that keeps audio nodes must survive a new `audio.ctx`. `tests/sound/audiolive.py`.
 - **The battle falls silent between matches** (Eliot, 2026-12-28: an orbital was heard over the next map's card): sounds already started run on by themselves, so `hushBattle` fades them and the echoes in `reset`, `toMenu` and `nextMatch`; `audio.mute` keeps new ones out while the next map is built. Bots call no strike once the match is over.
 - No clipping: glue compressor -> limiter -> soft clip that can't pass 0.97 -> volume last (so volume doesn't change the mix).
 - Your hit tick plays 45 ms after the shot, in the gap between shots; at the same moment your own gun buries it.
@@ -438,61 +438,62 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - Tests render on the GPU (Metal) via `CHROME_ARGS` in `tests/_harness.py`; software rendering (SwiftShader) made the
   suite CPU-bound (89 s+, spectate alone 34-81 s). `NF_SOFTGL=1` switches back to software.
 - Key tests:
-  - `tests/brainduel.py`: **does a change to the bots win matches?** New against old, the same six players on both sides, full matches (280 take ~8 min). `--control` must read ~50%. `--probe '{"planLean": {"push": 3}}'` gives one team
+  - `tests/bots/brainduel.py`: **does a change to the bots win matches?** New against old, the same six players on both sides, full matches (280 take ~8 min). `--control` must read ~50%. `--probe '{"planLean": {"push": 3}}'` gives one team
     a blunt habit, to see if a choice matters before building anything. 70 matches are off by up to 12 points (66% became 53% with 406), 280 by 6: confirm a winner with fresh matches. Not in the suite.
     `--base '{"plainMove": 1}'` = the other team without Eliot's movement (use `--rank 0.9`), `'{"hillPull": 1}'` (default) = without the hill lean. One map in 30 matches means nothing (Zenith 30%, then 59% of 150).
-  - `tests/wallhack.sh`: bots must never know enemy positions without a legal reason (sight, gunfire/minimap
+  - `tests/bots/wallhack.sh`: bots must never know enemy positions without a legal reason (sight, gunfire/minimap
     ping, footsteps, being shot, recon). Must always pass. Scenarios (`intel.py`) run the bot's own loop: a silent
     enemy behind stays unnoticed; walking or firing is heard, then spotted after turning.
-  - `tests/botstats.py`: headless bot-only matches, measured by rank and playstyle (reaction, first shot, overshoot,
+  - `tests/bots/botstats.py`: headless bot-only matches, measured by rank and playstyle (reaction, first shot, overshoot,
     aim on target, hits, headshots, K/D), moves per bot-minute by trigger, plans and why, hill time, falls, CPU.
     `--fair` parks one enemy (5v5, since the parked test player leaves team 0 one short). First tuning (Varied, 5v5):
     reaction 0.29/0.24/0.20 s and K/D 0.63/0.95/1.66 for low/mid/high rank, hits 41-55%, aim on target ~25%,
     slides ~2 per bot-minute, CPU ~9 ms per game second.
-  - `tests/weapons.py`: every gun against its card: hits to kill by distance, zones in every stance, reload / cancel / swap, ricochets, spin-up,
+  - `tests/player/weapons.py`: every gun against its card: hits to kill by distance, zones in every stance, reload / cancel / swap, ricochets, spin-up,
     charge, scope, loadout saved and used, what bots roll. In the suite; run after any weapon change.
-  - `tests/duel.py scatter rebound --vs rifle`: one bot against another of the same rank at set distances (win share, first shot, damage per shot).
+  - `tests/bots/duel.py scatter rebound --vs rifle`: one bot against another of the same rank at set distances (win share, first shot, damage per shot).
     Check rifle against rifle reads 45-56% before trusting it.
-  - `tests/botstats.py --rank 0.5` puts every bot at one rank to compare guns (K/D per gun, won-lost by distance); `--gun scatter` gives two bots per
+  - `tests/bots/botstats.py --rank 0.5` puts every bot at one rank to compare guns (K/D per gun, won-lost by distance); `--gun scatter` gives two bots per
     team that gun, which is the only way to get a sample for one gun (a normal lobby has 2-8 of each).
-  - `tests/gunshots.py [ids] [--bots] [--menu]`: pictures of every gun (hip, aiming, reloads, firing), soldiers holding them, the loadout screen.
-  - `tests/aimshape.py`: frame-by-frame aim shape by rank (reaction, flick time and peak speed, overshoot, corrective
+  - `tests/player/gunshots.py [ids] [--bots] [--menu]`: pictures of every gun (hip, aiming, reloads, firing), soldiers holding them, the loadout screen.
+  - `tests/bots/aimshape.py`: frame-by-frame aim shape by rank (reaction, flick time and peak speed, overshoot, corrective
     moves, time onto the body, turning before reacting and why). Last run: reaction 0.30/0.23/0.18 s, flick ~0.25 s,
     overshoot 30-35%, 1 correction, on body 0.30-0.42 s after reacting. Not in the suite (a measurement).
-  - `tests/shots.py`: every bot shot with its situation: hit rate by distance, ADS, movement, time into the fight,
+  - `tests/bots/shots.py`: every bot shot with its situation: hit rate by distance, ADS, movement, time into the fight,
     target strafe reversals, crosshair error in degrees vs body size. Last (reaction-delay model): 44% overall, by rank
     ~33/45/49%; 14% in the 0.15 s after a target reverses; ADS on 85-96% of shots beyond 8 m.
-  - `tests/ranks.py`: teams of set ranks against each other (both maps/modes, sides swapped). Last: 0.15 vs 0.85 ->
+  - `tests/bots/ranks.py`: teams of set ranks against each other (both maps/modes, sides swapped). Last: 0.15 vs 0.85 ->
     the better team won 8/8 (K/D 0.22 vs 4.45); 0.4 vs 0.6 -> 7/8 (0.63 vs 1.57); 0.5 vs 0.5 -> 3/8 (control).
     `botstats.py` also prints fight moves per bot-minute by rank.
-  - `tests/awareness.py`: minimap / sound reaction by rank and blindsided deaths (killed by someone never noticed;
+  - `tests/bots/awareness.py`: minimap / sound reaction by rank and blindsided deaths (killed by someone never noticed;
     ~15-18%, mostly crossfire while fighting someone else). Most turns toward pings are from hearing the gunfire.
-  - `tests/jitter.py`: back-and-forth looks, running back and facing walls, with causes (numbers above). Not in the suite.
-  - `tests/styleprobe.py --style slayer --rank 0.85`: one playstyle at a set rank: time by state, why it looks where
+  - `tests/bots/jitter.py`: back-and-forth looks, running back and facing walls, with causes (numbers above). Not in the suite.
+  - `tests/bots/styleprobe.py --style slayer --rank 0.85`: one playstyle at a set rank: time by state, why it looks where
     it looks, retreats per minute by reason, moving toward/away from known enemies.
-  - `tests/vsplayer.py`: bots vs a test player (invulnerable, not shooting) that stands still, strafes steadily,
+  - `tests/bots/vsplayer.py`: bots vs a test player (invulnerable, not shooting) that stands still, strafes steadily,
     ADADs randomly or jumps, per difficulty. Bot hit rate on you, last: Recruit 55% still -> 25% jumping, Master
     67% -> 55%. (Its "lives/min" is inflated: an invulnerable player draws the whole enemy team.)
-  - `tests/soak.py`: full matches at every difficulty x map x mode, played to the end: all finish, no errors, no
+  - `tests/matches/soak.py`: full matches at every difficulty x map x mode, played to the end: all finish, no errors, no
     build-up (scene objects, grenades), heap +0-40 MB per match. Real rendering (spectate, 1440x900, GPU): 60 fps.
-  - `tests/sanity.py` (also ADS-at-a-wall and steep-look checks): lobby sanity: first shooter wins (~68-71%; online ~65-75%), fight length, staring at walls
+  - `tests/bots/sanity.py` (also ADS-at-a-wall and steep-look checks): lobby sanity: first shooter wins (~68-71%; online ~65-75%), fight length, staring at walls
     (~4.6% of non-fight time, mostly walking past corners), standing on teammates, spawn deaths, idle turn speeds,
     reloads with an enemy in view.
-  - `tests/clips.py`: records captioned GIFs (+ contact sheets) of bots in Spectate doing specific things into
+  - `tests/bots/clips.py`: records captioned GIFs (+ contact sheets) of bots in Spectate doing specific things into
     `tests/out/clips/` (git-ignored): aim at high/low rank, movement tricks, patient players, the hill. For eyeballing "does it look
     human"; read the `_sheet.jpg` files to review quickly. About a minute.
-  - `tests/gfx.py --tag x`: fixed views on every map to `tests/out/gfx_*_x.png` and GPU ms per frame by quality. Compare against
+  - `tests/picture/gfx.py --tag x`: fixed views on every map to `tests/out/gfx_*_x.png` and GPU ms per frame by quality. Compare against
     the old build in back-to-back runs: a single run varied by 50% with other load on the Mac.
-  - `tests/zenith.py`: Zenith's layout (symmetry, reachability, pens), the player and bots clearing every jump link, missed
+  - `tests/maps/zenith.py`: Zenith's layout (symmetry, reachability, pens), the player and bots clearing every jump link, missed
     jumps fatal; `--shots` saves views to `tests/out/zen_*.png`. Run it after any change to the layout or movement.
-  - `tests/audio.py`: runs the real mixer offline: clipping and loudness in bot matches, whether hits / steps / grenades stand out in a firefight, direction, walls,
+  - `tests/sound/audio.py`: runs the real mixer offline: clipping and loudness in bot matches, whether hits / steps / grenades stand out in a firefight, direction, walls,
     distance. In the suite. Saves WAVs to `tests/out/audio/`. "Stands out" compares a sound with what's left over it after ducking, not with the undisturbed mix.
-  - `tests/spec.py`: Spectate mode. `tests/hardpointsim.py`: Hardpoint bot matches.
+  - `tests/menus/spec.py`: Spectate mode. `tests/matches/hardpointsim.py`: Hardpoint bot matches.
+- **Folders** (Eliot, 2026-12-29): `src/` and `tests/` are sorted by topic. A new test goes into its topic's folder and starts with the `_paths` line of the others; `run.py` finds it by name in any folder.
 - **All tests by topic: `tests/README.md`** (add new ones there). Give them names that say what they check (27 like `s6`, `dd`, `borb` were renamed 2026-12-29 at Eliot's wish).
-- `tests/maps.py`: every map, the same checks; `tests/same.py`: with fixed random numbers, whole matches and pictures of a new build against a saved one; `tests/_maps.py`: the one list of maps.
-- `tests/shaders.py` (in the suite): every shader builds, every map and quality, computer and phone. One that doesn't just leaves its things invisible: a fix once hid every soldier, on Low only. `--plant` must fail.
-- `tests/coplanar.py` (surfaces in the same place), `tests/zfight.py` (surfaces too close to tell apart), `tests/framelimit.py`: in the suite.
-- `tests/soldiers.py` (stances, falls, head in the hit area), `tests/mapmodels.py` (nothing stands out of its block), `tests/menus.py`: in the suite.
+- `tests/maps/maps.py`: every map, the same checks; `tests/matches/same.py`: with fixed random numbers, whole matches and pictures of a new build against a saved one; `tests/_maps.py`: the one list of maps.
+- `tests/picture/shaders.py` (in the suite): every shader builds, every map and quality, computer and phone. One that doesn't just leaves its things invisible: a fix once hid every soldier, on Low only. `--plant` must fail.
+- `tests/maps/coplanar.py` (surfaces in the same place), `tests/maps/zfight.py` (surfaces too close to tell apart), `tests/picture/framelimit.py`: in the suite.
+- `tests/player/soldiers.py` (stances, falls, head in the hit area), `tests/maps/mapmodels.py` (nothing stands out of its block), `tests/menus/menus.py`: in the suite.
 - Test output (screenshots saved with a bare file name, clips) goes to `tests/out/` (git-ignored; `_harness.py`
   redirects `page.screenshot`), so the project folder stays clean.
 - Each test builds its own page from `src/` with a test hook injected at `/*TEST_HOOK*/`, and drives the game with
@@ -502,6 +503,8 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   roster slot (`game.roster[6]`: first enemy; 1-5 allies, 6-11 enemies, 12 the spare ACE), never by name.
 
 ## Source map
+Folders in `src/`: `game` (core, loop, menu, sound), `maps`, `graphics`, `weapons`, `player` (controls, camera, soldiers), `bots`, `modes`, `assets` (built, don't edit).
+
 | File | What it holds |
 |---|---|
 | `00_sfx.js` | Embedded sound effects (built, don't edit) and their measured loudness |
@@ -563,7 +566,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - It feeds the same virtual keys as keyboard and controller. `TOUCH.on` follows the last device used (`useTouch`); aim assist is shared with the controller (`assistPull`).
 - `PHONE` (`01_core.js`) picks the defaults: Medium, view 90, its own pixel limits in `QUALITY`. Settings: `touchSens`, `touchAdsSens`, `touchAutoAds`, `touchSize`, `touchSeen`.
 - **Heat** (Eliot, 2026-12-23: his phone got very hot on High and Ultra): phones only offer Medium and Low, and Medium keeps its full look (he asked for a trimmed one to be undone). At most 60 fps in a match
-  30 in the menu, 15 paused (`phoneFps`); since 2026-12-25 30 in a match too with Battery saver on (`battery`; Eliot: "30 is good"; at 60 his phone got hot within a minute and swung around or below 30). On to begin with, and never tied to the quality (his wish). `menuView` frames the menu's live map in the box above the strip, which used to hide it.
+  30 in the menu, 15 paused (`phoneFps`); since 2026-12-25 30 in a match too with Battery saver on (`battery`; Eliot: "30 is good"; at 60 his phone got hot within a minute and swung around or below 30). On to begin with, and never tied to the quality (his wish). In the menu `stageTick` frames your android; `stageLeave` must undo that before a match (`enterPlay`), or the view sits beside the crosshair.
 - Loadout on a phone: `showFit` finds the largest size at which the whole turning gun (its real outline, `showPoints`) stays in the space it has; `showLight` gives it studio light and a lighter backdrop (Eliot, 2026-12-23: too dark and small).
 - Spectate on phones: "Change view" is at the bottom right (Eliot, 2026-12-23), Loadout (when down) in the middle; `touchDown` has the same two places, change both together.
 - Match display at the top on phones, one under the other without touching: score, Hardpoint box (moved down, Eliot 2026-12-23), recon line, announcement.
@@ -576,97 +579,97 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
   `frame` keeps a timetable (`dueTs`): measuring from the last picture gave 45 fps on a 90 Hz screen and 40 at 80 Hz.
   Measured on his iPhone (2026-12-23, Medium, 951x669 points): 60 fps cold, about 30 within a minute, because the hot phone halves its speed (code 7 -> 17 ms a frame); half the resolution barely helped. So do less work, not fewer pixels.
 - **A phone's Low is its own thing** (Eliot, 2026-12-25: made for a smooth 60; `phoneLow`, computers' Low is untouched): 60 unless Battery saver is on (`phone60`), no 4x smoothing but FXAA in the final picture (`SMOOTH` in `02_post.js`),
-  no sheen in `giLit` (`lite`), 1.1 MP (was 0.9). Graphics chip 4.7 -> 1.7 ms a picture (M1 Pro, its own timer; reading a pixel back hid the gain at such small loads), processor about the same: that is the next limit. `tests/lowcost.py` splits the cost up. Thin far lines look a little dotted.
+  no sheen in `giLit` (`lite`), 1.1 MP (was 0.9). Graphics chip 4.7 -> 1.7 ms a picture (M1 Pro, its own timer; reading a pixel back hid the gain at such small loads), processor about the same: that is the next limit. `tests/picture/lowcost.py` splits the cost up. Thin far lines look a little dotted.
   The phone's Medium is shown as "High" there (his wish); in the code it is still `medium`.
 - **Dips on Low** (Eliot, 2026-12-25: 40 at times): changing the quality rebuilds every material, which used to happen piece by piece during the match (10-17 ms pictures); `warmUp(true)` now does it at once in the settings. Phones paint the minimap's floor plan once (`hud.plan`, per map).
-  An orbital's warning has the screen to itself: announcement and recon line wait, on phones and low windows the Hardpoint box too (his idea). `tests/warntext.py` (in the suite).
-- **Orbital warning** (Eliot, 2026-12-25: the frame rate sank as soon as one was called): the strike costs the game nothing (`tests/orbitalcost.py`); the suspect was the page: a full-screen blurred red shadow pulsing over the 3D picture (`#zonevig`). On phones that glow is
+  An orbital's warning has the screen to itself: announcement and recon line wait, on phones and low windows the Hardpoint box too (his idea). `tests/menus/warntext.py` (in the suite).
+- **Orbital warning** (Eliot, 2026-12-25: the frame rate sank as soon as one was called): the strike costs the game nothing (`tests/picture/orbitalcost.py`); the suspect was the page: a full-screen blurred red shadow pulsing over the 3D picture (`#zonevig`). On phones that glow is
   now part of the final picture (`uZone`), and the text has no wide blur or blinking. Never put large blurs or full-screen see-through layers over the game on a phone. Phones also run `warmUp` for the effects (not the map): shaders built mid-match went from 5 to 0.
 - The resolution never drops below 80% on phones (`LEAST` in `02_render.js`; computers 55%): at 60 his got "horrible looking" (Eliot, 2026-12-25), though it does cost some speed when hot. At the standard 30 it only drops below 25 a second.
 - **Less work for the same picture** (`02p_phone.js`, phones only, pixel-identical to drawing everything): twins for materials shared by single and instanced meshes, copies of detailed props only when in view (~27% fewer triangles on
   Skydock and Zenith), soldiers' shadows redrawn every other frame. `rayWorld` (all devices) is written out without per-block lists: same answers, 3.6x faster.
 - iPhones ignore the manifest's `fullscreen` and `orientation`: the Home Screen version is the most a web page can cover there. Android does hide its bars.
-- `node tests/touch.mjs` (in the suite, no browser needed) checks the fingers and that buttons never overlap or cover the crosshair. Not tried on a real iPhone when written: feel, frame rate and looks need one.
+- `node tests/menus/touch.mjs` (in the suite, no browser needed) checks the fingers and that buttons never overlap or cover the crosshair. Not tried on a real iPhone when written: feel, frame rate and looks need one.
 
 - **Settings by thumb** (Eliot, 2026-12-25: Battery saver kept coming on by itself): the tap that closed the Graphics list also hit the row under it, and a whole row was a switch. On phones an open list now covers the page (`ddback`), and only the
-  box and ~36 px beside it switch a setting. Computers keep the whole row. `tests/taps.py` (in the suite).
+  box and ~36 px beside it switch a setting. Computers keep the whole row. `tests/menus/taps.py` (in the suite).
 
 ## Controls (Eliot, 2026-12-23)
 - **Switch 2 Pro Controller** (Eliot's, 2026-12-25; `05h_pro2.js`): macOS 27 and Chrome don't know it, so it stays silent until woken over USB (`PRO2_WAKE`, WebUSB). Settings > Controller > Connect, once per address (localhost and the live
   page each); after that it wakes by itself. Cable only, Chrome or Edge on a computer only; no rumble; GL, GR and C unused. `pro2Pad` puts its buttons and sticks in the standard order. Never send it `0x15` (Bluetooth pairing, in most copied sequences).
-  Woken for real on his: 0 reports before, 250 a second after. He played with it: feels good. `tests/pro2.py` (in the suite) uses a pretend one; Chrome's USB list can't be clicked by a script, so `--real` needs a person to pick it.
+  Woken for real on his: 0 reports before, 250 a second after. He played with it: feels good. `tests/menus/pro2.py` (in the suite) uses a pretend one; Chrome's USB list can't be clicked by a script, so `--real` needs a person to pick it.
 - The Hardpoint is a tinted floor with a glowing line round it, nothing standing up: its light walls made enemies hard to see (Eliot, 2026-12-26).
-- **Mouse cursor** (Eliot, 2026-12-28: it stayed in full screen): only capturing the mouse hid it, and the browser refuses that when a controller starts or resumes the match. `tickCursor` hides it while a controller is in use, in a full-screen match, and in any match after 1.5 s without moving. In `tests/endpad.py`.
+- **Mouse cursor** (Eliot, 2026-12-28: it stayed in full screen): only capturing the mouse hid it, and the browser refuses that when a controller starts or resumes the match. `tickCursor` hides it while a controller is in use, in a full-screen match, and in any match after 1.5 s without moving. In `tests/menus/endpad.py`.
 - Jump while crouched or prone only stands you up; the next press jumps. Out of a slide it still jumps (slide cancels).
-- Match end on a controller: the bottom bar is a normal menu (`navItems` with state `play` and `game.over`), left / right and A, X = main menu. The first 0.6 s ignores presses, because A is also crouch. `tests/endpad.py`. The match result hides while the loadout or pause screen is open (it lay over the loadout; Eliot, 2026-12-28).
+- Match end on a controller: the bottom bar is a normal menu (`navItems` with state `play` and `game.over`), left / right and A, X = main menu. The first 0.6 s ignores presses, because A is also crouch. `tests/menus/endpad.py`. The match result hides while the loadout or pause screen is open (it lay over the loadout; Eliot, 2026-12-28).
 
-- **Show FPS** (Eliot, 2026-12-25; all platforms, off by default): `countFps`, just "60 FPS" in the bottom left corner during a match; counts pictures really drawn. `tests/showfps.py` (in the suite).
+- **Show FPS** (Eliot, 2026-12-25; all platforms, off by default): `countFps`, just "60 FPS" in the bottom left corner during a match; counts pictures really drawn. `tests/picture/showfps.py` (in the suite).
 - Field of view is the angle across, whatever the window's height (`viewAspect`, `vfov`; the first-person gun follows): a lower window only trims top and bottom. Phones keep the old 16:9 rule.
 - Desktop match display, top to bottom without touching: score, Hardpoint box, recon line, announcement (same order as on phones). In settings, the last item scrolls the page to its very end (`setNavFocus`), and every menu goes round the ends, held or not (Eliot; `navMove`).
 - Spire's intro camera glides along the open south hall (`crane`); it used to start in a hanging lamp and go through a pillar. Look at the frames after moving it.
 
-- **Next match** (Eliot, 2026-12-26): Play again stays on the map; if the countdown runs out, the next one is on a random other map, none twice until all were played (`pickNextMap`, `nextMatch`; the end screen names it, a card covers the building). `tests/nextmap.py`.
-- **The view glides over ledges** (Eliot, 2026-12-27: a jerk when double-jumping up right in front of a platform): `moveBody` puts you up (or down) to 45 cm in one step on maps with height; `e.lift` / `viewLift` let the camera follow in ~0.2 s. Looks only, the body moves as before. `tests/ledgeview.py` (`--off` must fail).
+- **Next match** (Eliot, 2026-12-26): Play again stays on the map; if the countdown runs out, the vote decides (`startVote`, `voteResult` in `06w_menu.js`; a card covers the building). `tests/matches/rotation.py`.
+- **The view glides over ledges** (Eliot, 2026-12-27: a jerk when double-jumping up right in front of a platform): `moveBody` puts you up (or down) to 45 cm in one step on maps with height; `e.lift` / `viewLift` let the camera follow in ~0.2 s. Looks only, the body moves as before. `tests/player/ledgeview.py` (`--off` must fail).
 - **Undercity's wet ground mirrors what is there** (same day): what you saw in the canal was the map's one captured picture (Foundry's fault again; water now sees it only blurred, `ucWet`), and the real mirror images (`ucMirrorMat`) had never been drawn since the map was made: a mirrored card is turned inside out,
   so it needs `DoubleSide`. The earlier note that the puddles mirrored the real signs was wrong: compare a reflection with what stands above it. Cost 0-0.6 ms on High, up to 0.8 on Ultra, phones nothing measurable.
   Only canal and puddles changed: he disliked it at once when the whole street lost its old shine, so the damp stone stays as it was. Rain rings used to show only by bending that picture: now they bend the mirror images (same waves in `ucFloor` and `ucMirrorMat`) and catch a little light themselves (`ucTilt`). He approved this look.
 - **Rings behind walkers in Undercity's canal** (Eliot, 2026-12-27; you and the bots, not on phones): `ucWalk` drops one per step, a bigger one for a landing, none while standing; the nearest 8 are drawn (`UC_WAKE`). Looks only, bots don't notice them. Up to ~0.4 ms on High. The rain rings cost only ~0.2 ms in all: fewer of them saves nothing worth having.
 - Dreadnought's window ledges: two tops at one height that only touch flicker along the seam (let one run on 1 cm under the other); `layer` doesn't help inside one merged mesh; the frames shared their sides with the posts; a 4 cm rail over a bright ledge shimmered (taken out).
 - **Changing maps hands the old one's memory back** (2026-12-27; matters since maps change by themselves): `worldSteps` disposes every shape of the old map (shared ones are simply sent again); after 24 changes 2,166 shapes were left on the graphics chip, now it stays flat.
-  A map's own pictures must be painted once and kept (`astMarks`, `SIGN_TEX`), or disposed. Things in `scene` instead of `mapRoot` (barriers, orbital ring) clean up themselves. Don't dispose materials: their shaders would be built again mid-match. `tests/mapmemory.py` lists what is left behind.
+  A map's own pictures must be painted once and kept (`astMarks`, `SIGN_TEX`), or disposed. Things in `scene` instead of `mapRoot` (barriers, orbital ring) clean up themselves. Don't dispose materials: their shaders would be built again mid-match. `tests/maps/mapmemory.py` lists what is left behind.
   `slips.py` failed now and then on the Judge: a bot had killed the test player. A test that stands in a live match must keep its player alive.
   A test's fixed names (`window.__xxx`) can clash with a hook's: `__draw` was already `weapons.py`'s, and that test silently stopped with an error.
 - **You are drawn into either team and one of its six starting places every match** (same day; `game.reset`). His rule: you really are that team (armour, hands, signs, squad, end of the map keep the team's own colour); only the HUD stays as ever: your side left and cyan, enemy names and diamonds red.
-  The bot whose place you get sits out (`r.home`, `r.spare`; his idea), all others keep theirs, and no bot changes team. Never write "team 0" for the player: `player.team`, `viewTeam()`. Spectate is always Vanguard. Tests are pinned to Vanguard, first place (`window.__teamDraw`, set by `ready`). `tests/teamdraw.py` (`--shots`).
+  The bot whose place you get sits out (`r.home`, `r.spare`; his idea), all others keep theirs, and no bot changes team. Never write "team 0" for the player: `player.team`, `viewTeam()`. Spectate is always Vanguard. Tests are pinned to Vanguard, first place (`window.__teamDraw`, set by `ready`). `tests/matches/teamdraw.py` (`--shots`).
 
 ## Rules for bot changes
 - Difficulty (Recruit, Regular, Veteran, Master, Varied) sets the lobby's average rank; every bot runs the same brain, with a gun that fits its playstyle.
 - No action on a random timer: every move needs a situation that triggers it; rank and playstyle set how likely and
   how well. Misses must come from where the crosshair is, not hidden accuracy rolls (Eliot's design rules).
-- Bots get no wall-hack information. Any new knowledge source needs a legal reason and must pass `tests/wallhack.sh`.
+- Bots get no wall-hack information. Any new knowledge source needs a legal reason and must pass `tests/bots/wallhack.sh`.
 - Bot AI must play the objective per mode (Hardpoint: hill, anchors, rotations; TDM: kills, callouts).
-- After gameplay changes, run the related tests, `tests/botstats.py` and the wall-hack test; `tests/run.py` before shipping.
+- After gameplay changes, run the related tests, `tests/bots/botstats.py` and the wall-hack test; `tests/run.py` before shipping.
 
 ## Things to remember
 - **Flicker, the cause behind most of it** (Eliot, 2026-12-27: "solve this flicker crap for good"; ~300 weak spots on all 8 maps): `layer()` only moved a surface by fixed tiny steps, but up close the graphics chip's rounding is worth 3-30 of them. Every step now also
   moves the surface 0.02 mm per metre of distance towards you (`LAYER`, added to three.js's `project_vertex`). Not with `polygonOffsetFactor`: that grows with the slant and showed dots along panel edges and floor joints.
   A layer must never work against the real order (a dark part a few mm behind a panel but layered in front flickers from far away). Best is a real gap of 1 cm or more, 1.5 cm for things seen from 70 m.
-  `tests/zfight.py [maps] [--n=views] [--plant]` (in the suite; `--plant` must fail): walks each map, shakes every surface's depth a little and lists the pairs whose winner changes. Run it on every new or changed map. It can't see thin lines that twinkle (`twinkle.py`).
+  `tests/maps/zfight.py [maps] [--n=views] [--plant]` (in the suite; `--plant` must fail): walks each map, shakes every surface's depth a little and lists the pairs whose winner changes. Run it on every new or changed map. It can't see thin lines that twinkle (`twinkle.py`).
 - A line laid on the floor must be split where the floor's height changes, and circles kept to their own floor (`fdInlay`): Foundry's hung in the air off the gallery.
 - **A faint dark T stuck to the screen, on every map** (Eliot, 2026-12-26; his screenshot settled it): the pixel budget gave sizes like 2225.05 x 1393.23, three.js passed the fraction on, and the corner shading was half a pixel out in one column and one row. `resize` now hands on whole pixels.
-  A dark rim at the edges came from looking past the picture. `tests/screenlines.py` (in the suite): 90 window sizes; `--plant` must fail. Round test windows (1440x900) hid it: his is 1728 wide, full screen. For a fault you can't find, ask for a screenshot early and boost its contrast.
+  A dark rim at the edges came from looking past the picture. `tests/picture/screenlines.py` (in the suite): 90 window sizes; `--plant` must fail. Round test windows (1440x900) hid it: his is 1728 wide, full screen. For a fault you can't find, ask for a screenshot early and boost its contrast.
 - **Invisible walls** (Eliot, 2026-12-26: Asteroid's ground crystals stopped shots in the gaps between their tips; 25% of the shots that hit one). Where what you see is much thinner than its block, the theme fills `b.parts` with convex pieces: shots and looks
-  test those (`rayParts`), bodies and grenades still the whole block. The look stays untouched. `tests/phantom.py` (in the suite): share of shots stopped by cover where nothing is drawn, every map, at most 6%.
+  test those (`rayParts`), bodies and grenades still the whole block. The look stays untouched. `tests/maps/phantom.py` (in the suite): share of shots stopped by cover where nothing is drawn, every map, at most 6%.
 - **Flickering lids on Undercity's stands** (Eliot, 2026-12-26, black to stone in a ring): rim and lid at exactly one height, one `layer` step apart. That's too little: rounding beats it. Leave a real gap of 1 cm, or 3 steps and more. Rims are
   one piece all round now (`slab` in `ucPod`). `coplanar.py` trusted any step and only looked from standing height; it now wants more than one step and also looks from the top of a jump. It then found spots on Tether, Skydock, Dreadnought and Foundry too.
 - **Nooks threw people across the map** (Eliot, 2026-12-25; every map, up to 5.6 m, on Asteroid once off the edge): sliding along a cut-off corner pressed the body into the next block, and `moveBody` then took that block's edge in the direction of travel, right through it. On maps with
-  height the same slide could push you under a ramp and out of the world. A block may now only push back about as far as the step went; deeper means undo the slide. `tests/nooks.mjs` (in the suite, 9 s, no browser) tries every cell of every map.
-- **Review of 2026-12-25** (`tests/slips.py`, in the suite, plays each through the real loop): resuming ran 3x too fast for a moment (the pause screen's slow pictures counted as play); a trackpad flick swapped guns 40 times (one swap per scroll now);
+  height the same slide could push you under a ramp and out of the world. A block may now only push back about as far as the step went; deeper means undo the slide. `tests/maps/nooks.mjs` (in the suite, 9 s, no browser) tries every cell of every map.
+- **Review of 2026-12-25** (`tests/player/slips.py`, in the suite, plays each through the real loop): resuming ran 3x too fast for a moment (the pause screen's slow pictures counted as play); a trackpad flick swapped guns 40 times (one swap per scroll now);
   a charging Judge fired on resume; Enter that closed a menu also started a new match (`enterPlay` empties `input.pressed`); an orbital's ring and the soldiers stayed after leaving a match (`toMenu` clears them); smoke, sparks and the hill marker took the floor to be at 0.
 - Screens that can't reach 50 fps (iPhone in Low Power Mode, 48 / 50 Hz) lost resolution for nothing. Before a drop, `beatProbe` lets 4 beats pass without drawing: if those are as slow, it's the screen (`perf.hz`). Measured again after every resume. Not tried on a real iPhone.
 - A decision with an end time (`windup`) must be ended where it is used, not only where it was made: cover skipped `nadeCheck`, and bots stared at a grenade spot for up to 4.7 s.
 - A change that wins can still make the bots worse to play against: count each playstyle's plans before and after, not only wins.
 - One wall-hack run failed on hunts onto hidden enemies (Dreadnought HP, 5 hunts); 9 repeats each of the new and old bots gave 0-2. Repeat that match before believing it; the strict counts must be 0 every time.
 - A test that crashes prints no FAIL: `holes.py` had an indentation error for several suite runs and only an odd extra line in the output showed it. Look for `Error` and for each test's own ALL PASS line.
-- **Flicker and twinkling** (Eliot, 2026-12-23: ramp sides, "twinkly textures" in the showcase shots). `tests/twinkle.py --overlap` finds surfaces in the same place, `tests/twinkle.py --save` pixels that jump back and forth, `tests/holes.py`
+- **Flicker and twinkling** (Eliot, 2026-12-23: ramp sides, "twinkly textures" in the showcase shots). `tests/maps/twinkle.py --overlap` finds surfaces in the same place, `tests/maps/twinkle.py --save` pixels that jump back and forth, `tests/maps/holes.py`
   (in the suite) places you can see through. Causes found: near plane too close (0.05 told depths apart to only 4 mm at 60 m; now `setNear`: 0.12 playing, 0.3 intro, 0.4-1 menu); surfaces exactly level (`layer(material, n)` gives a fixed order:
   floor -4, walls 0, trim 3-5, light 7; use it for new materials); side faces wound the wrong way (visible only from inside); light strips thinner than a pixel (`neonMat` keeps repeated ones at 1.5 pixels and dims them);
   the skyline's window edges shook because the wall's direction was worked out from the picture (use the real normal, `flat varying`); bumps too fine to see sparkle (`giLit` makes them rougher). Rough rock that stands back needs to run on into inner corners.
 - A check that finds nothing at all is suspect: the overlap check first reported 0 everywhere because its shader didn't compile. Plant a fault first (`--plant`).
-- **Walls you could see through, gaps nobody fits through** (Eliot, 2026-12-24). `tests/seethrough.py` (`--narrow` for doorway-like gaps) and `tests/slits.py` (solid openings narrower than a body) find them; look at the pictures, windows count too.
+- **Walls you could see through, gaps nobody fits through** (Eliot, 2026-12-24). `tests/maps/seethrough.py` (`--narrow` for doorway-like gaps) and `tests/maps/slits.py` (solid openings narrower than a body) find them; look at the pictures, windows count too.
   Asteroid: two walls touching only at a corner had their worn rock drawn back on both sides, like a doorway; `astPlugs` fills those corners with solid rock (collision too, kind `R`). Tether: `eachSide` skips a side next to the same letter, also when that
   neighbour is a low parapet, so tall walls had no end. Undercity: walls beside a ramp began at the ramp's middle height, not its low end. `holes.py` can't see any of these: it leaves walls out.
 - **Tracers of the gun on your screen** (same day; `ownTracer`) start at the muzzle again every frame until they fade: fixed in the world they were left up to ~230 pixels beside the gun while strafing. `muzzlePos` also corrects for the gun's own lens (`vmCamera`).
 - Moving scenery must not loop by jumping: Tether's cable cars popped up at 46 m (Eliot, 2026-12-24). `tetherCar`: they wait over the clamps, ride out of sight, shrink only where they're a speck, and come back down.
 - A slide that locks back must have barrel under it (the Gemini's muzzle seemed to float).
 - Raised floor blocks (`02_render.js`) are a thin slab on a body 7 cm back at the edges, so a theme's ledge panels aren't buried in them.
-- Controller menus: `tests/padreach.py` proves every button on every menu can be reached. Done in the loadout stood left of the guns, so "down" went round to the top; it now counts as wide as its bar (`navRow`).
+- Controller menus: `tests/menus/padreach.py` proves every button on every menu can be reached. Done in the loadout stood left of the guns, so "down" went round to the top; it now counts as wide as its bar (`navRow`).
 - The sound board builds without the looks files: `tools/sounds.py` picks each new map's `room` out of its `02u_` file. It died silently on the new maps, because the game's saved map is shared with it.
 - Undercity's signs have no English (Eliot, 2026-12-24: eerier): shop signs, blades and machines are written in the city's own script (`UC_SCRIPT`, 24 letters). New signs there use `glyph` / `word`. The two team signs stay readable, his choice; `ucFree` keeps balconies, air conditioners and hanging signs away from them.
 - Undercity's rain is faint on purpose (Eliot, 2026-12-23: he likes it, but not distracting): `UC_DROPS`, and no drops within ~2 m of your eyes.
 - The Gemini's body is shallower than the other guns': the shared `grip` hangs its trigger and guard at -10.5, so it has its own housing there. In the loadout the two lie apart so both are seen whole (`lookGun`).
 - **Trapped bots** (2026-12-23): in the cut-off corner of a wall or boulder a bot stands in a solid cell, and its route began at whichever open cell came first, sometimes behind the wall: it pushed and hopped for up to a minute, about once
-  per 20 matches. `startCell` takes the nearest open cell it can walk to. `tests/traps.py <maps>` searches a whole map for such places in half a minute; run it on every new or changed map.
+  per 20 matches. `startCell` takes the nearest open cell it can walk to. `tests/maps/traps.py <maps>` searches a whole map for such places in half a minute; run it on every new or changed map.
 - Undercity: soldiers get a faint light edge (`LOOKS.undercity.soldier`), else they vanished against dark walls. Measured by drawing a view with and without an enemy: darkest tenth of places 11.7 -> 15.9 (Skydock 16.2).
 - A frame cost page that sets `game.state` by hand leaves the first-person hands frozen across the screen: `vmPass.enabled = false`, and look at a picture of what was timed. Widest views with 11 soldiers, no gun, High
   (2026-12-23): Undercity 14.3 ms, Skydock 13.6, Spire 13.3, Dreadnought 12.0, Asteroid 11.6, Tether 10.2, Zenith 9.3.
@@ -678,7 +681,7 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - A screenshot taken right after resizing the page can be black (the canvas is emptied and redrawn): wait ~250 ms, and read pixels before believing a black frame.
 - Playwright `click` on an emulated phone is a mouse and switches the game to mouse mode: use `tap`. Lifting one finger of several needs real `TouchEvent`s, Chrome's emulator can't.
 - `spec.py` said the gun was fine in Spectate while its position was NaN and nothing showed: check that a thing is on screen, not that it's switched on.
-- `tests/audio.py` hung for 300 s and the suite's grep showed no FAIL: Chrome's offline audio sometimes freezes on a page's first render. The test now warms each page up and replaces a frozen one. Always
+- `tests/sound/audio.py` hung for 300 s and the suite's grep showed no FAIL: Chrome's offline audio sometimes freezes on a page's first render. The test now warms each page up and replaces a frozen one. Always
   look for "audio: all checks passed", not just for the absence of FAIL.
 - A test that repeats fights in one page carries things over: the score limit ends the match (later kills don't count), a 5-kill streak calls an orbital
   the other bot flees for ever, and fixed quirks favour one bot. `duel.py` gave 20-80% for rifle against rifle until all three were reset.
@@ -734,17 +737,17 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - Clouds and stars in the dusk sky, drifting dust (`DUST`: Skydock, Spire, Tether, Asteroid; High and Ultra), a faint streak through the brightest lights (`POST.lens`; off through a scope, dim at the crosshair). Phones: no dust, no streak.
 - **Colours: cinematic** (Eliot, 2026-12-25, picked from now / subtle / cinematic): more contrast and colour, cool shadows, warm lights (`GRADES`); gentler on the dark maps (Undercity, Asteroid, Dreadnought). Phones get half the contrast
   (`useGrade`; his choice), so dark corners stay readable on a small, dimmed screen. A new map's `GRADES` entry should follow the same values.
-- All of it is looks only and uses its own seeded random numbers, so matches stay identical (`tests/same.py`). Cost on High: 0-0.6 ms a frame, up to 1.3 ms while three explosions go off at once.
-- Tests: `tests/marks.py` (in the suite), `tests/fxshots.py` and `tests/fightshots.py` (pictures), `tests/grades.py` (colour now / subtle / cinematic side by side, and how well enemies stand out), `tests/edgeflicker.py` (flicker at walking height).
+- All of it is looks only and uses its own seeded random numbers, so matches stay identical (`tests/matches/same.py`). Cost on High: 0-0.6 ms a frame, up to 1.3 ms while three explosions go off at once.
+- Tests: `tests/picture/marks.py` (in the suite), `tests/picture/fxshots.py` and `tests/bots/fightshots.py` (pictures), `tests/picture/grades.py` (colour now / subtle / cinematic side by side, and how well enemies stand out), `tests/maps/edgeflicker.py` (flicker at walking height).
 
 ## Still pictures and guns that sped up (Eliot, 2026-12-25)
 - **The game clock ran fast after every late picture** (smoothing alone: 1-2% overall, 16-30% in bursts), so the Kodiak "sped up sometimes", like every gun. It now keeps real time (`clockOff` in `frame`): a late picture counts once, in full.
   Only his real 120 Hz screen showed it; headless Chrome's steady 60 Hz looked perfect.
-- **Gun sounds in a burst are timed from the shot before** (`gunSound`, `shotGap`), bots' too: gaps for the Kodiak were 122-165 ms, now 153-156. `tests/rhythm.py` (in the suite): every gun on an uneven screen.
+- **Gun sounds in a burst are timed from the shot before** (`gunSound`, `shotGap`), bots' too: gaps for the Kodiak were 122-165 ms, now 153-156. `tests/player/rhythm.py` (in the suite): every gun on an uneven screen.
 - **Still pictures** came from: rebuilding every buffer to change the resolution (68 ms; on Ultra even for a gain of 3%), the four undrawn beats of `beatProbe`, and shaders built at the first tracer, smoke puff, grenade or orbital (36 ms each).
   Now the resolution waits until you're down (30 s at most, at once below 36 fps) and climbs only by a tenth; no probe if the beats already show a fast screen (`perf.quick`); `warmUp` prepares hidden things too. **A new effect made during play needs an example in `warmUp`.**
 - Building something at start-up that a match used to build itself (the grenade) moves the test's fixed random numbers, because three.js draws one for every new object: `same.py` then "differs" with nothing wrong. Prove it by undoing just that, then `--save`.
-- `tests/hitches.py --real` measures this in a window on his own screen (`--events`, `--load`, `--quiet`); it lists new shaders, resizes and probes. Run it alone.
+- `tests/picture/hitches.py --real` measures this in a window on his own screen (`--events`, `--load`, `--quiet`); it lists new shaders, resizes and probes. Run it alone.
 
 ## Performance (audit 2026-12-25; Eliot: cooler and faster without losing any quality)
 - The graphics chip is the limit, not the bots: High took ~15 ms a frame (1440x900 at 2x, M1 Pro), the processor ~2.5. Now 17-20% less on every map measured (Skydock 13.6 -> 10.9, Undercity 15.3 -> 12.3,
@@ -753,9 +756,9 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - **Lamps that are off are skipped** (~1 ms): the `lights_fragment_begin` patch in `02_render.js`. Every point light in the scene is worked out for every pixel, also at intensity 0. After a three.js update, check the patch still applies.
 - `twinMaterials` now runs on every device (it leaves out `MAT.glass`, which Dreadnought swaps later).
 - **Frame limit** (`fpsCap`: 60 by default, or Unlimited; computers only): without it a fast screen turns every saving into more pictures and the Mac stays as hot. `deskStep` picks a whole number of the screen's beats (144 Hz -> 72), else it stutters.
-  15 a second behind the pause screen; the controller is still read on every beat there. `tests/framelimit.py`.
+  15 a second behind the pause screen; the controller is still read on every beat there. `tests/picture/framelimit.py`.
 - Not worth it: redrawing only the soldiers' shadows (~0.2 ms).
-- **Same-place surfaces** (Eliot saw Dreadnought flicker): `tests/coplanar.py` finds them inside merged meshes too, which `twinkle.py --overlap` can't. Window sills at both ends (pale lip and dark sill at one height, by far the worst), lintels, the fighters' wings.
+- **Same-place surfaces** (Eliot saw Dreadnought flicker): `tests/maps/coplanar.py` finds them inside merged meshes too, which `twinkle.py --overlap` can't. Window sills at both ends (pale lip and dark sill at one height, by far the worst), lintels, the fighters' wings.
   A theme's own floor needs `layer(..., -4)` like `MAT.deck`. The ramps on Dreadnought still sparkle a little: a fine-grained texture, not a fault.
 - **Undercity's edges** (Eliot, 2026-12-25): neon tubes 1 mm off the planters and ledges, glowing signs 0-2.5 mm off their boards, wall tones sharing a layer. Signs and tubes now have their own layer, tubes never get thinner than a pixel, signs
   fade to dark in their last pixel, ripples finer than a pixel blur the puddle's shine. `coplanar.py` missed all of it: it skipped shader materials, wanted an exact match, and rounding hid some 0.0 mm pairs

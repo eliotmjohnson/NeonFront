@@ -43,7 +43,7 @@ AREAS = {
 T = {}
 def t(name, area='play', maps=('skydock',), gpu=False, draw=True, cmd=None, slots=1, args=()):
     T[name] = dict(area=area, maps=maps, gpu=gpu, draw=draw, cmd=cmd, slots=slots, args=list(args))
-t('wallhack', 'bots', maps='group', draw=False, cmd=['./wallhack.sh'], slots=3)
+t('wallhack', 'bots', maps='group', draw=False, cmd=['bash', 'wallhack.sh'], slots=3)
 t('hardpointsim', 'bots', maps='each', draw=False, cmd=[PY, 'hardpointsim.py', '{map}', 'fair'])
 t('nooks', 'core', 'each', cmd=['node', 'nooks.mjs', '{map}'])
 t('maps', 'body', 'each', draw=False, cmd=[PY, 'maps.py', '{map}'])
@@ -65,6 +65,8 @@ for n in ('endpad', 'padreach', 'taps', 'pro2', 'spec', 'matchrun', 'respawns', 
 for n in ('matchrun_spire', 'menushots', 'padmenu', 'introshots_spire', 'tourrate'): t(n, maps=['skydock', 'spire'], draw=False)
 t('touch', 'all', cmd=['node', 'touch.mjs'])
 
+FILES = {os.path.basename(f): os.path.relpath(f, HERE) for k in ('py', 'mjs', 'sh') for f in glob.glob(f'{HERE}/[a-z]*/*.{k}') if '/node_modules/' not in f and '/out/' not in f}   # a test's name -> where it is
+
 # ---- fingerprints
 _text = {}
 def text(f):
@@ -74,30 +76,30 @@ def text(f):
         if f.endswith(('.js', '.mjs')) and len(b) < 1e6: b = b'\n'.join(l for l in b.split(b'\n') if l.strip() and not l.strip().startswith(b'//'))
         _text[f] = hashlib.sha1(b).hexdigest()
     return _text[f]
-SRC = sorted(glob.glob(f'{ROOT}/src/0*.js')) + [f'{ROOT}/src/shell.html']
+SRC = sorted(glob.glob(f'{ROOT}/src/*/0*.js'), key=os.path.basename) + [f'{ROOT}/src/shell.html']
 def own(f):   # the map a file belongs to alone
     m = re.fullmatch(r'0(?:0m|2u)_(\w+)\.js', os.path.basename(f)); return m[1] if m and m[1] in MAPS else None
 def inputs(area, maps):
     maps = set(maps) | {'zenith'} & ({'zenith'} if 'asteroid' in maps else set())   # Zenith hangs in Asteroid's sky
     if 'zenith' in maps: maps.add('skydock')
-    skip = [f for p in AREAS[area] for f in glob.glob(f'{ROOT}/src/{p}')]
+    skip = [f for p in AREAS[area] for f in glob.glob(f'{ROOT}/src/{p}') + glob.glob(f'{ROOT}/src/*/{p}')]
     return [f for f in SRC if (own(f) in maps if own(f) else f not in skip)]
 try: CHROME = plistlib.load(open('/Applications/Google Chrome.app/Contents/Info.plist', 'rb'))['CFBundleShortVersionString']
 except OSError: CHROME = '?'
-SELF = hashlib.sha1(b''.join(open(f'{HERE}/{f}', 'rb').read() for f in ('_harness.py', '_maps.py', 'clips.py'))).hexdigest()
+SELF = hashlib.sha1(b''.join(open(f'{HERE}/{f}', 'rb').read() for f in ('_harness.py', '_maps.py', '_paths.py', 'bots/clips.py'))).hexdigest()
 
 class Job:
     def __init__(s, test, maps, label=None):
         c = T[test]; s.test, s.maps, s.c, s.name = test, list(maps), c, label or test; s.slots, s.gpu = c['slots'], c['gpu']
-        m = maps[0] if c['maps'] == 'each' else ''; s.cmd = [a.replace('{map}', m) for a in (c['cmd'] or [PY, f'{test}.py'])] + c['args']
+        m = maps[0] if c['maps'] == 'each' else ''; s.cmd = [FILES.get(a, a).replace('{map}', m) for a in (c['cmd'] or [PY, f'{test}.py'])] + c['args']
         s.env = {**os.environ, 'PY': PY, 'JOBS': str(c['slots']), 'NF_PAGES': str(c['slots'])}
         if c['maps'] in ('each', 'group') and m != 'proving': s.env['NF_MAPS'] = ' '.join(maps)
         if not c['draw']: s.env['NF_NODRAW'] = '1'
-        mine = [f for f in (f'{HERE}/{test}.py', f'{HERE}/{test}.mjs', f'{HERE}/{test}.sh') if os.path.exists(f)]
-        if test == 'audiomix': mine.append(f'{HERE}/audio.py')
-        if test == 'wallhack': mine += [f'{HERE}/wallhack_run.py', f'{HERE}/intel.py']
+        mine = [f'{HERE}/{FILES[f]}' for f in (f'{test}.py', f'{test}.mjs', f'{test}.sh') if f in FILES]
+        if test == 'audiomix': mine.append(f'{HERE}/sound/audio.py')
+        if test == 'wallhack': mine += [f'{HERE}/bots/wallhack_run.py', f'{HERE}/bots/intel.py']
         if test in CHECK: mine.append(f'{HERE}/expect.py')
-        if 'proving' in maps: mine.append(f'{HERE}/provemap.js')
+        if 'proving' in maps: mine.append(f'{HERE}/maps/provemap.js')
         s.files = inputs(c['area'], maps) + mine
         s.key = hashlib.sha1('|'.join([SELF, CHROME, ' '.join(s.cmd[1:]), repr(c), *(os.path.basename(f) + text(f) for f in s.files)]).encode()).hexdigest()
 

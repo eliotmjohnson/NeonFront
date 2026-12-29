@@ -10,17 +10,17 @@ from build import ROOT, THREE
 OLD = '7e8b824'   # the last commit with the old sounds
 
 def git(path): return subprocess.run(['git', '-C', ROOT, 'show', f'{OLD}:{path}'], capture_output=True, text=True, check=True).stdout
-def src(name): return open(os.path.join(ROOT, 'src', name)).read()
+def src(name): return open(glob.glob(os.path.join(ROOT, 'src/*', name))[0]).read()
 
 def build():
-    maps = '\n'.join(open(f).read() for f in sorted(glob.glob(os.path.join(ROOT, 'src/00m_*.js'))))   # the core reads the extra maps
+    maps = '\n'.join(open(f).read() for f in sorted(glob.glob(os.path.join(ROOT, 'src/maps/00m_*.js'))))   # the core reads the extra maps
     core = src('01_core.js').replace("import * as THREE from 'three';", ''); core = '\n'.join(l for l in core.split('\n') if not l.startswith('import '))
     a = git('src/03_audio.js'); a = a[a.index('const SAMPLE_GAIN'):a.index('function initAudio')]
     old = 'const OLD = (() => {\n' + git('src/00_sfx.js') + a + '\nreturn { SOUNDS, SFX_DATA, SAMPLE_GAIN, PEAKS, SR };\n})();\n'
     audio = src('03_audio.js'); audio = audio[:audio.index('// =====================================================================  menu music')]
     # the maps with files of their own keep their echo in their looks (THEMES.<id>.room): only that part is needed here
     rooms = []
-    for f in sorted(glob.glob(os.path.join(ROOT, 'src/02u_*.js'))):
+    for f in sorted(glob.glob(os.path.join(ROOT, 'src/maps/02u_*.js'))):
         t = open(f).read(); i = t.find('  room: {')
         if i < 0: continue
         j = k = t.index('{', i); n = 0

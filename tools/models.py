@@ -1,4 +1,4 @@
-"""Packs the prepared movement clips, props and textures into src/00_models.js (one line of JSON plus base64).
+"""Packs the prepared movement clips, props and textures into src/assets/00_models.js (one line of JSON plus base64).
 
     python3 tools/models.py DIR     DIR holds clips and props (.json + .bin) and tex/*.webp
 
@@ -17,4 +17,4 @@ out = '// Recorded movement, scanned props and surfaces (CC0), packed by tools/m
 out += 'const MODEL_META = ' + json.dumps(meta, separators=(',', ':')) + ';\n'
 out += 'const MODEL_BIN = ' + json.dumps({k: b64(f'{D}/{k}.bin') for k in ('clips', 'props')}) + ';\n'
 out += 'const MODEL_TEX = ' + json.dumps(tex) + ';\n'
-open(f'{ROOT}/src/00_models.js', 'w').write(out); print('src/00_models.js', len(out) // 1024, 'KB')
+open(f'{ROOT}/src/assets/00_models.js', 'w').write(out); print('src/assets/00_models.js', len(out) // 1024, 'KB')

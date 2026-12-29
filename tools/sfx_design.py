@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build NEON FRONT's sound effects (src/00_sfx.js) from real recordings plus designed sci-fi layers.
+"""Build NEON FRONT's sound effects (src/assets/00_sfx.js) from real recordings plus designed sci-fi layers.
 
     .venv/bin/pip install numpy scipy soundfile      once
     .venv/bin/python tools/sfx_design.py --fetch     once: download the source recordings to tools/sfx-src/ (git-ignored, ~370 MB)
@@ -10,7 +10,7 @@ Every source is CC0 (public domain), all from opengameart.org; --fetch refuses a
 Guns = a real gunshot (The Free Firearm Sound Library: near and mid microphones) + a sub punch + a transient + moving metal +
 an energy layer made here, which is what makes each one sci-fi and different.
 Each sound is stored near full scale with its measured loudness (loudest 125 ms, K-weighted), so the game's MIX table
-(src/03_audio.js) can say how loud a sound should BE, whatever the recording was like.
+(src/game/03_audio.js) can say how loud a sound should BE, whatever the recording was like.
 """
 import argparse, base64, functools, glob, html, io, json, os, re, subprocess, urllib.parse, zlib
 from concurrent.futures import ProcessPoolExecutor
@@ -414,7 +414,7 @@ if __name__ == '__main__':
             print(f'{k + str(i):12s} {sec:5.2f}s {len(mp3) // 1024:4d} KB  loud {L:6.1f}  peak {pk:.2f}  sub/low/mid/high/air {bd}  crest {20 * np.log10(np.abs(x).max() + 1e-9) - L:.0f}' + ('   <-- CLIPS' if pk > 1 else ''))
             if a.wav: os.makedirs(a.wav, exist_ok=True); sf.write(f'{a.wav}/{k}{i}.wav', x, SR)
     game = lambda d: {k: v for k, v in d.items() if '~' not in k}; alts = lambda d: {k: v for k, v in d.items() if '~' in k}
-    open(os.path.join(ROOT, 'src/00_sfx.js'), 'w').write(
+    open(os.path.join(ROOT, 'src/assets/00_sfx.js'), 'w').write(
         '// Sound effects, built by tools/sfx_design.py from CC0 recordings (The Free Firearm Sound Library and others on opengameart.org) and\n'
         '// designed layers. Base64 MP3. SFX_LOUD: measured loudness of each one in dB, so the MIX table can set how loud it plays.\n'
         'const SFX_LOUD = ' + json.dumps(game(lv)) + ';\nconst SFX_DATA = ' + json.dumps(game(data)) + ';\n')
