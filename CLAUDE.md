@@ -487,7 +487,8 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
     jumps fatal; `--shots` saves views to `tests/out/zen_*.png`. Run it after any change to the layout or movement.
   - `tests/audio.py`: runs the real mixer offline: clipping and loudness in bot matches, whether hits / steps / grenades stand out in a firefight, direction, walls,
     distance. In the suite. Saves WAVs to `tests/out/audio/`. "Stands out" compares a sound with what's left over it after ducking, not with the undisturbed mix.
-  - `tests/spec.py`: Spectate mode. `tests/hpsim.py`: Hardpoint bot matches.
+  - `tests/spec.py`: Spectate mode. `tests/hardpointsim.py`: Hardpoint bot matches.
+- **All tests by topic: `tests/README.md`** (add new ones there). Give them names that say what they check (27 like `s6`, `dd`, `borb` were renamed 2026-12-29 at Eliot's wish).
 - `tests/maps.py`: every map, the same checks; `tests/same.py`: with fixed random numbers, whole matches and pictures of a new build against a saved one; `tests/_maps.py`: the one list of maps.
 - `tests/shaders.py` (in the suite): every shader builds, every map and quality, computer and phone. One that doesn't just leaves its things invisible: a fix once hid every soldier, on Low only. `--plant` must fail.
 - `tests/coplanar.py` (surfaces in the same place), `tests/zfight.py` (surfaces too close to tell apart), `tests/framelimit.py`: in the suite.

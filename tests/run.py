@@ -44,7 +44,7 @@ T = {}
 def t(name, area='play', maps=('skydock',), gpu=False, draw=True, cmd=None, slots=1, args=()):
     T[name] = dict(area=area, maps=maps, gpu=gpu, draw=draw, cmd=cmd, slots=slots, args=list(args))
 t('wallhack', 'bots', maps='group', draw=False, cmd=['./wallhack.sh'], slots=3)
-t('hpsim', 'bots', maps='each', draw=False, cmd=[PY, 'hpsim.py', '{map}', 'fair'])
+t('hardpointsim', 'bots', maps='each', draw=False, cmd=[PY, 'hardpointsim.py', '{map}', 'fair'])
 t('nooks', 'core', 'each', cmd=['node', 'nooks.mjs', '{map}'])
 t('maps', 'body', 'each', draw=False, cmd=[PY, 'maps.py', '{map}'])
 t('shapes', 'solid', 'each', draw=False); t('phantom', 'world', 'each', draw=False)
@@ -61,8 +61,8 @@ t('audio', 'sound', 'each', draw=False, args=['match']); t('audiomix', 'sound', 
 t('audiolive', 'sound', draw=False, slots=4); t('audioload', 'sound', ['skydock', 'spire'], draw=False); t('opening', 'sound', draw=False, slots=2); t('music', 'sound', draw=False); t('rhythm', 'all')
 t('soldiers', 'all'); t('grips', 'all', draw=False); t('movement', 'all', args=['--quick'])
 for n in ('showfps', 'framelimit', 'warntext', 'slips', 'menus', 'switch', 'transitions', 'plant'): t(n, 'all', MAPS if n in ('warntext', 'switch', 'transitions') else ['skydock'] if n == 'plant' else ['skydock', 'spire', 'zenith', 'asteroid'], slots=2 if n in ('slips', 'menus') else 1)
-for n in ('endpad', 'padreach', 'taps', 'pro2', 'spec', 'sim2', 'sim3b', 'bunch', 'diff2', 'boom', 'borb', 'gr2', 'cam2', 'hp', 'over', 'stance', 'pshot', 'rl', 'rate', 'cad', 'tags2', 'zone', 'pad4', 'pad5', 'pad8', 'dd', 's6', 'mm2'): t(n, draw=False)
-for n in ('sim2_sp', 'ui3', 'pad2', 's6sp', 'tourrate'): t(n, maps=['skydock', 'spire'], draw=False)
+for n in ('endpad', 'padreach', 'taps', 'pro2', 'spec', 'matchrun', 'respawns', 'teamspread', 'difficulty', 'explosions', 'botorbital', 'grenadecook', 'camerabob', 'lowhealth', 'matchend', 'stance', 'proneshot', 'reloadhold', 'firerate', 'shotsound', 'nametags', 'dangerzone', 'padhints', 'padsettings', 'padlist', 'dropdown', 'introshots', 'minimap'): t(n, draw=False)
+for n in ('matchrun_spire', 'menushots', 'padmenu', 'introshots_spire', 'tourrate'): t(n, maps=['skydock', 'spire'], draw=False)
 t('touch', 'all', cmd=['node', 'touch.mjs'])
 
 # ---- fingerprints
