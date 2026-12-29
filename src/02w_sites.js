@@ -121,13 +121,16 @@ function buildSite(i, at, turn) {
   const charge = buildCharge(SITE_M); charge.g.visible = false; grp.add(whole, wreck, charge.g); grp.visible = false; scene.add(grp); return { grp, whole, wreck, turnCore, charge, mounts: MOUNT_AT[id] || MOUNT_AT.skydock };
 }
 function siteState(s) { const m = s.model; m.whole.visible = !s.dead; m.wreck.visible = s.dead; }
+const mountNear = (s, pos) => { const p = s.model.grp.worldToLocal(pos.clone()); return s.model.mounts.slice().sort((a, b) => Math.hypot(a[0] - p.x, a[2] - p.z) - Math.hypot(b[0] - p.x, b[2] - p.z))[0]; };
+const mountLocal = ([x, y, z, r], o) => o.set(x + Math.sin(r) * 0.022, y, z + Math.cos(r) * 0.022);
+function mountPose(s, p, q) { const m = s.model, at = s.bomb.at ||= mountNear(s, s.bomb.by.pos); m.grp.updateMatrixWorld(true); m.grp.localToWorld(mountLocal(at, p)); q.setFromAxisAngle(V3(0, 1, 0), at[3] + m.grp.rotation.y); }
 function siteLook(s, T) {
   // The charge on the machine: from the moment someone else puts it there; what you hold yourself is drawn in your hands.
-  const m = s.model, own = s.user === viewEnt() && viewEnt() === player, t = s.bomb ? (s.user ? DEMO_T.plant * (1 - s.prog) : 9) : s.user ? DEMO_T.plant * s.prog : 0, e = s.user || (s.bomb && s.bomb.by), show = !s.dead && !own && t > 0.35; m.charge.g.visible = show;
+  const m = s.model, own = chargeMine(s), t = s.bomb ? (s.user ? DEMO_T.plant * (1 - s.prog) : 9) : s.user ? DEMO_T.plant * s.prog : 0, e = s.user || (s.bomb && s.bomb.by), show = !s.dead && !own && t > 0.35; m.charge.g.visible = show;
   if (show) {
-    if (m.on !== (s.bomb || s.user)) { m.on = s.bomb || s.user; { const p = m.grp.worldToLocal(e.pos.clone()); m.at = m.mounts.slice().sort((a, b) => Math.hypot(a[0] - p.x, a[2] - p.z) - Math.hypot(b[0] - p.x, b[2] - p.z))[0]; } }
-    const [x, y, z, r] = m.at; m.charge.g.position.set(x, y, z).add(V3(Math.sin(r), 0, Math.cos(r)).multiplyScalar(0.022)); m.charge.g.rotation.y = r;
-    m.charge.set({ claw: step01(t, 0.4, 0.78), open: step01(t, 0.95, 1.4), turn: -step01(t, 1.6, 4.3) * 1.6, ring: s.bomb && !s.user ? fuseLeft(s) / DEMO_T.fuse : clamp((t - 1.5) / 3.2, 0, 1), text: t > 1.35 ? fuseText(s.bomb ? fuseLeft(s) : DEMO_T.fuse) : '' });
+    if (m.on !== (s.bomb || s.user)) { m.on = s.bomb || s.user; m.at = s.bomb ? s.bomb.at ||= mountNear(s, s.bomb.by.pos) : mountNear(s, e.pos); }
+    mountLocal(m.at, m.charge.g.position); m.charge.g.rotation.y = m.at[3];
+    m.charge.set({ claw: step01(t, 0.4, 0.78), open: step01(t, 0.95, 1.4), turn: -step01(t, 1.6, 4.3) * 0.5, ring: s.bomb && !s.user ? fuseLeft(s) / DEMO_T.fuse : clamp((t - 1.5) / 3.2, 0, 1) * (s.bomb ? fuseLeft(s) / DEMO_T.fuse : 1), text: t > 1.35 ? fuseText(s.bomb ? fuseLeft(s) : DEMO_T.fuse) : '' });
   } else m.on = null;
   SITE_T.value = T; if (!s.dead) s.model.turnCore(T); else SITE_M.hot.value = clamp(1 - (T - s.blown) / 14, 0, 1) ** 1.5; }
 

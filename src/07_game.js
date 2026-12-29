@@ -643,7 +643,7 @@ const SHOW = { id: null, root: new THREE.Group(), pivot: new THREE.Group(), g: n
 SHOW.root.visible = false; SHOW.root.add(SHOW.pivot); vmScene.add(SHOW.root);
 { const back = new THREE.Mesh(new THREE.PlaneGeometry(30, 20), new THREE.MeshBasicMaterial({ color: 0x0b0f11, transparent: true, opacity: 0.86, depthWrite: false })); back.position.z = -4; back.renderOrder = -1; SHOW.root.add(back); }
 function showBack() { if (!SHOW.g) return; VM.root.add(SHOW.g.group); SHOW.g.group.visible = SHOW.g === VM.gun; SHOW.g = null; }
-function showStart() { SHOW.t = 0; SHOW.next = 0.4; GUN_SHOW.value = 1; SHOW.rootVis = VM.root.visible; VM.root.visible = false; SHOW.root.visible = true; }
+function showStart() { if (CH.rig) CH.rig.g.visible = false; SHOW.t = 0; SHOW.next = 0.4; GUN_SHOW.value = 1; SHOW.rootVis = VM.root.visible; VM.root.visible = false; SHOW.root.visible = true; }
 function showStop() { GUN_SHOW.value = 0; vmScene.environmentIntensity = 1; showBack(); SHOW.id = null; SHOW.root.visible = false; VM.root.visible = SHOW.rootVis; }
 function lookGun(id) {
   if (game.state !== 'loadout') return;

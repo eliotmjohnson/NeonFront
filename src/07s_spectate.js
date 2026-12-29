@@ -24,7 +24,8 @@ const SV = { sway: { x: 0, y: 0 }, vel: V3(), sprintA: 0, kick: 0, bloom: 0, swa
 SV.muzzlePos = out => Player.prototype.muzzlePos.call(SV, out);
 function specVMOn() { const b = specTarget(); return !!b && !b.dead && !SPEC.third; }
 function driveSpecVM(b, dt) {
-  if (SV.bot !== b) { SV.bot = b; SV.lastFire = b.lastFire; SV.cur = -1; SV.wsrc = null; SV.ra = null; SV.reloading = false; SV.lastGren = b.grenades; SV.lastYaw = b.yaw; GSP.who = null; }
+  if (SV.bot !== b) { SV.bot = b; SV.lastFire = b.lastFire; SV.cur = -1; SV.wsrc = null; SV.ra = null; SV.reloading = false; SV.lastGren = b.grenades; SV.lastYaw = b.yaw; GSP.who = null; SV.useV = 0; SV.useA = SV.useG = b.using ? 1 : 0; SV.useOn = false; CH.shown = null; }
+  SV.using = b.using;
   // The gun it's really carrying, flashing in the bot's team colour.
   paintHands(b.team);
   if (SV.wsrc !== b.weapon) { const soft = !!SV.wsrc; SV.cur = 0; SV.wsrc = b.weapon; SV.weapon = Object.assign({}, b.weapon, { tracer: b.weapon.tracer || TEAM_COLOR[b.team] }); Player.prototype.onSwitch.call(SV, soft); }

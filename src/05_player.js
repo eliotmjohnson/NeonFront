@@ -201,7 +201,7 @@ class Player extends Combatant {
     addTrauma(this, amount / 60);
     if (gameTime - this.hurtT > 0.3) { this.hurtT = gameTime; play2D('hurt', clamp(0.6 + amount / 80, 0.6, 1.2), rand(0.92, 1.08)); }
   }
-  onDeath() { input.fire = false; this.shotWant = 0; VM.root.visible = false; }
+  onDeath() { chargeOff(); input.fire = false; this.shotWant = 0; VM.root.visible = false; }
 
   update(dt) {
     super.update(dt);

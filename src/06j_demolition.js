@@ -45,7 +45,7 @@ function demoTick(dt) {
       if (s.prog >= 1) {
         const e = s.user, r = game.roster[e.rosterIndex], mine = e.team === v; e.using = null; s.user = null; s.prog = 0; r.s += DEMO_PTS; r.pl = (r.pl || 0) + 1;
         if (s.bomb) { s.bomb = null; siteState(s); game.say(`CHARGE AT ${s.name} DEFUSED`, mine ? DOM_COL.ours : DOM_COL.foe, !mine); if (r.player) game.setMedal('DEFUSED'); }
-        else { s.bomb = { t: gameTime, by: e, beep: 0 }; siteState(s); game.say(`CHARGE PLANTED AT ${s.name}`, mine ? DOM_COL.ours : DOM_COL.foe, !mine); if (r.player) game.setMedal('PLANTED'); }
+        else { s.bomb = { t: gameTime, by: e, beep: 0, at: mountNear(s, e.pos) }; siteState(s); game.say(`CHARGE PLANTED AT ${s.name}`, mine ? DOM_COL.ours : DOM_COL.foe, !mine); if (r.player) game.setMedal('PLANTED'); }
         continue;
       }
     }
@@ -74,7 +74,7 @@ function demoNext() {
   SWAP = DEMO.att === 1; newRound(); game.length = DEMO_T.clock; const v = viewTeam();
   game.nextRound(`<b>${last === v ? 'Round won' : 'Round lost'}</b><br>${DEMO.round === 3 ? `Deciding round. ${DEMO.att === v ? 'They have more kills: you attack' : 'You have more kills: you defend'}` : DEMO.att === v ? 'Now you attack: destroy A and B' : 'Now you defend A and B'}`);
 }
-function demoVisuals(T) { const on = modeOn('demo'); for (const s of DEMO.sites) { s.zone.grp.visible = false; s.model.grp.visible = on; if (on) siteLook(s, T); } }
+function demoVisuals(T) { const on = modeOn('demo'); if (on) chargePlace(); else if (CH.shown) chargeOff(); for (const s of DEMO.sites) { s.zone.grp.visible = false; s.model.grp.visible = on; if (on) siteLook(s, T); } }
 
 // ---------------------------------------------------------------- bots, attacking (Eliot: a mix, judged during the match)
 // They start together on one machine: one plants, the others watch the ways in, then all guard the charge. After a push that failed they think again: same place, the
