@@ -79,8 +79,8 @@ function demoNext() {
 function demoVisuals(T) { const on = modeOn('demo'); if (on) chargePlace(); else if (CH.shown) chargeOff(); for (const s of DEMO.sites) { s.zone.grp.visible = false; if (!s.model) continue; s.model.grp.visible = on; if (on) { siteLook(s, T); if (s.dead) smoulder(s, T); } } }
 // A wreck smokes: thick at first, a thin wisp to the end of the round.
 function smoulder(s, T) {
-  if (!(T >= (s.smokeAt || 0) || T < s.blown)) return; const age = T - s.blown, k = clamp(1 - age / 25, 0, 1); s.smokeAt = T + lerp(1.1, 0.28, k); if (camera.position.distanceTo(s.at) > 45) return;
-  const p = puff(V3(s.at.x + rand(-0.45, 0.45), s.at.y + 0.5, s.at.z + rand(-0.25, 0.25)), 0.35, lerp(1.1, 1.9, k), 2.6, lerp(0.09, 0.26, k), null, 0.16, s.at); p.v.y = rand(0.55, 0.85);
+  if (!(T >= (s.smokeAt || 0) || T < s.blown)) return; const age = T - s.blown, k = clamp(1 - age / 25, 0, 1); s.smokeAt = T + lerp(0.8, 0.22, k); if (camera.position.distanceTo(s.at) > 45) return;
+  const p = puff(V3(s.at.x + rand(-0.45, 0.45), s.at.y + 0.5, s.at.z + rand(-0.25, 0.25)), 0.35, lerp(1.1, 1.9, k), 2.6, lerp(0.16, 0.4, k), null, 0.42, s.at); p.v.y = rand(0.55, 0.85);
 }
 
 // ---------------------------------------------------------------- bots, attacking (Eliot: a mix, judged during the match)
@@ -192,9 +192,9 @@ addMode('demo', {
     const s = !p.dead && game.live && demoUse(p); if (!s) { const q = !p.dead && game.live && !DEMO.over && DEMO.sites.find(q => !q.dead && q.user && q.user !== p && q.user.team === p.team && edgeTo(p.pos, q.block) < SITE.reach); return q ? { html: `${q.user.name} is ${q.bomb ? 'defusing' : 'planting'}`, frac: q.prog, col: DOM_COL.ours } : null; }
     return s.user === p ? { html: s.bomb ? 'Defusing' : 'Planting', frac: s.prog, col: DOM_COL.ours } : { html: `Hold ${KEYH('use')} to ${useText(p, s)}`, frac: 0 };
   },
-  markers(p) {
+  markers(p) {   // none at the machine you're standing at: it hung over the text
     const v = viewTeam(), att = v === DEMO.att;
-    return DEMO.sites.filter(s => !s.dead).map(s => ({ at: s.at, h: 2.1, shape: siteShape(v), text: s.name, col: siteCol(s, v), fill: s.bomb ? fuseLeft(s) / DEMO_T.fuse : 0, fillCol: DOM_COL.both, word: s.bomb ? `${att ? 'GUARD' : 'DEFUSE'} ${Math.ceil(Math.max(0, fuseLeft(s)))}` : att ? 'PLANT' : 'DEFEND' }));
+    return DEMO.sites.filter(s => !s.dead && s.at.distanceTo(p.pos) > 5).map(s => ({ at: s.at, h: 2.1, shape: siteShape(v), text: s.name, col: siteCol(s, v), fill: s.bomb ? fuseLeft(s) / DEMO_T.fuse : 0, fillCol: DOM_COL.both, word: s.bomb ? `${att ? 'GUARD' : 'DEFUSE'} ${Math.ceil(Math.max(0, fuseLeft(s)))}` : att ? 'PLANT' : 'DEFEND' }));
   },
   minimap(g, my) {
     for (const s of DEMO.sites) { const col = siteCol(s, my); g.save(); const m = g.getTransform(); g.translate(s.at.x, s.at.z); g.rotate(-Math.atan2(m.b, m.a)); g.scale(0.42, 0.42); if (s.dead) g.globalAlpha = 0.45; hud.sign(g, siteShape(my), 10, col, s.name, false, s.bomb ? fuseLeft(s) / DEMO_T.fuse : 0, DOM_COL.both); g.restore(); }

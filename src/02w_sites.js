@@ -14,7 +14,7 @@ function siteMats() {
   SITE_M.plate = mk(GUN_MAT.plate, { edge: 0.8, grime: 0.9, scan: 0.8 }, 0.55, 0.9); SITE_M.metal = mk(GUN_MAT.metal, { edge: 0.9, grime: 0.9, scan: 0.7 }, 0.62, 0.85);
   SITE_M.clean = mk(GUN_MAT.plate, { edge: 0.35, grime: 0.12, scan: 0.12 }, 0.12, 0.62);   // lacquered white, for the factory
   // Torn metal: soot, and a glow that lives in `aHot` (1 = the very edge) and cools by `uHot`.
-  const hot = SITE_M.wreck = new THREE.MeshStandardMaterial({ map: GUN_MAT.metal.map, normalMap: GUN_MAT.metal.normalMap, metalness: 0.45, roughness: 0.95, vertexColors: true, side: THREE.DoubleSide }); giLit(hot, { off: 0.1 });
+  const hot = SITE_M.wreck = new THREE.MeshStandardMaterial({ map: GUN_MAT.metal.map, normalMap: GUN_MAT.metal.normalMap, metalness: 0.45, roughness: 0.95, vertexColors: true, side: THREE.DoubleSide }); hot.color.setScalar(1.9); giLit(hot, { off: 0.1 });
   const was = hot.onBeforeCompile; hot.onBeforeCompile = (sh, r) => { was.call(hot, sh, r); sh.uniforms.uHot = SITE_M.hot; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aHot; varying float vHot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHot = aHot;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHot; uniform float uHot;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { float h = clamp(vHot * (0.35 + 0.65 * uHot) - (1.0 - uHot) * 0.5, 0.0, 1.0); totalEmissiveRadiance += vec3(1.0, 0.1 + 0.42 * h * h, 0.015 + 0.16 * h * h * h) * h * h * 3.0; }`); };
@@ -120,7 +120,8 @@ function buildSite(i, at, turn) {
   const id = MAP_ID, S = siteParts(id), grp = new THREE.Group(), whole = new THREE.Group(), core = new THREE.Group(), wreck = new THREE.Mesh(S.wreck, SITE_M.wreck); grp.position.copy(at); grp.rotation.y = turn * Math.PI / 2;
   for (const [g, m] of S.geo) { const q = new THREE.Mesh(g, m); q.castShadow = q.receiveShadow = true; whole.add(q); } wreck.castShadow = wreck.receiveShadow = true; wreck.visible = false;
   const D = S.D; SITE_M.coreC.value.setRGB(...(D.light || [0.12, 0.42, 1])).multiplyScalar(D.k ?? 1); SITE_M.coreP.value.y = D.at ?? 0.68; SITE_M.coreW.value = D.wide ?? 0.12; const turnCore = D.core(core); whole.add(core); for (const [x, y, z, s, r] of D.letters || LETTER_AT.skydock) { const q = new THREE.Mesh(new THREE.PlaneGeometry(s, s), siteLetter(i, !!D.ink)); q.position.set(x, y, z); q.rotation.y = r; whole.add(q); }
-  const charge = buildCharge(SITE_M); charge.g.visible = false; grp.add(whole, wreck, charge.g); grp.visible = false; scene.add(grp); return { grp, whole, wreck, turnCore, charge, mounts: D.mounts || MOUNT_AT.skydock };
+  const charge = buildCharge(SITE_M); charge.g.visible = false; grp.add(whole, wreck, charge.g); grp.visible = false; scene.add(grp);
+  const M = { grp, whole, wreck, turnCore, charge, heat: 0, mounts: D.mounts || MOUNT_AT.skydock }; wreck.onBeforeRender = () => { SITE_M.hot.value = M.heat; SITE_M.wreck.uniformsNeedUpdate = true; }; return M;   // each wreck cools by itself
 }
 // Handed back to the graphics chip when the map changes. The shapes of a map's machine go too: only this map's are ever needed.
 function dropSite(s) { const m = s.model; if (!m) return; s.model = null; scene.remove(m.grp); m.grp.traverse(o => { o.geometry?.dispose(); if (o.material?.map?.isCanvasTexture && m.charge.g.getObjectById(o.id)) { o.material.map.dispose(); o.material.dispose(); } }); for (const id in SITE_GEO) delete SITE_GEO[id]; }
@@ -140,7 +141,7 @@ function siteLook(s, T) {
     mountLocal(m.at, m.charge.g.position); m.charge.g.rotation.y = m.at[3];
     m.charge.set({ claw: step01(t, 0.4, 0.78), open: step01(t, 0.95, 1.4), turn: -step01(t, 1.6, 4.3) * 0.5, ring: s.bomb && !s.user ? fuseLeft(s) / DEMO_T.fuse : clamp((t - 1.5) / 3.2, 0, 1) * (s.bomb ? fuseLeft(s) / DEMO_T.fuse : 1), text: t > 1.35 ? fuseText(s.bomb ? fuseLeft(s) : DEMO_T.fuse) : '' });
   } else m.on = null;
-  SITE_T.value = T; if (!s.dead) s.model.turnCore(T); else SITE_M.hot.value = clamp(1 - (T - s.blown) / 14, 0, 1) ** 1.5; }
+  SITE_T.value = T; if (!s.dead) s.model.turnCore(T); else s.model.heat = clamp(1 - (T - s.blown) / 45, 0, 1) ** 1.5; }
 
 // ---------------------------------------------------------------- the breaching charge
 // A flat armoured case the size of a hardback (24 x 17 x 4 cm). Four claws bite into the machine, two shutters slide apart, a turned bezel frames a small amber display.

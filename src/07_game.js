@@ -276,7 +276,7 @@ const hud = {
     if (S) { const c = $('strip'), key = rules().stripKey(p) + TOUCH.on; if (c.dataset.k !== key) { c.dataset.k = key; const g = c.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, c.width, c.height); rules().strip(g, c.width / 2, p); } }
     // What you can do right here, or are doing.
     const U = game.state === 'play' && game.phase !== 'intro' && !game.over ? rules().prompt(p) : null; this.show('use', !!U);
-    if (U) { this.set('uset', U.html, 'html'); this.show('useb', U.frac > 0); if (U.frac > 0) { $('usef').style.transform = `scaleX(${clamp(U.frac, 0, 1)})`; this.set('useb', U.col, 'color'); } }
+    if (U) { this.set('uset', U.html, 'html'); this.show('useb', U.frac > 0); $('use').classList.toggle('busy', U.frac > 0); if (U.frac > 0) { $('usef').style.transform = `scaleX(${clamp(U.frac, 0, 1)})`; this.set('useb', U.col, 'color'); } }
     // Scoreboard: hold Tab any time in a match (alive, dead, intro, countdown), and always at match end.
     const board = game.state === 'play' && (game.over || input.down.has('Tab'));
     this.show('board', board); this.show('boarddim', board); this.show('endbar', game.state === 'play' && game.over); this.show('score', !game.over);
@@ -305,7 +305,7 @@ const hud = {
       // Gap = where the edge of the bullet cone lands on screen. Uses the vertical FOV and screen height (exact);
       // multiplying the vertical angle by the aspect ratio overstated the view and drew the gap ~30% too tight.
       const spreadPx = Math.tan(THREE.MathUtils.degToRad(cp.spreadDeg())) / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * cy;
-      const alpha = (cp.weapon.dual || cp.weapon.braced ? 1 : 1 - cp.ads) * (cp.sprint ? 0.15 : 0.9);
+      const alpha = cp.using ? 0 : (cp.weapon.dual || cp.weapon.braced ? 1 : 1 - cp.ads) * (cp.sprint ? 0.15 : 0.9);
       if (!game.over && alpha > 0.02) {
         const gap = spreadPx + 5, len = 10;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
