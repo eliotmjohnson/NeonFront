@@ -135,6 +135,7 @@ function navBack() {
   else if ((game.state === 'settings' || game.state === 'paused') && $('ctrls').style.display !== 'none') showControls(false);
   else if (game.state === 'settings') closeMenuSettings();
   else if (game.state === 'paused') enterPlay();
+  else if (game.state === 'menu' && MENU.page !== 'play') menuPage('play', true);
   else return false;
   return true;
 }
@@ -256,7 +257,7 @@ function menuNav(gp, now, edge, dt) {
   }
   if (edge(1) && NAV.el) { uiBlip('select'); navActivate(NAV.el); }   // A
   if (edge(0) && navBack()) uiBlip('back');   // B
-  if (edge(4)) navGroup(-1); if (edge(5)) navGroup(1);   // bumpers: groups of settings
+  for (const [b, d] of [[4, -1], [5, 1]]) if (edge(b)) { if (game.state === 'menu') { menuStep(d); uiBlip('move'); } else navGroup(d); }   // bumpers: pages of the menu, groups of settings
   if (edge(9)) { uiBlip('select'); if (game.state === 'menu') $('play').click(); else if (game.state === 'paused') enterPlay(); }   // +
 }
 addEventListener('mousemove', e => { if (NAV.el && Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) > 2) setNavFocus(null); });

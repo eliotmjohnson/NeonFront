@@ -9,12 +9,12 @@ hook='''window.__switch = () => {
   const out = [];
   const snap = () => ({ map: MAP_ID, w: MAP.w, h: MAP.h, blocks: BLOCKS.length, spawnCands: SPAWN_CANDIDATES.length, perches: PERCHES.length, mapRootKids: world.mapRoot.children.length, sceneKids: scene.children.length, ceiling: MAP.ceiling, hemi: +hemi.intensity.toFixed(2) });
   out.push(snap());
-  document.querySelector('.mapbtn[data-map=spire]').click(); composer.render(); out.push(snap());
-  document.querySelector('.mapbtn[data-map=skydock]').click(); composer.render(); out.push(snap());
-  document.querySelector('.mapbtn[data-map=spire]').click(); composer.render(); out.push(snap());
-  document.querySelector('.mapbtn[data-map=zenith]').click(); composer.render(); out.push(snap());
-  document.querySelector('.mapbtn[data-map=spire]').click(); composer.render(); out.push(snap());
-  for (const id in MAPS) { document.querySelector('.mapbtn[data-map=' + id + ']').click(); composer.render(); out.push(snap()); if (MAP_ID !== id) out.push('FAIL: the button for ' + id + ' does nothing'); }
+  switchMap('spire'); composer.render(); out.push(snap());
+  switchMap('skydock'); composer.render(); out.push(snap());
+  switchMap('spire'); composer.render(); out.push(snap());
+  switchMap('zenith'); composer.render(); out.push(snap());
+  switchMap('spire'); composer.render(); out.push(snap());
+  for (const id in MAPS) { menuPage('maps'); document.querySelector('#mmaps [data-only=' + id + ']').click(); composer.render(); out.push(snap()); if (MAP_ID !== id) out.push('FAIL: Only this on ' + id + ' does nothing'); }
   // Play a few seconds of a match on the switched map
   game.setup(); game.state = 'play'; game.phase = 'live'; intro.hide();
   const dt = 1/30; for (let i = 0; i < 300; i++) { gameTime += dt; for (const e of ENTITIES) if (!e.dead || e === player) e.update(dt); updateExplosives(dt); game.update(dt); }

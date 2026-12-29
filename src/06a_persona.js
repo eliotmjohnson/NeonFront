@@ -81,8 +81,8 @@ function lobbyRanks(n, diff) {
 // Fresh lobby at the start of each match: ranks (team averages kept close, like matchmaking), playstyles (random,
 // at most STYLE_CAP of one per team). Bots keep their names (Eliot likes them). The bot that plays your slot in
 // Spectate (ACE) gets a player too.
-function setupLobby(roster) {
-  const bots = roster.filter(r => !r.player), diff = settings.difficulty in LOBBY ? settings.difficulty : 'regular';
+function setupLobby(roster, level = game.spectate && settings.specLevel || settings.difficulty) {
+  const bots = roster.filter(r => !r.player), diff = level in LOBBY ? level : 'regular';
   const ranks = lobbyRanks(bots.length, diff).sort((a, b) => b - a);
   // Snake draft, best first (A, B, B, A, A, B, ...), so the team averages come out close.
   const teams = [bots.filter(r => r.team === 0), bots.filter(r => r.team === 1)], give = [[], []];

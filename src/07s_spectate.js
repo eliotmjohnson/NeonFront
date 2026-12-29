@@ -141,7 +141,7 @@ renderer.domElement.addEventListener('mousedown', e => {
 });
 renderer.domElement.addEventListener('contextmenu', e => { if (game.spectate) e.preventDefault(); });
 $('spectate').addEventListener('click', () => {
-  game.spectate = true; SPEC.idx = 0; SPEC.init = false;
+  const w = spectatePick(); game.spectate = true; SPEC.idx = 0; SPEC.init = false; if (w.map !== MAP_ID) switchMap(w.map);
   if (!game.roster.length) game.setup(); else game.reset();
   enterPlay();
 });

@@ -105,7 +105,7 @@ CHECK = {
     'tourrate': that(lambda r, o: [('the menu camera glides (under 25 degrees and 3 m a second)', 0 < r['over']['maxTurnDegPerSec'] < 25 and r['over']['maxSpeedMps'] < 3)]),
     'ui3': that(lambda r, o: [('the menu camera moves on', len({tuple(r[k][0]) for k in ('t1', 't2', 't3', 't4')}) == 4)]),
     'rl': has('loaded up to 6 / 6, ra now false', 'melee cancels reload anim: true'),
-    'pad2': has('padSens 1 → 1.2', 'aimAssist after A: false', 'A → loadout', 'picked ember → ember+sidearm', 'B → paused', 'B→ state play', 'R: grenade true', 'after release grenades left 1'),
+    'pad2': has('bumper→maps', 'A→map spire', 'B→play:play', 'padSens 1 → 1.2', 'aimAssist after A: false', 'A → loadout', 'picked ember → ember+sidearm', 'B → paused', 'B→ state play', 'R: grenade true', 'after release grenades left 1'),
     'pad4': has('moved after end (stick held): 0.000', 'A on result → over=true', 'after key press: skip=Space'),
     'pad5': has('fs btn: Fullscreen', 'kb: Bot difficulty', 'pad: Bot difficulty'),
     'pad8': lambda o: [] if 'state=settings' in o and int((re.search(r'items=(\d+)', o) or [0, 0])[1]) >= 15 else ['the settings must be walkable by pad'],

@@ -15,14 +15,14 @@ hook='''window.__pad = () => {
   pollPad(dt); log.push('start:' + name());
   tap(12); log.push('up:' + name());
   tap(15); log.push('right:' + name());
-  setNavFocus(document.querySelector('.mapbtn[data-map=spire]')); tap(1); log.push('A→map ' + MAP_ID);
+  tap(5); log.push('bumper→' + MENU.page + ':' + name()); setNavFocus(document.querySelector('#mmaps [data-only=spire]')); tap(1); log.push('A→map ' + MAP_ID);
   tap(14); log.push('left:' + name());
   tap(1); log.push('A→map ' + MAP_ID);
   tap(13); log.push('down:' + name());
   tap(15); log.push('right:' + name());
   tap(14); log.push('left:' + name());
   tap(12); log.push('up:' + name()); tap(13); log.push('down:' + name()); tap(14); log.push('left:' + name());
-  setNavFocus($('play'));
+  tap(0); log.push('B→' + MENU.page + ':' + name()); setNavFocus($('play'));
   tap(1); log.push('A→state ' + game.state);
   game.phase = 'live'; intro.hide();
   for (let i = 0; i < 5; i++) pollPad(dt);

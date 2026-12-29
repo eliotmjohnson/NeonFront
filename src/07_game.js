@@ -24,10 +24,11 @@ const game = {
     this.scores = [0, 0]; this.feed = []; this.rewards = []; this.recon = [-1, -1]; this.pings = []; this.intel.forEach(i => (i.t = -100));
     this.over = false; this.draw = false; this.start = gameTime; this.streak = 0; this.multi = 0; this.lastKill = -100; this.medalT = -100; this.announceT = -100;
     // You are drawn into one of the teams, and into one of its six starting places (Eliot, 2026-12-26). The bot whose place that is sits out (his idea). Spectate: always Vanguard's first, ACE's. Tests fix the draw (`window.__teamDraw`).
-    const [side, place] = window.__teamDraw || (this.spectate ? [0, 0] : [dice(2), dice(6)]), me = this.roster[0]; me.team = player.team = side; paintHands(side);
+    const lobby = takeLobby(), [side, place] = window.__teamDraw || (this.spectate ? [0, 0] : lobby ? [lobby.side, lobby.place] : [dice(2), dice(6)]), me = this.roster[0]; me.team = player.team = side; paintHands(side);
     this.place = me.home = place; for (const r of this.roster) r.spare = !r.player && r.team === side && r.home === place;
     // A fresh lobby every match: each bot gets a skill rank around the difficulty and a playstyle (names stay).
-    setupLobby(this.roster);
+    if (lobby) for (const q of this.roster) { const w = lobby.R.find(o => o.name === q.name); if (!q.player) q.ent.P = w ? w.ent.P : makePersona(0.5, 'slayer'); if (!q.player && !w) rollGuns(q.ent.P); }   // the players the menu showed you
+    else setupLobby(this.roster);
     for (const r of this.roster) { r.k = r.a = r.d = r.s = r.streak = r.ht = 0; r.onHill = false; r.ent.dmgBy = new Map(); r.ent.pendingOrbital = false; r.respawnAt = -1; r.ent.dead = true; if (r.ent.model) r.ent.model.group.visible = false; }
     // Spectate: you sit out and the bot of your place (ACE) plays. Otherwise that bot sits out.
     for (const r of this.roster) { r.inactive = this.spectate ? !!r.player : !!r.spare; r.ent.inactive = r.inactive; }
@@ -139,7 +140,7 @@ const game = {
   },
   nextRewardAt() { return this.streak < 3 ? 3 : this.streak < 5 ? 5 : 0; },
   finish(draw, winner) {
-    this.over = true; this.draw = draw; this.winner = winner; this.end = gameTime; this.next = pickNextMap();
+    this.over = true; this.draw = draw; this.winner = winner; this.end = gameTime; this.vote = startVote(); this.next = null;
     play2D('kill');
     const my = viewTeam();
     $('rtitle').textContent = draw ? 'Draw' : game.spectate ? `${TEAM_NAME[winner]} won` : winner === my ? 'Match won' : 'Match lost';
@@ -153,12 +154,12 @@ const game = {
     if (!this.over && this.live && this.timeLeft() <= 0 && !rules().timeUp()) { const [a, b] = this.scores; this.finish(a === b, a > b ? 0 : 1); }
     if (this.over) {
       if (this.moving) return;   // on its way to the next map
-      this.next ||= pickNextMap(); const left = Math.ceil(Math.max(0, 12 - (T - this.end)));
+      const V = this.vote ||= startVote(), left = Math.ceil(Math.max(0, VOTE_T - (T - this.end))), to = V.opts.length > 1 ? null : V.opts[0]; voteTick(V, T - this.end); syncVote();
       const rs = `${TEAM_NAME[viewTeam()]} ${this.scores[viewTeam()]} – ${this.scores[1 - viewTeam()]} ${TEAM_NAME[1 - viewTeam()]}`;
       if ($('rsub').innerHTML !== rs) $('rsub').innerHTML = rs;
-      const nx = `Next match on ${MAPS[this.next].short || MAPS[this.next].name} in ${left}`, eh = PAD.usingPad && PAD.active ? `${padGlyph('left')} ${padGlyph('right')} move &nbsp; ${KEYH('again')} select &nbsp; ${KEYH('menu')} main menu` : `${KEYH('again')} play again &nbsp; ${KEYH('loadout')} loadout &nbsp; ${KEYH('menu')} main menu`;
+      const nx = to ? (this.spectate || sameMatch(to, { map: MAP_ID, mode: this.mode }) ? `The same again in ${left}` : `Next: ${MODES[to.mode].title} on ${mapName(to.map)} in ${left}`) : `Voting ends in ${left}`, eh = PAD.usingPad && PAD.active ? `${padGlyph('left')} ${padGlyph('right')} move &nbsp; ${KEYH('again')} select &nbsp; ${KEYH('menu')} main menu` : `${KEYH('again')} play again &nbsp; ${KEYH('loadout')} loadout &nbsp; ${KEYH('menu')} main menu`;
       if ($('enext').textContent !== nx) $('enext').textContent = nx; if ($('ehint').dataset.h !== eh) { $('ehint').dataset.h = eh; $('ehint').innerHTML = eh; }
-      if (input.pressed.has('Enter')) { input.pressed.delete('Enter'); this.reset(); grabMouse(true); } else if (T - this.end > 12) nextMatch(this.next);
+      if (input.pressed.has('Enter') && !document.activeElement?.closest?.('#vote')) { input.pressed.delete('Enter'); this.reset(); grabMouse(true); } else if (T - this.end > VOTE_T) nextMatch(this.next = voteResult(V));
       return;
     }
     if (!this.live) return;
@@ -559,7 +560,7 @@ async function enterFullscreen() {
   updateFsUI();
 }
 function toggleFullscreen() { if (document.fullscreenElement) document.exitFullscreen?.(); else enterFullscreen(); }
-function updateFsUI() { const t = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen'; $('pfs').textContent = t; $('fs').textContent = t; refreshHints(true); }
+function updateFsUI() { const t = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen'; $('pfs').textContent = t; $('fs').lastElementChild.textContent = t; refreshHints(true); }
 document.addEventListener('fullscreenchange', updateFsUI);
 $('pfs').addEventListener('click', toggleFullscreen);
 updateFsUI(); document.body.classList.toggle('nofs', PHONE || !document.fullscreenEnabled);   // no Fullscreen buttons on phones and tablets: Add to Home Screen does that job
@@ -571,6 +572,8 @@ function toMenu() {
   hushBattle(); clearExplosives(); clearDebris(); for (const r of game.roster) if (r.ent.model) r.ent.model.group.visible = false;   // nobody left standing in the menu's live map
   game.state = 'menu'; intro.hide(); setMusic(true); hud.show('board', false); hud.show('boarddim', false); hud.show('endbar', false); hud.show('death', false);
   for (const id of ['pause', 'hud', 'result']) $(id).classList.add('hidden'); $('menu').classList.remove('hidden');
+  // Back from Spectate: its map and mode were its own. After a match: on to the next one in the rotation.
+  if (game.spectate) { game.spectate = false; if (settings.map !== MAP_ID) switchMap(settings.map); updateMapTexts(); saveLink(); syncMenu(); } else if (game.over && game.vote && !game.vote.left) { game.vote.left = true; setNext(game.vote.opts[0] || nextUp()); } else { ROTA.lobby || rollLobby(); syncMenu(); }
 }
 function calmQuit() { quitT = -1e9; $('quit').classList.remove('warn'); $('quit').textContent = game.state === 'settings' ? 'Back' : game.over ? 'Main menu' : 'End match'; }
 $('quit').addEventListener('click', () => {
@@ -586,7 +589,7 @@ function syncPause() {
   calmQuit(); if (!game.roster.length) return;
   const t = Math.ceil(game.timeLeft()), my = viewTeam(), me = game.roster[0], M = rules();
   $('pstat').innerHTML = `<div class="sc">${game.scores[my]} – ${game.scores[1 - my]}<small>${TEAM_NAME[my]} against ${TEAM_NAME[1 - my]}, ${M.target()}</small></div><div>${MAP_DEF.name}<small>${M.title}, ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} left</small></div>`
-    + (game.spectate ? '<div>Watching bots<small>You are not in this match</small></div>' : `<div>${me.k} kills, ${me.a || 0} assists, ${me.d} deaths<small>Your match so far</small></div>`);
+    + (game.spectate ? '<div>Watching bots<small>You are not in this match</small></div>' : `<div>${me.k} kills, ${me.a || 0} assists, ${me.d} deaths<small>Your match so far</small></div>`) + `<div class="how">${M.how.map(t => `<p>${t}</p>`).join('')}</div>`;
 }
 $('fs').addEventListener('click', toggleFullscreen);
 // Main-menu Settings: the pause panel without Resume; Back returns to the main menu.
@@ -699,7 +702,7 @@ function pickGun(id) {
 }
 function syncLoadout(show = SHOW.id) {
   const [a, b] = loadoutGuns(); for (const c of document.querySelectorAll('.guncard')) { const on = c.dataset.gun === a.id || c.dataset.gun === b.id; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); c.lastElementChild.textContent = on ? 'Carrying' : gunCount(WEAPONS[c.dataset.gun]); }
-  $('mload').innerHTML = `Loadout <small>${a.short} + ${b.short}</small>`; $('lsum').textContent = `Carrying ${a.short} and ${b.short}`;
+  $('mload').innerHTML = `Loadout <small>${a.short} and ${b.short}</small>`; $('lsum').textContent = `Carrying ${a.short} and ${b.short}`;
   if (show) lookGun(show);
 }
 function openLoadout() {
@@ -720,11 +723,6 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyL' && game.state === 'play' && !game.spectate && (player.dead || game.over)) { e.preventDefault(); openLoadout(); }
   else if ((e.code === 'KeyL' || e.code === 'Enter' && !e.target.closest?.('button')) && game.state === 'loadout') { e.preventDefault(); closeLoadout(); }
 });
-// Map picker: switching maps rebuilds the world, so it reloads the page onto the new map.
-// One button per map, in the order of MAPS.
-for (const id in MAPS) { const b = document.createElement('button'); b.className = 'mapbtn'; b.dataset.map = id; b.innerHTML = '<canvas></canvas><b></b>'; b.lastChild.textContent = MAPS[id].short || MAPS[id].name; document.querySelector('.maps').append(b); }
-document.querySelector('.maps').classList.toggle('many', Object.keys(MAPS).length > 3);
-for (const b of document.querySelectorAll('.mapbtn')) b.addEventListener('click', () => switchMap(b.dataset.map));
 // Pause menu: Controls toggles the key list in place of the settings.
 function showControls(show) {
   $('ctrls').style.display = show ? 'grid' : 'none';
@@ -742,9 +740,7 @@ addEventListener('pointerdown', kickMusic); addEventListener('keydown', kickMusi
 // Settings controls (main menu and pause menu share them; every [data-setting] control stays in sync).
 const FMT = { touchSens: v => v.toFixed(2), touchAdsSens: v => `${Math.round(v * 100)}%`, touchSize: v => `${Math.round(v * 100)}%`, touchSeen: v => `${Math.round(v * 100)}%`, padSens: v => v.toFixed(2), padAdsSens: v => `${Math.round(v * 100)}%`, sens: v => v.toFixed(2), adsSens: v => `${Math.round(v * 100)}%`, fov: v => `${v}°`, volume: v => `${Math.round(v * 100)}%`, camMotion: v => `${Math.round(v * 100)}%` };
 const LEVELS = { recruit: ['Recruit', 'Slow to react and easy to surprise.'], regular: ['Regular', 'An even lobby. A good place to start.'], veteran: ['Veteran', 'Quick, careful and hard to catch out.'], master: ['Master', 'The best of them. Expect to lose fights.'], varied: ['Varied', 'A mix, from beginners to experts.'] };
-$('lvls').innerHTML = Object.entries(LEVELS).map(([k, [n]]) => `<button class="lvl" type="button" data-level="${k}">${n}</button>`).join('') + '<p class="note" id="lvlnote"></p>';
-for (const b of document.querySelectorAll('.lvl')) b.addEventListener('click', () => { settings.difficulty = b.dataset.level; saveSettings(); syncSettingsUI(); });
-function syncLevels() { for (const b of document.querySelectorAll('.lvl')) { const on = b.dataset.level === settings.difficulty; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } $('lvlnote').textContent = LEVELS[settings.difficulty][1]; }
+buildMenu();
 function syncSettingsUI() {
   for (const el of document.querySelectorAll('[data-setting]')) {
     const k = el.dataset.setting;
@@ -752,7 +748,7 @@ function syncSettingsUI() {
     if (el.type === 'range') el.style.setProperty('--p', `${((+el.value - +el.min) / (+el.max - +el.min)) * 100}%`);
   }
   for (const el of document.querySelectorAll('[data-for]')) el.textContent = FMT[el.dataset.for](settings[el.dataset.for]);
-  syncDropdowns(); syncLevels();
+  syncDropdowns(); syncMenu();
 }
 // Dropdowns: each settings <select> is shown as a button that opens a list of all its options (mouse or controller).
 // The hidden <select> still holds the value, so saving and syncing work as before.
@@ -815,40 +811,25 @@ syncSettingsUI();
 function updateMapTexts() {
   const M = MODES[modeId()];
   $('ctitle').firstElementChild.textContent = MAP_DEF.title;
-  $('cmode').textContent = M.name; $('climit').textContent = `${M.target().toUpperCase()} · 6 V 6`;
-  for (const b of document.querySelectorAll('.mapbtn')) { b.classList.toggle('on', b.dataset.map === MAP_ID); b.setAttribute('aria-pressed', b.dataset.map === MAP_ID); }
-  for (const b of document.querySelectorAll('.modebtn')) { b.classList.toggle('on', b.dataset.mode === modeId()); b.setAttribute('aria-pressed', b.dataset.mode === modeId()); }
-  $('mplace').textContent = MAP_DEF.name; $('mblurb').textContent = MAP_DEF.blurb;
-}
-// Each map button shows that map's own floor plan, drawn from its grid.
-for (const b of document.querySelectorAll('.mapbtn')) {
-  const rows = MAPS[b.dataset.map].rows, cv = b.firstElementChild, k = 6, W = rows[0].length, H = rows.length, g = cv.getContext('2d'); cv.width = H * k; cv.height = W * k;   // lying on its side: the maps are taller than wide
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = rows[y][x]; if (c === '~') continue; g.fillStyle = '#W'.includes(c) ? '#d9d6ce' : 'HP'.includes(c) ? '#9aa3a6' : 'mc'.includes(c) ? '#6d777b' : '#333d42'; g.fillRect(y * k, x * k, k, k); }
+  $('cmode').textContent = M.name; $('climit').textContent = M.goal; syncMenu();
 }
 function saveLink() { try { history.replaceState(null, '', `#map=${MAP_ID}&mode=${modeId()}`); } catch (e) { /* ignore */ } }
-for (const b of document.querySelectorAll('.modebtn')) b.addEventListener('click', () => { settings.mode = b.dataset.mode; saveSettings(); saveLink(); updateMapTexts(); });
 updateMapTexts();
 // Switch maps in place: rebuild collision, scenery, lighting, spawns, bot data and intro pens. No reload,
 // so menu music keeps playing.
 function switchMap(id) {
   if (id === MAP_ID || !MAPS[id]) return;
   setMapData(id); rebuildWorld(); rebuildBotMapData(); rebuildSpawnCandidates(); rebuildBarriers(); setBarriers(0, 0); for (const id in MODES) { MODES[id].build(); MODES[id].reset(); }
-  settings.map = MAP_ID; saveSettings();
-  saveLink();
+  if (!game.spectate) { settings.map = MAP_ID; saveSettings(); saveLink(); }   // what you watch in Spectate leaves the next match alone
   updateMapTexts();
 }
-// After a match (Eliot, 2026-12-26): Play again stays on this map; if the countdown runs out, the next match is on another one, drawn at random, none twice until all have been played.
-const playedMaps = new Set();
-function pickNextMap() {
-  playedMaps.add(MAP_ID); let L = Object.keys(MAPS).filter(id => !playedMaps.has(id)); if (!L.length) { playedMaps.clear(); playedMaps.add(MAP_ID); L = Object.keys(MAPS).filter(id => id !== MAP_ID); }
-  return L[dice(L.length)];
-}
-async function nextMatch(id) {   // a card with the map's name covers the picture while the map is built
-  if (game.moving) return; game.moving = audio.mute = true; clearExplosives(); hushBattle(); const card = $('nextmap'); card.lastElementChild.textContent = MAPS[id].name; card.classList.add('on');
+// After a match: Play again repeats it; if the countdown runs out, the match with the most votes comes next (06w_menu.js).
+async function nextMatch(m) {   // a card with the map's name covers the picture while the map is built
+  if (game.moving) return; game.moving = audio.mute = true; clearExplosives(); hushBattle(); const card = $('nextmap'); card.children[1].textContent = MAPS[m.map].name; card.children[2].textContent = MODES[m.mode].title; card.classList.add('on');
   try {
     await new Promise(r => setTimeout(r, 450));
     if (game.state !== 'play' || !game.over) return;   // left for the menu, the loadout or the pause screen meanwhile
-    switchMap(id); for (const _ of warmUp()); game.reset(); grabMouse(true); wasPlay = false;   // wasPlay: the time the building took doesn't count as slow pictures
+    if (!game.spectate) { settings.mode = m.mode; saveSettings(); } if (m.map !== MAP_ID) { switchMap(m.map); for (const _ of warmUp()); } saveLink(); if (!game.spectate) ROTA.then = rotaAfter(m); game.reset(); grabMouse(true); wasPlay = false;   // wasPlay: the time the building took doesn't count as slow pictures
   } finally { game.moving = audio.mute = false; setTimeout(() => card.classList.remove('on'), 120); }
 }
 renderer.domElement.addEventListener('click', () => { if (!TOUCH.on && game.state === 'play' && !game.over && !document.pointerLockElement) { try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } } });
@@ -890,8 +871,6 @@ function deskStep(ts) {   // milliseconds between pictures; 0 = every one
   if (TICK.d.length >= 60) { const low = Math.min(...TICK.d); let sum = 0, n = 0; for (const q of TICK.d) { sum += q; n += Math.round(q / low); } TICK.ms = sum / n; TICK.d.length = 0; }
   return game.state === 'paused' ? 1000 / 15 : settings.fpsCap === 'off' ? 0 : Math.max(1, Math.floor(17 / TICK.ms)) * TICK.ms;
 }
-// The menu's live map belongs in the space above the strip: frame it for that box, not for the whole screen it is drawn on.
-let menuBox = 0;
 // Show FPS: pictures really drawn, over the last half second.
 const fpsNow = { n: 0, t: 0 };
 function countFps() {
@@ -899,12 +878,6 @@ function countFps() {
   if (!on) { fpsNow.t = 0; return; }
   if (!fpsNow.t) { fpsNow.t = t; fpsNow.n = 0; return; }
   fpsNow.n++; if (t - fpsNow.t >= 500) { hud.set('fps', `${Math.round(fpsNow.n * 1000 / (t - fpsNow.t))} FPS`); fpsNow.t = t; fpsNow.n = 0; }
-}
-function menuView() {
-  const w = innerWidth, h = innerHeight, top = game.state === 'menu' ? document.querySelector('.strip').getBoundingClientRect().top : 0;
-  const box = PHONE && top > 90 && top < h * 0.7 ? Math.round(top) : 0;
-  if (box) { camera.fov = MAP_DEF.tour ? 56 : 46; camera.setViewOffset(w, box, 0, 0, w, h); } else if (menuBox) { camera.clearViewOffset(); camera.aspect = w / h; camera.updateProjectionMatrix(); }
-  menuBox = box;
 }
 function frame(ts) {
   if (BOOT.still && $('loading').classList.contains('hidden')) BOOT.still = 0;
@@ -942,8 +915,9 @@ function frame(ts) {
     game.update(dt);
     if (game.spectate && game.phase !== 'intro') spectateCamera(dt);
   } else if (game.state === 'menu' || game.state === 'settings' || (game.state === 'loadout' && LOAD.from === 'menu')) {
-    attract += dt * 0.05;
-    if (MAP_DEF.tour) {   // indoors: glide through the lanes and spawn rooms on a smooth closed loop
+    attract += dt * 0.05; const stand = MENU.page !== 'watch';
+    if (stand) stageTick(dt); else stageLeave();   // your android on the next map; behind the Spectate page the camera flies through it
+    if (stand) { /* stageTick has placed the camera */ } else if (MAP_DEF.tour) {   // indoors: glide through the lanes and spawn rooms on a smooth closed loop
       if (!tourCurve || tourCurve.mapId !== MAP_ID) {
         tourCurve = new THREE.CatmullRomCurve3(MAP_DEF.tour.map(([gx, gy]) => gridToWorld(gx, gy).add(V3(0, 2.3, 0))), true, 'centripetal');
         tourCurve.mapId = MAP_ID; tourYaw = null;
@@ -961,10 +935,9 @@ function frame(ts) {
       camera.position.set(Math.cos(attract) * or, oh + Math.sin(attract * 2) * 4, Math.sin(attract) * or);
       camera.lookAt(0, 3, 0);
     }
-    camera.fov = vfov(95); camera.updateProjectionMatrix();
-  }
-  setNear(game.state === 'play' || game.state === 'paused' ? (game.phase === 'intro' ? 0.3 : 0.12) : game.state === 'loadout' && LOAD.from !== 'menu' ? 0.12 : MAP_DEF.tour ? 0.4 : 1);
-  menuView();
+    if (!stand) { camera.fov = vfov(95); camera.updateProjectionMatrix(); }
+  } else stageLeave();
+  setNear(game.state === 'play' || game.state === 'paused' ? (game.phase === 'intro' ? 0.3 : 0.12) : game.state === 'loadout' && LOAD.from !== 'menu' ? 0.12 : MAP_DEF.tour || STAGE.off ? 0.4 : 1);
   for (const id in MODES) MODES[id].visuals(gameTime);
   const frozen = game.state === 'paused' || (game.state === 'loadout' && LOAD.from !== 'menu');
   updateDebris(frozen ? 0 : dt);
@@ -997,11 +970,11 @@ const inSteps = async g => {   // the screen gets a turn after every ~10 ms of w
 await BOOT.step('Building the map', 0.86, 1.6);
 await inSteps(worldSteps());
 await BOOT.step('Turning on the lights', 0.95);
-buildSky();
+buildSky(); rollLobby(); ROTA.then = rotaAfter(nextUp()); stageReady(); menuPage('play');
 if (!PHONE) await inSteps(warmUp()); else for (const _ of warmUp());
 applyQuality();
 window.claude?.hot?.snapshot?.(() => ({ settings }));
-$('play').classList.remove('hidden'); $('fs').classList.remove('hidden'); $('msettings').classList.remove('hidden'); $('spectate').classList.remove('hidden');
+$('play').classList.remove('hidden'); $('fs').classList.remove('hidden'); $('msettings').classList.remove('hidden'); $('spectate').classList.remove('hidden'); railMark();
 requestAnimationFrame(frame);
 requestAnimationFrame(() => requestAnimationFrame(BOOT.done)); setTimeout(BOOT.done, 1500); if (!PHONE) BOOT.still = performance.now() + 2500;   // BOOT.done ends it when the fade is over   // once the first picture is there (a hidden tab draws none)
 /*TEST_HOOK*/

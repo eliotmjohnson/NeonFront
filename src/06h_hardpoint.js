@@ -175,6 +175,7 @@ function hpSpawnScore(p) {
 }
 
 addMode('hp', {
+  hold: true, icon: '<path d="M12 2.500l8.200 4.750v9.500L12 21.500l-8.200-4.750v-9.500z"/><circle cx="12" cy="12" r="2.500"/>',
   name: 'HARDPOINT', title: 'Hardpoint', limit: 250, hasBox: true, goal: 'Hold the hill, it keeps moving. First to 250.',
   how: ['Hold the marked zone. It moves to a new place every minute.', 'A point a second while only your team is inside.', 'First to 250, or ahead after 10 minutes.'],
   cols: [['Time', r => clockText(r.ht || 0)]],

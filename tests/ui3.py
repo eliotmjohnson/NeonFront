@@ -6,7 +6,7 @@ from _harness import PAGE, PORT, serve, ready, CHROME_ARGS
 src=open(f'{ROOT}/src/shell.html').read()
 js='\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/0*.js')))
 hook='''window.__ui = (cfg) => {
-  if (cfg.mode === 'menu2') { document.querySelector('.mapbtn[data-map=spire]').click(); $('loading').classList.add('hidden'); $('play').classList.remove('hidden'); $('fs').classList.remove('hidden'); attract = cfg.a; frame(performance.now()); return [camera.position.toArray().map(v => +v.toFixed(1))]; }
+  if (cfg.mode === 'menu2') { switchMap('spire'); menuPage('watch'); $('loading').classList.add('hidden'); $('play').classList.remove('hidden'); $('fs').classList.remove('hidden'); attract = cfg.a; frame(performance.now()); return [camera.position.toArray().map(v => +v.toFixed(1))]; }
   if (cfg.mode === 'menu') { $('loading').classList.add('hidden'); $('play').classList.remove('hidden'); $('fs').classList.remove('hidden'); composer.render(); return 1; }
   if (!game.roster.length) game.setup();
   game.state = 'play'; game.phase = 'live'; intro.hide(); $('menu').classList.add('hidden'); $('hud').classList.remove('hidden');

@@ -227,7 +227,7 @@ body:has(#loadout:not(.hidden),#pause:not(.hidden)) #result{display:none}
   <div id="count"></div><div id="countsub">HOLD FOR DEPLOYMENT</div>
 </div>
 <div id="fade"></div>
-<div id="nextmap" role="status"><small>Next match</small><b></b></div>
+<div id="nextmap" role="status"><small>Next match</small><b></b><small></small></div>
 <div id="result" class="hidden"><h1 id="rtitle">VICTORY</h1><p id="rsub"></p></div>
 
 <style>
@@ -245,47 +245,81 @@ body:has(#loadout:not(.hidden),#pause:not(.hidden)) #result{display:none}
 .note{font-size:14px;color:var(--dim);margin:0}
 .kc{display:inline-block;border:1.5px solid currentColor;border-radius:4px;padding:0 .4em;font-size:.82em;line-height:1.45;min-width:1.5em;text-align:center;vertical-align:.08em;font-weight:700}
 .glyph{height:1.55em;width:auto;vertical-align:-.42em;overflow:visible}
-#menu{display:grid;grid-template-rows:auto 1fr auto;overflow:auto;background:linear-gradient(#0b0f1199,#0b0f1100 22%,#0b0f1100 46%,#0b0f11b8)}
-#menu .top{display:flex;align-items:center;gap:10px;padding:22px 32px}
-#menu h1{margin:0 auto 0 0;font-size:30px;line-height:1;font-weight:700;color:#fff}
-#menu h1 span{display:inline-block;border-left:3px solid var(--ion);margin-left:10px;padding-left:12px}
-#menu .place{align-self:end;padding:0 32px 22px;max-width:760px;text-shadow:0 1px 3px #000c}
-#menu .place h2{margin:0;font-size:58px;line-height:1.02;font-weight:700;color:#fff}
-#menu .place p{margin:8px 0 0;font-size:18px}
-#soundhint{font-size:14px;color:var(--paper)}
-.strip{display:grid;grid-template-columns:minmax(400px,1.5fr) minmax(200px,.8fr) minmax(270px,1fr) minmax(220px,.8fr);background:var(--slab);border-top:1px solid var(--line)}
-.strip>section{padding:16px 20px 20px;border-right:1px solid var(--line);display:grid;grid-template-rows:auto 1fr;gap:10px}
-.strip>section:first-child{padding-left:32px}.strip>section:last-child{padding-right:32px;border:0}
-.strip h3{margin:0;font-size:14px;font-weight:500;color:var(--dim)}
-.maps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.mapbtn,.modebtn,.lvl{appearance:none;text-align:left;border:1px solid var(--line);border-radius:3px;background:var(--slab2)}
-.mapbtn:hover,.modebtn:hover,.lvl:hover{background:#222b30}
-.mapbtn{display:grid;grid-template-rows:1fr auto;gap:6px;padding:8px 10px}
-.mapbtn canvas{width:100%;height:78px;object-fit:contain;opacity:.55}.mapbtn.on canvas{opacity:1}
-.mapbtn b,.modebtn b{font-size:16px;font-weight:600}
-.maps.many{grid-template-columns:repeat(4,1fr);gap:6px}.many .mapbtn{padding:6px 8px;gap:4px}.many .mapbtn canvas{height:38px}.many .mapbtn b{font-size:clamp(12.5px,1vw,14px);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.modes{display:grid;gap:8px}.modebtn{padding:8px 12px;display:grid;align-content:center}.modebtn span{font-size:13px;line-height:1.25;color:var(--dim)}
-.on.mapbtn,.on.modebtn,.on.lvl{border-color:var(--ion);background:#1c3239;box-shadow:inset 0 3px 0 var(--ion)}
-.lvls{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;align-content:start}.lvl{grid-column:span 2;min-height:38px;padding:4px 6px;font-size:14px!important;text-align:center}.lvl:nth-child(n+4){grid-column:span 3}
-#lvlnote{grid-column:1/-1;font-size:13px;line-height:1.35;margin-top:2px}
-.kit{display:grid;gap:8px;grid-template-rows:auto 1fr}
-#mload{display:flex;justify-content:space-between;align-items:center;gap:10px}#mload small{color:var(--dim);font-size:13px}
-#play{font-size:26px;font-weight:700;min-height:62px}
-@media(max-width:1120px){.strip{grid-template-columns:1fr 1fr}.strip>section{padding:14px 20px!important}#menu .place h2{font-size:42px}}
-@media(max-height:680px){#menu .place h2{font-size:40px}.mapbtn canvas{height:56px}}
+/* The main menu: a rail of icons at the left, one page beside it. Only the Play page shows the map: your android stands on it, between the two columns. */
+#menu{overflow:hidden;--rail:76px}
+#rail{position:absolute;inset:0 auto 0 0;width:var(--rail);z-index:3;display:flex;flex-direction:column;justify-content:center;gap:4px}
+#rail .rbg{position:absolute;inset:0 auto 0 0;width:var(--rail);background:var(--slab)}
+#rail .rwide{position:absolute;inset:0 auto 0 var(--rail);width:170px;overflow:hidden;pointer-events:none}#rail .rwide i{position:absolute;inset:0;background:var(--slab);transform:translateX(-100%);transition:transform .2s cubic-bezier(.5,0,.8,.4)}
+#rail .rline{position:absolute;left:calc(var(--rail) - 1px);top:0;bottom:0;width:1px;background:var(--line);transition:transform .2s cubic-bezier(.5,0,.8,.4)}
+#rail .rline::after{content:"";position:absolute;inset:0 0 0 -1px;width:2px;background:var(--ion);transform:scaleY(0);transform-origin:50% 0;transition:transform .16s ease-in}
+#rail .tab{appearance:none;position:relative;border:0;background:none;width:var(--rail);height:56px;padding:0;display:grid;place-items:center;color:var(--dim);z-index:1}
+#rail .tab.hidden{display:none!important}@media (hover:hover),(pointer:fine){#tlobby{display:none!important}}#rail .tab svg{width:27px;height:27px}#rail .tab:hover,#rail .tab.padfocus{color:#fff}#rail .tab.on{color:var(--ion)}
+#rail .tab::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--rail)}#rail.open .tab::after{width:calc(var(--rail) + 170px)}
+#rail .tab span{position:absolute;left:var(--rail);top:0;bottom:0;display:flex;align-items:center;font-size:17px;font-weight:600;white-space:nowrap;opacity:0;transform:translateX(-26px);transition:transform .14s ease-in,opacity .1s linear;pointer-events:none}
+#rail.open .rwide i,#rail.open .rline{transition:transform .25s cubic-bezier(.16,1,.3,1)}#rail.open .rwide i{transform:none}#rail.open .rline{transform:translateX(170px)}
+#rail.open .rline::after{transform:none;transition:transform .34s cubic-bezier(.3,.7,.2,1) .04s}
+#rail.open .tab span{opacity:1;transform:none;transition:transform .24s cubic-bezier(.16,1,.3,1) calc(.03s + var(--i)*.022s),opacity .16s linear calc(.03s + var(--i)*.022s)}
+#rail .rmark{position:absolute;left:0;top:0;width:4px;height:56px;background:var(--ion);z-index:2;transition:transform .28s cubic-bezier(.3,1.2,.4,1)}
+#menu svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.page{position:absolute;inset:0 0 0 var(--rail)}
+#pplay{display:grid;grid-template-columns:minmax(300px,27%) 1fr minmax(236px,21%);background:linear-gradient(90deg,#0b0f11e0,#0b0f11b8 22%,#0b0f1100 38%,#0b0f1100 68%,#0b0f11b8 82%,#0b0f11d8)}
+#pplay .mleft{grid-column:1;padding:28px 0 26px 34px;display:flex;flex-direction:column;text-shadow:0 1px 3px #000a}
+#menu h1{margin:0 0 auto;font-size:24px;line-height:1;font-weight:700;color:#fff}#menu h1 span{display:inline-block;border-left:3px solid var(--ion);margin-left:8px;padding-left:10px}
+#mplace{margin:0;font-size:clamp(34px,3.9vw,60px);line-height:1;font-weight:700;color:#fff;text-wrap:balance}
+#mmode{display:flex;align-items:center;gap:10px;font-size:21px;margin:12px 0 4px;color:var(--ion)}#mmode svg{width:26px;height:26px;flex:none}#mmode b{font-weight:600}
+#mblurb{margin:0;font-size:16px;line-height:1.4;max-width:36ch;text-wrap:balance}
+#mthen{margin:28px 0 26px;display:grid;gap:4px}#menu h3{margin:0 0 6px;font-size:15px;font-weight:500;color:var(--dim)}
+.then{appearance:none;border:0;background:none;padding:7px 8px;margin-left:-8px;display:grid;grid-template-columns:24px auto 1fr;gap:10px;align-items:center;text-align:left;font-size:16px;border-radius:3px;text-shadow:inherit}.then:hover{background:#ffffff17}.then svg{width:20px;height:20px;color:var(--dim)}.then b{font-weight:600}.then span{color:var(--dim);white-space:nowrap}
+.lvls{display:flex;flex-wrap:wrap;gap:4px}.lvl{appearance:none;border:1px solid var(--line);border-radius:3px;background:#151b1fd0;min-height:38px;padding:4px 9px;font-size:14px!important;text-align:center}.lvl:hover{background:#222b30}
+.lvls .note{flex:1 0 100%;margin-top:4px}.on.lvl,.on.mapbtn,.on.modebtn{border-color:var(--ion);background:#1c3239}
+#soundhint{font-size:14px;color:var(--paper);margin-top:14px}
+#mstage{grid-column:2;grid-row:1;margin:5vh 0 118px}
+.mdeploy{grid-column:2;grid-row:1;align-self:end;justify-self:center;margin-bottom:26px;display:flex;gap:10px;align-items:stretch}
+#play{font-size:26px;font-weight:700;min-height:64px;padding:9px 46px}#mload{display:grid;text-align:left;align-content:center;line-height:1.25}#mload small{color:var(--dim);font-size:13px;font-weight:500}
+#mlobby{grid-column:3;padding:28px 30px 26px 0;display:flex;flex-direction:column;gap:20px;text-shadow:0 1px 3px #000a}.lhead{display:flex;align-items:baseline;justify-content:space-between}.lhead h2{margin:0;font-size:22px}.lhead small,#mlobby h3 small{color:var(--dim);font-size:13px;font-weight:500}
+#mlobby h3{display:flex;justify-content:space-between;align-items:baseline;color:#fff;font-size:15px;font-weight:600;border-top:3px solid var(--team);padding-top:7px;margin:0 0 2px}
+#mlobby ul{list-style:none;margin:0;padding:0}#mlobby li{display:flex;justify-content:space-between;padding:5px 0;font-size:16px;border-bottom:1px solid #ffffff14}#mlobby li b{font-weight:500}#mlobby li span{color:var(--dim);font-variant-numeric:tabular-nums}#mlobby .me b{font-weight:700;color:#fff}
+/* Maps & modes, and Spectate: the same two columns. */
+.pick{background:#0b0f11ec;padding:26px 34px 20px;display:grid;grid-template:auto 1fr auto/minmax(330px,.95fr) 1.25fr;gap:10px 38px}.pick h2{margin:0;font-size:22px}
+.pick .col{display:flex;flex-direction:column;min-height:0;gap:12px}.modes{display:grid;gap:5px;align-content:start}
+.mrow{display:grid;grid-template-columns:1fr auto;gap:5px}.modebtn,.only{appearance:none;border:1px solid var(--line);border-radius:3px;background:var(--slab2);text-align:left}.modebtn:hover,.mapbtn:hover,.only:hover{background:#222b30}
+.modebtn{min-height:44px;padding:4px 12px;display:grid;grid-template-columns:24px 1fr auto;gap:12px;align-items:center}.modebtn svg{width:23px;height:23px;color:var(--dim)}.modebtn b,.mapbtn b{font-size:16px;font-weight:600}.modebtn span,.mapbtn span{font-size:14px;color:var(--dim)}.on.modebtn svg,.on.modebtn span,.on.mapbtn span{color:var(--ion)}
+.only{padding:4px 12px;font-size:14px!important;color:var(--dim)!important;white-space:nowrap}.only:hover{color:#fff!important}
+.explain{border-left:3px solid var(--ion);padding:2px 0 2px 16px;margin-top:auto;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:center;min-height:132px;align-content:start}.explain svg{width:30px;height:30px;color:var(--ion)}.explain h3{margin:0!important;font-size:20px!important;color:#fff!important;font-weight:600!important}.explain p{grid-column:1/-1;margin:4px 0 0;font-size:15.500px;line-height:1.4}
+.maps{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(0,1fr);gap:8px;flex:1;min-height:0}.mtile{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0}.mtile .only{border-top:0;border-radius:0 0 3px 3px;min-height:32px;text-align:center}.mtile:has(.only) .mapbtn{border-radius:3px 3px 0 0}
+.mapbtn{appearance:none;border:1px solid var(--line);border-radius:3px;background:var(--slab2);text-align:left;display:grid;grid-template:minmax(0,1fr) auto/1fr auto;gap:4px 8px;padding:8px 12px;min-height:0}.mapbtn canvas{grid-column:1/-1;width:100%;height:100%;min-height:0;object-fit:contain;opacity:.4}.on.mapbtn canvas{opacity:1}
+.pick .foot{grid-column:1/-1;display:flex;align-items:center;gap:14px 26px;min-height:46px}#mnote{color:#f0c27a;margin:0;font-size:15px}.pick .foot .lvls{flex:1}.pick .foot .btn.go{font-size:22px;padding:9px 40px;min-height:56px}
+@media(max-height:760px){#mthen{margin:16px 0}#mlobby{gap:12px;padding-top:20px}#mlobby li{padding:3px 0;font-size:15px}#pplay .mleft{padding-top:22px}.pick{padding-top:18px}.modebtn{min-height:40px}}
+@media(max-width:1100px){#mlobby{padding-right:18px}#pplay{grid-template-columns:minmax(280px,30%) 1fr minmax(190px,20%)}#play{padding:9px 28px}}
+/* The end of a match: three matches to vote on, above the buttons. */
+#endbar{flex-wrap:wrap}#vote{flex:1 0 100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:980px;margin:0 auto}
+.vopt{appearance:none;border:1px solid var(--line);border-radius:3px;background:var(--slab2);display:grid;grid-template-columns:84px 1fr auto;gap:0 12px;padding:8px 12px 8px 8px;text-align:left;align-items:center}.vopt:hover{background:#222b30}.vopt.on{border-color:var(--ion);background:#1c3239}
+.vopt canvas{grid-row:1/4;width:84px;height:62px;object-fit:contain;opacity:.75}.vopt b{font-size:17px;font-weight:600}.vopt span{grid-column:2;display:flex;align-items:center;gap:7px;font-size:14px;color:var(--dim)}.vopt svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.vopt i{grid-column:2;grid-row:3;height:10px;display:flex;gap:3px;align-items:center}.vopt i s{width:9px;height:9px;background:var(--dim)}.vopt.lead i s{background:var(--ion)}.vopt i s:last-child{animation:votein .22s cubic-bezier(.2,1.4,.4,1)}@keyframes votein{from{transform:scale(0)}}
+.vopt u{grid-column:3;grid-row:1/4;text-decoration:none;font-size:14px;color:var(--dim);max-width:9ch;text-align:right;line-height:1.25}
+#pstat .how{border-top:1px solid var(--line);padding-top:10px}#pstat .how p{margin:0 0 4px;font-size:14px;line-height:1.35;color:var(--dim)}
 </style>
 <div id="menu" class="scr">
-  <div class="top"><h1>NEON<span>FRONT</span></h1><button id="spectate" class="btn hidden">Spectate</button><button id="msettings" class="btn hidden">Settings</button><button id="fs" class="btn hidden">Fullscreen</button></div>
-  <div class="place"><h2 id="mplace"></h2><p id="mblurb"></p><div id="soundhint">Click or press a key to turn on sound</div></div>
-  <div class="strip">
-    <section><h3>Place</h3><div class="maps">
-</div></section>
-    <section><h3>Rules</h3><div class="modes">
-      <button class="modebtn" data-mode="tdm"><b>Team Deathmatch</b><span>First to 75 kills</span></button>
-      <button class="modebtn" data-mode="hp"><b>Hardpoint</b><span>Hold the moving hill, first to 250</span></button></div></section>
-    <section><h3>Bot skill</h3><div class="lvls" id="lvls"></div></section>
-    <section><h3>Your guns</h3><div class="kit"><button id="mload" class="btn">Loadout</button><button id="play" class="btn go hidden">Deploy</button></div></section>
+  <nav id="rail" aria-label="Menu"><div class="rbg"></div><div class="rwide"><i></i></div><div class="rline"></div><div class="rmark"></div>
+    <button class="tab" id="tplay" type="button" data-icon="play" data-page="play"><span>Play</span></button>
+    <button class="tab" id="tlobby" type="button" data-icon="lobby" data-page="lobby"><span>Lobby</span></button>
+    <button class="tab" id="tload" type="button" data-icon="load"><span>Loadout</span></button>
+    <button class="tab" id="tmaps" type="button" data-icon="maps" data-page="maps"><span>Maps &amp; modes</span></button>
+    <button class="tab" id="twatch" type="button" data-icon="watch" data-page="watch"><span>Spectate</span></button>
+    <button class="tab hidden" id="msettings" type="button" data-icon="set"><span>Settings</span></button>
+    <button class="tab hidden" id="fs" type="button" data-icon="full"><span>Fullscreen</span></button></nav>
+  <div id="pplay" class="page" data-pages="play lobby">
+    <div class="mleft"><h1>NEON<span>FRONT</span></h1><h3>Next match</h3><h2 id="mplace"></h2><div id="mmode"></div><p id="mblurb"></p><div id="mthen"></div>
+      <h3>Bot skill</h3><div class="lvls" id="lvls"></div><div id="soundhint">Click or press a key to turn on sound</div></div>
+    <div id="mstage"></div><div class="mdeploy"><button id="mload" class="btn"></button><button id="play" class="btn go hidden">Deploy</button></div>
+    <div id="mlobby"></div>
   </div>
+  <div class="page pick hidden" data-pages="maps"><h2>Modes in your rotation</h2><h2>Maps in your rotation</h2>
+    <div class="col"><div class="modes" id="mmodes"></div><div class="explain"></div></div><div class="col"><div class="maps" id="mmaps"></div></div>
+    <div class="foot"><p id="mnote" role="status"></p></div></div>
+  <div class="page pick hidden" data-pages="watch"><h2>Watch the bots play</h2><h2>On this map</h2>
+    <div class="col"><div class="modes" id="wmodes"></div><div class="explain"></div></div><div class="col"><div class="maps" id="wmaps"></div></div>
+    <div class="foot"><div class="lvls" id="wlvls"></div><button id="spectate" class="btn go hidden">Watch</button></div></div>
 </div>
 <style>
 /* Loadout: guns on the left, the real model turning on the right, its numbers against the one you carry below it. */
@@ -309,7 +343,7 @@ body:has(#loadout:not(.hidden),#pause:not(.hidden)) #result{display:none}
   <div class="bar"><button id="lback" class="btn go">Done</button><span class="note" id="lsum"></span><span class="hintline"></span></div></div>
 <div id="boarddim" class="hidden"></div>
 <div id="board" class="hidden"><div class="cols"><div><h3 style="color:var(--cyan)" id="bvh">Vanguard</h3><table id="bvt"></table></div><div><h3 style="color:var(--red)" id="bsh">Syndicate</h3><table id="bst"></table></div></div></div>
-<div id="endbar" class="scr bar hidden"><button id="again" class="btn go">Play again</button><button id="eload" class="btn">Loadout</button><button id="emenu" class="btn">Main menu</button><span class="note" id="enext"></span><span class="hintline" id="ehint"></span></div>
+<div id="endbar" class="scr bar hidden"><div id="vote" class="hidden"></div><button id="again" class="btn go">Play again</button><button id="eload" class="btn">Loadout</button><button id="emenu" class="btn">Main menu</button><span class="note" id="enext"></span><span class="hintline" id="ehint"></span></div>
 <style>
 /* Pause and settings share one page: match facts on the left (paused only), every setting on the right. */
 #pause{display:grid;grid-template:1fr auto/minmax(270px,30%) 1fr;background:#0b0f11b8}
@@ -418,17 +452,32 @@ body.touch #fps{left:calc(max(14px,env(safe-area-inset-left)) + 22px);bottom:3px
 body.touch #spec{left:max(12px,env(safe-area-inset-left));bottom:22px;min-width:0;max-width:min(230px,calc(50vw - 210px - env(safe-area-inset-left)));padding:6px 10px}body.touch #specname{font-size:15px}body.touch #specinfo{font-size:12px}body.touch #spechint{font-size:11px}
 /* Opened from the Home Screen: the page is the whole screen, under the status bar and round the notch. */
 @media (hover:none) and (pointer:coarse) and (display-mode:standalone),(hover:none) and (pointer:coarse) and (display-mode:fullscreen){html,body{height:100vh}}
-/* Spectate and Settings sit a little left of the corner, clear of the camera cutout (Eliot, 2026-12-23; his phone is 951x669 sideways, so the rules below don't reach it). */
-@media (hover:none) and (pointer:coarse){#menu .top{padding-right:max(80px,calc(env(safe-area-inset-right) + 12px))}}
+/* The menu on phones and tablets: the rail always shows the names (nothing can be pointed at), the lobby has a page of its own, and the long pages scroll. */
+@media (hover:none) and (pointer:coarse){
+  #menu{--rail:calc(76px + env(safe-area-inset-left))}#rail{padding-left:env(safe-area-inset-left);background:var(--slab);overflow-y:auto}#rail .rbg,#rail .rwide,#rail .rline::after{display:none}#rail .tab{width:76px;height:auto;min-height:0;flex:0 1 62px;align-content:center;gap:2px}#rail .tab svg{width:24px;height:24px}#rail .tab::after{display:none}
+  #rail .tab span{position:static;opacity:1;transform:none;font-size:11.5px;font-weight:500;line-height:1.1;white-space:normal;text-align:center}#rail .rmark{height:62px}
+  #pplay{grid-template-columns:minmax(0,46%) 1fr;background:linear-gradient(90deg,#0b0f11e6,#0b0f11b8 34%,#0b0f1100 56%)}#mlobby{display:none}#pplay .mleft{padding-left:24px;overflow-y:auto}#mplace{font-size:clamp(26px,5vw,44px)}
+  #menu[data-page=lobby] #pplay{display:block;background:#0b0f11ec;overflow-y:auto}#menu[data-page=lobby] #pplay>:not(#mlobby){display:none}#menu[data-page=lobby] #mlobby{display:grid;grid-template-columns:1fr 1fr;gap:12px 34px;padding:22px max(22px,env(safe-area-inset-right)) 18px 24px}#mlobby .lhead{grid-column:1/-1}
+  .pick .col,.pick .mtile,.pick .mapbtn{min-height:auto}.pick .explain{margin-top:0;min-height:0}.pick .foot:has(.btn){position:sticky;bottom:-20px;background:#0b0f11;padding:8px 0 14px;z-index:1}.pick{overflow-y:auto;align-content:start;grid-template-rows:auto auto auto;padding-right:max(22px,env(safe-area-inset-right))}.maps{grid-auto-rows:auto;flex:none}.mapbtn canvas{height:64px}.mtile .only,.only{min-height:40px}
+  .mdeploy{margin-right:env(safe-area-inset-right)}
+}
+@media (hover:none) and (pointer:coarse) and (max-height:520px){
+  #menu{--rail:calc(66px + env(safe-area-inset-left))}#rail{gap:0}#rail .tab{width:66px;flex-basis:54px}#rail .rmark{height:54px}#rail .tab span{font-size:10.5px}
+  #pplay .mleft{padding:14px 0 10px 18px}#menu h1{font-size:17px;margin-bottom:12px}#menu h3{font-size:12.5px;margin-bottom:3px}#mmode{font-size:16px;margin:6px 0 2px}#mmode svg{width:20px;height:20px}#mblurb{font-size:13px}#mthen{margin:10px 0;gap:0}.then{padding:5px 8px;font-size:14px}.lvl{min-height:36px;font-size:12px!important;padding:4px 6px}#pplay .lvls .note,#soundhint{display:none}.pick .lvls .note{font-size:12px}
+  #mstage{margin:8px 0 72px}.mdeploy{margin-bottom:12px;gap:8px}#play{font-size:20px;min-height:50px;padding:6px 26px}#mload{font-size:14px;padding:4px 12px}#mload small{font-size:11px}
+  .pick{padding-top:14px;padding-left:18px;gap:8px 20px}.pick h2,.lhead h2{font-size:17px}.modebtn{padding:4px 9px;gap:8px}.modebtn b,.mapbtn b{font-size:14px}.explain{min-height:0}.explain p{font-size:13px}.mapbtn canvas{height:44px}
+  #vote{gap:6px}.vopt{padding:5px 8px;grid-template-columns:1fr auto}.vopt canvas{display:none}.vopt b,.vopt span,.vopt i{grid-column:1}.vopt b{font-size:14px}.vopt span{font-size:12px}.vopt u{grid-column:2;font-size:12px}
+}
+@media (hover:none) and (pointer:coarse) and (max-width:560px){
+  #menu{--rail:0px}#rail{inset:auto 0 0 0;width:auto;flex-direction:row;justify-content:space-between;gap:0;padding:0 max(6px,env(safe-area-inset-right)) max(6px,min(env(safe-area-inset-bottom),20px)) 6px;overflow:visible}#rail .rline{left:0;right:0;top:0;bottom:auto;width:auto;height:1px}#rail .tab{flex:1 1 0;width:auto;height:58px}#rail .rmark{width:calc((100vw - 12px)/6);height:3px}
+  .page{bottom:calc(58px + max(6px,min(env(safe-area-inset-bottom),20px)))}#pplay{grid-template:auto 1fr auto/1fr;background:linear-gradient(#0b0f11e6,#0b0f1190 34%,#0b0f1100 46%,#0b0f1100 80%,#0b0f11b8)}#pplay .mleft{grid-area:1/1;padding:max(16px,env(safe-area-inset-top)) 18px 0;overflow:visible}#menu h1{font-size:20px;margin-bottom:14px}#mthen,#pplay .lvls .note{display:none}#mblurb{margin-bottom:14px}
+  #mstage{grid-area:2/1;margin:0 0 6px}.mdeploy{grid-area:3/1;margin:0 0 14px}#play{padding:9px 30px}
+  .pick,#menu[data-page=lobby] #mlobby{display:flex;flex-direction:column;align-items:stretch;padding:max(16px,env(safe-area-inset-top)) 16px 16px}.pick.hidden{display:none}.pick>*{flex:none}.pick h2:nth-of-type(2){order:3}.pick .col:nth-of-type(2){order:4}.pick .foot{order:5;flex-wrap:wrap}.explain{margin-top:0}
+  #vote{gap:6px}.vopt{padding:6px 8px;grid-template-columns:1fr}.vopt canvas{display:none}.vopt>*{grid-column:1!important;grid-row:auto!important;text-align:left!important;max-width:none!important}.vopt b{font-size:14px}.vopt span{font-size:11.5px;align-items:start}.vopt svg{display:none}.vopt u{font-size:12px}
+}
 /* Every screen on a phone held sideways. */
 @media(max-height:520px) and (hover:none) and (pointer:coarse){
   .btn{min-height:42px;padding:6px 13px;font-size:14px}.scr>.bar,.scr.bar{min-height:0;gap:8px;padding:7px max(16px,env(safe-area-inset-right)) calc(7px + min(env(safe-area-inset-bottom),14px)) max(16px,env(safe-area-inset-left))}
-  #menu{overflow-x:hidden}#menu .top{padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 6px max(16px,env(safe-area-inset-left))}#menu h1{font-size:21px}
-  #menu .place{padding:0 16px 8px max(16px,env(safe-area-inset-left))}#menu .place h2{font-size:26px}#mblurb{display:none}
-  .strip{grid-template-columns:1.2fr 1.1fr 1.15fr .95fr}.strip>section,.strip>section:first-child,.strip>section:last-child{padding:8px 10px calc(8px + min(env(safe-area-inset-bottom),14px))!important;gap:6px;border-right:1px solid var(--line)}
-  .strip>section:first-child{padding-left:max(16px,env(safe-area-inset-left))!important}.strip>section:last-child{padding-right:max(16px,env(safe-area-inset-right))!important;border:0}.strip h3{font-size:12px}
-  .maps{grid-template-columns:1fr}.maps.many{grid-template-columns:1fr 1fr;gap:5px}.mapbtn{display:block;min-height:38px}.many .mapbtn{min-height:34px;padding:3px 6px}.many .mapbtn b{font-size:12px}.mapbtn canvas{display:none}.mapbtn b,.modebtn b{font-size:14px}.modebtn{padding:4px 10px}.modebtn span{font-size:11px}.lvl{font-size:12px!important;padding:2px;min-height:38px}#lvlnote{font-size:11px}
-  #mload{white-space:normal;font-size:13px}#mload small{font-size:10px;text-align:right}#play{font-size:21px;min-height:52px}
   #loadout{grid-template-columns:42% 1fr}#loadout .side{padding:10px 10px 10px max(16px,env(safe-area-inset-left))}#loadout h2{font-size:20px}#lnote{margin:0 0 6px;font-size:12px}#guns section{grid-template-columns:52px 1fr;gap:6px;padding:4px 0}#guns h3{font-size:11px;line-height:1.2}.guncard{min-height:44px;padding:4px 7px}#guns .pair{gap:6px}.guncard b{font-size:14px}.guncard small{font-size:11px}
   #gunhead{padding:8px 16px 0}#gunhead h3{font-size:17px}#gunhead p{display:none}#gunstat{margin:0 max(12px,env(safe-area-inset-right)) 10px 12px;padding:6px 12px;display:block;font-size:11px;justify-self:stretch}#gunstat table,#gunstat .cmp{display:none}#gunstat .bars{grid-template-columns:auto 1fr auto 1fr;gap:3px 10px}#gunstat .bars u{height:6px}
   #pause{grid-template-columns:27% 1fr}#pause .left{padding:14px 10px 10px max(16px,env(safe-area-inset-left))}#pause h2{font-size:24px;margin-bottom:8px}#pstat{gap:7px;font-size:13px}#pstat .sc{font-size:20px}#pstat small{font-size:11px}#jumps{margin-top:10px}#jumps button{font-size:14px;padding:5px 10px}
@@ -439,8 +488,6 @@ body.touch #spec{left:max(12px,env(safe-area-inset-left));bottom:22px;min-width:
 }
 /* Held upright: it still works, stacked and scrolling. */
 @media(max-width:560px) and (hover:none) and (pointer:coarse){
-  .many .mapbtn{padding:6px 5px}.many .mapbtn b{font-size:11.5px;letter-spacing:-.02em}
-  .strip{grid-template-columns:1fr}.strip>section,.strip>section:first-child,.strip>section:last-child{padding:10px 16px!important}.mapbtn canvas{height:44px}#menu .place{padding:0 16px 14px}#menu .place h2{font-size:30px}#menu .top{padding:max(14px,env(safe-area-inset-top)) 16px 10px;flex-wrap:wrap}
   #pause{grid-template:auto 1fr auto/1fr}#pause .left{padding:14px 16px 8px}#pause h2{font-size:26px;margin-bottom:8px}#jumps{display:none}#pause .right{padding:6px 14px 14px}.pset label{grid-template-columns:1fr 46px 120px}.scr>.bar,.scr.bar{flex-wrap:wrap;padding:10px 14px}
   #loadout{grid-template:1fr 150px auto auto/1fr}#loadout .side{grid-row:auto;padding:14px 16px}#guns section{grid-template-columns:1fr}#gunstat{display:block;margin:0 14px 10px;justify-self:stretch}#gunstat .bars{grid-template-columns:auto 1fr}#gunstat table{display:none}#gunhead{padding:8px 16px 0}#gunhead p{display:none}#gunhead{align-self:start}
   #board .cols{grid-template-columns:1fr}#board{padding:10px 14px}#board table{font-size:12px}#board td{padding:2px 0}#board th:not(:first-child),#board td:not(:first-child){width:36px}

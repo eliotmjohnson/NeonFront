@@ -3,6 +3,7 @@
 // what differs from MODE_BASE below. All numbers of a mode sit at the top of its file.
 //   name, title       shouted / in the menus        limit      points to win, 0 = no limit        length   seconds
 //   goal              one line, shown in the intro  how        three lines for the menu and the pause screen: goal, scoring, how to win
+//   icon, hold, solo   its sign in the menu (lines, 24 x 24); true: there is something to hold or reach (bots who like that vote for it); true: everyone for themselves
 //   build()           once per map: zones and models. Free the old map's            reset()    a new match
 //   tick(dt)          every frame while the match is live (scoring, callouts)        visuals(T) every frame, also paused and in the menu: must hide its things when off (`modeOn`)
 //   kill(k)           a valid kill: { K, V, killer, victim, T, head, weapon }        timeUp()   the clock ran out; true = it takes care of the end itself
@@ -21,13 +22,14 @@ const MODE_BASE = {
 };
 const MODES = {};
 const addMode = (id, M) => (MODES[id] = Object.assign(Object.create(MODE_BASE), { id }, M));
-const modeId = () => (MODES[settings.mode] ? settings.mode : 'tdm');   // the one chosen; game.mode is the one being played
+const modeId = () => (game.spectate && MODES[settings.specMode] ? settings.specMode : MODES[settings.mode] ? settings.mode : 'tdm');   // the one chosen (Spectate has a pick of its own); game.mode is the one being played
 const rules = () => MODES[game.mode];
 const modeOn = id => game.mode === id && game.state !== 'menu' && game.phase !== 'intro';   // its things may be seen
 const clockText = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 addMode('tdm', {
   name: 'TEAM DEATHMATCH', title: 'Team Deathmatch', limit: 75, goal: 'Take out the other team. First to 75.',
+  icon: '<circle cx="12" cy="12" r="6.500"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/>',
   how: ['Take out the other team.', 'Every kill is a point for your team.', 'First to 75, or ahead after 10 minutes.'],
 });
 

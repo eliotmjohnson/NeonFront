@@ -6,7 +6,7 @@ from _harness import PAGE, PORT, serve, ready, CHROME_ARGS
 src=open(f'{ROOT}/src/shell.html').read()
 js='\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/0*.js')))
 hook='''window.__tourRate = () => {
-  document.querySelector('.mapbtn[data-map=spire]').click();
+  switchMap('spire');
   game.state = 'menu'; attract = 0; let prev = null, maxRate = 0, maxSpeed = 0, prevPos = null; const dt = 1/60;
   for (let i = 0; i < 300 * 60; i++) {
     attract += dt * 0.05;
