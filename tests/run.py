@@ -55,7 +55,7 @@ for k in ('sing', 'gun'): t('shaders_' + k, 'all', ['skydock', 'foundry'], gpu=T
 t('marks', 'looks', 'each', gpu=True); t('shaders', 'looks', 'each', gpu=True)
 t('backs', 'world', ['foundry'], gpu=True, draw=False, slots=2); t('slivers', 'world', ['foundry'], gpu=True); t('caps', 'world', ['skydock', 'zenith'], draw=False)
 t('mapmodels', 'world', ['skydock', 'spire', 'zenith'], gpu=True, slots=2); t('mapmemory', 'all', MAPS, gpu=True); t('screenlines', 'all', gpu=True)
-t('rotation', 'all', MAPS, draw=False); t('modes', 'all', ['skydock', 'spire'], draw=False); t('modemaps', 'body', 'each', draw=False); t('modesim', 'body', 'each', draw=False, cmd=[PY, 'modesim.py', '--workers', '1']); t('teamdraw', 'all', MAPS, draw=False, slots=2); t('ledgeview', 'all', ['skydock', 'dreadnought', 'tether', 'undercity'], slots=2)
+t('rotation', 'all', MAPS, draw=False); t('modes', 'all', ['skydock', 'spire'], draw=False); t('modemaps', 'body', 'each', draw=False); t('dronemove', 'looks', 'each', draw=False); t('modesim', 'body', 'each', draw=False, cmd=[PY, 'modesim.py', '--workers', '1']); t('teamdraw', 'all', MAPS, draw=False, slots=2); t('ledgeview', 'all', ['skydock', 'dreadnought', 'tether', 'undercity'], slots=2)
 t('zenith', 'body', ['zenith'], draw=False, slots=2); t('weapons', 'all', draw=False, slots=2)
 t('audio', 'sound', 'each', draw=False, args=['match']); t('audiomix', 'sound', ['skydock', 'spire', 'zenith'], draw=False, slots=2, cmd=[PY, 'audio.py', 'mix'])
 t('audiolive', 'sound', draw=False, slots=4); t('audioload', 'sound', ['skydock', 'spire'], draw=False); t('opening', 'sound', draw=False, slots=2); t('music', 'sound', draw=False); t('rhythm', 'all')

@@ -56,10 +56,10 @@ function buildDrone(M) {
   // What they cut with: three thin beams to the lock
   const beamM = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, blending: lookNow().solid ? THREE.NormalBlending : THREE.AdditiveBlending }), beams = arms.map(() => { const q = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.003, 1, 6, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.5), beamM); q.frustumCulled = false; q.visible = false; g.add(q); return q; });
   const tip = V3(), aim = V3();
-  const D = { g, body, open: 0, light, hot, set(T, col, open, busy, lock) {
-    lampSet(light, col); lampSet(hot, col, 0.35 + 0.65 * open + busy * 0.5); cm.uniforms.uA.value.set(col).multiplyScalar(0.7); cm.uniforms.uB.value.set(col).lerp(_brW, 0.18).multiplyScalar(0.6); D.tint = D.tint || new THREE.Color(); D.tint.set(col).multiplyScalar(0.35); ball.rotation.set(T * 0.5, T * 0.8, 0); cage.rotation.y = -T * 0.7;
-    const o = open * open * (3 - 2 * open); arms.forEach((A, i) => { const w = busy ? 0.05 * Math.sin(T * 2.3 + i * 2.1) : 0; A.up.rotation.x = lerp(2.62, 0.5, o) + w; A.lo.rotation.x = lerp(-2.75, -0.72, clamp(open * 1.6 - 0.6, 0, 1)) - w * 1.6; });
-    body.position.y = 0.035 * Math.sin(T * 1.35); body.rotation.x = 0.03 * Math.sin(T * 0.9); body.rotation.z = 0.035 * Math.sin(T * 1.1 + 1);
+  const D = { g, body, open: 0, work: 0, lean: 0, bank: 0, light, hot, set(T, col, open, busy, lock) {
+    lampSet(light, col); lampSet(hot, col, 0.35 + 0.65 * open + D.work * 0.5); cm.uniforms.uA.value.set(col).multiplyScalar(0.7); cm.uniforms.uB.value.set(col).lerp(_brW, 0.18).multiplyScalar(0.6); D.tint = D.tint || new THREE.Color(); D.tint.set(col).multiplyScalar(0.35); ball.rotation.set(T * 0.5, T * 0.8, 0); cage.rotation.y = -T * 0.7;
+    const o = open * open * (3 - 2 * open); arms.forEach((A, i) => { const w = D.work * 0.05 * Math.sin(T * 2.3 + i * 2.1), h = clamp(open * 1.6 - 0.6, 0, 1); A.up.rotation.x = lerp(2.62, 0.5, o) + w; A.lo.rotation.x = lerp(-2.75, -0.72, h * h * (3 - 2 * h)) - w * 1.6; });
+    body.position.y = 0.035 * Math.sin(T * 1.35); body.rotation.x = 0.03 * Math.sin(T * 0.9) + D.lean; body.rotation.z = 0.035 * Math.sin(T * 1.1 + 1) + D.bank;
     beamM.color.set(col).lerp(_brW, 0.35); g.updateMatrixWorld(true); beams.forEach((q, i) => { q.visible = busy > 0 && open > 0.95; if (!q.visible) return; arms[i].lo.localToWorld(tip.set(0, 0, -0.27)); const a = T * 1.1 + i * 2.094; aim.copy(lock.at).addScaledVector(lock.side, Math.cos(a) * lock.r).setY(lock.at.y + Math.sin(a) * lock.r); g.worldToLocal(tip); g.worldToLocal(aim); q.position.copy(tip); q.scale.z = tip.distanceTo(aim); q.lookAt(g.localToWorld(_brV.copy(tip).multiplyScalar(2).sub(aim))); beamM.opacity = 0.75 + 0.25 * Math.sin(T * 41); });
   } }; ownLight(g, D, 0); return D;
 }
@@ -172,11 +172,19 @@ function shutDown(T) {
 }
 function wakeUp() { if (!BR.off) return; BR.off = null; ownLamps(null); for (const r of game.roster) r.ent.offA = 0; }
 let brLast = 0;
+// How it glides (Eliot, 2026-12-29): the rules move it at once, the machine you see follows with some weight. follow = how closely, turn / rate / gain = how it swings round (per second, radians).
+const GLIDE = { follow: 8, turn: 2.5, rate: 1.9, gain: 6 };
+function glide(L, D, T, dt) {
+  const m = BR.u * BR.L, w = GLIDE.follow; if (L.m === undefined || Math.abs(m - L.m) > 4) { L.m = m; L.mv = 0; }
+  const x = L.m - m, k = (L.mv + w * x) * dt, e = Math.exp(-w * dt); L.mv = (L.mv - w * k) * e; L.m = m + (x + k) * e; brAt(clamp(L.m / BR.L, -1, 1), D.g.position);
+  if (BR.who === 0 || BR.who === 1) L.face = BR.who === 1 ? -1 : 1; else L.face ||= 1;   // contested or alone it looks where it was going
+  const way = brDir(clamp(L.m / BR.L, -1, 1), _brV), err = wrapAngle(Math.atan2(-way.x * L.face, -way.z * L.face) - L.yaw), go = clamp(err * GLIDE.turn, -GLIDE.rate, GLIDE.rate);
+  L.yv = approach(L.yv || 0, go, GLIDE.gain * dt); L.yaw = wrapAngle(L.yaw + L.yv * dt); D.g.rotation.y = L.yaw; D.lean = -0.075 * L.mv * L.face; D.bank = 0.09 * L.yv; return way;
+}
 function breachVisuals(T) {
   const on = modeOn('breach') && !!BR.model; if (BR.off && (!on || BR.won < 0)) wakeUp(); BR.root.visible = on; if (!on) return; if (BR.won >= 0) shutDown(T); const L = BR.model, v = viewTeam(), dt = clamp(T - brLast, 0, 0.1); brLast = T; SITE_T.value = T;
   const w = brWork(v), g = w && w.g, busy = !!w && BR.who === w.t && !game.over, col = brCol(v), D = L.drone;
-  D.open = approach(D.open, w ? 1 : 0, dt / 0.9); D.g.position.copy(BR.pos);
-  const dir = BR.who === 1 || (BR.who !== 0 && BR.u < 0) ? -1 : 1, way = brDir(BR.u, _brV), want = Math.atan2(-way.x * dir, -way.z * dir); L.yaw += wrapAngle(want - L.yaw) * (1 - Math.exp(-dt * 2.2)); D.g.rotation.y = L.yaw;
+  D.open = approach(D.open, w ? 1 : 0, dt / 0.9); D.work = approach(D.work || 0, busy ? 1 : 0, dt / 0.3); const way = glide(L, D, T, dt).clone();
   const K = w ? BR.core[1 - w.t] : null, lock = g ? L.gates[BR.gates.indexOf(g)].lock : w ? { at: V3(K.x, K.y + CORE.y, K.z), side: V3(-way.z, 0, way.x), r: 0.2 } : null; D.set(T, col, D.open, busy ? 1 : 0, lock);
   BR.gates.forEach((q, i) => L.gates[i].set(T, q.t === v ? DOM_COL.ours : DOM_COL.foe, q, q === g && busy));
   L.cores.forEach((c, t) => c.set(T, t === v ? DOM_COL.ours : DOM_COL.foe, w && !g && w.t !== t && busy ? 1 : 0, BR.won === 1 - t ? T - BR.wonT : 0));
