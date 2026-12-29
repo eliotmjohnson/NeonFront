@@ -123,9 +123,8 @@ function buildCore(M) {
 
 // ---------------------------------------------------------------- the gates: a low sill across the way, the same rail under a roof, and the lock in the air that the drone cuts
 function buildGate(M, g) {
-  const C = siteTint, S = M.metal, P = M.plate, at = brAt(g.u, V3()), d = brDir(g.u, V3()), side = V3(-d.z, 0, d.x), grp = new THREE.Group(), light = lampMat(1), f0 = at.y - DRONE_Y;
-  const reach = s => { let n = 0; while (n < 4.5) { const x = at.x + side.x * s * (n + 0.3), z = at.z + side.z * s * (n + 0.3); if (!MAP.floorUnder(x, z) || Math.abs(MAP.floorAt(x, z) - MAP.floorAt(at.x + side.x * s * n, at.z + side.z * s * n)) > 0.3) break; if (BLOCKS.some(b => b.miny < f0 + 1 && b.maxy > f0 + 0.05 && x > b.minx && x < b.maxx && z > b.minz && z < b.maxz)) break; n += 0.3; } return Math.max(0.6, n); };
-  const a = reach(-1), b0 = reach(1), yaw = Math.atan2(-d.x, -d.z), step = 0.6, n = Math.max(2, Math.round((a + b0) / step)), w = (a + b0) / n * 100, roofs = [];
+  const C = siteTint, S = M.metal, P = M.plate, at = brAt(g.u, V3()), d = g.d, side = V3(-d.z, 0, d.x), grp = new THREE.Group(), light = lampMat(1), f0 = at.y - DRONE_Y;
+  const [a, b0] = g.span, yaw = Math.atan2(-d.x, -d.z), step = 0.6, n = Math.max(2, Math.round((a + b0) / step)), w = (a + b0) / n * 100, roofs = [];
   const rail = brPart(M, light, (b, l) => {
     for (let i = 0; i < n; i++) {
       const r = -a * 100 + (i + 0.5) * w, x = at.x + side.x * r / 100, z = at.z + side.z * r / 100, h = q => (MAP.floorUnder(x + d.x * q, z + d.z * q) ? MAP.floorAt(x + d.x * q, z + d.z * q) : f0) - f0, u = h(0) * 100, end = i === 0 || i === n - 1, pitch = THREE.MathUtils.radToDeg(Math.atan2(h(0.2) - h(-0.2), 0.4)), roll = Math.atan2(MAP.floorAt(x + side.x * 0.2, z + side.z * 0.2) - MAP.floorAt(x - side.x * 0.2, z - side.z * 0.2), 0.4);

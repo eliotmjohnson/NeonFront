@@ -48,6 +48,25 @@ function wayAt(W, m, out) { const { P, len } = W; let a = 0, b = P.length - 1; w
 const brAt = (u, out = V3()) => { const W = BR.ways[u >= 0 ? 1 : 0]; return wayAt(W, Math.abs(u) * W.L, out); };
 function brDir(u, out = V3()) { const a = brAt(clamp(u - 0.012, -1, 1), _brA.clone()); return brAt(clamp(u + 0.012, -1, 1), out).sub(a).setY(0).normalize(); }   // the way it lies, towards Syndicate
 
+// How well a gate would stand here: turned up to 40 degrees to be square to the walls, reaching from wall to wall (or 3.2 m into the open), clear of everything by the width of its posts.
+const GATE = { half: 0.22, open: 3.2, most: 5.2 }, _gfO = V3(), _gfD = V3();
+function gateFit(u) {
+  const at = brAt(u, V3()), way = brDir(u, V3()), f0 = floorOrNear(at.x, at.z); let best = { s: -1e9, d: way.clone(), span: [1.2, 1.2] };
+  for (let k = -4; k <= 4; k++) {
+    const a = k * 0.1745, d = V3(way.x * Math.cos(a) + way.z * Math.sin(a), 0, way.z * Math.cos(a) - way.x * Math.sin(a)), span = []; let s = -Math.abs(a) * 1.6;
+    for (const q of [-1, 1]) {
+      const sx = -d.z * q, sz = d.x * q; let low = 99, high = 0, near = 99, far = 0; _gfD.set(sx, 0, sz);
+      for (const o of [-GATE.half, 0, GATE.half]) for (const h of [0.12, 0.5, 0.95, 1.6, 2.35]) { const r = Math.min(12, rayWorld(_gfO.set(at.x + d.x * o, f0 + h, at.z + d.z * o), _gfD, 12)); low = Math.min(low, r); if (h > 1) { near = Math.min(near, r); far = Math.max(far, r); } }
+      let n = 0; const ok = m => [-GATE.half, 0, GATE.half].every(o => { const x = at.x + sx * m + d.x * o, z = at.z + sz * m + d.z * o; return MAP.floorUnder(x, z) && Math.abs(MAP.floorAt(x, z) - f0) < 0.3; }); while (n < 12 && ok(n + 0.2)) n += 0.2;
+      const end = Math.min(low, n), wall = low <= n + 0.05 && near - low < 0.25 && end < GATE.most; if (wall) s += 3 - (far - near) * 4; else if (end < 1.6) s -= 1.5;   // a wall as high as the gate, met squarely
+      span.push(Math.max(0.5, wall ? end : Math.min(end, GATE.open)) - 0.05); if (end < 0.9) s -= 6;
+    }
+    const w = span[0] + span[1]; s -= Math.max(0, 3 - w) * 3 + Math.max(0, w - 7.5) * 0.5; if (!MAP.floorUnder(at.x, at.z)) s -= 8;
+    const R = [-span[0] + 0.1, 0, span[1] - 0.1].map(r => MAP.roofAt(at.x - d.z * r, at.z + d.x * r)); if (Math.max(...R) - Math.min(...R) > 0.1) s -= 1.5; if (Math.min(...R) < f0 + 2.75) s -= 3; if (s > best.s) best = { s, d, span };
+  }
+  return best;
+}
+
 function buildBreach() {
   dropBreach(); const D = MAP_DEF.breach; BR.gates = []; BR.ways = [null, null]; BR.spots = {}; if (!D) return; MODES.breach.limit = D.gates + 1;
   const s = MAP.toWorld(...D.core), v = D.home ? MAP.toWorld(...D.home) : MAP.toWorld(MAP.w - 1 - D.core[0], MAP.h - 1 - D.core[1]), m = D.from ? MAP.toWorld(...D.from) : V3(); BR.core = [v, s];
@@ -59,7 +78,12 @@ function readyBreach() {
   const mid = W.L / 2, k = W.len.findIndex(l => l >= mid), m = wayAt(W, mid, V3()), half = P => { const len = [0]; for (let i = 1; i < P.length; i++) len.push(len[i - 1] + P[i].distanceTo(P[i - 1])); return { P, len, L: len[len.length - 1] }; };
   BR.ways = [half([m, ...W.P.slice(0, k).reverse()]), half([m.clone(), ...W.P.slice(k)])]; BR.at = atFloor(m.x, 0, m.z);
   BR.L = (BR.ways[0].L + BR.ways[1].L) / 2;
-  for (const t of [0, 1]) for (let i = 1; i <= D.gates; i++) BR.gates.push({ t, i, u: (t ? 1 : -1) * i / (D.gates + 1), cut: false, prog: 0 });   // t: whose gate
+  // Evenly spaced, then moved up to 5 m (7 where there is no floor) to the nearest real passage (Eliot, 2026-12-29: they stood wherever the spacing put them); the two teams' never more than 3 m apart in that, so it stays fair.
+  for (let i = 1; i <= D.gates; i++) {
+    const F = [-1, 1].map(k => Array.from({ length: 29 }, (_, j) => { const m = (j - 14) / 2, u = k * (i / (D.gates + 1) + m / BR.L), f = gateFit(u); return { m, u, f, s: f.s - Math.abs(m) * 0.4 - Math.max(0, Math.abs(m) - 5) }; })); let best = null, bs = -1e9;
+    for (const a of F[0]) for (const b of F[1]) { const g = Math.abs(a.m - b.m), s = a.s + b.s + Math.min(a.s, b.s) - g * 0.4; if (g <= 3 && s > bs) { bs = s; best = [a, b]; } }
+    best.forEach(({ u, f }, t) => BR.gates.push({ t, i, u, d: f.d, span: f.span, cut: false, prog: 0 }));   // t: whose gate · d: which way it faces · span: how far it reaches to either side
+  } BR.gates.sort((a, b) => a.t - b.t || a.i - b.i);
 }
 // ---------------------------------------------------------------- the match
 const coreStop = () => 1 - 2.6 / BR.L, gateStop = g => Math.abs(g.u) - 1.3 / BR.L, brDirOf = t => (t ? -1 : 1);
@@ -239,7 +263,7 @@ addMode('breach', {
   },
   minimap(g, my) {
     if (!BR.ways[0]) return; g.lineWidth = 0.7; g.strokeStyle = 'rgba(200,210,235,.5)'; g.beginPath(); for (let u = -1; u <= 1.001; u += 0.025) { const q = brAt(clamp(u, -1, 1), _brA); g[u === -1 ? 'moveTo' : 'lineTo'](q.x, q.z); } g.stroke();
-    for (const q of BR.gates) { const p = brAt(q.u, _brA).clone(), d = brDir(q.u); g.globalAlpha = q.cut ? 0.3 : 1; g.strokeStyle = q.t === my ? DOM_COL.ours : DOM_COL.foe; g.lineWidth = 1; g.beginPath(); g.moveTo(p.x - d.z * 2.4, p.z + d.x * 2.4); g.lineTo(p.x + d.z * 2.4, p.z - d.x * 2.4); g.stroke(); } g.globalAlpha = 1;
+    for (const q of BR.gates) { const p = brAt(q.u, _brA).clone(), d = q.d; g.globalAlpha = q.cut ? 0.3 : 1; g.strokeStyle = q.t === my ? DOM_COL.ours : DOM_COL.foe; g.lineWidth = 1; g.beginPath(); g.moveTo(p.x + d.z * q.span[0], p.z - d.x * q.span[0]); g.lineTo(p.x - d.z * q.span[1], p.z + d.x * q.span[1]); g.stroke(); } g.globalAlpha = 1;
     const sign = (at, shape, r, col) => { g.save(); const m = g.getTransform(); g.translate(at.x, at.z); g.rotate(-Math.atan2(m.b, m.a)); g.scale(0.42, 0.42); hud.sign(g, shape, r, col, '', false, 0, col); g.restore(); };
     BR.core.forEach((c, t) => sign(c, 'hex', 8, t === my ? DOM_COL.ours : DOM_COL.foe)); sign(BR.pos, brShape(my), 9, brCol(my));
   },

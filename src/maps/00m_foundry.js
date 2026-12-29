@@ -30,7 +30,7 @@ MAP_FILES.foundry = {
   // The menu's walk (Eliot): off the gallery into the Cradle, round the ring, out through the Test Yard, Dispatch, the Showroom, Loading and the Paint Shop.
   tour: [[9.3, 18.6], [10.3, 19.6], [12, 21.4], [12.8, 23], [14.8, 23.6], [17.5, 24.2], [20.4, 24.7], [21.8, 23.5], [21.3, 21.6], [20.7, 19], [21.2, 16.4], [23, 15], [25.4, 15.2], [27.6, 17.2], [30.6, 19.6], [33.4, 20], [34.6, 22.5], [34.7, 26], [34.5, 29], [34.5, 31.2], [33.4, 34.1], [30, 34.6], [27.4, 34.4],
     [25, 33.8], [22, 33.5], [20, 35.2], [18.6, 37.4], [15, 37.6], [10.5, 37.7], [8.4, 35.6], [8.8, 32.4], [7.8, 29.9], [5, 29.5], [3.6, 28], [3.9, 25.6], [4.8, 23], [4.6, 20], [4.8, 17.4], [6.6, 16.5], [8.6, 16.9]],
-  breach: { core: [29, 5], home: [7, 34], from: [16, 19], gates: 3 }, demo: [[21, 4], [33, 11]], dom: [{ name: 'A', r: [10, 33, 13, 36] }, { name: 'B', r: [15, 17, 17, 21] }, { name: 'C', r: [24, 3, 27, 6] }],
+  breach: { core: [29, 5], home: [7, 34], from: [16, 19], gates: 3 }, demo: [[18, 14], [34, 22], [17, 19]], dom: [{ name: 'A', r: [10, 33, 13, 36] }, { name: 'B', r: [15, 17, 17, 21] }, { name: 'C', r: [24, 3, 27, 6] }],
   hills: [{ name: 'The Cradle', r: [13, 16, 19, 22] }, { name: 'Test Yard', r: [34, 17, 38, 22] }, { name: 'Paint Shop', r: [1, 15, 4, 21] }, { name: 'Showroom', r: [21, 33, 25, 37] }, { name: 'Mind Vault', r: [5, 3, 10, 7] }],
   // The Cradle is truly round: its wall and the ring machine are cut along circles, and what the grid leaves open behind the circle is filled up (kind 'R', solid like any wall).
   shape(b, { x, y, p, next, alone, open, cutCorners }) {

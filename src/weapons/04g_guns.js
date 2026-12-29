@@ -9,9 +9,9 @@ await BOOT.step('Assembling the guns', 0.74);
 // aFx.x = 2 marks a lamp: it glows in its own painted colour, so lights need no material (or draw call) of their own.
 function used(mat, { edge = 1, grime = 1, smudge = 1, bare = [0.42, 0.42, 0.45], bareMetal = 0.9, scan = 1, lamp = 3 } = {}) {
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uScanK: { value: (mat.userData.scanK ||= new THREE.Vector2(scan, lamp)) }, tScanD: { value: MODEL_MAPS.s_steel_d }, tScanN: { value: MODEL_MAPS.s_steel_n }, uHi: FX_HI, tWear: { value: WEAR }, uUsed: { value: V3(edge, grime, smudge) }, uBare: { value: new THREE.Vector4(...bare, bareMetal) } });
+    Object.assign(sh.uniforms, { uScanK: { value: (mat.userData.scanK ||= new THREE.Vector3(scan, lamp, 0)) }, tScanD: { value: MODEL_MAPS.s_steel_d }, tScanN: { value: MODEL_MAPS.s_steel_n }, uHi: FX_HI, tWear: { value: WEAR }, uUsed: { value: V3(edge, grime, smudge) }, uBare: { value: new THREE.Vector4(...bare, bareMetal) } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aFx; varying vec2 vFx;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFx = aFx;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFx; uniform sampler2D tWear, tScanD, tScanN; uniform vec2 uScanK; uniform float uHi; uniform vec3 uUsed; uniform vec4 uBare;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFx; uniform sampler2D tWear, tScanD, tScanN; uniform vec3 uScanK; uniform float uHi; uniform vec3 uUsed; uniform vec4 uBare;')
       .replace('#include <color_fragment>', `#include <color_fragment>
       float nBroad = texture2D(tWear, vMapUv * 0.33 + 0.11).r, nMid = texture2D(tWear, vMapUv * 2.3).g, nFine = texture2D(tWear, vMapUv * 7.1 + 0.5).g;
       float cloth = max(vFx.y, 0.0), gloss = max(-vFx.y, 0.0), lamp = step(1.5, vFx.x), rub = min(vFx.x, 1.0) * (1.0 - lamp) * (1.0 - cloth) * uUsed.x;
@@ -41,7 +41,7 @@ function used(mat, { edge = 1, grime = 1, smudge = 1, bare = [0.42, 0.42, 0.45],
         diffuseColor.rgb *= 1.0 + cloth * 0.8 * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
       }`)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(mix(metalnessFactor * (1.0 - dirt * 0.6), uBare.w, chip), 0.0, cloth);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (lamp > 0.5) { totalEmissiveRadiance += vColor.rgb * uScanK.y; diffuseColor.rgb = vec3(0.0); roughnessFactor = 0.5; metalnessFactor = 0.0; }');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (lamp > 0.5) { totalEmissiveRadiance += vColor.rgb * uScanK.y; diffuseColor.rgb = vec3(0.0); roughnessFactor = 0.5; metalnessFactor = 0.0; }\nif (uScanK.z > 0.0) { float rim = 1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0); totalEmissiveRadiance += vec3(1.0, 0.56, 0.1) * uScanK.z * (0.1 + 0.9 * rim * rim); }');   // z: power (Singularity), a gold light along every outline
   };
   mat.customProgramCacheKey = () => 'used';
   return mat;

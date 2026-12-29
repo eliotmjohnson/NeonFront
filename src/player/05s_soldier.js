@@ -415,10 +415,10 @@ function updateDebris(dt) {
 }
 function clearDebris() { for (const f of FALLEN) { scene.remove(f.m.group, f.m.gun); f.m.skel.dispose(); } FALLEN.length = 0; }
 
-// How bright each soldier's armour lights are, although all share one material: of(entity) = x times the usual, or null = everyone as usual again.
-function setLamp(mat, k) { const v = mat.userData.scanK; if (v) v.y = k; }
+// How bright each soldier's armour lights are, although all share one material: of(entity) = [x times the usual, how much gold light along the outlines], or null = everyone as usual again.
+function setLamp(mat, k, gold = 0) { const v = mat.userData.scanK; if (v) { v.y = k; v.z = gold; } }
 let lampOf = null;
-function lampHook(e) { if (lampOf && e.model) ownValues(e.model.mesh, () => setLamp(ARMOR_MAT, LAMP_K * (lampOf ? lampOf(e) : 1))); }   // also for the new body everyone gets when they come back
+function lampHook(e) { if (lampOf && e.model) ownValues(e.model.mesh, () => { const [k, gold] = lampOf ? lampOf(e) : [1, 0]; setLamp(ARMOR_MAT, LAMP_K * k, gold); }); }   // also for the new body everyone gets when they come back
 function ownLamps(of) {
   lampOf = of; for (const r of game.roster) if (r.ent.model) { if (of) lampHook(r.ent); else r.ent.model.mesh.onBeforeRender = () => {}; }
   if (!of) setLamp(ARMOR_MAT, LAMP_K);

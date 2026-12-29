@@ -109,7 +109,7 @@ function wreckOf(parts) {
 // The letter: stencilled paint on the housings, front, back and both ends.
 const SITE_LETTER = [];
 function siteLetter(i, dark = false) {
-  const k = i + (dark ? 2 : 0); if (SITE_LETTER[k]) return SITE_LETTER[k]; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = dark ? '#1b1d26' : '#e9edf5'; g.font = '700 215px "Chakra Petch", sans-serif'; g.fillText('AB'[i], 128, 140);
+  const k = i + (dark ? 3 : 0); if (SITE_LETTER[k]) return SITE_LETTER[k]; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = dark ? '#1b1d26' : '#e9edf5'; g.font = '700 215px "Chakra Petch", sans-serif'; g.fillText('ABC'[i], 128, 140);
   g.globalCompositeOperation = 'destination-out'; for (let k = 0; k < 90; k++) { const r = Math.abs(Math.sin(k * 12.9898) * 43758.5453) % 1, q = Math.abs(Math.sin(k * 78.233) * 12543.123) % 1; g.globalAlpha = 0.5; g.fillRect(r * 256, q * 256, 2 + 9 * ((r * 7) % 1), 1 + 2 * ((q * 5) % 1)); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return (SITE_LETTER[k] = layer(giLit(new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.8, metalness: 0.1, depthWrite: false, emissive: 0xdfe8ff, emissiveMap: t, emissiveIntensity: dark ? 0 : 0.45 }), { off: 0.1 }), 3));
 }
