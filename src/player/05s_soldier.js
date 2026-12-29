@@ -238,6 +238,7 @@ function placeFeet(m, S, mv, low) {
 function wayOf(m, key, k, dt) { const o = m[key] ??= { k, w: 0 }, d = k - o.k, to = d < 0 ? 1 : 0; if (d) o.w = o.k <= 0 || o.k >= 1 ? to : o.w + clamp(to - o.w, -dt * 6, dt * 6); o.k = k; return o.w; }
 const easeOut = (x, p) => 1 - Math.pow(1 - x, p), springy = x => { x = 1 - x; return 1 - x * x * x * 1.6 + x * x * 0.6; };
 
+// s.act: a gesture in the menu (06x_gestures.js), laid over the standing pose.
 // s: { vx, vz (its own right / forward speed), sp, crouch, prone, slide, air, ads, pitch, run, rl (reload 0..1), kick, hurt, land }
 function poseSoldier(m, s, dt) {
   const { P, W } = m, sp = s.sp || 0, pC = s.crouch || 0, pP = s.prone || 0, sl = s.slide || 0, air = (s.air || 0) * (1 - sl), ads = (s.ads || 0) * (1 - pP), run = s.run || 0, kick = s.kick || 0, hurt = s.hurt || 0, rl = s.rl || 0; m.t += dt;
@@ -258,13 +259,14 @@ function poseSoldier(m, s, dt) {
   addClip('idle', (m.t / SK.clips.idle.dur) % 1, up * (1 - air)); addClip('cidle', (m.t / SK.clips.cidle.dur) % 1, (lowC + 0.001) * (1 - sl) * (1 - air) + sl); addClip('jump', (m.t / SK.clips.jump.dur) % 1, air * (up + lowC * (1 - sl)));
   // The upper body turns back to face the aim, left shoulder a little forward, leans into the run and bends with the view.
   const hipYaw = -0.11 * Math.cos(m.ph * Math.PI * 2) * gait, blade = m.dual ? 0 : m.fists ? -0.18 + (s.side ? -0.55 : 0.55) * punchOut(s.punch ?? 9) : m.pistol ? 0.12 : -0.42 * (1 - 0.6 * run) * (1 - lie), back = (blade - m.dir - hipYaw) / 3, look = clamp(s.pitch || 0, -0.9, 0.9), tip = look * 0.16 * (1 - pP) - 0.05 * ads - 0.1 * sl * -1.6 + 0.09 * hurt - 0.05 * rl - (lean * 0.65 + 0.08 * gait * (1 - lowC) + dipC) / 3;
-  for (const i of SPINE) twist(i, tip, back, 0); EX.steady = (0.55 - 0.3 * run) * (1 - lowC * 0.3); twist(SKB.Hips, -lean * 0.35 - dipC * 0.4, hipYaw, -0.05 * Math.cos(beat * Math.PI * 2) * gait);
+  const act = s.act || null; for (const i of SPINE) act ? twist(i, tip + act.body[0] / 3, back + act.body[1] / 3, act.body[2] / 3) : twist(i, tip, back, 0); EX.steady = (0.55 - 0.3 * run) * (1 - lowC * 0.3); twist(SKB.Hips, -lean * 0.35 - dipC * 0.4, hipYaw, -0.05 * Math.cos(beat * Math.PI * 2) * gait);
   placeBones(m, m.dir, EX); EX[SKB.Hips].identity();
   if (pP > 0) lieDown(m, lie, sp);
+  if (act) { _tw.setFromEuler(_eu.set(act.head[0], act.head[1], act.head[2], 'YXZ')); m.headTurn = (m.headTurn || new THREE.Quaternion()).copy(_tw); }
   // The head looks where the soldier looks, and the body is placed so it sits in the head hit area.
-  const H = SKB.Head; _tw.setFromEuler(_eu.set(look * 0.75 + 0.05 * hurt, 0, 0.13 * ads * (m.dual ? 0 : m.pistol ? 0.2 : -1), 'YXZ')); W[H].copy(_tw).multiply(SK.bind[H]);
+  const H = SKB.Head; _tw.setFromEuler(_eu.set(look * 0.75 + 0.05 * hurt, 0, 0.13 * ads * (m.dual ? 0 : m.pistol ? 0.2 : -1), 'YXZ')); if (act) _tw.premultiply(m.headTurn); W[H].copy(_tw).multiply(SK.bind[H]);
   _hc.copy(HEAD_C).applyQuaternion(_tw).add(P[H]);
-  const hy = lerp(lerp(1.68 - S[6] * gait, 1.23, lerp(low, low0, pu)), 1.03, sl), k = lerp(0.55, 1, Math.max(lowC, sl, mv)), ox = _hc.x - P[H].x, oy = _hc.y - P[H].y, oz = _hc.z - P[H].z; _want.set(0, _hc.y + (hy - _hc.y) * k + S[7] * foot2 * gait, 0); if (pP > 0) { _d2.set(0, 0.34, -0.68); _want.lerp(_d2, headK); }
+  const hy = lerp(lerp(1.68 - S[6] * gait, 1.23, lerp(low, low0, pu)), 1.03, sl), k = lerp(0.55, 1, Math.max(lowC, sl, mv)), ox = _hc.x - P[H].x, oy = _hc.y - P[H].y, oz = _hc.z - P[H].z; _want.set(0, _hc.y + (hy - _hc.y) * k + S[7] * foot2 * gait - (act ? act.sink : 0), 0); if (pP > 0) { _d2.set(0, 0.34, -0.68); _want.lerp(_d2, headK); }
   const dx = _want.x - _hc.x, dy = _want.y - _hc.y, dz = _want.z - _hc.z; for (let i = 0; i < SK.n; i++) P[i].x += dx, P[i].z += dz, P[i].y += dy; _hc.copy(_want);
   // On the way down the hips stay at kneeling height until the legs are back: the body pitches forward about the head instead of sitting down on the floor.
   if (pP > 0 && pP < 1) {
@@ -302,6 +304,7 @@ function poseSoldier(m, s, dt) {
     m.body.rotation.set(sd ? 0 : 0.07 * kick, 0.05 + 0.3 * run, -0.1 * (1 - ads)); m.twin.rotation.set(sd ? 0.07 * kick : 0, -0.05 - 0.3 * run, 0.1 * (1 - ads));
   } else if (s.heat !== undefined && m.core?.visible) heatColor(s.heat, m.core.material.color);
   twinMuzzle(m, s.side || 0, m.muzzle);
+  if (act && act.gw > 0) { const [x, y, z, up, left, tilt] = act.gun; _d2.set(x, y, z).add(_hc); G.position.lerp(_d2, act.gw); _tw.setFromEuler(_eu.set(up, left, tilt, 'YXZ')); G.quaternion.slerp(_tw, act.gw); } m.act = act;
   // Going down or getting up the left hand lets go of the gun and takes the weight on the floor.
   const prop = m.dual ? 0 : lerp(sstep3((pP - 0.02) / 0.4) * sstep3((0.95 - pP) / 0.32), sstep3((pP - 0.5) / 0.28) * sstep3((1 - pP) / 0.2), pu);
   m.prop += clamp(prop - m.prop, -dt * 5, dt * 5); poseArms(m, pL, rl, m.prop); writeSkin(m);
@@ -352,6 +355,7 @@ function poseArms(m, prone, rl, prop = 0) {
     if (!i && rl > 0 && belt) { const o = Math.min(sstep3(rl / 0.18), sstep3((0.92 - rl) / 0.14)), b = Math.min(sstep3((rl - 0.2) / 0.2), sstep3((0.72 - rl) / 0.2)); _d2.set(-0.02, -0.21, m.pistol ? 0.05 : -0.08); _goal.lerp(_d2, o); if (b > 0) { _d2.set(-0.2, -0.4 + 0.25 * prone, -0.06); _goal.lerp(_d2, b); } }
     _goal.addScaledVector(_fing, -PALM); _goal.applyQuaternion(G.quaternion).add(G.position); _fing.applyQuaternion(G.quaternion); _palm.applyQuaternion(G.quaternion);
     if (!i && prop > 0) { _d2.set(-0.27, 0.075, _hc.z - 0.16); _goal.lerp(_d2, prop); }
+    const free = m.act && m.act[i ? 'R' : 'L']; if (free && free.w > 0) { _goal.lerp(_d2.copy(free.at).add(_hc), free.w); _fing.lerp(_d2.copy(free.f).normalize(), free.w).normalize(); _palm.lerp(_d2.copy(free.p).normalize(), free.w).normalize(); }
     _pole.lerpVectors(ELBOW[i], ELBOW_LOW[i], prone); reach(m, a.u, a.f, a.h, a.A, a.B, _goal, _pole);
     setArm(m, a, _pole, _fing, _palm); if (!i && prop > 0) W[a.h].slerp(basisQ(_ftq, _fing.set(-0.35, -0.45, -1), _palm.set(0.8, -0.6, 0)).multiply(a.qh), prop);
   });

@@ -129,7 +129,7 @@ function syncLobby() {
 
 // ---------------------------------------------------------------- your android, standing on the next map
 // The soldier of the game itself, in the team you are drawn into, with your gun, lit by the map. The camera frames it for the free space between the page's columns (#mstage).
-const STAGE = { m: null, map: '', at: V3(), yaw: 0, cam: V3(), dir: V3(), t: 0, off: false }, STAGE_D = 4.6;
+const STAGE = { m: null, map: '', at: V3(), yaw: 0, cam: V3(), dir: V3(), t: 0, off: false }, STAGE_D = 4.6, STAGE_SLOW = 0.4;   // how fast it breathes and shifts its weight: at full speed it fidgeted (Eliot, 2026-12-29)
 // Where: `stage: [x, y, degrees]` in the map's own data (grid cell, which way the camera looks), or the open spot with the longest view behind it.
 function stageSpot() {
   STAGE.map = MAP_ID; const S = MAP_DEF.stage, dirOf = deg => V3(Math.sin(deg * Math.PI / 180), 0, -Math.cos(deg * Math.PI / 180)); let best = -1e9;
@@ -152,8 +152,8 @@ function stageReady() {   // built once per team
 function stageTick(dt) {
   stageReady(); const S = STAGE, m = S.m, w = innerWidth, h = innerHeight, still = matchMedia('(prefers-reduced-motion:reduce)').matches; S.t += dt; m.group.visible = game.state !== 'loadout';   // there the gun has the stage
  
-  const face = Math.atan2(S.dir.x, S.dir.z), turn = 0.42 + (still ? 0 : 0.05 * Math.sin(S.t * 0.23)); m.group.position.copy(S.at); m.group.position.y = MAP.floorAt(S.at.x, S.at.z); m.group.rotation.y = face + turn;
-  aside(() => poseSoldier(m, { pitch: still ? 0 : 0.05 * Math.sin(S.t * 0.31) + 0.03 * Math.sin(S.t * 0.83) }, dt));
+  const face = Math.atan2(S.dir.x, S.dir.z), turn = 0.42 + (still ? 0 : 0.03 * Math.sin(S.t * 0.13)); m.group.position.copy(S.at); m.group.position.y = MAP.floorAt(S.at.x, S.at.z); m.group.rotation.y = face + turn;
+  aside(() => poseSoldier(m, { pitch: still ? 0 : 0.03 * Math.sin(S.t * 0.19), act: still ? null : gestureTick(dt, m.dual) }, still ? 0 : dt * STAGE_SLOW));
   // Slow drift of the camera, a few centimetres, so the picture lives without drawing attention.
   const b = $('mstage').getBoundingClientRect(), box = b.height > 80 && b.width > 60 ? b : { left: 0, top: 0, width: w, height: h }, tall = Math.min(box.height, box.width * 1.5), side = still ? 0 : 0.16 * Math.sin(S.t * 0.17);
   camera.position.copy(m.group.position).addScaledVector(S.dir, -STAGE_D); camera.position.x += -S.dir.z * side; camera.position.z += S.dir.x * side; camera.position.y += 1.32; _stV.copy(m.group.position); _stV.y += 0.98; camera.lookAt(_stV);

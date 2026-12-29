@@ -563,7 +563,7 @@ function tickCursor() {
   const play = game.state === 'play', still = performance.now() - mouseT > 1500, full = document.fullscreenElement || FULL.matches;
   const off = !TOUCH.on && (PAD.usingPad || play && (still || full && !game.over && !game.spectate));
   if (document.body.classList.contains('nocursor') !== off) document.body.classList.toggle('nocursor', off);
-  const keys = !!(PAD.usingPad || NAV.el || TOUCH.on); if (document.body.classList.contains('keys') !== keys) document.body.classList.toggle('keys', keys);   // see shell.html
+  const keys = !!(PAD.usingPad || PAD.byKeys || TOUCH.on); if (document.body.classList.contains('keys') !== keys) document.body.classList.toggle('keys', keys);   // see shell.html
 }
 // Esc is left to the browser (it releases the mouse / leaves fullscreen); it never opens the menu.
 // P opens and closes the pause menu. Losing the mouse just asks you to click back in.

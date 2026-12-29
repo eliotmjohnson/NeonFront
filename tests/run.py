@@ -62,6 +62,7 @@ t('audiolive', 'sound', draw=False, slots=4); t('audioload', 'sound', ['skydock'
 t('soldiers', 'all'); t('grips', 'all', draw=False); t('movement', 'all', args=['--quick'])
 for n in ('showfps', 'framelimit', 'warntext', 'slips', 'menus', 'switch', 'transitions', 'plant'): t(n, 'all', MAPS if n in ('warntext', 'switch', 'transitions') else ['skydock'] if n == 'plant' else ['skydock', 'spire', 'zenith', 'asteroid'], slots=2 if n in ('slips', 'menus') else 1)
 for n in ('endpad', 'padreach', 'taps', 'pro2', 'spec', 'matchrun', 'respawns', 'teamspread', 'difficulty', 'explosions', 'botorbital', 'grenadecook', 'camerabob', 'lowhealth', 'matchend', 'stance', 'proneshot', 'reloadhold', 'firerate', 'shotsound', 'nametags', 'dangerzone', 'padhints', 'padsettings', 'padlist', 'dropdown', 'introshots', 'minimap'): t(n, draw=False)
+t('gestures', maps=['spire'], draw=False)
 for n in ('matchrun_spire', 'menushots', 'padmenu', 'introshots_spire', 'tourrate'): t(n, maps=['skydock', 'spire'], draw=False)
 t('touch', 'all', cmd=['node', 'touch.mjs'])
 

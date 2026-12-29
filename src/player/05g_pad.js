@@ -308,8 +308,8 @@ function padMove(D) {
   return [(D.has('KeyW') ? 1 : 0) - (D.has('KeyS') ? 1 : 0), (D.has('KeyD') ? 1 : 0) - (D.has('KeyA') ? 1 : 0)];
 }
 // Mouse or keyboard use hands control back to them (no aim assist on mouse).
-addEventListener('mousemove', e => { if (Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) > 2) PAD.usingPad = false; });
-addEventListener('keydown', () => { PAD.usingPad = false; });
+addEventListener('mousemove', e => { if (Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) > 2) PAD.usingPad = PAD.byKeys = false; });
+addEventListener('keydown', () => { PAD.usingPad = false; PAD.byKeys = true; });
 
 // ---------------------------------------------------------------- button names for on-screen hints
 // The standard layout names buttons by position, so the label depends on the controller family.
