@@ -128,7 +128,7 @@ function fdGloss(mat) {
 }
 function fdMat() {
   if (fdMat.m) return fdMat.m;
-  const g = modelMat(), lit = (c, k) => neonMat(c, k), glow = {}; Object.keys(FD_ZONE).forEach((z, i) => glow[z] = { neon: layer(lit(FD_ZONE[z].neon, FD_ZONE[z].bright ? 1.7 : 2.6), 7.75 + i * 1.5), two: layer(lit(FD_ZONE[z].two, FD_ZONE[z].bright ? 1.5 : 2.4), 7 + i * 1.5),   // each room's tubes in their own order: they meet end to end in the doorways
+  const g = modelMat(), lit = (c, k) => neonMat(c, k), glow = {}; Object.keys(FD_ZONE).forEach((z, i) => glow[z] = { neon: layer(lit(FD_ZONE[z].neon, FD_ZONE[z].bright ? 1.7 : 2.6), 7.75 + i * 1.5), two: layer(lit(FD_ZONE[z].two, FD_ZONE[z].bright ? 1.5 : 2.4), 11.5 + i * 1.5),   // each room's tubes in their own order: they meet end to end in the doorways
     lamp: lit(FD_ZONE[z].lamp.clone().lerp(new THREE.Color(1, 1, 1), 0.55), 0.55 + Math.min(1.4, FD_ZONE[z].k / 11)) });
   return fdMat.m = { ...g, glow,
     wall: fdCoat(0xe6e9f1, 0.2, { seam: [1.5, 0] }), tall: fdCoat(0xe6e9f1, 0.2, { seam: [1.5, 1.25] }), plain: fdCoat(0xe6e9f1, 0.17), satin: fdCoat(0xb4bacb, 0.42, { seam: [0.75, 0] }), soft: fdCoat(0xc6cbd9, 0.5, { dirt: 0.5 }), under: fdCoat(0xc9cedc, 0.55, { dirt: 0.3, off: -2 }),

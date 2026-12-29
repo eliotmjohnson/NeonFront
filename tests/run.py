@@ -50,6 +50,8 @@ t('maps', 'body', 'each', draw=False, cmd=[PY, 'maps.py', '{map}'])
 t('shapes', 'solid', 'each', draw=False); t('phantom', 'world', 'each', draw=False)
 t('coplanar', 'world', 'each', draw=False); t('zfight', 'world', 'each', gpu=True, draw=False); t('holes', 'world', 'each', gpu=True, draw=False)
 for n in ('phantom', 'coplanar', 'zfight', 'shaders'): t(n + '_demo', 'body' if n != 'shaders' else 'all', 'each', gpu=n in ('zfight', 'shaders'), draw=n == 'shaders', cmd=[PY, n + '.py', '{map}', '--demo'] + (['--n=90'] if n == 'zfight' else []))   # the machines of Demolition
+for n in ('coplanar', 'zfight', 'shaders'): t(n + '_breach', 'body' if n != 'shaders' else 'all', 'each', gpu=n != 'coplanar', draw=n == 'shaders', cmd=[PY, n + '.py', '{map}', '--breach'] + (['--n=90'] if n == 'zfight' else []))   # its drone, gates and cores
+for k in ('sing', 'gun'): t('shaders_' + k, 'all', ['skydock', 'foundry'], gpu=True, cmd=[PY, 'shaders.py', '{map}', '--' + k])
 t('marks', 'looks', 'each', gpu=True); t('shaders', 'looks', 'each', gpu=True)
 t('backs', 'world', ['foundry'], gpu=True, draw=False, slots=2); t('slivers', 'world', ['foundry'], gpu=True); t('caps', 'world', ['skydock', 'zenith'], draw=False)
 t('mapmodels', 'world', ['skydock', 'spire', 'zenith'], gpu=True, slots=2); t('mapmemory', 'all', MAPS, gpu=True); t('screenlines', 'all', gpu=True)

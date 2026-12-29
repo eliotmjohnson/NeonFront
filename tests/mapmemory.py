@@ -12,7 +12,7 @@ window.__mark = () => { window.__old = new Set(LIVE); };
 window.__left = () => { const used = new Set(), mats = new Set(); scene.traverse(o => { if (o.geometry) used.add(o.geometry); for (const m of [o.material].flat()) if (m) mats.add(m); }); for (const m of mats) for (const k in m) if (m[k]?.isTexture) used.add(m[k]); const n = {}; for (const x of LIVE) if (!__old.has(x) && !used.has(x)) { const k = x.isTexture ? `picture ${x.constructor.name} ${x.name} ${x.image?.width}x${x.image?.height}` : `shape ${x.type} ${x.attributes.position?.count}`; n[k] = (n[k] || 0) + 1; } return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, c]) => c + ' x ' + k); };
 window.__again = () => { const m = renderer.info.memory, a = [m.geometries, m.textures], root = [...world.mapRoot.children]; game.reset(); composer.render(); return root.length === world.mapRoot.children.length && root.every((o, i) => o === world.mapRoot.children[i]) && m.geometries <= a[0] + 2 && m.textures <= a[1] + 2; };
 '''
-MODE = 'demo' if 'demo' in sys.argv else 'tdm'   # demo: also the machines of Demolition
+MODE = next((k for k in ('demo', 'breach', 'sing', 'gun') if k in sys.argv), 'tdm')   # demo: also the machines of Demolition; breach: drone, gates and cores
 HOOK = HOOK.replace('%s', MODE)
 async def main():
     open(os.path.join(os.path.dirname(os.path.abspath(__file__)), PAGE), 'w').write(page_html(HOOK)); srv = serve(); err, seen, plant = [], [], 'true' if '--plant' in sys.argv else 'false'
