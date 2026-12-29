@@ -94,4 +94,9 @@ game.phase = 'intro'; T.tick(); down(1, 400, 200); ok(input.pressed.has('Space')
 game.spectate = true; T.tick(); down(1, 700, 200); down(2, 100, 200); ok(ctx.calls.join() === 'spec1,spec-1', 'spectating: tap right or left to switch bot', ctx.calls); ctx.calls.length = 0; up(1); up(2);
 down(1, W - 90, H - 30); down(2, W / 2, H - 30); ok(ctx.calls.join() === 'view,spec-1', 'Change view is at the bottom right, no longer in the middle', ctx.calls); ctx.calls.length = 0; game.spectate = false; reset(); T.tick();
 down(1, ...at('pause')); ok(ctx.calls.pop() === 'pause', 'the pause button pauses');
+// ---- beside something to use (plant, defuse) the reload button does that, held
+game.state = 'play'; game.over = game.spectate = player.dead = false; game.phase = 'live'; ctx.PAD.usingPad = false; T.TOUCH.on = true; reset(); player.canUse = {}; T.tick(); down(1, ...at('reload')); ok(input.down.has('KeyE') && !input.pressed.has('KeyR'), 'beside a machine the reload button plants', [...input.down]); T.wait(2); T.tick(); ok(input.down.has('KeyE'), 'for as long as it is held'); up(1); ok(!input.down.has('KeyE'), 'letting go stops it');
+player.weapon.heat = true; T.tick(); ok(els['tc-reload'].style.visibility === '', 'also with the Ember, which has no reload button'); player.canUse = null; T.tick(); ok(els['tc-reload'].style.visibility === 'hidden', 'away from it the Ember has none again'); player.weapon.heat = false; T.tick();
+down(1, ...at('reload')); ok(input.pressed.has('KeyR') && !input.down.has('KeyE'), 'and elsewhere it reloads'); up(1);
+
 console.log(bad ? `${bad} FAILED` : 'touch: all checks passed'); process.exit(bad ? 1 : 0);

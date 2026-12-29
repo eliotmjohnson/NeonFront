@@ -13,7 +13,7 @@ const TC_ICON = {
   aim: '<circle cx="12" cy="12" r="7.5"/><path d="M12 2v7M12 15v7M2 12h7M15 12h7"/>',
   jump: '<path d="M5 13l7-7 7 7M5 19l7-7 7 7"/>', crouch: '<path d="M5 6l7 7 7-7M5 18h14"/>',
   frag: '<circle cx="11" cy="14" r="6.5"/><path d="M11 7V4h5l3 3"/>', melee: '<path d="M4 20l5-5M8 13l3 3M10.500 14.500L20 5l-1-1-10 8z"/>',
-  reload: '<path d="M20 12a8 8 0 1 1-2.500-5.800"/><path d="M20.500 2.500v5h-5"/>', streak: '<path d="M12 3l2.600 6 6.400.500-4.900 4.200 1.500 6.300-5.600-3.400L6.400 20l1.500-6.300L3 9.500 9.400 9z"/>', swap: '<path d="M4 8h14l-4-4M20 16H6l4 4"/>', pause: '<path d="M8 5v14M16 5v14"/>',
+  reload: '<path d="M20 12a8 8 0 1 1-2.500-5.800"/><path d="M20.500 2.500v5h-5"/>', streak: '<path d="M12 3l2.600 6 6.400.500-4.900 4.200 1.500 6.300-5.600-3.400L6.400 20l1.500-6.300L3 9.500 9.400 9z"/>', use: '<rect x="4" y="6.500" width="16" height="11" rx="1.500"/><circle cx="12" cy="12" r="2.800"/><path d="M7 6.500V4M17 6.500V4M7 20v-2.500M17 20v-2.500"/>', swap: '<path d="M4 8h14l-4-4M20 16H6l4 4"/>', pause: '<path d="M8 5v14M16 5v14"/>',
 };
 const TC_DEF = [
   // Well out of the corner, where the thumb rests; crouch / slide right above Fire, jump up and to the right of it (Eliot, 2026-12-26).
@@ -25,7 +25,7 @@ const TC_DEF = [
 ];
 const tcLayer = $('touch'), tcStick = $('tcstick'), tcKnob = $('tcknob');
 for (const id of ['fire', 'aim', 'jump', 'crouch', 'frag', 'reload', 'melee', 'streak', 'swap', 'pause']) {
-  const e = document.createElement('i'); e.className = 'tcb'; e.id = 'tc-' + id; e.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TC_ICON[id]}</svg>`; tcLayer.append(e);
+  const e = document.createElement('i'); e.className = 'tcb'; e.id = 'tc-' + id; e.innerHTML = `<svg id="tc-${id}-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TC_ICON[id]}</svg>`; tcLayer.append(e);
 }
 const tcPill = document.createElement('i'); tcPill.id = 'tcpill'; tcLayer.append(tcPill);
 
@@ -86,6 +86,7 @@ function touchDown(t) {
   if (b === 'fire') { input.fire = true; input.pressed.add('Fire'); if (settings.touchAutoAds) tcAim(true); }
   else if (b === 'aim' && settings.touchAimFire) { f.aimFire = true; TOUCH.aimLatch = false; TOUCH.shot = 0; tcAim(true); }
   else if (b === 'aim') { f.was = TOUCH.aimLatch; TOUCH.aimLatch = false; tcAim(!f.was); }
+  else if (b === 'reload' && player.canUse) { f.use = true; tcPress('KeyE'); }   // beside something to plant, defuse ...: the same button, held
   else if (b === 'reload') input.pressed.add('KeyR');
   else if (tcVK[b]) tcPress(tcVK[b]);
 }
@@ -115,6 +116,7 @@ function touchUp(id, cancelled) {
   }
   // A killstreak is precious: only a clean tap calls it, never a finger that was turning the camera.
   else if (f.job === 'streak') { if (!cancelled && f.moved < 14 && gameTime - f.t < 0.6) input.pressed.add('KeyF'); }
+  else if (f.use) input.down.delete('KeyE');
   else if (tcVK[f.job] && !tcHolding(f.job)) input.down.delete(tcVK[f.job]);
 }
 function touchRelease() {
@@ -158,7 +160,10 @@ function touchTick() {
   for (const b of TOUCH.btns) $('tc-' + b.id).classList.toggle('on', b.id === 'aim' ? input.ads : tcHolding(b.id));
   tcStick.classList.toggle('on', tcHolding('move')); tcStick.classList.toggle('run', TOUCH.sprint);
   $('tc-streak').classList.toggle('hidden', !tcShown('streak')); $('tc-frag').classList.toggle('none', !player.grenades);
-  if (mode === 'live') $('tc-reload').style.visibility = player.weapon.heat ? 'hidden' : '';   // the Ember has no reload
+  if (mode === 'live') {
+    const use = !!player.canUse, e = $('tc-reload'); e.style.visibility = player.weapon.heat && !use ? 'hidden' : '';   // the Ember has no reload
+    if (TOUCH.use !== use) { TOUCH.use = use; e.classList.toggle('use', use); $('tc-reload-i').innerHTML = TC_ICON[use ? 'use' : 'reload']; }
+  }
   if (mode === 'live') $('tc-reload').classList.toggle('low', !player.weapon.heat && !player.reloading && player.mag.mag <= Math.max(1, player.weapon.mag / 4));
 }
 // Looking: a drag turns you by the same angle for the same distance, always (no speed-up), slower in the sights, plus the controller's aim assist.

@@ -222,7 +222,7 @@ class Player extends Combatant {
     // Before GO you can look around, aim, reload and swap, but not move, shoot or throw.
     // Holding the use button at something (E, or Reload held on a controller): both hands are busy, you stand still. A short tap on the controller still reloads.
     const U = game.live && !game.over && !this.gn && this.onGround ? rules().use(this) : null, padUse = PAD.usingPad && PAD.active;
-    this.using = U && (input.down.has('KeyE') || (padUse && input.down.has('KeyR'))) ? U : null;
+    this.canUse = U; this.using = U && (input.down.has('KeyE') || (padUse && input.down.has('KeyR'))) ? U : null;
     if (this.using) { this.useFrom ??= T; if (this.ra && !this.ra.cancelT) cancelPlayerReload(this); this.sprint = this.sprintLatch = false; this.nextFire = Math.max(this.nextFire, T + 0.2); }
     else if (this.useFrom !== undefined) { if (padUse && T - this.useFrom < 0.25 && !input.down.has('KeyR')) this.startReload(); this.useFrom = undefined; }
     const held = !game.live || game.over || !!this.using;   // countdown and post-match: look only
