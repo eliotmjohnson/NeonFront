@@ -29,7 +29,7 @@ const game = {
     // A fresh lobby every match: each bot gets a skill rank around the difficulty and a playstyle (names stay).
     if (lobby) for (const q of this.roster) { const w = lobby.R.find(o => o.name === q.name); if (!q.player) q.ent.P = w ? w.ent.P : makePersona(0.5, 'slayer'); if (!q.player && !w) rollGuns(q.ent.P); }   // the players the menu showed you
     else setupLobby(this.roster);
-    for (const r of this.roster) { r.k = r.a = r.d = r.s = r.streak = r.ht = 0; r.onHill = false; r.ent.dmgBy = new Map(); r.ent.pendingOrbital = false; r.respawnAt = -1; r.ent.dead = true; if (r.ent.model) r.ent.model.group.visible = false; }
+    for (const r of this.roster) { r.k = r.a = r.d = r.s = r.streak = r.ht = r.fl = 0; r.onHill = false; r.ent.dmgBy = new Map(); r.ent.pendingOrbital = false; r.respawnAt = -1; r.ent.dead = true; if (r.ent.model) r.ent.model.group.visible = false; }
     // Spectate: you sit out and the bot of your place (ACE) plays. Otherwise that bot sits out.
     for (const r of this.roster) { r.inactive = this.spectate ? !!r.player : !!r.spare; r.ent.inactive = r.inactive; }
     // Everyone lines up in their team's corner pen for the intro and countdown; every bot has its own place.
@@ -129,7 +129,7 @@ const game = {
     if (!this.over && valid && this.limit && this.scores[killer.team] >= this.limit) this.finish(false, killer.team);
   },
   setMedal(m) { this.medal = m; this.medalT = gameTime; },
-  say(text, col) { this.announce = text; this.announceCol = col; this.announceT = gameTime; play2D('streak'); },
+  say(text, col, bad) { this.announce = text; this.announceCol = col; this.announceT = gameTime; bad ? play2D('beep', 1.1, 0.7) : play2D('streak'); },   // bad news has a tone of its own
   reconActive(team) { return gameTime < this.recon[team]; },
   useReward(p, aim) {
     if (!this.rewards.length || p.dead || this.over) return false;
@@ -263,6 +263,9 @@ const hud = {
       this.set('hplabel', B.label); this.set('hpstat', B.stat); this.set('hpbox', B.col, 'color'); this.set('hptime', B.time);
       $('hpleft').style.width = `${clamp(B.frac, 0, 1) * 100}%`; $('hpbox').classList.toggle('locked', !!B.locked);
     }
+    const S = rules().strip && game.state === 'play' && game.phase !== 'intro' && !game.over && !(clear && (TOUCH.on || this.h < 600));
+    this.show('strip', !!S);
+    if (S) { const c = $('strip'), key = rules().stripKey(p) + TOUCH.on; if (c.dataset.k !== key) { c.dataset.k = key; const g = c.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, c.width, c.height); rules().strip(g, c.width / 2, p); } }
     // Scoreboard: hold Tab any time in a match (alive, dead, intro, countdown), and always at match end.
     const board = game.state === 'play' && (game.over || input.down.has('Tab'));
     this.show('board', board); this.show('boarddim', board); this.show('endbar', game.state === 'play' && game.over); this.show('score', !game.over);

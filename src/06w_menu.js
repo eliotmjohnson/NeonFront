@@ -148,7 +148,8 @@ function stageReady() {   // built once per team
   STAGE.m ||= aside(() => buildBotModel(team)); setModelGun(STAGE.m, loadoutGuns()[0].id); if (STAGE.map !== MAP_ID) { stageSpot(); setBarriers(0, 0); }
 }
 function stageTick(dt) {
-  stageReady(); const S = STAGE, m = S.m, w = innerWidth, h = innerHeight, still = matchMedia('(prefers-reduced-motion:reduce)').matches; S.t += dt; m.group.visible = true;
+  stageReady(); const S = STAGE, m = S.m, w = innerWidth, h = innerHeight, still = matchMedia('(prefers-reduced-motion:reduce)').matches; S.t += dt; m.group.visible = game.state !== 'loadout';   // there the gun has the stage
+ 
   const face = Math.atan2(S.dir.x, S.dir.z), turn = 0.42 + (still ? 0 : 0.05 * Math.sin(S.t * 0.23)); m.group.position.copy(S.at); m.group.position.y = MAP.floorAt(S.at.x, S.at.z); m.group.rotation.y = face + turn;
   aside(() => poseSoldier(m, { pitch: still ? 0 : 0.05 * Math.sin(S.t * 0.31) + 0.03 * Math.sin(S.t * 0.83) }, dt));
   // Slow drift of the camera, a few centimetres, so the picture lives without drawing attention.
@@ -203,3 +204,16 @@ function syncVote(force) {   // the cards above the buttons at the end of a matc
 }
 $('vote').addEventListener('click', e => { const b = e.target.closest('[data-vote]'); if (b) castVote(+b.dataset.vote); });
 addEventListener('keydown', e => { const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (i >= 0 && game.state === 'play' && game.over) castVote(i); });
+
+// Where the highlight goes on the Play page when nothing lies in line: the column on the left and Deploy below it are one round.
+function menuHint(el, dx, dy) {
+  if (MENU.page !== 'play' || !el.closest('#pplay')) return null;
+  const col = [...document.querySelectorAll('#pplay button')].filter(b => b.id !== 'play' && b.id !== 'mload' && b.offsetParent), bottom = $('play').offsetParent ? $('play') : null, R = b => b.getBoundingClientRect(), foot = el.id === 'play' || el.id === 'mload';
+  if (!col.length || !bottom) return null;
+  if (foot) return dy > 0 ? col[0] : null;
+  if (!col.includes(el)) return null;
+  if (dy > 0 && !col.some(b => R(b).top > R(el).bottom - 2)) return bottom;
+  if (dy < 0 && !col.some(b => R(b).bottom < R(el).top + 2)) return bottom;
+  if (dx > 0 && !col.some(b => R(b).left > R(el).right - 2 && R(b).top < R(el).bottom && R(b).bottom > R(el).top)) return $('mload').offsetParent ? $('mload') : bottom;
+  return null;
+}

@@ -100,6 +100,36 @@ function clearingSpot(bot, hill, p) {
   }
   return best;
 }
+// Enemies known to be in a zone I want: a spot outside with a view of them, or null (nobody there, or no such spot).
+function clearFirst(bot, hill, T) {
+  const onHill = bot.myKnown(3).filter(k => k.p.x >= hill.min.x - 1 && k.p.x <= hill.max.x + 1 && k.p.z >= hill.min.z - 1 && k.p.z <= hill.max.z + 1);
+  if (!onHill.length) return null;
+  const k = onHill[0];
+  if (!bot.clearSpot || T > bot.clearSpot.until || (bot.clearSpot.p.distanceTo(k.p) > 6 && !lineClear(atFloor(bot.clearSpot.s.x, 1.6, bot.clearSpot.s.z), atFloor(k.p.x, 1.5, k.p.z)))) {
+    // Keep a spot that still has a view of them.
+    const old = bot.clearSpot && bot.clearSpot.s, keep = old && old.distanceTo(k.p) > 8 && old.distanceTo(k.p) < 26 && lineClear(atFloor(old.x, 1.6, old.z), atFloor(k.p.x, 1.5, k.p.z));
+    let spot = keep ? old : clearingSpot(bot, hill, k.p);
+    if (spot && bot.onward(spot) < -0.2 && spot.distanceTo(bot.pos) > 4) spot = null;   // it's behind me: not worth turning round for
+    if (spot && !bot.clearSpot) botAct('hill', 'clear-from-outside');
+    bot.clearSpot = spot ? { s: spot, p: k.p.clone(), until: T + 4 } : null;
+  }
+  return bot.clearSpot ? { goal: bot.clearSpot.s, hill, look: atFloor(k.p.x, 1.5, k.p.z), anchor: false, clearing: true } : null;
+}
+// Sets bot.hpCell: a cell inside the zone that's not already taken by a teammate; reshuffled every so often so holders don't stand still.
+function zoneCell(bot, hill, T) {
+  if (bot.hpHill !== hill || !bot.hpCell || T > bot.hpCellUntil) {
+    let best = null, bs = -1e9;
+    for (const c of hill.cells) {
+      let s = rand(0, 4) - bot.crowdAt(c, 4) * 10;
+      s -= Math.hypot(c.x - bot.pos.x, c.z - bot.pos.z) * 0.08;
+      // Prefer spots next to something solid (cover inside the hill).
+      const [cx, cy] = MAP.cellOf(c); if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => SOLID.includes(MAP.at(cx + a, cy + b)))) s += 3;
+      if (s > bs) { bs = s; best = c; }
+    }
+    bot.hpHill = hill; bot.hpCell = best ? best.clone() : hill.center.clone(); bot.hpCellUntil = T + rand(5, 10);
+  }
+  return bot.hpCell;
+}
 function hpObjective(bot) {
   if (!isHP() || !game.live || game.over || !HP.hills.length) return null;
   const T = gameTime, cur = activeHill();
@@ -124,21 +154,7 @@ function hpObjective(bot) {
   } else bot.waitT = 0;
   // Enemies known to be on the hill: good players don't run in blind; they take a spot outside with a view of them
   // and pick them off first, then move in once it's clear (or time's running out).
-  if (bot.ab.sense > 0.5 && hill === cur && !onCur && HP.left > 8) {
-    const onHill = bot.myKnown(3).filter(k => k.p.x >= hill.min.x - 1 && k.p.x <= hill.max.x + 1 && k.p.z >= hill.min.z - 1 && k.p.z <= hill.max.z + 1);
-    if (onHill.length) {
-      const k = onHill[0];
-      if (!bot.clearSpot || T > bot.clearSpot.until || (bot.clearSpot.p.distanceTo(k.p) > 6 && !lineClear(atFloor(bot.clearSpot.s.x, 1.6, bot.clearSpot.s.z), atFloor(k.p.x, 1.5, k.p.z)))) {
-        // Keep a spot that still has a view of them.
-        const old = bot.clearSpot && bot.clearSpot.s, keep = old && old.distanceTo(k.p) > 8 && old.distanceTo(k.p) < 26 && lineClear(atFloor(old.x, 1.6, old.z), atFloor(k.p.x, 1.5, k.p.z));
-        let spot = keep ? old : clearingSpot(bot, hill, k.p);
-        if (spot && bot.onward(spot) < -0.2 && spot.distanceTo(bot.pos) > 4) spot = null;   // it's behind me: not worth turning round for
-        if (spot && !bot.clearSpot) botAct('hill', 'clear-from-outside');
-        bot.clearSpot = spot ? { s: spot, p: k.p.clone(), until: T + 4 } : null;
-      }
-      if (bot.clearSpot) return { goal: bot.clearSpot.s, hill, look: atFloor(k.p.x, 1.5, k.p.z), anchor: false, clearing: true };
-    }
-  }
+  if (bot.ab.sense > 0.5 && hill === cur && !onCur && HP.left > 8) { const c = clearFirst(bot, hill, T); if (c) return c; }
   const role = hpRole(bot), ec = enemyCentroid(bot.team) || (bot.team === 0 ? V3(0, 0, -60) : V3(0, 0, 60));
   const toEnemy = _hpV.set(ec.x - hill.center.x, 0, ec.z - hill.center.z); if (toEnemy.lengthSq() < 1) toEnemy.set(0, 0, bot.team === 0 ? -1 : 1); toEnemy.normalize();
   const look = atFloor(hill.center.x + toEnemy.x * 30, 1.5, hill.center.z + toEnemy.z * 30);
@@ -152,18 +168,7 @@ function hpObjective(bot) {
     bot.guard = { g: g.clone(), hill, until: T + 9 };
     return { goal: g, hill, look, anchor: true };
   }
-  // A cell inside the hill that's not already taken by a teammate; reshuffled every so often so holders don't stand still.
-  if (bot.hpHill !== hill || !bot.hpCell || T > bot.hpCellUntil) {
-    let best = null, bs = -1e9;
-    for (const c of hill.cells) {
-      let s = rand(0, 4) - bot.crowdAt(c, 4) * 10;
-      s -= Math.hypot(c.x - bot.pos.x, c.z - bot.pos.z) * 0.08;
-      // Prefer spots next to something solid (cover inside the hill).
-      const [cx, cy] = MAP.cellOf(c); if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => SOLID.includes(MAP.at(cx + a, cy + b)))) s += 3;
-      if (s > bs) { bs = s; best = c; }
-    }
-    bot.hpHill = hill; bot.hpCell = best ? best.clone() : hill.center.clone(); bot.hpCellUntil = T + rand(5, 10);
-  }
+  zoneCell(bot, hill, T);
   return { goal: bot.hpCell, hill, look, anchor: false };
 }
 // Objective score for a spawn spot: near enough to get back into the fight, never on or right beside the hill.
@@ -215,4 +220,4 @@ addMode('hp', {
     if (nx) { g.setLineDash([1.6, 1.2]); g.strokeStyle = 'rgba(154,166,204,.85)'; g.lineWidth = 0.6; g.strokeRect(nx.min.x, nx.min.z, nx.w, nx.d); g.setLineDash([]); }
   },
 });
-for (const id in MODES) MODES[id].build();   // modes in later files build themselves when they load
+MODES.hp.build(); MODES.tdm.build();   // modes in later files build themselves when they load

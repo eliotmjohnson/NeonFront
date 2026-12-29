@@ -10,7 +10,7 @@ from playwright.async_api import async_playwright  # noqa: E402
 # __match(o): one full match, 6 v 6 (ACE in your place). o.ranks: 'level' or one rank for everybody; o.old: the team that gets o.base (2 both, -1 none); the other gets o.probe.
 HOOK = r'''
 window.__match = o => {
-  settings.mode = o.mode; settings.difficulty = o.level || 'varied';
+  settings.mode = settings.specMode = o.mode; settings.difficulty = settings.specLevel = o.level || 'varied'; settings.specMap = MAP_ID;   /* Spectate has a pick of its own */ window.__begin && window.__begin(o);
   if (window.__on) game.reset(); else { document.getElementById('spectate').click(); window.__on = 1; }
   for (const r of game.roster) if (r.ent.P && !r.player) {
     if (o.mirror) { /* the same six players on both teams, so only the brain differs */
@@ -25,16 +25,16 @@ window.__match = o => {
   while (!game.over && n++ < 60 * 640) {
     gameTime += dt; game.updatePhase(dt);
     for (const e of ENTITIES) if (!e.inactive && !e.dead && game.live) e.update(dt);
-    updateExplosives(dt); game.update(dt); updateDebris(dt); updateFx(dt); input.pressed.clear();
+    updateExplosives(dt); game.update(dt); updateDebris(dt); updateFx(dt); input.pressed.clear(); window.__each && window.__each(dt, o);
   }
   const rs = game.roster.filter(r => !r.inactive), sum = (t, k) => rs.reduce((a, r) => a + (r.team === t ? r[k] : 0), 0);
-  return { scores: [...game.scores], k: [sum(0, 'k'), sum(1, 'k')], secs: Math.round(gameTime - game.start), ms: Math.round(performance.now() - cpu), over: game.over };
+  return { scores: [...game.scores], k: [sum(0, 'k'), sum(1, 'k')], secs: Math.round(gameTime - game.start), ms: Math.round(performance.now() - cpu), over: game.over, won: game.draw ? -1 : game.winner, stats: window.__out && window.__out(o) };
 };'''
 
 
-async def play(jobs, workers=6, each=None):
+async def play(jobs, workers=6, each=None, hook=''):
     """Plays every job (dicts for __match, plus 'map'); calls each(job, result) as they finish. One page per map and worker, so maps aren't rebuilt."""
-    open(f'{ROOT}/tests/{PAGE}', 'w').write(page_html(HOOK)); srv = serve(); errs, fails = [], []
+    open(f'{ROOT}/tests/{PAGE}', 'w').write(page_html(hook + HOOK)); srv = serve(); errs, fails = [], []
     lanes = [[] for _ in range(workers)]; by = {}
     for j in jobs: by.setdefault(j['map'], []).append(j)
     todo = [js[i:i + 6] for js in by.values() for i in range(0, len(js), 6)]; todo.sort(key=len); done = []

@@ -169,6 +169,7 @@ const navRow = el => (el.id === 'lback' ? el.closest('.bar') : navBox(el));   //
 function navMove(dx, dy) {
   const items = navItems(); if (!items.length) return;
   if (!NAV.el || !items.includes(NAV.el)) return setNavFocus(items[0]);
+  const hint = game.state === 'menu' && menuHint(NAV.el, dx, dy); if (hint) return setNavFocus(hint);
   // Settings list: up/down steps through it in order (left/right is for changing values there).
   if (dy) {
     const inSet = el => !!el.closest('.pset'), i = items.indexOf(NAV.el);

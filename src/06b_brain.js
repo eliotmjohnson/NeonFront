@@ -123,7 +123,7 @@ Object.assign(Bot.prototype, {
   // ---------------------------------------------------------------- planning
   makePlan(why) {
     const T = gameTime, S = this.style, A = this.ab, F = rules().focus(this), hp = !!F;
-    const opts = [], lean = this.P.planLean, add = (kind, w) => { if (w > 0) opts.push({ kind, w: w * (0.7 + Math.random() * 0.6) * (lean && lean[kind] !== undefined ? lean[kind] : 1) }); };   // planLean, leaveAt: only set by tests/brainduel.py
+    const opts = [], lean = this.P.planLean, add = (kind, w) => { if (w > 0) opts.push({ kind, w: w * (0.7 + Math.random() * 0.6) * (lean && lean[kind] !== undefined ? lean[kind] : 1) * rules().lean(this, kind) }); };   // planLean, leaveAt: only set by tests/brainduel.py
     if (hp) { add('hill', (0.45 + S.obj * 1.2) * (this.P.hillPull ?? F.pull ?? HILL_PULL)); if (A.sense > 0.25) add('anchor', S.camp * 0.8 + S.hold * 0.2); }
     // The gun shapes the plan: short guns go looking for close fights, long ones for sightlines.
     const G = { smg: { push: 1.2, flank: 1.3, power: 0.3, perch: 0.6 }, shotgun: { push: 1.1, flank: 1.4, power: 0.15, perch: 0.3 }, lmg: { push: 0.6, flank: 0.4, power: 1.5, perch: 0.9 }, sniper: { push: 0.35, flank: 0.5, power: 2.1, perch: 1.5 } }[this.weapons[0].cat] || { push: 1, flank: 1, power: 1, perch: 1 };
@@ -158,7 +158,7 @@ Object.assign(Bot.prototype, {
     else return this.fallbackPlan(P);
   },
   planHill(text) { this.plan = { kind: 'hill', made: gameTime, why: 'hill', text }; this.hpAnchor = false; this.path = []; this.pathIdx = 0; this.perch = null; },
-  fallbackPlan(P) { P.kind = 'roam'; P.goal = this.roamGoal(); P.text = 'roam'; this.plan = P; },
+  fallbackPlan(P) { if (rules().stay && rules().focus(this)) return this.planHill('play ' + rules().focus(this).name); P.kind = 'roam'; P.goal = this.roamGoal(); P.text = 'roam'; this.plan = P; },
   // Wandering: a spot in the contested middle or the enemy's half, toward this bot's lane, away from teammates.
   roamGoal() {
     const enemyHalf = this.team === 0 ? [1, 12] : [MAP.h - 13, MAP.h - 2], laneX = (this.team === 0 ? 1 : -1) * this.lane() * MAP_DEF.laneX;

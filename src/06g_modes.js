@@ -9,13 +9,17 @@
 //   kill(k)           a valid kill: { K, V, killer, victim, T, head, weapon }        timeUp()   the clock ran out; true = it takes care of the end itself
 //   focus(bot)        what matters on the map to this bot, or null:  { now, next, first: zones, foe, ours: who holds `now`, left: seconds it lasts, key, name, pull }
 //   objective(bot)    where to go for it:  { goal, look, hill: zone, anchor, wait, clearing } or null         doing(bot, obj)  the same in words, for Spectate
+//   lean(bot, kind)   weight of a kind of plan (push, flank, roam ...) in this mode, 1 = as usual; stay: true = bots with nothing better to do play the objective, they don't roam
+//   strip(g, w, p)    a row of signs under the score, `stripKey(p)` = redraw when this changes      flat zones over a hole are drawn cell by cell
 //   spawnScore(r, p)  added to a spawn spot's score                                  respawn(r) seconds until r is back
 //   box(p)            the status box under the score:  { label, stat, col, time, frac, locked }        markers(p)  signs over things on the map (`marker` in 07_game.js)
+//   def.cut on a zone: it has a hole in it, draw only where there is floor
 //   minimap(g, my)    drawn in world metres                                          cols       extra scoreboard columns:  [[heading, r => text]]
 const MODE_BASE = {
   limit: 0, length: 600, hasBox: false, cols: [],
   build() {}, reset() {}, tick() {}, visuals() {}, timeUp: () => false,
   kill(k) { if (!game.over) game.scores[k.killer.team]++; },
+  lean: () => 1, stay: false, strip: null, stripKey: () => '',
   focus: () => null, objective: () => null, doing: () => '', spawnScore: () => 0, respawn: () => 3,
   box: () => null, markers: () => [], minimap() {},
   target() { return this.limit ? `first to ${this.limit}` : 'most when the time runs out'; },
@@ -38,7 +42,7 @@ addMode('tdm', {
 function hillShape([x1, y1, x2, y2], grp, floorMat, edgeMat) {
   const F = [], L = [], quad = (A, a, b, c, d) => A.push(...a, ...b, ...c, ...a, ...c, ...d), ins = 0.25;
   for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) {
-    if (!MAP.hasFloor(x, y)) continue; const i = y * MAP.w + x, X = (x - MAP.w / 2) * CELL, Z = (y - MAP.h / 2) * CELL, at = (a, b, h) => { const px = X + a, pz = Z + b; return [px, planeAt(MAP.T, i, x, y, px, pz) + h, pz]; };
+    if (!MAP.hasFloor(x, y)) continue; const i = y * MAP.w + x, X = (x - MAP.w / 2) * CELL, Z = (y - MAP.h / 2) * CELL, at = (a, b, h) => { const px = X + a, pz = Z + b; return [px, (MAP.T ? planeAt(MAP.T, i, x, y, px, pz) : 0) + h, pz]; };
     const a0 = x === x1 ? ins : 0, a1 = x === x2 ? CELL - ins : CELL, b0 = y === y1 ? ins : 0, b1 = y === y2 ? CELL - ins : CELL; quad(F, at(a0, b0, 0.06), at(a0, b1, 0.06), at(a1, b1, 0.06), at(a1, b0, 0.06));
     for (const [on, p, q, nx, nz] of [[x === x1, [a0, b0], [a0, b1], 1, 0], [x === x2, [a1, b0], [a1, b1], -1, 0], [y === y1, [a0, b0], [a1, b0], 0, 1], [y === y2, [a0, b1], [a1, b1], 0, -1]]) if (on) {
       quad(L, at(...p, 0.1), at(...q, 0.1), at(q[0] + nx * 0.2, q[1] + nz * 0.2, 0.1), at(p[0] + nx * 0.2, p[1] + nz * 0.2, 0.1)); }
@@ -58,10 +62,10 @@ function makeZone(h, i, root) {
   const edgeMat = new THREE.MeshBasicMaterial({ fog: false, transparent: true, opacity: 0.85 });
   // Drawn 0.25 m inside the hill's edge: hill edges sit on cell boundaries, exactly where wall and cover faces
   // are, and coplanar surfaces z-fight (that was the flicker). Polygon offset keeps the floor off the deck too.
-  const terrain = MAP.T && !cells.every(c => c.y === center.y); if (MAP.T) grp.position.y = terrain ? 0 : center.y;
+  const terrain = MAP.T && !cells.every(c => c.y === center.y); if (MAP.T) grp.position.y = terrain ? 0 : center.y; let hole = false; for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) if (!MAP.hasFloor(x, y)) hole = true;
   const ins = 0.25, iw = w - ins * 2, id = d - ins * 2;
   for (const m of [floorMat, edgeMat]) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; }
-  if (terrain) hillShape(h.r, grp, floorMat, edgeMat); else {
+  if (terrain || (hole && h.cut)) hillShape(h.r, grp, floorMat, edgeMat); else {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(iw, id), floorMat); floor.rotation.x = -Math.PI / 2; floor.position.set(center.x, 0.06, center.z); floor.renderOrder = 2; grp.add(floor);
   for (const [px, pz, len, rot] of [[center.x, min.z + ins, iw, 0], [center.x, max.z - ins, iw, 0], [min.x + ins, center.z, id, Math.PI / 2], [max.x - ins, center.z, id, Math.PI / 2]]) {
     const edge = new THREE.Mesh(new THREE.BoxGeometry(len + 0.2, 0.05, 0.2), edgeMat); edge.position.set(px, 0.08, pz); edge.rotation.y = rot; grp.add(edge);

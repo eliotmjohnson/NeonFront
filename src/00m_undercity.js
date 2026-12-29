@@ -10,6 +10,7 @@ MAP_FILES.undercity = {
   // Menu background: a slow walk through the streets.
   tour: [[7, 26.5], [5.3, 22.4], [2.7, 18.6], [5.5, 15.6], [8, 11], [7.2, 5.4], [11, 5], [15.4, 5.6], [15.4, 11.2], [17, 13.8], [21.2, 11.4], [21.2, 8], [25.5, 9], [28.4, 12.2], [29.2, 14.2], [27.2, 16.2], [23, 16.6], [18.2, 17.1], [15.6, 18.8], [12, 19.2], [11.2, 20.9], [10.4, 23], [9.5, 26.2]],
   roofH: { 2: 3.85, 3: 6.4 },
+  dom: [{ name: 'A', r: [7, 22, 10, 25] }, { name: 'B', r: [14, 14, 17, 17] }, { name: 'C', r: [21, 6, 24, 9] }],
   hills: [{ name: 'Night Market', r: [13, 13, 18, 18] }, { name: 'North Station', r: [2, 7, 5, 12] }, { name: 'South Canal', r: [15, 22, 17, 27] }, { name: 'South Station', r: [26, 19, 29, 24] }, { name: 'North Canal', r: [14, 4, 16, 9] }],
   corners: { '#': [0.95, 1] },
   // Buildings are solid up to 9 m (they are drawn far higher), also above the shops; corners at street level are cut or rounded.
