@@ -106,7 +106,7 @@ function breachTick(dt) {
       if (g) brSay('cut' + t + g.i, 30, `CUTTING GATE ${g.i}`, `ENEMY IS CUTTING GATE ${g.i}`, t); else brSay('hack' + t, 12, 'HACKING THEIR CORE', 'OUR CORE IS UNDER ATTACK', t);
       if (J.prog >= 1) {
         J.prog = 1; for (const r of game.roster) if (r.onDrone && r.team === t) { r.s += BR_PTS; r.cu = (r.cu || 0) + 1; if (r.player) game.setMedal(g ? 'GATE CUT' : 'CORE HACKED'); }
-        if (g) { g.cut = true; BR.cutT = gameTime; boomSound('gatecut', BR.pos.clone()); game.scores[t]++; BR.far[t] = Math.max(BR.far[t], stop + 0.03); game.say(t === viewTeam() ? 'GATE CUT' : 'WE LOST A GATE', t === viewTeam() ? DOM_COL.ours : DOM_COL.foe, t !== viewTeam()); for (const P of BR.plan) if (P) P.lost = 0; }
+        if (g) { g.cut = true; BR.cutT = BR.sayT['push' + t] = gameTime; boomSound('gatecut', BR.pos.clone()); game.scores[t]++; BR.far[t] = Math.max(BR.far[t], stop + 0.03); game.say(t === viewTeam() ? 'GATE CUT' : 'WE LOST A GATE', t === viewTeam() ? DOM_COL.ours : DOM_COL.foe, t !== viewTeam()); for (const P of BR.plan) if (P) P.lost = 0; }
         else { game.scores[t]++; BR.won = t; BR.wonT = gameTime; return game.finish(false, t); }
       }
     }

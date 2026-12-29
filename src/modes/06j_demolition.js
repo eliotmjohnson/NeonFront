@@ -104,7 +104,7 @@ function attackPlan() {
   }
   if (DEMO.force) P.split = DEMO.force === 'split' && live.length > 1;   // tests only
   const groups = hot.length ? hot.length > 1 || live.length < 2 || L.length < 5 ? hot.map((s, i) => [s, hot.length > 1 && !i ? Math.ceil(L.length / 2) : 9]) : [[hot[0], L.length - 2], [live.find(s => s !== hot[0]), 2]] : P.split ? [[live[0], Math.ceil(L.length / 2)], [live[1], 9]] : [[DEMO.sites[P.to], 9]];
-  const left = new Set(L);
+  const left = new Set(L); for (const s of live) if (s.user && left.delete(s.user)) P.of.set(s.user, { s, role: s.bomb ? 'cover' : 'plant' });   // nobody is called away with their hands on a machine
   for (const [s, n] of groups) { const g = [...left].sort((a, b) => toSite(a, s) - (old.get(a)?.s === s ? 15 : 0) - toSite(b, s) + (old.get(b)?.s === s ? 15 : 0)).slice(0, n); if (!g.length) continue; for (const b of g) left.delete(b);
     const planter = s.bomb ? null : g.find(b => b === s.user) || (s.user ? null : g.slice().sort((a, b) => toSite(a, s) - a.style.obj * 8 - (old.get(a)?.role === 'plant' ? 6 : 0) - toSite(b, s) + b.style.obj * 8 + (old.get(b)?.role === 'plant' ? 6 : 0))[0]);
     for (const b of g) P.of.set(b, { s, role: b === planter ? 'plant' : 'cover' }); }
@@ -122,6 +122,7 @@ function defendPlan() {
     const bad = live.filter(s => P.alarm[s.i]); if (bad.length === 1 || bad.some(s => s.bomb)) { const s = bad.find(q => q.bomb) || bad[0]; let keep = s.bomb ? 0 : 1;   // someone stays with the other one until there is a charge ticking
       for (const b of order) { const J = P.of.get(b); if (J.s === s || J.s.bomb) continue; if (keep-- > 0) continue; if (T - P.alarm[s.i] > lerp(6, 0.6, b.ab.sense)) { J.s = s; J.role = 'help'; } } }
   }
+  for (const s of live) if (s.user && P.of.has(s.user)) P.of.get(s.user).s = s;
   for (const s of ticking()) { const g = L.filter(b => P.of.get(b)?.s === s), d = g.find(b => b === s.user) || (s.user ? null : g.sort((a, b) => toSite(a, s) - (old.get(a)?.role === 'defuse' ? 5 : 0) - toSite(b, s) + (old.get(b)?.role === 'defuse' ? 5 : 0))[0]); if (d) P.of.get(d).role = 'defuse'; }
   return P;
 }
@@ -139,7 +140,7 @@ function demoObjective(bot) {
   if (work) {
     const d = toSite(bot, s); bot.hpAnchor = false;
     if (d > 9 && d < 26 && bot.ab.sense > 0.55 && role === 'plant' && game.timeLeft() > 25 && !bot.mates().some(m => toSite(m, s) < d + 3)) { bot.waitT ||= T; if (T - bot.waitT < 4) return { goal: bot.pos.clone(), hill: s.zone, look: s.at.clone().setY(s.at.y + 1), anchor: false, wait: true }; } else bot.waitT = 0;   // not in there alone
-    if (bot.ab.sense > 0.5 && d > 5 && (!s.bomb || fuseLeft(s) > 14)) { const c = clearFirst(bot, s.zone, T); if (c) return c; }
+    if (bot.ab.sense > 0.5 && d > 5 && (s.bomb ? fuseLeft(s) > 14 : game.timeLeft() > 16)) { const c = clearFirst(bot, s.zone, T); if (c) return c; }
     if (bot.workAt?.s !== s || T > bot.workAt.until) bot.workAt = { s, p: workSpot(bot, s), until: T + 12 };
     return { goal: bot.workAt.p, hill: s.zone, look, anchor: false, use: s, role };
   }
@@ -149,7 +150,7 @@ function demoObjective(bot) {
 function demoHands(bot, T, dt) {
   bot.using = null; const o = bot.obj, s = o && o.use; if (!s || bot.state !== 'obj' || !game.live || DEMO.over || s.dead || T < bot.fleeUntil || !bot.onGround) return false;
   if ((bot.team === DEMO.att) === !!s.bomb || (s.user && s.user !== bot) || toSite(bot, s) > 4.6 || Math.abs(bot.pos.y - s.at.y) > 0.6) return false;
-  const left = 1 - (s.user === bot ? s.prog : 0), last = s.bomb && fuseLeft(s) < 9;
+  const left = 1 - (s.user === bot ? s.prog : 0), last = s.bomb ? fuseLeft(s) < 9 : game.timeLeft() < 10;
   if (bot.target && !(left < 0.22) && !last) return false;
   if (s.user !== bot && !last && bot.ab.sense > 0.35) { const near = bot.myKnown(2.5).some(k => k.p.distanceTo(s.at) < 14); if (near && T < (bot.checkT ??= T + rand(1.5, 3.5))) return false; if (!near) bot.checkT = undefined; }   // look round first
   const b = s.block, d = edgeTo(bot.pos, b), px = clamp(bot.pos.x, b.minx, b.maxx), pz = clamp(bot.pos.z, b.minz, b.maxz), at = d < SITE.reach - 0.35;

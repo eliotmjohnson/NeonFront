@@ -126,7 +126,8 @@ const game = {
         // The only kill anyone hears is your own, however you got it; quick multi-kills step up in pitch.
         play2D(head ? 'fraghead' : 'frag', 1, 2 ** ((Math.min(this.multi, 5) - 1) / 6), 0.04);
         const medals = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'FURY KILL', 'FRENZY KILL'];
-        if (this.multi >= 2) this.setMedal(medals[Math.min(this.multi, 5)]);
+        if (this.objKill?.first && this.objKill.t === T) this.setMedal(this.objKill.label);   // says more than any other medal
+        else if (this.multi >= 2) this.setMedal(medals[Math.min(this.multi, 5)]);
         else if (weaponName === 'MELEE') this.setMedal('CLOSE QUARTERS');
         else if (head) this.setMedal('HEADSHOT');
         else if (this.objKill && this.objKill.t === T) this.setMedal(this.objKill.label);
@@ -540,7 +541,7 @@ function enterPlay() {
   game.state = 'play';
   $('menu').classList.add('hidden'); $('pause').classList.add('hidden'); $('hud').classList.remove('hidden');
   if (game.phase !== 'live') $('cine').classList.remove('hidden');
-  if (game.spectate) return;   // spectating: no mouse capture, clicks switch bots
+  if (game.spectate || game.over) return;   // spectating: no mouse capture, clicks switch bots; after the match the mouse is for the vote and the buttons
   grabMouse();
 }
 function grabMouse(quiet) {

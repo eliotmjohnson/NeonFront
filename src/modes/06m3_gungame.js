@@ -19,8 +19,9 @@ function resetGun() {
 function spreadOut(n) {
   const L = SPAWN_CANDIDATES.map(c => c.p), eye = p => V3(p.x, p.y + 1.5, p.z), out = []; if (!L.length) return out;
   while (out.length < n) {
-    let best = null, bs = -1e9; const tries = shuffled(L).slice(0, 90);
-    for (const p of tries) { let near = 60, seen = 0; for (const o of out) { const d = Math.hypot(o.x - p.x, o.z - p.z); near = Math.min(near, d); if (d < 70 && lineClear(eye(o), eye(p))) seen++; } const s = Math.min(near, GG.apart * 1.6) - seen * 16 + (near < 9 ? -100 : 0); if (s > bs) { bs = s; best = p; } }
+    let best = null, bs = -1e9; const all = shuffled(L);
+    for (let i = 0; i < all.length && (i < 90 || bs < -60); i++) { const p = all[i];   // 90 are plenty, unless none of them is 9 m from everyone (Spire)
+      let near = 60, seen = 0; for (const o of out) { const d = Math.hypot(o.x - p.x, o.z - p.z); near = Math.min(near, d); if (d < 70 && lineClear(eye(o), eye(p))) seen++; } const s = Math.min(near, GG.apart * 1.6) - seen * 16 + (near < 9 ? -100 : 0); if (s > bs) { bs = s; best = p; } }
     out.push(best);
   }
   return out.map(p => ({ pos: p.clone(), yaw: openYaw(p) }));
@@ -49,7 +50,7 @@ addMode('gun', {
   reset: resetGun, tick: ggTick, guns: ggGuns, respawn: () => GG.respawn, startAt: r => GUNG.starts[game.roster.filter(q => !q.inactive).indexOf(r)],
   kill({ K, V, killer, T, weapon }) {
     if (game.over) return; const me = viewEnt();
-    if (weapon === 'MELEE') { if (V.gg > 0) { V.gg--; V.ggT = T; if (V.ent === me) game.say('KNOCKED BACK ONE GUN', DOM_COL.foe, true); if (K.player) game.objKill = { t: T, label: 'KNOCKED THEM BACK' }; } return; }
+    if (weapon === 'MELEE') { if (V.gg > 0) { V.gg--; V.ggT = T; if (V.ent === me) game.say('KNOCKED BACK ONE GUN', DOM_COL.foe, true); if (K.player) game.objKill = { t: T, label: 'KNOCKED THEM BACK', first: true }; } return; }
     if (K.gg === ggLast()) { if (weapon === 'FISTS') game.finish(false, killer.clan); return; }
     if (K.ggUp === T) return;   // two with one shot is still one gun
     K.ggUp = K.ggT = T; K.gg++; K.ggGive = true; if (K.ent === me) game.say(WEAPONS[GUNG.steps[K.gg]].name, '#ffffff');
