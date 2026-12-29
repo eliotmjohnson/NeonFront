@@ -59,7 +59,7 @@ function pollPad(dt) {
   if (game.state !== 'play') { clearNavFocus(); return; }
   // Match over: the buttons at the bottom are a menu like any other. The first moment doesn't count, or a last crouch (the same button) would pick one.
   if (game.over && PAD.usingPad) {
-    if (gameTime - game.end < 0.6) { NAV.dir = padDir(gp, now); NAV.holdT = -1; }
+    if (gameTime - game.boardT < 0.6) { NAV.dir = padDir(gp, now); NAV.holdT = -1; }
     else { menuNav(gp, now, i => i !== 9 && edge(i), dt); if (game.state !== 'play' || !game.over) { padRelease(); return; } }
   } else clearNavFocus();
   if (game.over && edge(3)) { padRelease(); toMenu(); return; }

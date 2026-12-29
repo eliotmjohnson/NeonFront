@@ -103,7 +103,7 @@ function attackPlan() {
     }
   }
   if (DEMO.force) P.split = DEMO.force === 'split' && live.length > 1;   // tests only
-  const groups = hot.length ? hot.length > 1 || live.length < 2 || L.length < 5 ? hot.map(s => [s, 9]) : [[hot[0], L.length - 2], [live.find(s => s !== hot[0]), 2]] : P.split ? [[live[0], Math.ceil(L.length / 2)], [live[1], 9]] : [[DEMO.sites[P.to], 9]];
+  const groups = hot.length ? hot.length > 1 || live.length < 2 || L.length < 5 ? hot.map((s, i) => [s, hot.length > 1 && !i ? Math.ceil(L.length / 2) : 9]) : [[hot[0], L.length - 2], [live.find(s => s !== hot[0]), 2]] : P.split ? [[live[0], Math.ceil(L.length / 2)], [live[1], 9]] : [[DEMO.sites[P.to], 9]];
   const left = new Set(L);
   for (const [s, n] of groups) { const g = [...left].sort((a, b) => toSite(a, s) - (old.get(a)?.s === s ? 15 : 0) - toSite(b, s) + (old.get(b)?.s === s ? 15 : 0)).slice(0, n); if (!g.length) continue; for (const b of g) left.delete(b);
     const planter = s.bomb ? null : g.find(b => b === s.user) || (s.user ? null : g.slice().sort((a, b) => toSite(a, s) - a.style.obj * 8 - (old.get(a)?.role === 'plant' ? 6 : 0) - toSite(b, s) + b.style.obj * 8 + (old.get(b)?.role === 'plant' ? 6 : 0))[0]);
@@ -120,7 +120,7 @@ function defendPlan() {
     const half = Math.ceil(L.length / 2), order = L.slice().sort((a, b) => toSite(a, live[0]) - toSite(a, live[1]) - (old.get(a)?.home === 0 ? 14 : old.get(a)?.home === 1 ? -14 : 0) - (toSite(b, live[0]) - toSite(b, live[1]) - (old.get(b)?.home === 0 ? 14 : old.get(b)?.home === 1 ? -14 : 0)));
     order.forEach((b, i) => { const home = i < half ? 0 : 1; P.of.set(b, { s: live[home], home, role: 'guard' }); });
     const bad = live.filter(s => P.alarm[s.i]); if (bad.length === 1 || bad.some(s => s.bomb)) { const s = bad.find(q => q.bomb) || bad[0]; let keep = s.bomb ? 0 : 1;   // someone stays with the other one until there is a charge ticking
-      for (const b of order) { const J = P.of.get(b); if (J.s === s) continue; if (keep-- > 0) continue; if (T - P.alarm[s.i] > lerp(6, 0.6, b.ab.sense)) { J.s = s; J.role = 'help'; } } }
+      for (const b of order) { const J = P.of.get(b); if (J.s === s || J.s.bomb) continue; if (keep-- > 0) continue; if (T - P.alarm[s.i] > lerp(6, 0.6, b.ab.sense)) { J.s = s; J.role = 'help'; } } }
   }
   for (const s of ticking()) { const g = L.filter(b => P.of.get(b)?.s === s), d = g.find(b => b === s.user) || (s.user ? null : g.sort((a, b) => toSite(a, s) - (old.get(a)?.role === 'defuse' ? 5 : 0) - toSite(b, s) + (old.get(b)?.role === 'defuse' ? 5 : 0))[0]); if (d) P.of.get(d).role = 'defuse'; }
   return P;

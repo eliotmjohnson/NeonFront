@@ -11,7 +11,7 @@ HOOK = r'''
   for (const id of ['xa', 'xb']) if (!MODES[id]) addMode(id, { name: id, title: id, goal: id, how: [id], icon: '' });
   window.__e = c => eval(c); const step = () => game.update(0.016); window.game_step = step;
   window.__end = () => { intro.end(); game.phase = 'live'; game.finish(false, 0); step(); };
-  window.__late = () => { gameTime = game.end + 12.1; step(); };
+  window.__late = () => { gameTime = game.boardT + 12.1; step(); };
   window.__only = (maps, modes) => { settings.mapsOff = Object.keys(MAPS).filter(m => !maps.includes(m)); settings.modesOn = modes; };
   window.__s = () => ({ map: MAP_ID, mode: game.mode, set: settings.map + ' ' + settings.mode, opts: (game.vote?.opts || []).map(o => o.map + ' ' + o.mode), next: game.next && game.next.map + ' ' + game.next.mode, note: $('enext').textContent, over: game.over, moving: !!game.moving, state: game.state, phase: game.phase, spec: game.spectate, card: $('nextmap').classList.contains('on'), title: $('nextmap').innerText, full: MAPS[MAP_ID].name, bots: game.roster.filter(r => !r.inactive).length, cards: document.querySelectorAll('#vote:not(.hidden) .vopt').length });
   /* 300 matches of nothing but the drawing */

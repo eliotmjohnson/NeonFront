@@ -195,7 +195,7 @@ function voteTick(V, t) {
     V.opts.forEach((o, i) => { const s = voteLiking(p.r, o) + (p.crowd ? 1.6 * n[i] / top : 0) + 0.7 * luck() - (p.again && i === was ? 1.2 : 0); if (s > best) { best = s; at = i; } }); V.by.set(p.r, at);
   }
 }
-function castVote(i) { const V = game.vote; if (!game.over || game.moving || !V || V.opts.length < 2 || !V.opts[i]) return; V.mine = i; uiBlip('select'); syncVote(true); }
+function castVote(i) { const V = game.vote; if (!game.over || game.finale() || game.moving || !V || V.opts.length < 2 || !V.opts[i]) return; V.mine = i; uiBlip('select'); syncVote(true); }
 function voteResult(V) { const n = voteCount(V), top = Math.max(...n), L = V.opts.filter((_, i) => n[i] === top); return V.done ||= L[dice(L.length)]; }
 function syncVote(force) {   // the cards above the buttons at the end of a match
   const V = game.vote, on = !!V && V.opts.length > 1; $('vote').classList.toggle('hidden', !on); if (!on) return;

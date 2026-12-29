@@ -101,6 +101,7 @@ const game = {
     r.ent.shieldUntil = gameTime + SPAWN.shield;
     if (r.player) hud.toast('SPAWN SHIELD · fire to drop it');
   },
+  finale() { return this.over && gameTime < this.boardT; },   // over, but the end is still being shown: no scoreboard, vote or buttons yet
   timeLeft() { return this.phase !== 'live' ? this.length : Math.max(0, this.length - ((this.over ? this.end : gameTime) - this.start)); },
   notifyKilled(killer, victim, head, weaponName) {
     const T = gameTime, valid = killer && killer !== victim && killer.clan !== victim.clan;
@@ -150,7 +151,7 @@ const game = {
   },
   nextRewardAt() { return this.streak < 3 ? 3 : this.streak < 5 ? 5 : 0; },
   finish(draw, winner) {
-    this.over = true; this.draw = draw; this.winner = winner; this.end = gameTime; this.vote = startVote(); this.next = null;
+    this.over = true; this.draw = draw; this.winner = winner; this.end = gameTime; this.boardT = gameTime + rules().outro(); this.vote = startVote(); this.next = null;
     play2D('kill');
     $('rtitle').textContent = draw ? 'Draw' : SOLO && winner !== viewClan() || game.spectate ? `${SOLO ? this.roster[winner].name : TEAM_NAME[winner]} won` : winner === viewClan() ? 'Match won' : 'Match lost';
     $('rtitle').style.color = draw || winner === viewClan() ? '#fff' : '#f0a391';
@@ -163,12 +164,13 @@ const game = {
     if (!this.over && this.live && this.timeLeft() <= 0 && !rules().timeUp()) { const [a, b] = this.scores; this.finish(a === b, a > b ? 0 : 1); }
     if (this.over) {
       if (this.moving) return;   // on its way to the next map
-      const V = this.vote ||= startVote(), left = Math.ceil(Math.max(0, VOTE_T - (T - this.end))), to = V.opts.length > 1 ? null : V.opts[0]; voteTick(V, T - this.end); syncVote();
+      const V = this.vote ||= startVote(), left = Math.ceil(Math.max(0, VOTE_T - (T - this.boardT))), to = V.opts.length > 1 ? null : V.opts[0]; voteTick(V, T - this.boardT); syncVote();
       const place = SOLO ? rules().rank(null).findIndex(r => r.ent === viewEnt()) + 1 : 0, rs = SOLO ? `${this.spectate ? viewEnt().name : 'You'} finished ${place}${['th', 'st', 'nd', 'rd'][place > 3 ? 0 : place]} of ${this.roster.filter(r => !r.inactive).length}` : `${TEAM_NAME[viewTeam()]} ${this.scores[viewTeam()]} – ${this.scores[1 - viewTeam()]} ${TEAM_NAME[1 - viewTeam()]}` + (rules().why() && `<br>${rules().why()}`);
       if ($('rsub').innerHTML !== rs) $('rsub').innerHTML = rs;
       const nx = to ? (this.spectate || sameMatch(to, { map: MAP_ID, mode: this.mode }) ? `The same again in ${left}` : `Next: ${MODES[to.mode].title} on ${mapName(to.map)} in ${left}`) : `Voting ends in ${left}`, eh = PAD.usingPad && PAD.active ? `${padGlyph('left')} ${padGlyph('right')} move &nbsp; ${KEYH('again')} select &nbsp; ${KEYH('menu')} main menu` : `${KEYH('again')} play again &nbsp; ${KEYH('loadout')} loadout &nbsp; ${KEYH('menu')} main menu`;
       if ($('enext').textContent !== nx) $('enext').textContent = nx; if ($('ehint').dataset.h !== eh) { $('ehint').dataset.h = eh; $('ehint').innerHTML = eh; }
-      if (input.pressed.has('Enter') && !document.activeElement?.closest?.('#vote')) { input.pressed.delete('Enter'); this.reset(); grabMouse(true); } else if (T - this.end > VOTE_T) nextMatch(this.next = voteResult(V));
+      if (this.finale()) return;
+      if (input.pressed.has('Enter') && !document.activeElement?.closest?.('#vote')) { input.pressed.delete('Enter'); this.reset(); grabMouse(true); } else if (T - this.boardT > VOTE_T) nextMatch(this.next = voteResult(V));
       return;
     }
     if (!this.live) return;
@@ -280,8 +282,8 @@ const hud = {
     const U = game.state === 'play' && game.phase !== 'intro' && !game.over ? rules().prompt(p) : null; this.show('use', !!U);
     if (U) { this.set('uset', U.html, 'html'); this.show('useb', U.frac > 0); $('use').classList.toggle('busy', U.frac > 0); if (U.frac > 0) { $('usef').style.transform = `scaleX(${clamp(U.frac, 0, 1)})`; this.set('useb', U.col, 'color'); } }
     // Scoreboard: hold Tab any time in a match (alive, dead, intro, countdown), and always at match end.
-    const board = game.state === 'play' && (game.over || input.down.has('Tab'));
-    this.show('board', board); this.show('boarddim', board); this.show('endbar', game.state === 'play' && game.over); this.show('score', !game.over);
+    const board = game.state === 'play' && (game.over && !game.finale() || input.down.has('Tab'));
+    this.show('board', board); this.show('boarddim', board); this.show('endbar', game.state === 'play' && game.over && !game.finale()); this.show('score', !game.over);
     const head = `<tr><th>Callsign</th><th>Rank</th><th>K</th><th>A</th><th>D</th>${rules().cols.map(c => `<th>${c[0]}</th>`).join('')}<th>Score</th></tr>`, line = r => `<tr class="${r.player ? 'me' : ''}"><td>${this.esc(r.name)}</td><td>${r.ent.P ? Math.round(r.ent.P.rank * 100) : '—'}</td><td>${r.k}</td><td>${r.a || 0}</td><td>${r.d}</td>${rules().cols.map(c => `<td>${c[1](r)}</td>`).join('')}<td>${Math.round(r.s)}</td></tr>`;
     if (board && $('board').classList.contains('one') !== SOLO) $('board').classList.toggle('one', SOLO);
     if (board && SOLO) { this.set('bvh', 'Everyone for themselves'); this.set('bvt', head + rules().rank(viewEnt()).map(line).join(''), 'html'); }
