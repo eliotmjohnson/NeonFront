@@ -159,7 +159,7 @@ const MAPS = {
     enemyShift: [0.5, 0.3],
     banners: { y: 7.6, w: 14, h: 3.5, xs: [-18, 18] },
     // Hardpoint hills, in rotation order: grid cell rects [x1, y1, x2, y2] (inclusive). Pairs mirror each other.
-    breach: { core: [20, 4], from: [17, 14], sides: true, gates: 2 }, demo: [[13, 8], [24, 16], [17, 15]], dom: [{ name: 'A', r: [11, 19, 14, 22] }, { name: 'B', r: [11, 11, 16, 16], cut: true }, { name: 'C', r: [13, 5, 16, 8] }],
+    breach: { core: [20, 4], from: [17, 14], sides: true, gates: 2 }, demo: [[13, 8], [24, 16], [17, 15]], dom: [{ name: 'A', r: [11, 19, 14, 22] }, { name: 'B', r: [16, 14, 19, 16] }, { name: 'C', r: [13, 5, 16, 8] }],
     hills: [{ name: 'West Hangar', r: [2, 11, 6, 16] }, { name: 'North Ring', r: [9, 8, 18, 11] }, { name: 'East Hangar', r: [21, 11, 25, 16] }, { name: 'South Ring', r: [9, 16, 18, 19] }],
     rows: [
       '############################',

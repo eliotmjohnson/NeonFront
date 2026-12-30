@@ -21,7 +21,6 @@
 //   fixed             true: the mode hands out the guns, guns(e) = what e holds now. No loadout, grenades or killstreaks
 //   outro()           seconds after the end before the scoreboard and the vote cover the picture
 //   why()             one line under the result when the score alone doesn't explain it
-//   def.cut on a zone: it has a hole in it, draw only where there is floor
 //   minimap(g, my)    drawn in world metres                                          cols       extra scoreboard columns:  [[heading, r => text]]
 const MODE_BASE = {
   limit: 0, length: 600, hasBox: false, cols: [],
@@ -80,10 +79,10 @@ function makeZone(h, i, root) {
   const edgeMat = new THREE.MeshBasicMaterial({ fog: false, transparent: true, opacity: 0.85 });
   // Drawn 0.25 m inside the hill's edge: hill edges sit on cell boundaries, exactly where wall and cover faces
   // are, and coplanar surfaces z-fight (that was the flicker). Polygon offset keeps the floor off the deck too.
-  const terrain = MAP.T && !cells.every(c => c.y === center.y); if (MAP.T) grp.position.y = terrain ? 0 : center.y; let hole = false; for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) if (!MAP.hasFloor(x, y)) hole = true;
+  const terrain = MAP.T && !cells.every(c => c.y === center.y); if (MAP.T) grp.position.y = terrain ? 0 : center.y;
   const ins = 0.25, iw = w - ins * 2, id = d - ins * 2;
   for (const m of [floorMat, edgeMat]) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; }
-  if (terrain || (hole && h.cut)) hillShape(h.r, grp, floorMat, edgeMat); else {
+  if (terrain) hillShape(h.r, grp, floorMat, edgeMat); else {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(iw, id), floorMat); floor.rotation.x = -Math.PI / 2; floor.position.set(center.x, 0.06, center.z); floor.renderOrder = 2; grp.add(floor);
   for (const [px, pz, len, rot] of [[center.x, min.z + ins, iw, 0], [center.x, max.z - ins, iw, 0], [min.x + ins, center.z, id, Math.PI / 2], [max.x - ins, center.z, id, Math.PI / 2]]) {
     const edge = new THREE.Mesh(new THREE.BoxGeometry(len + 0.2, 0.05, 0.2), edgeMat); edge.position.set(px, 0.08, pz); edge.rotation.y = rot; grp.add(edge);
