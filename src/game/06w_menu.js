@@ -73,13 +73,17 @@ function railMark() { const t = document.querySelector('#rail .tab.on'), m = doc
 // Bumpers: the page before or after this one.
 function menuStep(d) { const L = railTabs().filter(t => t.dataset.page), i = L.findIndex(t => t.dataset.page === MENU.page); menuPage(L[(i + d + L.length) % L.length].dataset.page, true); }
 for (const t of document.querySelectorAll('#rail .tab[data-page]')) t.addEventListener('click', () => menuPage(t.dataset.page, !!NAV.el));
+const railOn = () => document.querySelector('#rail .tab.on');
 $('tload').addEventListener('click', () => openLoadout());
 { // The rail opens after a very short stay, so brushing past with the mouse doesn't set it off; it folds up at once. Everything that moves is transform or opacity (CSS transitions, so they turn round halfway without a jump).
   // Open or not is decided by where the mouse is, not by enter / leave events: the gaps between the names, and the empty strip above and below the icons, made it close and open by itself (Eliot, 2026-12-29).
   const rail = $('rail'), set = on => { if (MENU.want === on) return; MENU.want = on; clearTimeout(MENU.rail); MENU.rail = setTimeout(() => rail.classList.toggle('open', on), on ? 90 : 140); };
   const over = e => { const L = railTabs(); if (!L.length) return false; const a = L[0].getBoundingClientRect(), b = L[L.length - 1].getBoundingClientRect(), open = rail.classList.contains('open'), m = open ? 26 : 2; return e.clientX >= 0 && e.clientX <= a.right + (open ? 180 : 0) && e.clientY >= a.top - m && e.clientY <= b.bottom + m; };
-  $('menu').addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !NAV.el) set(over(e)); }); document.documentElement.addEventListener('pointerleave', () => { if (!NAV.el) set(false); });
-  rail.addEventListener('focusin', e => { if (NAV.el || e.target.matches(':focus-visible')) set(true); }); rail.addEventListener('focusout', e => { if (!rail.contains(e.relatedTarget)) set(false); });
+  $('menu').addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || NAV.el) return; const on = over(e), t = e.target.closest?.('#rail .tab'); if (!on || (t && t !== MENU.picked)) MENU.picked = null; set(on && !MENU.picked); });
+  // A tab picked with the mouse folds the rail up; it opens again once the mouse has left it or points at another tab (Eliot, 2026-12-29).
+  rail.addEventListener('click', e => { const t = e.target.closest('.tab'); if (t && e.detail) { MENU.picked = t; t.blur(); set(false); } });
+  document.documentElement.addEventListener('pointerleave', () => { if (!NAV.el) set(false); });
+  rail.addEventListener('focusin', e => { const t = e.target.closest('.tab'), h = rail.querySelector('.rwide b'); if (t) { h.style.transform = `translateY(${t.offsetTop + 4}px)`; h.style.height = `${t.offsetHeight - 8}px`; } if (NAV.el || e.target.matches(':focus-visible')) set(true); }); rail.addEventListener('focusout', e => { if (!rail.contains(e.relatedTarget)) set(false); });
   rail.style.setProperty('--n', railTabs().length); document.querySelectorAll('#rail .tab').forEach((t, i) => t.style.setProperty('--i', i));
 }
 let noteT = 0; function menuNote(t) { $('mnote').textContent = t; clearTimeout(noteT); if (t) noteT = setTimeout(() => { $('mnote').textContent = ''; }, 4500); }
@@ -209,7 +213,14 @@ $('vote').addEventListener('click', e => { const b = e.target.closest('[data-vot
 addEventListener('keydown', e => { const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (i >= 0 && game.state === 'play' && game.over) castVote(i); });
 
 // Where the highlight goes on the Play page when nothing lies in line: the column on the left and Deploy below it are one round.
+// On every page: left from whatever stands furthest left goes to the rail (it went round to the right-hand side; Eliot, 2026-12-29).
 function menuHint(el, dx, dy) {
+  if (el.closest('#rail')) return null;
+  const at = b => b.getBoundingClientRect(), a = at(el), L = dx < 0 ? navItems().filter(b => b !== el && !b.closest('#rail') && at(b).right < a.left + 2) : [];
+  if (dx < 0 && !L.some(b => at(b).top < a.bottom && at(b).bottom > a.top)) {
+    if (!['play', 'mload'].includes(el.id) || !L.length) return railOn();
+    const mid = b => Math.abs(at(b).top + at(b).bottom - a.top - a.bottom); return L.sort((p, q) => mid(p) - mid(q))[0];   // below the android: the column beside it comes first
+  }
   if (MENU.page !== 'play' || !el.closest('#pplay')) return null;
   const col = [...document.querySelectorAll('#pplay button')].filter(b => b.id !== 'play' && b.id !== 'mload' && b.offsetParent), bottom = $('play').offsetParent ? $('play') : null, R = b => b.getBoundingClientRect(), foot = el.id === 'play' || el.id === 'mload';
   if (!col.length || !bottom) return null;
@@ -217,7 +228,6 @@ function menuHint(el, dx, dy) {
   if (!col.includes(el)) return null;
   if (dy > 0 && !col.some(b => R(b).top > R(el).bottom - 2)) return bottom;
   if (dy < 0 && !col.some(b => R(b).bottom < R(el).top + 2)) return bottom;
-  if (dx < 0 && !col.some(b => R(b).right < R(el).left + 2 && R(b).top < R(el).bottom && R(b).bottom > R(el).top)) return document.querySelector('#rail .tab.on');   // also from a button on a row of its own
   if (dx > 0 && !col.some(b => R(b).left > R(el).right - 2 && R(b).top < R(el).bottom && R(b).bottom > R(el).top)) return $('mload').offsetParent ? $('mload') : bottom;
   return null;
 }

@@ -9,7 +9,7 @@ js='\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/*/0*.js'), ke
 hook='''window.__pad = () => {
   const B = Array.from({length:18}, () => ({pressed:false, value:0})), AX = [0,0,0,0];
   const GP = { id:'Pro Controller 057e', index:0, connected:true, mapping:'standard', buttons:B, axes:AX };
-  navigator.getGamepads = () => [GP];
+  navigator.getGamepads = () => [GP]; PAD.usingPad = true;
   const tap = (i) => { B[i] = {pressed:true, value:1}; pollPad(1/60); B[i] = {pressed:false, value:0}; pollPad(1/60); };
   const nm = () => NAV.el ? (NAV.el.id || NAV.el.dataset.map || NAV.el.dataset.setting) : null;
   pollPad(1/60); setNavFocus($('msettings')); tap(1); const d = []; for (let i = 0; i < 4; i++) { tap(13); d.push(nm()); }

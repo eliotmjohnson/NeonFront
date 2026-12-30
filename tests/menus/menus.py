@@ -7,6 +7,7 @@ from _harness import PAGE, PORT, serve, ready, CHROME_ARGS, few  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 HOOK = r'''
 { const loop = ts => { frame(ts); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+navigator.getGamepads = () => [];   /* not the controller someone is playing with */
 window.__s = () => ({ state: game.state, spec: game.spectate, over: game.over, phase: game.phase, map: MAP_ID, mode: modeId(), diff: settings.difficulty, prim: settings.primary, pistol: settings.pistol, sens: settings.sens, hash: location.hash,
   focus: NAV.el ? NAV.el.id || NAV.el.dataset.gun || NAV.el.dataset.map || NAV.el.dataset.setting || NAV.el.className : null, active: document.activeElement?.id || document.activeElement?.className, ctrls: $('ctrls').style.display !== 'none', dd: !!openDropdown(), show: SHOW.id, rootBack: !SHOW.root.visible && (!VM.gun || VM.gun.group.parent === VM.root), warn: $('quit').textContent, stage: !!camera.view?.enabled || !!STAGE.m?.group.visible });
 window.__live = () => { game.phase = 'live'; game.phaseT = 5; game.start = gameTime; intro.hide(); $('cine').classList.add('hidden'); $('fade').style.opacity = 0; $('count').textContent = ''; player.shieldUntil = gameTime + 1e4; };
@@ -17,8 +18,12 @@ window.__off = id => { lookGun(id); SHOW.t = 0; SHOW.next = Infinity; const W = 
   const mid = q => (q.findIndex(n => n > 1) + q.findLastIndex(n => n > 1)) / 2, h = $('gunhead').getBoundingClientRect(), s = $('gunstat').getBoundingClientRect(); return [Math.round(mid(X) * 0.6 + sx / n * 0.4 - (h.left + h.right) / 2), Math.round(mid(Y) * 0.6 + sy / n * 0.4 - (h.bottom + s.top) / 2)]; };
 window.__end = w => { game.finish(false, w); };
 window.__die = () => { player.shieldUntil = 0; game.killerName = 'VEX'; player.health = 0; player.dead = true; player.onDeath?.(); game.roster[0].respawnAt = gameTime + 60; };
-{ const B = Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })); window.__padOn = () => { navigator.getGamepads = () => [{ id: 'Pro Controller 057e', index: 0, connected: true, mapping: 'standard', buttons: B, axes: [0, 0, 0, 0] }]; };
+{ const B = Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })); window.__padOn = () => { PAD.usingPad = true; navigator.getGamepads = () => [{ id: 'Pro Controller 057e', index: 0, connected: true, mapping: 'standard', buttons: B, axes: [0, 0, 0, 0] }]; };
   window.__tap = i => new Promise(ok => { B[i] = { pressed: true, value: 1 }; requestAnimationFrame(() => requestAnimationFrame(() => { B[i] = { pressed: false, value: 0 }; requestAnimationFrame(() => requestAnimationFrame(ok)); })); }); }
+window.__focus = id => setNavFocus($(id));
+window.__lefts = () => { const bad = []; for (const p of ['play', 'maps', 'watch']) { menuPage(p); for (const e of navItems().filter(e => !e.closest('#rail'))) { setNavFocus(e); let n = 0; while (n++ < 12 && !NAV.el.closest('#rail')) navMove(-1, 0); if (NAV.el !== document.querySelector('#rail .tab.on')) bad.push(p + ':' + (e.id || e.textContent)); } } menuPage('play'); return bad; };
+window.__lit = async () => { const r = $('rail'), t = $('tmaps'); let bad = 0; const look = () => { const out = r.querySelector('.rwide i').getBoundingClientRect().right, b = r.querySelector('.rwide b').getBoundingClientRect(), q = t.getBoundingClientRect(); if (b.right > out + 1 || parseFloat(getComputedStyle(t, '::before').width) > q.width + 1 || Math.abs(b.top - q.top - 4) > 2) bad++; };
+  setNavFocus($('play')); await new Promise(ok => setTimeout(ok, 500)); setNavFocus(t); for (let i = 0; i < 30; i++) { look(); await new Promise(requestAnimationFrame); } return bad; };
 window.__boardReady = () => gameTime - game.boardT > 0.7;   /* the end screen ignores presses for 0.6 s of game time, which lags behind the clock on a busy machine */
 window.railTabs_ = () => railTabs().map(t => { const r = t.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; });
 window.__over = () => [...document.querySelectorAll('.scr:not(.hidden) *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && !e.closest('svg') && !e.closest('.right,.side,#rail') && (r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline' && e.clientWidth); }).map(e => e.id || e.className || e.tagName).slice(0, 8);
@@ -98,9 +103,21 @@ async def main():
             seen = set()
             for i in [14, 14, 14, 14, 14, 14, 14, 12, 12, 15, 15, 15, 13, 13, 13]: await T(i); seen.add((await st(pg))['focus'])
             check(len(seen) >= 6, 'controller: the start screen can be walked', seen)
-            await T(9); await pg.wait_for_timeout(200); await pg.evaluate('window.__live()'); s = await st(pg); check(s['state'] == 'play', 'controller: one press to a match', s)
+            await T(9); s = await st(pg); check(s['state'] == 'settings', 'controller: + opens the settings, not a match', s); await T(9); s = await st(pg); check(s['state'] == 'menu', 'controller: + again closes them', s)
+            await pg.evaluate("document.getElementById('play').click()"); await pg.wait_for_timeout(200); await pg.evaluate('window.__live()'); s = await st(pg); check(s['state'] == 'play', 'controller: into a match', s)
             await T(9); s = await st(pg); check(s['state'] == 'paused' and s['focus'] == 'resume', 'controller: + pauses', s); await T(12); await T(4); a1 = await st(pg); await T(5); a2 = await st(pg); check(a1['focus'] != a2['focus'], 'controller: bumpers jump between groups', (a1, a2)); await T(0); s = await st(pg); check(s['state'] == 'play', 'controller: B resumes', s)
             await pg.evaluate('window.__end(0)'); await until(pg, '() => window.__boardReady()'); await T(15); await T(1); s = await st(pg); check(s['state'] == 'loadout', 'controller: loadout after a match', s); await T(0); await T(14); await T(1); await pg.wait_for_timeout(100); s = await st(pg); check(not s['over'] and s['state'] == 'play', 'controller: A plays again', s); await pg.evaluate('window.__live()'); await pg.evaluate('window.__end(0)'); await T(3); s = await st(pg); check(s['state'] == 'menu', 'controller: X to the main menu', s); await pg.context.close()
+        async def rail():   # the rail with mouse and controller in turn (Eliot, 2026-12-29), at two window sizes
+            for size in ((1280, 720), (1728, 1080)):
+                tag = f'{size[0]}x{size[1]}'; pg = await page(size); op = "document.getElementById('rail').classList.contains('open')"; T = lambda i: pg.evaluate(f'window.__tap({i})'); X = 30
+                Y = await pg.evaluate("Object.fromEntries([...document.querySelectorAll('#rail .tab')].filter(t => t.offsetParent).map(t => { const r = t.getBoundingClientRect(); return [t.id, (r.top + r.bottom) / 2]; }))")
+                await pg.evaluate('window.__padOn()'); await T(12); left = await pg.evaluate('window.__lefts()'); check(not left, f'{tag}: left from every button of every page comes to the rail', left)
+                await pg.evaluate("window.__focus('tmaps')"); w = await settle(pg, True, op); check(w, f'{tag}: the highlight opens the rail')
+                far = await pg.evaluate('window.__lit()'); check(not far, f'{tag}: the lit row never reaches past the part that is out', far)
+                await pg.mouse.move(size[0] - 200, 300, steps=5); w = await settle(pg, False, op); check(not w, f'{tag}: from controller to mouse: it folds up away from it')
+                await pg.mouse.move(X, Y['twatch'], steps=6); w = await settle(pg, True, op); await pg.wait_for_timeout(300); check(w and await pg.evaluate(op), f'{tag}: and opens under the mouse with the controller still plugged in')
+                await pg.mouse.click(X, Y['twatch']); w = await settle(pg, False, op); await pg.mouse.move(X + 6, Y['twatch'] + 4, steps=4); await pg.wait_for_timeout(300); check(not w and not await pg.evaluate(op), f'{tag}: a click on a tab folds it up, and it stays so')
+                await pg.mouse.move(size[0] - 200, 300, steps=5); await pg.mouse.move(X, Y['twatch'], steps=5); w = await settle(pg, True, op); check(w, f'{tag}: coming back opens it again'); await pg.context.close()
         async def shots(size):   # every screen: looks, and nothing outside the window
             tag = f'{size[0]}x{size[1]}'; pg = await page(size, '#map=skydock&mode=tdm')
             async def shot(n):
@@ -116,7 +133,7 @@ async def main():
             await pg.click('#msettings'); await shot('settings'); await pg.click('[data-setting=difficulty] + .dd button'); await shot('settings_list'); await pg.keyboard.press('Escape'); await pg.click('#pctrl'); await shot('controls'); await pg.click('#quit')
             await pg.click('#play'); await pg.wait_for_timeout(300); await pg.evaluate('window.__live()'); await pg.wait_for_timeout(600); await pg.keyboard.press('p'); await pg.keyboard.press('ArrowDown'); await shot('pause'); await pg.keyboard.press('p'); await pg.evaluate('window.__die()'); await shot('down'); await pg.evaluate('window.__end(0)'); await shot('end')
             await pg.click('#emenu'); await pg.evaluate('window.__padOn()'); await pg.evaluate('window.__tap(12)'); await pg.click('#msettings'); await pg.evaluate('window.__tap(13)'); await shot('pad_settings'); await pg.click('#pctrl'); await pg.evaluate('window.__tap(13)'); await shot('pad_controls'); await pg.context.close()
-        parts = [mouse, press, retina, centred, keys, pad, lambda: shots((1280, 720)), lambda: shots((1728, 1117))]; r = await few(*[parts[i - 1]() for i in (map(int, a.only.split(',')) if a.only else range(1, 9))], return_exceptions=True)
+        parts = [mouse, press, retina, centred, keys, pad, lambda: shots((1280, 720)), lambda: shots((1728, 1117)), rail]; r = await few(*[parts[i - 1]() for i in (map(int, a.only.split(',')) if a.only else range(1, 10))], return_exceptions=True)
         for e in r: isinstance(e, BaseException) and check(False, f'{type(e).__name__}: {str(e)[:400]}')
         await b.close()
     srv.terminate(); print('MENUS TEST: ' + ('ALL PASS' if not bad else f'{len(bad)} FAILED')); return bool(bad)

@@ -126,7 +126,7 @@ function navStart() {
   if (NAV.screen === screen && NAV.el && items.includes(NAV.el)) return false;
   const was = NAV.screen; NAV.screen = screen;
   const start = game.state === 'play' ? (was === 'loadout' ? $('eload') : $('again')) : game.state === 'menu' ? (was === 'settings' ? $('msettings') : was === 'loadout' ? $('mload') : $('play')) : game.state === 'loadout' ? document.querySelector('.guncard.on') : screen.endsWith(':ctrls') || was.endsWith(':ctrls') ? $('pctrl') : game.state === 'settings' ? null : was === 'loadout' ? $('pload') : $('resume');
-  setNavFocus(items.includes(start) ? start : items[0] || null); return true;
+  setNavFocus(items.includes(start) ? start : items.find(e => !e.closest('#rail')) || items[0] || null); return true;
 }
 // Back, the same everywhere: close the list, then the controls page, then the screen.
 function navBack() {
@@ -237,12 +237,15 @@ const navVal = e => { const el = navSel(e); return el ? (el.type === 'range' ? +
 const navFrac = e => { const el = navSel(e); return el?.type === 'range' ? (+el.value - +el.min) / (+el.max - +el.min) : el?.tagName === 'SELECT' ? el.selectedIndex / Math.max(1, el.options.length - 1) : 0.5; };
 const padDir = (gp, now) => { const sx = gp.axes[0] || 0, sy = gp.axes[1] || 0; return now[12] || sy < -0.6 ? 'u' : now[13] || sy > 0.6 ? 'd' : now[14] || sx < -0.6 ? 'l' : now[15] || sx > 0.6 ? 'r' : null; };
 function menuNav(gp, now, edge, dt) {
-  navStart();
+  // Only while the controller is in use: a plugged-in one put its highlight back in every picture, and the menu's rail took no notice of the mouse (Eliot, 2026-12-29).
+  if (!PAD.usingPad) { NAV.dir = padDir(gp, now); return; }
+  const fresh = navStart();   // back from the mouse: the first press only shows where you are (a big button works at once)
   // Direction from the d-pad or left stick, with key-repeat when held.
   const dir = padDir(gp, now);
   let fire = false;
   if (dir !== NAV.dir) { NAV.dir = dir; NAV.holdT = 0; fire = !!dir; }
   else if (dir) { NAV.holdT += dt; if (NAV.holdT > 0.38) { NAV.holdT -= 0.1; fire = true; } }
+  if (fresh) fire = false;
   // An open dropdown takes the controls: up/down through its options, A picks, B closes it.
   const D = openDropdown();
   if (D) {
@@ -256,10 +259,10 @@ function menuNav(gp, now, edge, dt) {
     if ((dir === 'l' || dir === 'r') && navAdjust(NAV.el, dir === 'r' ? 1 : -1)) uiBlip(navVal(prev) !== v0 ? 'tick' : 'bump', navFrac(prev));
     else { navMove(dir === 'l' ? -1 : dir === 'r' ? 1 : 0, dir === 'u' ? -1 : dir === 'd' ? 1 : 0); uiBlip(NAV.el !== prev ? 'move' : 'bump'); }
   }
-  if (edge(1) && NAV.el) { uiBlip('select'); navActivate(NAV.el); }   // A
+  if (edge(1) && NAV.el && (!fresh || NAV.el.classList.contains('go'))) { uiBlip('select'); navActivate(NAV.el); }   // A
   if (edge(0) && navBack()) uiBlip('back');   // B
   for (const [b, d] of [[4, -1], [5, 1]]) if (edge(b)) { if (game.state === 'menu') { menuStep(d); uiBlip('move'); } else navGroup(d); }   // bumpers: pages of the menu, groups of settings
-  if (edge(9)) { uiBlip('select'); if (game.state === 'menu') $('play').click(); else if (game.state === 'paused') enterPlay(); }   // +
+  if (edge(9)) { uiBlip('select'); if (game.state === 'menu') openMenuSettings(); else if (game.state === 'settings') closeMenuSettings(); else if (game.state === 'paused') enterPlay(); }   // +: settings, never straight into a match (Eliot, 2026-12-29)
 }
 addEventListener('mousemove', e => { if (NAV.el && Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) > 2) setNavFocus(null); });
 const smooth01 = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };

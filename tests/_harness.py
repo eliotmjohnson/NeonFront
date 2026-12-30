@@ -76,6 +76,8 @@ async def ready(pg, settle=300):
         try:
             await pg.wait_for_function('window.__ready === 1', timeout=150000 if os.environ.get('NF_SOFTGL') else 30000, polling=100)
             await pg.evaluate("window.__teamDraw ??= [0, 0]; document.getElementById('loading')?.classList.add('hidden')")   # __teamDraw: always Vanguard, first place (the game draws both at random); the loading screen fades out over the first second
+            # A real controller someone is playing with reaches headless Chrome too and pressed buttons in the tests (2026-12-29); a test's own pretend one stays.
+            await pg.evaluate("if (/native code/.test(navigator.getGamepads)) navigator.getGamepads = () => []")
             break
         except Exception:
             if attempt == 2: raise
