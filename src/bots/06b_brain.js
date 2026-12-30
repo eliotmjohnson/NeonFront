@@ -229,7 +229,7 @@ Object.assign(Bot.prototype, {
   // Following the plan.
   runPlan(T) {
     let P = this.plan; if (!P) { this.makePlan('none'); P = this.plan; }
-    const E = this.errand = rules().errand(this, T); if (E) { this.state = 'plan'; if (this.pathGoal.distanceTo(E.goal) > 0.5 || this.pathIdx >= this.path.length || T >= this.nextRepath) { this.pathTo(E.goal); this.nextRepath = T + 1.5; } return; } P = this.plan;
+    const E = this.errand = rules().errand(this, T); if (E) { this.state = 'plan'; if (this.pathGoal.distanceTo(E.goal) > 0.5 || this.pathIdx >= this.path.length || T >= this.nextRepath) { this.pathTo(E.goal); this.nextRepath = T + 1.5; const end = this.path[this.path.length - 1] || this.pos, far = Math.hypot(end.x - E.goal.x, end.z - E.goal.z); if (!this.gap && far > 0.3 && far < 3) this.path.push(E.goal.clone()); } return; } P = this.plan;   // routes end in the middle of a 3 m cell: the last steps go right onto the thing itself
     // Holding an angle after losing someone: stay on it (peeking in your own style) until they re-peek or it's stale.
     if (this.search && this.search.mode === 'hold') {
       const H = this.search;
@@ -514,7 +514,7 @@ Object.assign(Bot.prototype, {
     if (this.state === 'cover') { moving = this.followPath(e ? 5.2 : 'sprint', !e); if (!moving && !e) { this.stanceWant = 'crouch'; this.stanceWhy = 'in-cover'; } }
     else if (e && this.state === 'engage') moving = this.fightMove(T, dt);
     else if (this.state === 'hold') moving = this.holdMove(T, dt);
-    else if (this.cornerThink(T)) moving = this.cornerMove(T);
+    else if (!(this.errand?.run && this.state === 'plan') && this.cornerThink(T)) moving = this.cornerMove(T);
     else moving = this.followPath(this.travelSpeed(T));
     // Standing still on the plan (holding a power spot, the hill, a guard spot): crouch behind low cover, prone on a
     // long angle if that's your thing.
@@ -561,6 +561,7 @@ Object.assign(Bot.prototype, {
     // Careful near danger: walk with the gun ready when the team knows enemies are close, or (good players) when a
     // likely angle is just ahead. Weak players sprint into everything.
     const near = this.myKnown(3).some(k => k.p.distanceTo(this.pos) < lerp(12, 28, A.sense));
+    if (this.errand?.run && this.state === 'plan') return near && A.sense > 0.2 && this.myKnown(3).some(k => k.p.distanceTo(this.pos) < 9) ? 5.2 : 'sprint';
     if (this.state === 'hunt' && A.tech > 0.5 && aggroNow(this) > 0.5 && this.health > 60 && this.pos.distanceTo(this.lastKnown) > 7) return 'sprint';   // good, aggressive movers go in fast and slide
     if (this.state === 'hunt') return A.sense > 0.3 && this.pos.distanceTo(this.lastKnown) < 25 ? 5.2 : 'sprint';
     if (near && A.sense > 0.2) return 5.2;

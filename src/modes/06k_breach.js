@@ -10,8 +10,10 @@ scene.add(BR.root);
 // ---------------------------------------------------------------- the way: from the middle to each core. u runs from -1 (Vanguard's core) over 0 (the middle) to 1 (Syndicate's);
 // both halves take exactly the same time, however long they are.
 const _brA = V3();
-// Room for the drone here? A body of 80 cm between 1.35 and 2.7 m above the floor: low cover and drops don't stop it.
+// Room for the drone here? A body of 80 cm between 1.35 and 2.7 m above the floor: low cover doesn't stop it, a drop does (Eliot, 2026-12-29: never over a gap), by the whole width of the drone.
+const _deck = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]], overDeck = (x, z, r = 0.6) => _deck.every(([a, b]) => MAP.floorUnder(x + a * r, z + b * r));
 function droneRoom(x, z, r) {
+  if (!overDeck(x, z, Math.min(r + 0.1, 0.9))) return false;
   const f = floorOrNear(x, z); if (MAP.roofAt(x, z) < f + 2.85) return false;
   for (const b of BLOCKS) if (!b.site && b.maxy > f + 1.35 && b.miny < f + 2.7 && x > b.minx - r && x < b.maxx + r && z > b.minz - r && z < b.maxz + r) return false;
   return true;
@@ -23,7 +25,7 @@ function floorOrNear(x, z) {   // over a drop: the height of the deck round it
 }
 function droneLeg(from, to) {
   const G = 1.5, W = Math.round(MAP.w * CELL / G) + 1, H = Math.round(MAP.h * CELL / G) + 1, X = i => (i % W) * G - MAP.w * CELL / 2, Z = i => Math.floor(i / W) * G - MAP.h * CELL / 2, id = p => Math.round((p.z + MAP.h * CELL / 2) / G) * W + Math.round((p.x + MAP.w * CELL / 2) / G);
-  const seen = new Map(), cost = i => { let c = seen.get(i); if (c === undefined) { const x = X(i), z = Z(i); c = !droneRoom(x, z, 0.75) ? Infinity : (droneRoom(x, z, 1.9) ? 1 : droneRoom(x, z, 1.3) ? 1.5 : 2.6) * (MAP.floorUnder(x, z) ? 1 : 2.2) * (MAP.at(...MAP.cellOf(_brA.set(x, 0, z))) === '.' ? 1 : 1.15); seen.set(i, c); } return c; };
+  const seen = new Map(), cost = i => { let c = seen.get(i); if (c === undefined) { const x = X(i), z = Z(i); c = !droneRoom(x, z, 0.75) ? Infinity : (droneRoom(x, z, 1.9) ? 1 : droneRoom(x, z, 1.3) ? 1.5 : 2.6) * (MAP.at(...MAP.cellOf(_brA.set(x, 0, z))) === '.' ? 1 : 1.15); seen.set(i, c); } return c; };
   const a = id(from), b = id(to), g = new Map([[a, 0]]), prev = new Map(), heap = [[0, a]], done = new Set();
   const push = e => { let i = heap.push(e) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } }, pop = () => { const t = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (;;) { let k = 2 * i + 1; if (k >= heap.length) break; if (k + 1 < heap.length && heap[k + 1][0] < heap[k][0]) k++; if (heap[i][0] <= heap[k][0]) break; [heap[i], heap[k]] = [heap[k], heap[i]]; i = k; } } return t; };
   while (heap.length) { const [, i] = pop(); if (i === b) break; if (done.has(i)) continue; done.add(i);
@@ -67,9 +69,10 @@ function gateFit(u) {
   return best;
 }
 
-function buildBreach() {
-  dropBreach(); const D = MAP_DEF.breach; BR.gates = []; BR.ways = [null, null]; BR.spots = {}; if (!D) return; MODES.breach.limit = D.gates + 1;
-  const s = MAP.toWorld(...D.core), v = D.home ? MAP.toWorld(...D.home) : MAP.toWorld(MAP.w - 1 - D.core[0], MAP.h - 1 - D.core[1]), m = D.from ? MAP.toWorld(...D.from) : V3(); BR.core = [v, s];
+// Skydock's way goes round one side of the pit, and that side favours one team (66% of 107 matches). The other side is its exact mirror image, so it's drawn by lot every match (`sides`).
+function buildBreach(side = 0) {
+  dropBreach(); const D = MAP_DEF.breach; BR.side = side; BR.gates = []; BR.ways = [null, null]; BR.spots = {}; if (!D) return; MODES.breach.limit = D.gates + 1;
+  const s = MAP.toWorld(...D.core), v = D.home ? MAP.toWorld(...D.home) : MAP.toWorld(MAP.w - 1 - D.core[0], MAP.h - 1 - D.core[1]), m = D.from ? MAP.toWorld(...D.from) : V3(); if (side) m.multiplyScalar(-1); BR.core = [v, s];
   BR.at = m; BR.need = true;   // the way itself is only worked out when this mode is played: `readyBreach`
 }
 // One way from core to core (by way of `from`, and its mirror image where `mirror` says so), cut exactly in half: the drone starts there.
@@ -92,12 +95,12 @@ const stopOf = t => { const g = nextGate(t); return g ? gateStop(g) : coreStop()
 const cutBy = t => BR.gates.filter(g => g.t === 1 - t && g.cut).length;
 const atStop = t => BR.u * brDirOf(t) >= stopOf(t) - 0.0005;
 const jobAt = t => nextGate(t) || BR.hack[t];   // what it's working on there: { prog }
-const brReach = () => BR_T.near + (MAP.floorUnder(BR.pos.x, BR.pos.z) ? 0 : 2.5);      // hovering over a drop: from the edge round it
+const brReach = () => BR_T.near;
 const byDrone = (e, r = brReach()) => Math.hypot(e.pos.x - BR.pos.x, e.pos.z - BR.pos.z) < r && Math.abs(e.pos.y - (BR.pos.y - DRONE_Y)) < 3;
 const pushing = () => (BR.on[0] && BR.on[1] ? 2 : BR.on[0] ? 0 : BR.on[1] ? 1 : -1);  // team, 2 = contested, -1 = nobody
 
 function resetBreach() {
-  const on = game.mode === 'breach' && !!MAP_DEF.breach; if (on) readyBreach();
+  const on = game.mode === 'breach' && !!MAP_DEF.breach; if (on && MAP_DEF.breach.sides) { const s = window.__breachSide ?? dice(2); if (s !== BR.side) buildBreach(s); } if (on) readyBreach();
   Object.assign(BR, { u: 0, on: [0, 0], who: -1, far: [0, 0], alone: 0, hack: [{ prog: 0 }, { prog: 0 }], extra: 0, back: false, won: -1, busyT: -100, sayT: {}, plan: [null, null], moved: 0, cutT: -100 }); for (const g of BR.gates) { g.cut = false; g.prog = 0; } for (const r of game.roster) r.pt = r.cu = 0;
   wakeUp(); if (on) { coresOnMap(); placeDrone(); if (!BR.model) breachLooks(); } BR.root.visible = false;
 }
@@ -230,7 +233,7 @@ addMode('breach', {
   name: 'BREACH', title: 'Breach', limit: 4, length: BR_T.length, goal: 'Push the drone to the enemy core.',
   how: ['Stay near the drone to push it. More of you push it faster.', 'It cuts through the enemy\'s gates one by one. A cut gate stays open.', 'Hack their core to win at once, or be ahead after 8 minutes.'],
   cols: [['Pushed', r => clockText(r.pt || 0)]], target: () => 'hack their core',
-  build: buildBreach, reset: resetBreach, tick: breachTick, visuals: T => breachVisuals(T), objective: breachObjective, timeUp: breachTimeUp, spawnScore: breachSpawn,
+  build: () => buildBreach(), reset: resetBreach, tick: breachTick, visuals: T => breachVisuals(T), objective: breachObjective, timeUp: breachTimeUp, spawnScore: breachSpawn,
   respawn: r => (BR.gates.some(g => g.t === r.team && !g.cut) ? 3 : BR_T.late),
   kill({ K, killer, victim, T }) {
     const P = BR.plan[victim.team], a = byDrone(victim, 16); if (P && a) { P.lost++; P.lostT = T; }

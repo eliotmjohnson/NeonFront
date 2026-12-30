@@ -127,7 +127,7 @@ function singErrand(bot, T) {
     const k = e && !e.dead && bot.aware?.get(e); if (k && T - k.t < 3.5 && !bot.search && !m) { if (!bot.respondTo) botAct('plan', 'hunt-sentient'); bot.lastKnown.copy(k.p); bot.lastKnownT = Math.max(bot.lastKnownT, k.t); bot.respondTo = k.p.clone(); }
   }
   if (!S.P || S.P.left <= 0) { if (S.P) { S.P = null; bot.nextRepath = 0; } return null; }
-  let g = null, bd = 1e9; for (const s of SI.S) if (s.P === S.P) { const d = Math.hypot(s.p.x - bot.pos.x, s.p.z - bot.pos.z); if (d < bd) { bd = d; g = s.p; } } return g && { goal: g, text: 'fetching power' };
+  let g = null, bd = 1e9; for (const s of SI.S) if (s.P === S.P) { const d = Math.hypot(s.p.x - bot.pos.x, s.p.z - bot.pos.z); if (d < bd) { bd = d; g = s.p; } } return g && { goal: g, text: 'fetching power', run: (game.roster[bot.rosterIndex].step || 0) < 2 };   // run for it, unless you have a lot to lose
 }
 
 addMode('sing', {
