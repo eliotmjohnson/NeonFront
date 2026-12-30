@@ -10,4 +10,4 @@ Every push to `main` deploys `index.html` to that address.
 - Source is in `src/`, sorted by topic (`maps`, `bots`, `modes`, `weapons` ...). `python3 tools/build.py` makes `index.html`.
 - Dev server (rebuilt from `src/` on every page load): `python3 tools/dev.py`, then play at http://localhost:8800.
 - Tests are in `tests/`, in folders by topic; `tests/README.md` lists them by topic.
-- `CLAUDE.md` describes the project for Claude Code: build, tests, source map, rules for bot changes.
+- `CLAUDE.md` describes the project for Claude Code (build, rules, source map); `docs/` holds the details by topic.

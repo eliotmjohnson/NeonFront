@@ -1,6 +1,6 @@
 # Tests
 
-`.venv/bin/python tests/run.py` runs everything a change can have broken (`--all`: everything, `--list`: what would run). One test: `tests/run.py weapons`. Setup and how to write a new one: `CLAUDE.md`, "Tests".
+`.venv/bin/python tests/run.py` runs everything a change can have broken (`--all`: everything, `--list`: what would run). One test: `tests/run.py weapons`. Setup and how to write a new one: `docs/tests.md`.
 Tests marked **m** are measurements or pictures: start them yourself (`.venv/bin/python tests/<folder>/<name>.py`), they aren't part of the run. Pictures and logs go to `tests/out/`.
 
 ## Shared
