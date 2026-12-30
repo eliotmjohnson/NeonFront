@@ -125,7 +125,7 @@ function navStart() {
   const items = navItems(), screen = game.state + ($('ctrls').style.display === 'none' ? '' : ':ctrls');
   if (NAV.screen === screen && NAV.el && items.includes(NAV.el)) return false;
   const was = NAV.screen; NAV.screen = screen;
-  const start = game.state === 'play' ? (was === 'loadout' ? $('eload') : $('again')) : game.state === 'menu' ? (was === 'settings' ? $('msettings') : was === 'loadout' ? $('mload') : $('play')) : game.state === 'loadout' ? document.querySelector('.guncard.on') : screen.endsWith(':ctrls') || was.endsWith(':ctrls') ? $('pctrl') : game.state === 'settings' ? null : was === 'loadout' ? $('pload') : $('resume');
+  const start = game.state === 'play' ? (was === 'loadout' ? $('eload') : $('again')) : game.state === 'menu' ? (was === 'settings' ? (!MENU.from ? $('msettings') : MENU.from.isConnected ? MENU.from : $('play')) : was === 'loadout' ? $('mload') : $('play')) : game.state === 'loadout' ? document.querySelector('.guncard.on') : screen.endsWith(':ctrls') || was.endsWith(':ctrls') ? $('pctrl') : game.state === 'settings' ? null : was === 'loadout' ? $('pload') : $('resume');
   setNavFocus(items.includes(start) ? start : items.find(e => !e.closest('#rail')) || items[0] || null); return true;
 }
 // Back, the same everywhere: close the list, then the controls page, then the screen.
@@ -262,7 +262,7 @@ function menuNav(gp, now, edge, dt) {
   if (edge(1) && NAV.el && (!fresh || NAV.el.classList.contains('go'))) { uiBlip('select'); navActivate(NAV.el); }   // A
   if (edge(0) && navBack()) uiBlip('back');   // B
   for (const [b, d] of [[4, -1], [5, 1]]) if (edge(b)) { if (game.state === 'menu') { menuStep(d); uiBlip('move'); } else navGroup(d); }   // bumpers: pages of the menu, groups of settings
-  if (edge(9)) { uiBlip('select'); if (game.state === 'menu') openMenuSettings(); else if (game.state === 'settings') closeMenuSettings(); else if (game.state === 'paused') enterPlay(); }   // +: settings, never straight into a match (Eliot, 2026-12-29)
+  if (edge(9)) { uiBlip('select'); if (game.state === 'menu') { MENU.from = NAV.el; openMenuSettings(); } else if (game.state === 'settings') closeMenuSettings(); else if (game.state === 'paused') enterPlay(); }   // +: settings, never straight into a match, and back to where you were, not to the rail (Eliot, 2026-12-29)
 }
 addEventListener('mousemove', e => { if (NAV.el && Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) > 2) setNavFocus(null); });
 const smooth01 = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };

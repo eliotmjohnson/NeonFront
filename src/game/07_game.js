@@ -627,7 +627,7 @@ function closeMenuSettings() {
   game.state = 'menu'; $('pause').classList.add('hidden'); $('menu').classList.remove('hidden');
   $('ptitle').textContent = 'Paused'; $('resume').classList.remove('hidden'); $('pload').classList.remove('hidden'); calmQuit(); showControls(false);
 }
-$('msettings').addEventListener('click', openMenuSettings);
+$('msettings').addEventListener('click', () => { MENU.from = null; openMenuSettings(); });
 // =====================================================================  loadout
 // Pick a primary and a pistol. Opens from the main menu, the pause menu, or with L while you're down; what you pick is
 // saved and used from your next spawn (straight away if the match hasn't started yet).

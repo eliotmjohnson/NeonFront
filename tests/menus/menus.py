@@ -20,6 +20,7 @@ window.__end = w => { game.finish(false, w); };
 window.__die = () => { player.shieldUntil = 0; game.killerName = 'VEX'; player.health = 0; player.dead = true; player.onDeath?.(); game.roster[0].respawnAt = gameTime + 60; };
 { const B = Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })); window.__padOn = () => { PAD.usingPad = true; navigator.getGamepads = () => [{ id: 'Pro Controller 057e', index: 0, connected: true, mapping: 'standard', buttons: B, axes: [0, 0, 0, 0] }]; };
   window.__tap = i => new Promise(ok => { B[i] = { pressed: true, value: 1 }; requestAnimationFrame(() => requestAnimationFrame(() => { B[i] = { pressed: false, value: 0 }; requestAnimationFrame(() => requestAnimationFrame(ok)); })); }); }
+window.__at = (p, q) => { menuPage(p); setNavFocus(document.querySelector(q)); }; window.__isAt = (p, q) => game.state === 'menu' && MENU.page === p && NAV.el === document.querySelector(q);
 window.__focus = id => setNavFocus($(id));
 window.__lefts = () => { const bad = []; for (const p of ['play', 'maps', 'watch']) { menuPage(p); for (const e of navItems().filter(e => !e.closest('#rail'))) { setNavFocus(e); let n = 0; while (n++ < 12 && !NAV.el.closest('#rail')) navMove(-1, 0); if (NAV.el !== document.querySelector('#rail .tab.on')) bad.push(p + ':' + (e.id || e.textContent)); } } menuPage('play'); return bad; };
 window.__lit = async () => { const r = $('rail'), t = $('tmaps'); let bad = 0; const look = () => { const out = r.querySelector('.rwide i').getBoundingClientRect().right, b = r.querySelector('.rwide b').getBoundingClientRect(), q = t.getBoundingClientRect(); if (b.right > out + 1 || parseFloat(getComputedStyle(t, '::before').width) > q.width + 1 || Math.abs(b.top - q.top - 4) > 2) bad++; };
@@ -112,6 +113,9 @@ async def main():
                 tag = f'{size[0]}x{size[1]}'; pg = await page(size); op = "document.getElementById('rail').classList.contains('open')"; T = lambda i: pg.evaluate(f'window.__tap({i})'); X = 30
                 Y = await pg.evaluate("Object.fromEntries([...document.querySelectorAll('#rail .tab')].filter(t => t.offsetParent).map(t => { const r = t.getBoundingClientRect(); return [t.id, (r.top + r.bottom) / 2]; }))")
                 await pg.evaluate('window.__padOn()'); await T(12); left = await pg.evaluate('window.__lefts()'); check(not left, f'{tag}: left from every button of every page comes to the rail', left)
+                for page_, id in (('maps', '[data-only=spire]'), ('watch', '#spectate'), ('play', '#mload')):   # + opens and closes the settings: back on the same page and button, the rail stays shut
+                    for close in (9, 0):
+                        await pg.evaluate(f"window.__at('{page_}', '{id}')"); await settle(pg, False, op); await T(9); a1 = (await st(pg))['state']; await T(close); await pg.wait_for_timeout(300); r = await pg.evaluate(f"window.__isAt('{page_}', '{id}')"); check(a1 == 'settings' and r and not await pg.evaluate(op), f'{tag}: + on {page_}, closed with {"+" if close else "B"}: back where you were, the rail stays shut', (a1, r))
                 await pg.evaluate("window.__focus('tmaps')"); w = await settle(pg, True, op); check(w, f'{tag}: the highlight opens the rail')
                 far = await pg.evaluate('window.__lit()'); check(not far, f'{tag}: the lit row never reaches past the part that is out', far)
                 await pg.mouse.move(size[0] - 200, 300, steps=5); w = await settle(pg, False, op); check(not w, f'{tag}: from controller to mouse: it folds up away from it')
