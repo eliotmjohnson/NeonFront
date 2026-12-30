@@ -16,14 +16,47 @@ const GLSL_NOISE = `
                mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z); }
   float fbm(vec3 p, int n){ float a = 0.5, s = 0.0; for (int i = 0; i < 9; i++) { if (i >= n) break; s += a * vnoise(p); p = p * 2.03 + 11.7; a *= 0.5; } return s; }`;
 
-// The visible cap of the planet, painted once into two textures (surface; clouds), so each frame only reads them.
+// The planet Skydock and Tether stand on, as it looks from orbit: a strange violet world in their colours, nothing built on it (Eliot, 2026-12-30: no Earth, no city).
+// One recipe for every map that shows it: Zenith, Asteroid and Dreadnought see a piece of it from close by, Eden the whole ball. p: a place on the ball, times how much of the world fits in the picture.
+// Colours are stored as square roots, or 8 bits would show steps in the dark ones. Clouds' picture: r cloud, g pink glow, b cyan glow.
+const PLANET_GLSL = `
+  vec3 pWarp(vec3 p, float s) { return vec3(fbm(p + s, 4), fbm(p + s + 9.0, 4), fbm(p + s + 23.0, 4)) - 0.47; }
+  float pLine(float f, float w) { return exp(-abs(f - 0.47) / w); }   // a thin curve where a slow noise crosses its middle
+  vec3 pSwirl(vec3 n, vec3 c, float r, float turn) { c = normalize(c); float a = turn * exp(-dot(n - c, n - c) / (r * r)), s = sin(a), k = cos(a); return n * k + cross(c, n) * s + c * dot(c, n) * (1.0 - k); }
+  float pHeight(vec3 p) { return fbm(p + 2.6 * pWarp(p * 0.9, 3.0) + 7.3, 9) + 0.05 * (fbm(p * 5.0 + 3.0, 5) - 0.47); }
+  vec4 planetSurf(vec3 p) {   // soft: a coast as wide as the dots it is painted with, or it gets saw teeth
+    float e = pHeight(p), soft = max(0.005, fwidth(e) * 1.6), land = smoothstep(0.492 - soft, 0.492 + soft, e), age = fbm(p * 1.7 + 40.0, 5), fine = fbm(p * 13.0, 6);
+    float shelf = smoothstep(0.405, 0.492, e), flow = pLine(fbm(p * vec3(1.6) + 3.2 * pWarp(p * 1.3, 61.0), 6), 0.022) * smoothstep(0.42, 0.56, age);
+    vec3 sea = mix(vec3(0.005, 0.005, 0.030), vec3(0.012, 0.016, 0.085), smoothstep(0.30, 0.44, e));
+    sea = mix(sea, vec3(0.008, 0.095, 0.165), pow(shelf, 5.0)) + vec3(0.015, 0.24, 0.29) * pow(shelf, 26.0) + vec3(0.012, 0.055, 0.105) * flow;
+    vec3 ground = mix(vec3(0.034, 0.014, 0.085), vec3(0.098, 0.022, 0.120), smoothstep(0.36, 0.60, age));
+    ground = mix(ground, vec3(0.175, 0.070, 0.195), smoothstep(0.545, 0.62, e)); ground = mix(ground, vec3(0.40, 0.32, 0.56), smoothstep(0.63, 0.71, e + (fine - 0.47) * 0.10));
+    float sl = pHeight(p + vec3(0.035, 0.0, 0.02)) - e; ground *= clamp(1.0 + sl * 16.0, 0.45, 1.7) * (0.62 + 0.8 * fine);
+    return vec4(sqrt(mix(sea, ground, land)), 1.0 - land);
+  }
+  vec4 planetSky(vec3 p, vec3 c) {   // c: the same place, pressed together across the winds
+    vec3 w = c * 1.5 + 1.5 * pWarp(p * 1.1, 17.0); float broad = fbm(p * 0.8 + 60.0, 3), k = fbm(w, 9) + (broad - 0.47) * 0.75 + (fbm(p * 24.0, 4) - 0.47) * 0.10, cloud = smoothstep(0.53, 0.86, k);
+    float e = pHeight(p), land = smoothstep(0.492, 0.515, e), age = fbm(p * 1.7 + 40.0, 5); vec3 q = p + 0.9 * pWarp(p * 2.0, 31.0);
+    float big = pLine(fbm(q * 2.1 + 5.0, 4), 0.0075), small = pLine(fbm(q * 5.2 + 15.0, 4), 0.009) * smoothstep(0.10, 0.0, abs(fbm(q * 2.1 + 5.0, 4) - 0.47));
+    float pink = (big + 0.55 * small) * land * smoothstep(0.40, 0.56, age), cyan = (big * 0.5 + 0.45 * small) * land * smoothstep(0.50, 0.38, age) + pLine(fbm(p * 1.6 + 3.2 * pWarp(p * 1.3, 61.0), 6), 0.012) * (1.0 - land) * smoothstep(0.44, 0.58, age) * 0.6;
+    return vec4(cloud, clamp(pink, 0.0, 1.0), clamp(cyan, 0.0, 1.0), cloud);
+  }
+  const vec3 P_CLOUD = vec3(0.40, 0.33, 0.68), P_ROSE = vec3(0.66, 0.30, 0.56), P_CORAL = vec3(1.0, 0.32, 0.26), P_PINK = vec3(1.0, 0.10, 0.50), P_CYAN = vec3(0.06, 0.75, 1.0);
+  // Sunlight on it. nl: how high the sun stands there, day: how light it is, sh: a cloud's shadow.
+  vec3 planetLit(vec4 s, vec4 k, float sh, float day, float nl, float sp) {
+    vec3 col = s.rgb * s.rgb * (1.0 - sh * 0.45) * day * 1.25 + vec3(0.75, 0.60, 1.0) * sp * s.a * (1.0 - k.a);
+    float low = exp(-pow((nl - 0.10) * 4.5, 2.0)); col += (P_PINK * k.g + P_CYAN * k.b) * mix(0.70, 0.22, day) * (1.0 - k.a * 0.85);
+    vec3 c = mix(mix(P_CLOUD, P_ROSE, 0.30 + 0.30 * k.a * (1.0 - sh)), P_CORAL, low * 0.75) * (0.75 + 0.35 * k.a - 0.30 * sh); return mix(col, c * (0.025 + 0.62 * day), k.a * 0.86);
+  }`;
+
+// The visible cap of the planet, painted once into two textures (surface; clouds and glow), so each frame only reads them.
 function bakePlanet(frag) {
   const t = new THREE.WebGLRenderTarget(2048, 2048, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
   t.texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   t.texture.wrapS = t.texture.wrapT = THREE.ClampToEdgeWrapping;
   const mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `varying vec2 vUv; ${GLSL_NOISE}
+    fragmentShader: `varying vec2 vUv; ${GLSL_NOISE} ${PLANET_GLSL}
       void main(){ vec2 q = (vUv - 0.5) * ${PLANET_CAP}; vec3 n = vec3(q.x, sqrt(max(0.0, 1.0 - dot(q, q))), q.y) * 2.0; ${frag} }` });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); quad.frustumCulled = false;
   const sc = new THREE.Scene(); sc.add(quad);
@@ -32,36 +65,24 @@ function bakePlanet(frag) {
   return t.texture;
 }
 function buildPlanet() {
-  const surf = bakePlanet(`
-    vec3 w = n * 5.0 + 1.6 * vec3(fbm(n * 6.0, 4), fbm(n * 6.0 + 9.0, 4), fbm(n * 6.0 + 23.0, 4));
-    float e = fbm(w + 3.1, 9), land = smoothstep(0.495, 0.512, e), wet = fbm(n * 9.0 + 40.0, 6);
-    vec3 sea = mix(vec3(0.008, 0.032, 0.085), vec3(0.030, 0.120, 0.160), smoothstep(0.44, 0.505, e));
-    vec3 low = mix(vec3(0.34, 0.24, 0.13), vec3(0.08, 0.17, 0.07), smoothstep(0.42, 0.56, wet));
-    vec3 ground = mix(low, vec3(0.30, 0.25, 0.22), smoothstep(0.56, 0.66, e)); ground = mix(ground, vec3(0.85), smoothstep(0.67, 0.73, e));
-    ground *= 0.75 + 0.5 * fbm(n * 70.0, 5);
-    gl_FragColor = vec4(mix(sea, ground, land), 1.0 - land);`);
-  const cloud = bakePlanet(`
-    vec3 w = n * 17.0 + 2.2 * vec3(fbm(n * 7.0 + 2.0, 5), 0.0, fbm(n * 7.0 + 31.0, 5));
-    float c = fbm(w * vec3(1.0, 1.0, 1.7), 9), m = fbm(n * 3.0 + 60.0, 3);
-    float cells = fbm(n * 160.0, 4); float a = smoothstep(0.495, 0.72, c + (m - 0.5) * 0.6 + (cells - 0.5) * 0.22);
-    gl_FragColor = vec4(vec3(a), a);`);
+  // Where on the world you are: turned until a coast with some land and open sea lies under the eastern edge.
+  const surf = bakePlanet('gl_FragColor = planetSurf(n * 6.4 + vec3(3.6, 0.0, 1.4));');
+  const cloud = bakePlanet('vec3 u = normalize(n); u = pSwirl(u, vec3(0.20, 1.0, -0.07), 0.055, 4.5); u = pSwirl(u, vec3(0.10, 1.0, 0.16), 0.045, -4.0); gl_FragColor = planetSky(n * 6.4 + vec3(3.6, 0.0, 1.4), u * 12.0 * vec3(2.3, 1.0, 1.0) + 3.0);');
   const planet = new THREE.Mesh(new THREE.SphereGeometry(PLANET_R, 192, 48, 0, Math.PI * 2, 0, 0.42), new THREE.ShaderMaterial({
     fog: false, uniforms: { uSun: { value: SPACE_SUN }, uSurf: { value: surf }, uCloud: { value: cloud }, uDrift: { value: 0 } },
     vertexShader: 'varying vec3 vN; varying vec3 vL; varying vec3 vV; void main(){ vL = normalize(position); vN = normalize(mat3(modelMatrix) * position); vec4 wp = modelMatrix * vec4(position, 1.0); vV = cameraPosition - wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }',
     fragmentShader: `
-      uniform vec3 uSun; uniform sampler2D uSurf; uniform sampler2D uCloud; uniform float uDrift; varying vec3 vN; varying vec3 vL; varying vec3 vV;
+      uniform vec3 uSun; uniform sampler2D uSurf; uniform sampler2D uCloud; uniform float uDrift; varying vec3 vN; varying vec3 vL; varying vec3 vV; ${GLSL_NOISE} ${PLANET_GLSL}
       vec2 cap(vec3 n){ return n.xz / ${PLANET_CAP} + 0.5; }
       void main(){
         vec3 n = normalize(vN), v = normalize(vV);
         vec3 l = normalize(vL); vec4 s = texture2D(uSurf, cap(l));
         vec2 d = vec2(uDrift, uDrift * 0.4);
-        float c = texture2D(uCloud, cap(l) + d).a, sh = texture2D(uCloud, cap(l + uSun * 0.003) + d).a;
-        float sun = clamp(dot(n, uSun) * 1.5 + 0.12, 0.0, 1.0);
-        float spec = pow(max(dot(reflect(-uSun, n), v), 0.0), 40.0) * s.a * (1.0 - c);
-        vec3 col = s.rgb * (1.0 - sh * 0.45) * sun * 1.15 + vec3(1.0, 0.80, 0.55) * spec * 0.9;
-        col = mix(col, vec3(0.80, 0.86, 0.96) * (0.05 + sun * 0.9), c * 0.92);
+        vec4 k = texture2D(uCloud, cap(l)); k.ra = texture2D(uCloud, cap(l) + d).aa; float sh = texture2D(uCloud, cap(l + uSun * 0.003) + d).a;   // clouds drift, the glow stays in the ground
+        float nl = dot(n, uSun), sun = clamp(nl * 1.5 + 0.12, 0.0, 1.0), spec = pow(max(dot(reflect(-uSun, n), v), 0.0), 40.0);
+        k.gb *= 1.9; vec3 col = planetLit(s, k, sh, sun, nl, spec * 0.4) * 0.62;   // so near it fills half the sky: darker, or it outshines whoever stands in front of it
         float rim = pow(1.0 - max(dot(n, v), 0.0), 5.0);
-        col = mix(col, vec3(0.18, 0.48, 1.05) * (0.25 + sun), clamp(rim * 0.95, 0.0, 1.0));
+        col = mix(col, mix(vec3(0.30, 0.11, 0.72), vec3(0.22, 0.46, 1.0), rim) * (0.2 + 0.7 * sun) * 0.7, clamp(rim * 0.7, 0.0, 1.0));
         gl_FragColor = vec4(col, 1.0);
       }`,
   }));
@@ -77,7 +98,7 @@ function buildPlanet() {
         vec3 p = cameraPosition + d * t; float h = (length(p - uC) - uR) / (uR * 0.02);   // how high above the surface this line of sight passes
         float a = exp(-max(h, 0.0) * 5.0) * smoothstep(1.0, 0.6, h);
         float sun = clamp(dot(normalize(p - uC), uSun) * 1.4 + 0.35, 0.0, 1.0);
-        gl_FragColor = vec4(mix(vec3(0.08, 0.25, 0.85), vec3(0.55, 0.78, 1.05), a) * a * sun * 1.1, 1.0);
+        gl_FragColor = vec4(mix(vec3(0.42, 0.10, 0.90), vec3(0.42, 0.72, 1.10), a) * a * sun * 0.85, 1.0);
       }`,
   }));
   air.position.copy(PLANET_POS); air.rotation.z = PLANET_TILT;

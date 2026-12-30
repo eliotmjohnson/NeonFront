@@ -34,6 +34,19 @@ The eight maps, and how to add one.
 - Missing a ledge you hit the side of the hull (`sunk` in `moveBody`), and falling players don't count on a hill.
 - No windows on Zenith (Eliot disliked them, 2026-12-21; now solid walls). Glass (`W`) inside a map is a full solid block, as thick as its collision; on the border it's a thin pane.
 - The planet is tilted (`PLANET_TILT`) so its edge rises above eye level in the east; painted once into textures.
+- **The planet is alien, not Earth** (Eliot, 2026-12-30; "no city" was his pick): plum land, indigo seas with glowing cyan coasts, pink veins, lilac and coral clouds. One recipe, `PLANET_GLSL` in `02s_space.js`, for Zenith, Asteroid, Dreadnought (`buildPlanet`, a piece from close by) and Eden (`edOutside`, the whole ball). Natural curves only: grids or dots of light read as a city.
+  Near by it's drawn at 62% brightness, or it outshines whoever stands in front of it. The pink ringed planet over Skydock, Spire, Tether and Foundry (`buildSky`) is another world.
+- A planet's rim must be worked out per dot from the ray (`edBall`, or `uC` / `uR` in the air of `buildPlanet`), never from the mesh's normals: they made blue dots crawl round it (2026-12-30).
+
+## Which map you see from which
+| From | You see |
+|---|---|
+| Spire | Skydock (west windows; its name sign was taken away at Eliot's wish, 2026-12-30) |
+| Zenith | Asteroid far off, Dreadnought as the warship passing over |
+| Asteroid | Zenith, a warship of Dreadnought's type beside it |
+| Dreadnought | Zenith (west side of the hangar) |
+| Undercity | Skydock from below |
+| Skydock, Tether, Foundry, Eden | no other map (Tether: the cable going up; Eden: the planet) |
 
 ## The four new maps (2026-12-23; Eliot's choices), all the same under a half turn, five hills each
 - **Asteroid** (just "Asteroid", his wish): a mine cut into a rock near Zenith. Stepped pit with a drill rig, winding tunnels, crystal cavern, refinery, rail depot, two open landing pads. Zenith and its warship in the sky;

@@ -475,9 +475,6 @@ function buildInterior() {
   const fill = new THREE.DirectionalLight(0xffecd8, 0.3); fill.position.set(20, 40, 30); mapAdd(fill);
   // Skydock 9, seen through the west windows: the real map's layout, rebuilt as scenery.
   buildArena(mapView(MAPS.skydock.rows), SKYDOCK_VIEW, true);
-  // A big holo sign over it, facing the tower, so you know what you're looking at.
-  const sign = teamSign('SKYDOCK 9', '', '#22d3ff', 40, 9, 0);
-  sign.position.set(SKYDOCK_VIEW.x + 20, SKYDOCK_VIEW.y + 24, SKYDOCK_VIEW.z); sign.rotation.y = Math.PI / 2; mapAdd(sign);
 }
 
 // Distant neon rings are thinner than a pixel; at full brightness they blinked with every step you took. Far away they get
