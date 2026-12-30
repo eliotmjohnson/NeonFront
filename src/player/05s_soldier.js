@@ -356,7 +356,7 @@ function poseArms(m, prone, rl, prop = 0) {
     _goal.addScaledVector(_fing, -PALM); _goal.applyQuaternion(G.quaternion).add(G.position); _fing.applyQuaternion(G.quaternion); _palm.applyQuaternion(G.quaternion);
     if (!i && prop > 0) { _d2.set(-0.27, 0.075, _hc.z - 0.16); _goal.lerp(_d2, prop); }
     const free = m.act && m.act[i ? 'R' : 'L']; if (free && free.w > 0) { _goal.lerp(_d2.copy(free.at).add(_hc), free.w); _fing.lerp(_d2.copy(free.f).normalize(), free.w).normalize(); _palm.lerp(_d2.copy(free.p).normalize(), free.w).normalize(); }
-    _pole.lerpVectors(ELBOW[i], ELBOW_LOW[i], prone); reach(m, a.u, a.f, a.h, a.A, a.B, _goal, _pole);
+    _pole.lerpVectors(ELBOW[i], ELBOW_LOW[i], prone); if (m.act) { _pole.lerp(_d2.set(i ? 1 : -1, -0.15, -0.45), sstep3((_goal.y - P[a.u].y + 0.12) / 0.3)); _pole.applyAxisAngle(_d2.subVectors(_goal, P[a.u]).normalize(), m.act.e[i]); } reach(m, a.u, a.f, a.h, a.A, a.B, _goal, _pole);   // a gesture swings each elbow clear of the chest armour; with the hand overhead it points outwards ('down' has no direction there: it flipped inwards)
     setArm(m, a, _pole, _fing, _palm); if (!i && prop > 0) W[a.h].slerp(basisQ(_ftq, _fing.set(-0.35, -0.45, -1), _palm.set(0.8, -0.6, 0)).multiply(a.qh), prop);
   });
 }

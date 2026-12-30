@@ -153,7 +153,7 @@ function stageTick(dt) {
   stageReady(); const S = STAGE, m = S.m, w = innerWidth, h = innerHeight, still = matchMedia('(prefers-reduced-motion:reduce)').matches; S.t += dt; m.group.visible = game.state !== 'loadout';   // there the gun has the stage
  
   const face = Math.atan2(S.dir.x, S.dir.z), turn = 0.42 + (still ? 0 : 0.03 * Math.sin(S.t * 0.13)); m.group.position.copy(S.at); m.group.position.y = MAP.floorAt(S.at.x, S.at.z); m.group.rotation.y = face + turn;
-  aside(() => poseSoldier(m, { pitch: still ? 0 : 0.03 * Math.sin(S.t * 0.19), act: still ? null : gestureTick(dt, m.dual) }, still ? 0 : dt * STAGE_SLOW));
+  aside(() => poseSoldier(m, { pitch: still ? 0 : 0.03 * Math.sin(S.t * 0.19), act: still ? gestureRest(m.dual) : gestureTick(dt, m.dual) }, still ? 0 : dt * STAGE_SLOW));
   // Slow drift of the camera, a few centimetres, so the picture lives without drawing attention.
   const b = $('mstage').getBoundingClientRect(), box = b.height > 80 && b.width > 60 ? b : { left: 0, top: 0, width: w, height: h }, tall = Math.min(box.height, box.width * 1.5), side = still ? 0 : 0.16 * Math.sin(S.t * 0.17);
   camera.position.copy(m.group.position).addScaledVector(S.dir, -STAGE_D); camera.position.x += -S.dir.z * side; camera.position.z += S.dir.x * side; camera.position.y += 1.32; _stV.copy(m.group.position); _stV.y += 0.98; camera.lookAt(_stV);
