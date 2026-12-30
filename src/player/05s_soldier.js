@@ -27,7 +27,7 @@ const LEGS = ['Left', 'Right'].map(s => { const [u, l, f, t] = ['UpLeg', 'Leg', 
 // ---- the armour. Body and head parts are placed as (forward, right, up) from the floor in the standing pose; limbs from their joint,
 // hanging straight down. lod: the lighter shape for soldiers further away.
 function androidShape(team, lod, fist = false) {
-  const M = ARMOR_MAT, b = new GunBuilder(lod); b.fine = 0.62; const C = armorTints(team), both = [-1, 1], bones = [], out = [];
+  const M = ARMOR_MAT, b = new GunBuilder(lod); b.fine = 0.62; const C = armorTints(team), both = [-1, 1], bones = [], out = [], hands = [];
   // Everything drawn in fn belongs to this bone. at: joint, down: which way the limb runs, fwd: its front.
   const on = (bone, fn, at = null, down = null, fwd = V3(0, 0, -1)) => {
     if (at) { const y = down.clone().normalize().negate(), z = fwd.clone().addScaledVector(y, -fwd.dot(y)).normalize().negate(), x = V3().crossVectors(y, z); b.frame = new THREE.Matrix4().makeBasis(x, y, z).setPosition(at.clone().multiplyScalar(100)); } else b.frame = null;
@@ -99,7 +99,7 @@ function androidShape(team, lod, fist = false) {
       paint(C.dark).tube(M, [0, 0, -29.5], [[0, 3.4], [1, 3.8], [22, 4.4], [30, 5], [33, 3.6], [34, 0]], 'u', 16); foreArmor(b, M, C, s);
       paint(C.armor).loft(M, [[-4.6, -4.6, 0, 1, 3], [-2, -5.2, 0, 1.8, 4], [2, -5.2, 0, 1.8, 4], [4, -4.6, 0, 1, 2.8]], { pow: 2.6, seg: 14, sub: 2 });   // elbow cap
     }, P[A.f], along(A.f, A.h));
-    { const y = A.palm.clone().negate(), z = A.fing.clone().addScaledVector(y, -A.fing.dot(y)).normalize().negate(); b.frame = new THREE.Matrix4().makeBasis(V3().crossVectors(y, z), y, z).setPosition(P[A.h].clone().multiplyScalar(100)); const fr = b.frame; gauntlet(b, M, C, s, fist ? FIST : handPose(i ? [0.95, 1.15, 0.75] : [0.6, 0.95, 0.7])); b.frame = fr; const n = b.b.get(M).p.length / 3; while (bones.length < n) bones.push(A.h); }
+    { const y = A.palm.clone().negate(), z = A.fing.clone().addScaledVector(y, -A.fing.dot(y)).normalize().negate(); b.frame = new THREE.Matrix4().makeBasis(V3().crossVectors(y, z), y, z).setPosition(P[A.h].clone().multiplyScalar(100)); const fr = b.frame, tags = gauntlet(b, M, C, s, fist ? FIST : HAND_ON[i]); b.frame = fr; hands.push(fr.clone()); const n = b.b.get(M).p.length / 3; while (bones.length < n) { const k = tags?.[bones.length]; bones.push(k ? SK.n + i * 15 + k - 1 : A.h); } }   // finger bones get numbers of their own, for hands that open (bendFingers)
     on(L.u, () => {
       paint(C.dark).tube(M, [0, 0, -38], [[0, 0], [0, 5.4], [30, 6.8], [38, 7], [42, 5], [43, 0]], 'u', 18); shell(C.armor, [[-32.5, 0.4, 0, 6.4, 5.8], [-31.5, 0.4, 0, 7.2, 6.6], [-18, 0.4, 0, 8.2, 7.6], [-7, 0, 0, 8.6, 8], [-5, 0, 0, 7.6, 7]], { seg: 20 });
       paint(C.plate).slab(M, [[-4.6, -7], [4.6, -7], [5.6, -12], [4, -27], [2, -30], [-2, -30], [-4, -27], [-5.6, -12]], 8.3, 2.4, { axis: 'f', bevel: 0.9, round: 1.4 }); paint(C.dark).box(M, [9.55, 0, -13], [0.3, 5.6, 0.8], { bevel: 0.05 });
@@ -120,8 +120,16 @@ function androidShape(team, lod, fist = false) {
     }, P[L.f], dn, toe);
     on(L.t, () => { const g = -P[L.t].y * 100; paint(C.dark).slab(M, [[-1.4, g + 3.4], [-1.4, g], [7.6, g], [9, g + 1.4], [9, g + 2.8], [6, g + 3.4]], 0, 10.6, { bevel: 0.6, round: 0.9 }); paint(C.plate).slab(M, [[-2, g + 3], [-2, g + 6.6], [2.6, g + 6.2], [7.4, g + 4.4], [8.4, g + 2.8]], 0, 10, { bevel: 1.3, round: 1.6 }); }, P[L.t], dn, toe);
   });
-  const g = b.merged(bones), T = g.attributes.tag, n = T.count, J = new Uint8Array(n * 4), W = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { J[i * 4] = T.array[i]; W[i * 4] = 255; }
+  const g = b.merged(bones), T = g.attributes.tag, n = T.count, J = new Uint8Array(n * 4), W = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { const k = T.array[i]; J[i * 4] = k < SK.n ? k : ARMS[k < SK.n + 15 ? 0 : 1].h; W[i * 4] = 255; } g.userData.fingers = T.array; g.userData.hands = hands;
   g.deleteAttribute('tag'); g.setAttribute('skinIndex', new THREE.BufferAttribute(J, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4, true)); return g;
+}
+// The menu's android has a shape of its own whose fingers can bend: poses = the 17 angles of the left and the right hand (handPose), from the shape everybody else shares.
+const HAND_ON = [handPose([0.6, 0.95, 0.7]), handPose([0.95, 1.15, 0.75])];
+function ownGeo(g) { const c = g.clone(); c.userData = { ...g.userData, from: g, list: [0, 1].map(h => { const L = []; g.userData.fingers.forEach((k, i) => { if (k >= SK.n + h * 15 && k < SK.n + h * 15 + 15) L.push(i); }); return L; }), now: ['', ''] }; return c; }
+function bendFingers(g, poses) {
+  const U = g.userData, P = g.attributes.position, N = g.attributes.normal, P0 = U.from.attributes.position, N0 = U.from.attributes.normal;
+  poses.forEach((pose, h) => { const key = pose.map(v => v.toFixed(3)).join(); if (key === U.now[h]) return; U.now[h] = key; const side = h ? 1 : -1, M = []; for (let f = 0; f < 5; f++) { const a = fingerBones(U.hands[h], side, f, HAND_ON[h]), b = fingerBones(U.hands[h], side, f, pose); b.forEach((T, j) => { const m = T.multiply(a[j].invert()); m.elements[12] *= 0.01; m.elements[13] *= 0.01; m.elements[14] *= 0.01; M.push([m, new THREE.Matrix3().setFromMatrix4(m)]); }); }
+    for (const i of U.list[h]) { const [m, n] = M[U.fingers[i] - SK.n - h * 15]; _d2.fromBufferAttribute(P0, i).applyMatrix4(m); P.setXYZ(i, _d2.x, _d2.y, _d2.z); _d2.fromBufferAttribute(N0, i).applyMatrix3(n); N.setXYZ(i, _d2.x, _d2.y, _d2.z); } P.needsUpdate = N.needsUpdate = true; });
 }
 const ANDROID = [[], []], androidGeo = (team, far, fist = false) => ANDROID[team][far ? 1 : fist ? 2 : 0] ??= androidShape(team, far ? 2 : 0, fist);   // fist: closed hands, for someone without a gun
 
@@ -307,7 +315,7 @@ function poseSoldier(m, s, dt) {
   if (act && act.gw > 0) { const [x, y, z, up, left, tilt] = act.gun; _d2.set(x, y, z).add(_hc); G.position.lerp(_d2, act.gw); _tw.setFromEuler(_eu.set(up, left, tilt, 'YXZ')); G.quaternion.slerp(_tw, act.gw); } m.act = act;
   // Going down or getting up the left hand lets go of the gun and takes the weight on the floor.
   const prop = m.dual ? 0 : lerp(sstep3((pP - 0.02) / 0.4) * sstep3((0.95 - pP) / 0.32), sstep3((pP - 0.5) / 0.28) * sstep3((1 - pP) / 0.2), pu);
-  m.prop += clamp(prop - m.prop, -dt * 5, dt * 5); poseArms(m, pL, rl, m.prop); writeSkin(m);
+  m.prop += clamp(prop - m.prop, -dt * 5, dt * 5); if (act) squareShoulders(m); poseArms(m, pL, rl, m.prop); writeSkin(m);
 }
 // Where the shot leaves: with two guns, from the one whose turn it is.
 function twinMuzzle(m, side, out) { out.copy(m.muzzleBase); if (m.dual) out.x += side ? -m.sep : m.sep; return out.applyQuaternion(m.gun.quaternion).add(m.gun.position); }
@@ -342,6 +350,8 @@ function lieDown(m, k, sp) {
   if (k < 1) for (let i = 0; i < SK.n; i++) { W[i].slerp(_pw[i], 1 - k); const p = SK.parent[i]; if (p < 0) P[i].lerp(_pp[i], 1 - k); else P[i].copy(SK.rest[i]).applyQuaternion(W[p]).add(P[p]); }
 }
 const g0 = m => worldGun(m.gunId);
+// The recorded stance pulls the right shoulder back behind a rifle; someone who just stands there (the menu) has both square with the chest.
+function squareShoulders(m) { const { P, W } = m, c = SKB.Spine; for (const s of ['Left', 'Right']) { const h = SKB[s + 'Shoulder'], a = SKB[s + 'Arm']; W[h].copy(W[c]).multiply(_tw.copy(SK.bind[c]).invert()).multiply(SK.bind[h]); P[a].copy(SK.rest[a]).applyQuaternion(W[h]).add(P[h]); } }
 function poseArms(m, prone, rl, prop = 0) {
   const { P, W } = m, G = m.gun, hold = m.dual ? HOLD.dual : m.pistol ? HOLD.pistol : HOLD.long, belt = !m.dual && !g0(m).core, g = worldGun(m.gunId);
   ARMS.forEach((a, i) => {
@@ -355,7 +365,7 @@ function poseArms(m, prone, rl, prop = 0) {
     if (!i && rl > 0 && belt) { const o = Math.min(sstep3(rl / 0.18), sstep3((0.92 - rl) / 0.14)), b = Math.min(sstep3((rl - 0.2) / 0.2), sstep3((0.72 - rl) / 0.2)); _d2.set(-0.02, -0.21, m.pistol ? 0.05 : -0.08); _goal.lerp(_d2, o); if (b > 0) { _d2.set(-0.2, -0.4 + 0.25 * prone, -0.06); _goal.lerp(_d2, b); } }
     _goal.addScaledVector(_fing, -PALM); _goal.applyQuaternion(G.quaternion).add(G.position); _fing.applyQuaternion(G.quaternion); _palm.applyQuaternion(G.quaternion);
     if (!i && prop > 0) { _d2.set(-0.27, 0.075, _hc.z - 0.16); _goal.lerp(_d2, prop); }
-    const free = m.act && m.act[i ? 'R' : 'L']; if (free && free.w > 0) { _goal.lerp(_d2.copy(free.at).add(_hc), free.w); _fing.lerp(_d2.copy(free.f).normalize(), free.w).normalize(); _palm.lerp(_d2.copy(free.p).normalize(), free.w).normalize(); }
+    const free = m.act && m.act[i ? 'R' : 'L']; if (free && free.w > 0) { const c = free.on ? _tw.copy(W[SKB.Spine]).multiply(_sq.copy(SK.bind[SKB.Spine]).invert()) : _tw.identity(); _goal.lerp(_d2.copy(free.at).applyQuaternion(c).add(free.on ? P[ARMS[1].u] : _hc), free.w); _fing.lerp(_d2.copy(free.f).normalize().applyQuaternion(c), free.w).normalize(); _palm.lerp(_d2.copy(free.p).normalize().applyQuaternion(c), free.w).normalize(); }   // on: measured from the right shoulder, as the chest is turned
     _pole.lerpVectors(ELBOW[i], ELBOW_LOW[i], prone); if (m.act) { _pole.lerp(_d2.set(i ? 1 : -1, -0.15, -0.45), sstep3((_goal.y - P[a.u].y + 0.12) / 0.3)); _pole.applyAxisAngle(_d2.subVectors(_goal, P[a.u]).normalize(), m.act.e[i]); } reach(m, a.u, a.f, a.h, a.A, a.B, _goal, _pole);   // a gesture swings each elbow clear of the chest armour; with the hand overhead it points outwards ('down' has no direction there: it flipped inwards)
     setArm(m, a, _pole, _fing, _palm); if (!i && prop > 0) W[a.h].slerp(basisQ(_ftq, _fing.set(-0.35, -0.45, -1), _palm.set(0.8, -0.6, 0)).multiply(a.qh), prop);
   });
