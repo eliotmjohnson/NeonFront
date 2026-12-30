@@ -4,7 +4,7 @@ import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspa
 import asyncio, re
 from _harness import PAGE, PORT, serve, CHROME_ARGS  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
-T = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, f'{T}/../tools')
+T = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, f'{T}/../tools/sound')
 import sounds  # noqa: E402
 HOOK = r"""
 window.__board = () => { audio.ctx || initAudio(); const bad = []; let n = 0; for (const own of [true, false]) for (const k of Object.keys(SFX_DATA)) { try { play(k, own); n++; } catch (e) { bad.push(`${k} (${own ? 'yours' : 'theirs'}): ${e.message}`); } } return { n, bad }; };

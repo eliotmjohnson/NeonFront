@@ -1,4 +1,4 @@
-// The sound board's page code (tools/sounds.py puts it after the game's own core and audio code).
+// The sound board's page code (tools/sound/sounds.py puts it after the game's own core and audio code).
 let ver = 'new', where = 'own', yaw = 0, src = V3(), oldBus = null, meter = null, peak = 0; const oldBuf = {}, me = camera.position, marks = {};
 const LABEL = { rifle: 'VX-9', kodiak: 'Kodiak', ember: 'Ember', wasp: 'Wasp-7', hornet: 'Hornet', gemini: 'Gemini', shotgun: 'ARC-12', rebound: 'Rebound', bastion: 'Bastion', cyclone: 'Cyclone', longbow: 'Longbow', lancer: 'Lancer', sidearm: 'P-20', judge: 'Judge', judgebig: 'Judge, charged' };
 const GROUPS = { 'Hits and warnings': { hit: 'Hit', headhit: 'Headshot', frag: 'Kill', fraghead: 'Headshot kill', hurt: 'You are hit', heart: 'Heartbeat', beep: 'Grenade beep', shield: 'Spawn shield', whiz: 'Bullet past your head', impact: 'Bullet on metal', ricochet: 'Ricochet' },

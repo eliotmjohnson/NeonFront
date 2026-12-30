@@ -1,7 +1,7 @@
 // =====================================================================  match intro: squad cutscene, countdown, corner pens
 // Each team starts in its own pen in opposite corners: Vanguard south-west, Syndicate north-east.
 // Positions are in grid units (a cell spans [x, x+1)); Syndicate is the 180° mirror of Vanguard, unless the map has `enemy: { start, pen }`.
-const INTRO_LEN = 6.6, COUNT_LEN = 5;   // the opening music is written to these and to the camera cuts at 2.2 and 4.6 s (`score` in tools/sfx_design.py)
+const INTRO_LEN = 6.6, COUNT_LEN = 5;   // the opening music is written to these and to the camera cuts at 2.2 and 4.6 s (`score` in tools/sound/sfx_design.py)
 // Squad slots (order: YOU/lead, then squadmates) come from the active map, read fresh so map switches apply.
 const gridToWorld = (gx, gy, out = V3()) => { out.set((gx - MAP.w / 2) * CELL, 0, (gy - MAP.h / 2) * CELL); out.y = MAP.floorAt(out.x, out.z); return out; };   // on the floor there
 function startSlot(team, i) {

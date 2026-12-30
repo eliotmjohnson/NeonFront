@@ -1,6 +1,6 @@
 """Works out how the menu android's elbows, gun and free hand must be shifted in each gesture so that no arm goes through its chest armour,
-and writes it into src/game/06x_gestures.js (G_FIT). Run it after changing a pose: .venv/bin/python tools/gestures.py   (~1 min)"""
-import sys, os, re, asyncio; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T = ROOT + '/tests'; sys.path.insert(0, T); import _paths
+and writes it into src/game/06x_gestures.js (G_FIT). Run it after changing a pose: .venv/bin/python tools/poses/gestures.py   (~1 min)"""
+import sys, os, re, asyncio; ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); T = ROOT + '/tests'; sys.path.insert(0, T); import _paths
 from _harness import PAGE,PORT,serve,ready,CHROME_ARGS
 from clips import page_html
 from playwright.async_api import async_playwright

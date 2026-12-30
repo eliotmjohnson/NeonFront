@@ -4,7 +4,7 @@ Light, surfaces, models, soldiers, effects, frame rate.
 
 ## Graphics overhaul (2026-12-22/23): real light, scanned surfaces, reshaped maps, our own soldiers and guns
 Eliot: "3D models, movements, animations are making the game look bad"; he wants photorealism, but **the dark purple / cyan / pink colours stay** (a sunny beige
-version was rejected). Free assets only, no logins. All assets are CC0, packed into `src/assets/00_models.js` by `tools/models.py`; how they were prepared: `tools/assets/README.md`.
+version was rejected). Free assets only, no logins. All assets are CC0, packed into `src/assets/00_models.js` by `tools/models/models.py`; how they were prepared: `tools/models/README.md`.
 - **Our own androids and guns, not downloaded ones** (Eliot, 2026-12-23): he had the downloaded soldier and 11 real-world guns taken out again. "The same treatment we did to the maps, starting with the
   old models": the 2026-12-21 designs, built in code, with scanned steel, the maps' baked light and shaped plates instead of boxes. Same on every device and quality level. Don't bring downloaded ones back.
 - **Soldiers** (`05s_soldier.js`): `androidShape(team, lod)` puts rigid armour pieces on each bone, merged into one skinned mesh with one material (near ~15,600 triangles, far ~4,700). The recorded human

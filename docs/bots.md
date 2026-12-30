@@ -85,7 +85,7 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
 - **The best bots move like Eliot** (`MOVE_REF`, `moveLike`, 2026-12-24; not ML): measured over four matches he recorded on his controller (K/D 1.77, level with the top bots), so it fades in from rank 0.65 to 0.9; weaker bots move as
   before. Him: ~15 jumps a minute while running, nearly every slide cancelled 0.17 s in, almost never crouched or prone, plain quick strafing in fights with hardly any thruster. Each move keeps its trigger and playstyle. Against the same bots
   without it: 53% of 210 in TDM, 58% of 210 in Hardpoint. Still unlike him: fewer strafe changes (53-62 a minute, he 80), more jumps in fights (7, he 4), more standing (26%, he 11%), sights up less in fights (left alone: that's aim).
-  To redo: `python3 tools/dev.py --record`, he plays, then `.venv/bin/python tools/moveprofile.py --bots 16` (him next to the bots by rank; ~2 min). Recordings stay in git-ignored `recordings/`.
+  To redo: `python3 tools/dev.py --record`, he plays, then `.venv/bin/python tools/bots/moveprofile.py --bots 16` (him next to the bots by rank; ~2 min). Recordings stay in git-ignored `recordings/`.
 
 ## Moving, looking, peeking, grenades (all maps; worked out while building Zenith, 2026-12-21)
 - **Boxes and double jumps** (all maps; Eliot, 2026-12-21: more double jumps, and over boxes): `JUMP_LINKS` with `box` cross

@@ -99,7 +99,7 @@ class Job:
         if not c['draw']: s.env['NF_NODRAW'] = '1'
         mine = [f'{HERE}/{FILES[f]}' for f in (f'{test}.py', f'{test}.mjs', f'{test}.sh') if f in FILES]
         if test == 'audiomix': mine.append(f'{HERE}/sound/audio.py')
-        if test == 'soundboard': mine += [f'{ROOT}/tools/{f}' for f in ('sounds.py', 'sounds.js', 'sounds.html', 'sfx_alts.js')]
+        if test == 'soundboard': mine += [f'{ROOT}/tools/sound/{f}' for f in ('sounds.py', 'sounds.js', 'sounds.html', 'sfx_alts.js')]
         if test == 'wallhack': mine += [f'{HERE}/bots/wallhack_run.py', f'{HERE}/bots/intel.py']
         if test in CHECK: mine.append(f'{HERE}/expect.py')
         if 'proving' in maps: mine.append(f'{HERE}/maps/provemap.js')

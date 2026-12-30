@@ -1,14 +1,14 @@
 """Works out how your hands hold each gun: on the gun (every finger closed until it touches, thumbs pointing forward), round its
 magazine, on its handle or slide, and with a shell. Writes src/assets/04f_grips.js.
 
-    .venv/bin/python tools/grips.py            only guns that have no grip yet (a new gun)
-    .venv/bin/python tools/grips.py wasp       these again (after changing a gun's shape or its resting hand)
-    .venv/bin/python tools/grips.py --all      every gun
+    .venv/bin/python tools/poses/grips.py            only guns that have no grip yet (a new gun)
+    .venv/bin/python tools/poses/grips.py wasp       these again (after changing a gun's shape or its resting hand)
+    .venv/bin/python tools/poses/grips.py --all      every gun
 
 How it does it: tests/_grip.js. tests/player/grips.py checks the result.
 """
 import asyncio, json, os, re, sys
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, f'{ROOT}/tests'); import _paths  # noqa: E402
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); sys.path.insert(0, f'{ROOT}/tests'); import _paths  # noqa: E402
 os.environ.setdefault('NF_NODRAW', '1')
 from playwright.async_api import async_playwright
 from _harness import PAGE, PORT, serve, ready, CHROME_ARGS

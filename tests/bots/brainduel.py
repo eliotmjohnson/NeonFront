@@ -5,7 +5,7 @@ sides, sides swapped every other match. Judge by wins, in both modes.
 """
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E401,E402  (tests/_paths.py: the tests find each other in every folder)
 import argparse, asyncio, json, math, os, sys, time
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'tools'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'tools/bots'))
 import arena  # noqa: E402
 
 ap = argparse.ArgumentParser(); ap.add_argument('--n', type=int, default=140); ap.add_argument('--rank', type=float, default=0.7); ap.add_argument('--control', action='store_true'); ap.add_argument('--probe', default='', help='JSON for the one team, e.g. {"planLean": {"push": 3}} or {"leaveAt": 8}: what if they planned differently?'); ap.add_argument('--base', default='{"hillPull": 1}', help='the same for the other team; hillPull 1 = Hardpoint plans as before 2026-12-24'); ap.add_argument('--mode', default='tdm,hp'); ap.add_argument('--workers', type=int, default=6); a = ap.parse_args()

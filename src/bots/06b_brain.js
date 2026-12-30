@@ -68,7 +68,7 @@ function closeOnly(w) { return w.pellets > 1 || !!w.dual || !!w.fists; }
 // 1.3 won 56% of 560 and flankers still flank on a third of their plans. P.hillPull: only set by tests/brainduel.py.
 const HILL_PULL = 1.3;
 
-// How Eliot moves, measured over four recorded matches (tools/moveprofile.py, 2026-12-24; K/D 1.77, level with the best bots). The best bots take it over: not at all
+// How Eliot moves, measured over four recorded matches (tools/bots/moveprofile.py, 2026-12-24; K/D 1.77, level with the best bots). The best bots take it over: not at all
 // at rank `from`, fully at `full`. Every move keeps its own trigger and the playstyle still scales it; only how often and when changes. Summary numbers only.
 const MOVE_REF = { from: 0.65, full: 0.9, cancel: 0.97, cancelAt: 0.17,   // nearly every slide ends in a jump, 0.17 s in
   thruster: 0.45,                                                       // a second jump on under half of his running jumps

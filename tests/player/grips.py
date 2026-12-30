@@ -1,4 +1,4 @@
-"""Your hands on every gun: each gun has a grip of its own (tools/grips.py) and no finger or palm goes into it. A new gun without one fails here.
+"""Your hands on every gun: each gun has a grip of its own (tools/poses/grips.py) and no finger or palm goes into it. A new gun without one fails here.
 
     .venv/bin/python tests/player/grips.py [--plain]     --plain: the hands without their grips, must FAIL
 """
@@ -21,7 +21,7 @@ async def main():
             for k in 'rlmh':
                 if k not in r: continue
                 h = r[k]; ok = h['fitted'] and h['fingers'] <= DEEP and h['palm'] <= DEEP; bad += not ok
-                print('PASS' if ok else 'FAIL', f"{r['id']:9} {dict(r='right', l='left', m='magazine', h='handle')[k]:8} deepest finger {h['fingers']:4} mm {h['who']}, palm {h['palm']} mm" + ('' if h['fitted'] else '   no grip yet: run tools/grips.py'))
+                print('PASS' if ok else 'FAIL', f"{r['id']:9} {dict(r='right', l='left', m='magazine', h='handle')[k]:8} deepest finger {h['fingers']:4} mm {h['who']}, palm {h['palm']} mm" + ('' if h['fitted'] else '   no grip yet: run tools/poses/grips.py'))
         await b.close()
     srv.terminate(); bad += len(errs) + (len(guns) < 14)
     for e in errs: print('Error', e)

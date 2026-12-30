@@ -72,7 +72,7 @@ Folders in `src/`: `game` (core, loop, menu, sound), `maps`, `graphics`, `weapon
 | File | What it holds |
 |---|---|
 | `00_sfx.js` | Embedded sound effects (built, don't edit) and their measured loudness |
-| `00_models.js` | Recorded movement, scanned props and textures (built by `tools/models.py`, don't edit) |
+| `00_models.js` | Recorded movement, scanned props and textures (built by `tools/models/models.py`, don't edit) |
 | `00z_assets.js` | Unpacks them: `MODEL_MAPS`, `assetGeo` |
 | `00m__maps.js`, `00m_<id>.js` | Maps with files of their own: layouts |
 | `02u_<id>.js` | Their looks |
@@ -89,7 +89,7 @@ Folders in `src/`: `game` (core, loop, menu, sound), `maps`, `graphics`, `weapon
 | `02v_drone.js`, `02w_sites.js`, `02x_machines.js` | Breach's drone, gates and cores; Demolition's machines and wrecks |
 | `03_audio.js` | Mixer, 3D sound, reverb, `MIX` levels, menu music |
 | `04_combat.js` | Shared soldier logic: firing, hitboxes (`rayHit`), damage, melee, grenades |
-| `04f_grips.js` | How your hands hold each gun (built by `tools/grips.py`, don't edit) |
+| `04f_grips.js` | How your hands hold each gun (built by `tools/poses/grips.py`, don't edit) |
 | `04g_guns.js` | `GunBuilder`, materials, gloves, grenade, VX-9 and ARC-12 models, muzzle flash |
 | `04h_arsenal.js` | The guns' models, `gunVM` / `showGun` (first person), `worldGun` (what soldiers carry) |
 | `04r_hands.js` | Gauntlets, forearms and grenade in first person, fitted to each gun |
@@ -113,15 +113,16 @@ Folders in `src/`: `game` (core, loop, menu, sound), `maps`, `graphics`, `weapon
 | `07_game.js` | Game loop, modes (TDM 75, Hardpoint 250), HUD, scope view, loadout screen, scoreboard, menus, settings, killstreaks |
 | `07s_spectate.js` | Spectate (bot testing) mode: watch any bot first or third person |
 | `shell.html` | Page layout, HUD, menus, CSS |
+| `tools/` | `build.py` and `dev.py` for every day; `sound`, `models`, `poses`, `bots` for making things (`tools/README.md`) |
 | `tools/build.py` | Builds `index.html` from `src/` |
-| `tools/dev.py` | Dev server; `--record` saves how you move (`tools/record.js`, never in the live build) |
+| `tools/dev.py` | Dev server; `--record` saves how you move (`tools/bots/record.js`, never in the live build) |
 | `tests/run.py` | Runs the tests a change can have broken |
-| `tools/arena.py` | Whole bot matches, headless, several at once (for `brainduel.py` and `moveprofile.py`) |
-| `tools/moveprofile.py` | Your movement next to the bots', in numbers |
-| `tools/models.py`, `tools/assets/` | Packs the movement, props and scans; the scripts that prepared them |
-| `tools/grips.py` | Works out the grip for each gun (`tests/_grip.js`) |
-| `tools/sfx_design.py` | Builds the sound effects that go into `00_sfx.js` |
-| `tools/sounds.py`, `.js`, `.html` | The sound board (served by `dev.py` at `/sounds`) |
+| `tools/bots/arena.py` | Whole bot matches, headless, several at once (for `brainduel.py` and `moveprofile.py`) |
+| `tools/bots/moveprofile.py` | Your movement next to the bots', in numbers |
+| `tools/models/` | `models.py` packs the movement, props and scans; the rest prepared them |
+| `tools/poses/grips.py`, `gestures.py` | Work out the grip for each gun (`tests/_grip.js`) and your android's moves in the menu |
+| `tools/sound/sfx_design.py` | Builds the sound effects that go into `00_sfx.js` |
+| `tools/sound/sounds.py`, `.js`, `.html` | The sound board (served by `dev.py` at `/sounds`) |
 
 ## State (2026-12-29)
 - Everything is live; last: the five new modes (Domination, Demolition, Breach, Singularity, Gun Game) with the new main menu. What went live when: `git log main`.

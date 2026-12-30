@@ -9,8 +9,8 @@ Stop it with Ctrl+C.
 """
 import argparse, functools, http.server, os, re, socket, sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import build, sounds  # noqa: E402  (tools/build.py, tools/sounds.py)
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, 'sound')]
+import build, sounds  # noqa: E402  (tools/build.py, tools/sound/sounds.py)
 
 
 RECORD = False   # --record
@@ -18,7 +18,7 @@ OUT = os.path.join(build.ROOT, 'recordings')
 
 
 @functools.lru_cache(1)
-def record_page(): return build.build(open(os.path.join(build.ROOT, 'tools/record.js')).read())   # built once, so work on src/ meanwhile can't break a match being recorded
+def record_page(): return build.build(open(os.path.join(build.ROOT, 'tools/bots/record.js')).read())   # built once, so work on src/ meanwhile can't break a match being recorded
 
 
 def game_page(): return record_page() if RECORD else build.build()
@@ -27,7 +27,7 @@ def game_page(): return record_page() if RECORD else build.build()
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 
-    def do_POST(self):   # a piece of a recording (tools/record.js), added to its match's file
+    def do_POST(self):   # a piece of a recording (tools/bots/record.js), added to its match's file
         m = re.fullmatch(r'/record\?id=([a-z0-9-]{8,60})', self.path); n = int(self.headers.get('Content-Length') or 0)
         if not RECORD or not m or not 0 < n < 5_000_000 or self.headers.get('Origin') not in (f'http://localhost:{self.server.server_port}', f'http://127.0.0.1:{self.server.server_port}'):
             self.close_connection = True; self.send_error(404); return   # only this game's own page may write

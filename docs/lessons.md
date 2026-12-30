@@ -38,7 +38,7 @@ Faults that were hard to find, and what caused them. Search here first when some
 - A slide that locks back must have barrel under it (the Gemini's muzzle seemed to float).
 - Raised floor blocks (`02_render.js`) are a thin slab on a body 7 cm back at the edges, so a theme's ledge panels aren't buried in them.
 - Controller menus: `tests/menus/padreach.py` proves every button on every menu can be reached. Done in the loadout stood left of the guns, so "down" went round to the top; it now counts as wide as its bar (`navRow`).
-- The sound board builds without the looks files: `tools/sounds.py` picks each new map's `room` out of its `02u_` file. It died silently on the new maps, because the game's saved map is shared with it.
+- The sound board builds without the looks files: `tools/sound/sounds.py` picks each new map's `room` out of its `02u_` file. It died silently on the new maps, because the game's saved map is shared with it.
 - Undercity's signs have no English (Eliot, 2026-12-24: eerier): shop signs, blades and machines are written in the city's own script (`UC_SCRIPT`, 24 letters). New signs there use `glyph` / `word`. The two team signs stay readable, his choice; `ucFree` keeps balconies, air conditioners and hanging signs away from them.
 - Undercity's rain is faint on purpose (Eliot, 2026-12-23: he likes it, but not distracting): `UC_DROPS`, and no drops within ~2 m of your eyes.
 - The Gemini's body is shallower than the other guns': the shared `grip` hangs its trigger and guard at -10.5, so it has its own housing there. In the loadout the two lie apart so both are seen whole (`lookGun`).

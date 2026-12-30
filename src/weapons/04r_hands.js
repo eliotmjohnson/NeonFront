@@ -6,7 +6,7 @@ const handBasis = (palm, fing) => { const y = palm.clone().normalize().negate(),
 function handTurn(palm, fing) { const e = new THREE.Euler().setFromRotationMatrix(handBasis(palm, fing).multiply(handBasis(LH_PALM, LH_FING).invert())); return [e.x, e.y, e.z].map(THREE.MathUtils.radToDeg); }
 // Your gauntlets carry your team's paint: each piece keeps how it is built, Syndicate's red ones are made when first needed.
 const HAND_PARTS = []; let handTeam = 0;
-// Your hands change shape (bendHand): on the gun each has the grip made for that gun (GRIPS, 04f_grips.js, worked out by tools/grips.py: every finger
+// Your hands change shape (bendHand): on the gun each has the grip made for that gun (GRIPS, 04f_grips.js, worked out by tools/poses/grips.py: every finger
 // closed until it touches), and while reloading the left one opens, closes round the magazine, hooks the handle or picks up a shell (Eliot, 2026-12-27).
 const HAND_OPEN = [0.16, 0.28, 0.2, 0.2, 0.34, 0.24, 0.27, 0.42, 0.28, 0.36, 0.5, 0.3, 0.8, -0.75, 0, 0.18, 0.1], HAND_HOOK = [0.45, 1.2, 0.75, 0.5, 1.25, 0.8, 0.7, 1.3, 0.85, 0.85, 1.35, 0.9, 0.55, -0.9, 0.1, 0.25, 0.15];
 const flatPose = g => [...g.f.flat(), ...g.t], handMesh = (make, hold) => { const p = { make, hold: hold?.hold, bones: hold, geo: {}, pose: hold?.pose }; p.m = new THREE.Mesh(handGeo(p, handTeam), ARMOR_FP); HAND_PARTS.push(p); return p.m; };

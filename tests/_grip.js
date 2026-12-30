@@ -1,4 +1,4 @@
-/* Hands and guns as solids: used by tools/grips.py (works out every grip) and tests/player/grips.py (checks them). Lengths in metres. */
+/* Hands and guns as solids: used by tools/poses/grips.py (works out every grip) and tests/player/grips.py (checks them). Lengths in metres. */
 {   /* a block of its own: no name can clash with the game's */
 const CV = 0.0025, INF = 1e3;
 /* Solid cells of one mesh, added into the box F (root space): rays along the up axis, in and out of closed parts */

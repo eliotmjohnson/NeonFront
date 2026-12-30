@@ -1,4 +1,4 @@
-/* How deep the arms and the gun of the menu's android go into its own chest armour (cm). The armour is measured from its real triangles: for each height and direction how far it reaches from the middle. Used by tests/menus/gestures.py and tools/gestures.py. */
+/* How deep the arms and the gun of the menu's android go into its own chest armour (cm). The armour is measured from its real triangles: for each height and direction how far it reaches from the middle. Used by tests/menus/gestures.py and tools/poses/gestures.py. */
 window.__clip = (() => { let prep = null;
   const N = 72, H0 = 105, HN = 50, bones = () => [SKB.Spine, SKB.Spine01, SKB.Spine02];
   function setup(m) { const g = androidGeo(m.team, false), P = g.attributes.position, J = g.attributes.skinIndex, I = g.index, R = {}, arm = []; const A = V3(), B = V3(), C = V3(), Q = V3();

@@ -4,7 +4,7 @@
 For every room: how often someone dies within 3 s of walking in, where from, how much of its floor one spot can see. Needs no graphics (NF_NODRAW=1). Not in the suite."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); import _paths  # noqa: E401,E402  (tests/_paths.py: the tests find each other in every folder)
 import argparse, asyncio, json, math, os, sys, time
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'tools')); os.environ.setdefault('NF_NODRAW', '1')
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'tools/bots')); os.environ.setdefault('NF_NODRAW', '1')
 import arena  # noqa: E402
 # Rooms as cell boxes [x1, y1, x2, y2]; the first one is the room in question.
 ROOMS = {'foundry': {'cradle': [9, 12, 22, 26], 'vault': [1, 1, 14, 9], 'north hall': [16, 1, 22, 9], 'casting': [24, 1, 38, 8], 'paint': [1, 11, 7, 27], 'spine': [25, 10, 29, 27], 'yard': [31, 10, 38, 30], 'loading': [1, 29, 14, 40], 'showroom': [16, 29, 29, 40], 'dispatch': [31, 32, 38, 40]},

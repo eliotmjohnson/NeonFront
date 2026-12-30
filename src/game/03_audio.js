@@ -1,5 +1,5 @@
 // =====================================================================  audio
-// Every sound is a recording from 00_sfx.js (built by tools/sfx_design.py). How it reaches you:
+// Every sound is a recording from 00_sfx.js (built by tools/sound/sfx_design.py). How it reaches you:
 //   own (your gun, hands, feet) ─┐
 //   front (threats: enemies)     ├─ hurt low-pass ─┐
 //   back (allies, far, impacts)  │                 ├─ glue compressor ─ limiter ─ soft clip ─ volume

@@ -1,4 +1,4 @@
-// Records how you move, for tuning the bots toward it (tools/moveprofile.py reads the files). Only `tools/dev.py --record` adds this to
+// Records how you move, for tuning the bots toward it (tools/bots/moveprofile.py reads the files). Only `tools/dev.py --record` adds this to
 // the page, at the test hook; it is never part of index.html. Movement only: nothing here is used for aim.
 // One file per match, one JSON line per piece: { h } = the match and its lobby, { r } = rows of samples, { end } = the result.
 const RECORD_HZ = 30, GUN_IDS = Object.keys(WEAPONS), STANCES = ['stand', 'crouch', 'prone', 'slide'];

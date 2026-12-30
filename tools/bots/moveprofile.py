@@ -1,9 +1,9 @@
 """How somebody moves, in numbers: you (recordings/, from tools/dev.py --record) next to the bots by rank, counted the same way.
-    .venv/bin/python tools/moveprofile.py                    you against the bots of the last --bots run
-    .venv/bin/python tools/moveprofile.py --bots 16          first plays 16 bot matches (on the maps and modes you recorded) and records those
+    .venv/bin/python tools/bots/moveprofile.py                    you against the bots of the last --bots run
+    .venv/bin/python tools/bots/moveprofile.py --bots 16          first plays 16 bot matches (on the maps and modes you recorded) and records those
 Movement only: nothing here is used for aim. Raw recordings stay on this Mac (git-ignored); only summary numbers go into the game (MOVE_REF)."""
 import argparse, asyncio, collections, glob, json, math, os, statistics as st, sys
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, f'{ROOT}/tools')
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); sys.path.insert(0, f'{ROOT}/tools/bots')
 BOTS = f'{ROOT}/recordings/bots.json'
 HOOK = r'''
 window.__record = o => { const rows = {}, acc = {}, sts = {}, u = Bot.prototype.update, head = {};
@@ -101,7 +101,7 @@ def yours():
 
 async def bots(n):
     import arena
-    arena.HOOK += '\nconst RECORD_BOTS = 1;\n' + open(f'{ROOT}/tools/record.js').read() + HOOK
+    arena.HOOK += '\nconst RECORD_BOTS = 1;\n' + open(f'{ROOT}/tools/bots/record.js').read() + HOOK
     jobs = [{'map': k.rsplit('-', 1)[0], 'mode': k.rsplit('-', 1)[1], 'level': 'varied', 'old': -1, 'rec': 1} for i in range(n) for k in [sorted(yours())[i % len(yours())]]]
     arena.HOOK += '\n{ const real = window.__match; let busy = 0; window.__match = o => { if (busy || !o.rec) return real(o); busy = 1; try { return window.__record(o); } finally { busy = 0; } }; }'
     out = []

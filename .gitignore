@@ -8,8 +8,8 @@ __pycache__/
 # test output: screenshots, clips (tests/clips.py)
 tests/out/
 
-# downloaded source recordings for tools/sfx_design.py (all CC0; `--fetch` gets them again)
-tools/sfx-src/
+# downloaded source recordings for tools/sound/sfx_design.py (all CC0; `--fetch` gets them again)
+tools/sound/sfx-src/
 
 # temporary copies made by agents
 .claude/worktrees/

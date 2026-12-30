@@ -1,6 +1,6 @@
-"""Whole bot-only matches, headless and as fast as they go, several at once. Shared by tests/bots/brainduel.py and tools/moveprofile.py."""
+"""Whole bot-only matches, headless and as fast as they go, several at once. Shared by tests/bots/brainduel.py and tools/bots/moveprofile.py."""
 import asyncio, os, re, socket, subprocess, sys, time
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path[:0] = [os.path.join(ROOT, 'tests')]; import _paths  # noqa: E402
 from clips import page_html  # noqa: E402
 from _maps import MAPS  # noqa: E402

@@ -3,8 +3,8 @@
 Samples, mixer, reverb, levels, music.
 
 ## Sound (2026-12-22, rebuilt: Eliot wants unique sci-fi, but realistic, punchy, "like you're really there")
-- **Samples** (`tools/sfx_design.py` -> `00_sfx.js`, ~1.8 MB): real recordings, all CC0 (guns: The Free Firearm Sound Library, near and mid microphones; the rest from
-  opengameart.org; `--fetch` gets them again into git-ignored `tools/sfx-src/` and refuses anything not CC0) + sub punch + moving metal + an energy layer per gun (`e_*`),
+- **Samples** (`tools/sound/sfx_design.py` -> `00_sfx.js`, ~1.8 MB): real recordings, all CC0 (guns: The Free Firearm Sound Library, near and mid microphones; the rest from
+  opengameart.org; `--fetch` gets them again into git-ignored `tools/sound/sfx-src/` and refuses anything not CC0) + sub punch + moving metal + an energy layer per gun (`e_*`),
   which gives each gun its character. 3 takes per gun, never the same twice in a row. `balance()` puts the energy where it should be per type of sound: the first try
   had 90% below 120 Hz (mud on headphones, silence on a laptop). Needs numpy, scipy, soundfile in `.venv`. No synth fallbacks any more.
 - **Engine** (`03_audio.js`): `MIX` = how loud every sound is in dB (the build measures each sample, `SFX_LOUD`); change levels there, not at the call sites (their `vol` is
@@ -16,7 +16,7 @@ Samples, mixer, reverb, levels, music.
   roll, ~1.3 s), Spire = glass offices (short, bright, ~0.7 s), Zenith = steel hull (long, hollow, rings, ~3 s). Your own gun is dry: `OWN_ROOM`, `OWN_SLAP` keep the room well
   under the shot (14-19 dB, then +6 by his choice, `TRIM.ownEcho`). Others: close is dry (~-15 dB), far (50 m) is about half room. Don't bake echoes into the recordings: the map adds them.
 - **Every sound is picked (Eliot, 2026-12-22)**: don't change any of them unless he asks. The ones he chose from ideas are in `CHOSEN` (`sfx_design.py`). Builds are seeded per sound, so changing one never
-  changes another. To offer new ideas for a sound, put them in `ALTS`: the board then shows a picker (`tools/sfx_alts.js`, generated). Guns he rejected were thin (peak 17-19 dB over loudness); the
+  changes another. To offer new ideas for a sound, put them in `ALTS`: the board then shows a picker (`tools/sound/sfx_alts.js`, generated). Guns he rejected were thin (peak 17-19 dB over loudness); the
   ones he likes are 12-15.
 - **Levels**: the sound board's "Check the levels" scenes loop match moments at the game's own volumes with − / + per sound. "Copy my marks" gives the dB changes: add them to `MIX`, or to `TRIM` for
   yours against others' (`own`, `ownEcho`, `guns`, `ownStep`, `step`).
@@ -38,5 +38,5 @@ Samples, mixer, reverb, levels, music.
 - No clipping: glue compressor -> limiter -> soft clip that can't pass 0.97 -> volume last (so volume doesn't change the mix).
 - Your hit tick plays 45 ms after the shot, in the gap between shots; at the same moment your own gun buries it.
 - Only your own kills make a sound (`frag` / `fraghead` from `notifyKilled`); other people's kills and deaths are silent. `kill` is the match-end sound. No ambient wind / hum bed.
-- **Sound board**: `python3 tools/dev.py`, then http://localhost:8800/sounds (`tools/sounds.*`): every sound, old against new, placed anywhere on the maps, through the game's
+- **Sound board**: `python3 tools/dev.py`, then http://localhost:8800/sounds (`tools/sound/sounds.*`): every sound, old against new, placed anywhere on the maps, through the game's
   own audio code. Claude can't hear: numbers catch faults, Eliot's ears decide what's cool.

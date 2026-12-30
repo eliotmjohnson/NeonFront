@@ -2,8 +2,8 @@
 """Build NEON FRONT's sound effects (src/assets/00_sfx.js) from real recordings plus designed sci-fi layers.
 
     .venv/bin/pip install numpy scipy soundfile      once
-    .venv/bin/python tools/sfx_design.py --fetch     once: download the source recordings to tools/sfx-src/ (git-ignored, ~370 MB)
-    .venv/bin/python tools/sfx_design.py             build everything, print a table of levels
+    .venv/bin/python tools/sound/sfx_design.py --fetch     once: download the source recordings to tools/sound/sfx-src/ (git-ignored, ~370 MB)
+    .venv/bin/python tools/sound/sfx_design.py             build everything, print a table of levels
     ... --wav DIR                                    also save every sound as a WAV
 
 Every source is CC0 (public domain), all from opengameart.org; --fetch refuses a page whose licence isn't CC0.
@@ -17,8 +17,8 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np, soundfile as sf
 from scipy import signal as sg
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, 'tools/sfx-src')
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SRC = os.path.join(ROOT, 'tools/sound/sfx-src')
 SR = 44100
 PACKS = '''the-free-firearm-sound-library gun-reload-sound-effects gun-reload-sounds handgun-reload-sound-effect 100-cc0-metal-and-wood-sfx
 25-cc0-bang-firework-sfx metal-interactions 100-cc0-sfx 100-cc0-sfx-2 50-cc0-sci-fi-sfx chunky-explosion mechanical-explosion
@@ -415,9 +415,9 @@ if __name__ == '__main__':
             if a.wav: os.makedirs(a.wav, exist_ok=True); sf.write(f'{a.wav}/{k}{i}.wav', x, SR)
     game = lambda d: {k: v for k, v in d.items() if '~' not in k}; alts = lambda d: {k: v for k, v in d.items() if '~' in k}
     open(os.path.join(ROOT, 'src/assets/00_sfx.js'), 'w').write(
-        '// Sound effects, built by tools/sfx_design.py from CC0 recordings (The Free Firearm Sound Library and others on opengameart.org) and\n'
+        '// Sound effects, built by tools/sound/sfx_design.py from CC0 recordings (The Free Firearm Sound Library and others on opengameart.org) and\n'
         '// designed layers. Base64 MP3. SFX_LOUD: measured loudness of each one in dB, so the MIX table can set how loud it plays.\n'
         'const SFX_LOUD = ' + json.dumps(game(lv)) + ';\nconst SFX_DATA = ' + json.dumps(game(data)) + ';\n')
-    open(os.path.join(ROOT, 'tools/sfx_alts.js'), 'w').write('// The ideas to choose from on the sound board (built by sfx_design.py; not in the game).\nconst ALT_NAMES = '
+    open(os.path.join(ROOT, 'tools/sound/sfx_alts.js'), 'w').write('// The ideas to choose from on the sound board (built by sfx_design.py; not in the game).\nconst ALT_NAMES = '
         + json.dumps({k: [a for a, _ in L] for k, L in ALTS.items()}) + ', ALT_PICK = ' + json.dumps(PICK) + ', ALT_LOUD = ' + json.dumps(alts(lv)) + ', ALT_DATA = ' + json.dumps(alts(data)) + ';\n')
     for nm, d in (('game', game(data)), ('board', alts(data))): print('total', nm, round(sum(len(v) for vs in d.values() for v in vs) / 1024), 'KB base64')

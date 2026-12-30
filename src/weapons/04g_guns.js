@@ -273,7 +273,7 @@ const VM = { root: new THREE.Group(), guns: {}, gun: null, kit: null };
   const screw = (b, f, r, u) => { const s = Math.sign(r) || 1, x = r - s * 0.12, P = p => p.map(([l, d]) => [l * s, d]); b.tube(metal, [f, x, u], P([[0, 0.52], [0.16, 0.52], [0.22, 0.46], [0.22, 0]]), 'r', 16).tube(metal, [f, x, u], P([[0.2, 0.34], [0.34, 0.34], [0.4, 0.28], [0.4, 0.15]]), 'r', 14).tube(dark, [f, x, u], P([[0.38, 0.17], [0.385, 0]]), 'r', 6); };
   // Pistol grip: a hand-filling shape with a palm swell, raked back, on a flat base cap; then the guard and a curved trigger.
   // A finger needs 2 cm of room at the trigger: a gun whose body hangs lower than u -10.4 sets everything `drop` cm lower, one whose magazine sits in front of the
-  // trigger sets it `back` cm further back (Eliot, 2026-12-27: no finger was on the trigger). Says where the trigger is (kit.trig), for tools/grips.py.
+  // trigger sets it `back` cm further back (Eliot, 2026-12-27: no finger was on the trigger). Says where the trigger is (kit.trig), for tools/poses/grips.py.
   const grip = (b, w, drop = 0, back = 0) => {
     const F = f => f - back, U = u => u - drop, up = drop ? 0.8 : 0; VM.kit.trig = [F(-0.9), U(-11.2)];
     b.loft(poly, [[-8.4, -3.9, 0, 2.1, w * 0.46], [-9.6, -4.1, 0, 1.75, w * 0.47], [-11.6, -4.7, 0, 1.85, w * 0.53], [-13.8, -5.3, 0, 1.95, w * 0.53], [-15.6, -5.8, 0, 2.1, w * 0.5], [-16.2, -6, 0, 2.15, w * 0.5]].map(([u, f, ...q]) => [U(u), F(f), ...q]), { pow: 2.6, seg: 20 }).box(metal, [F(-6), 0, U(-16.3)], [4.2, w * 0.96, 0.5], { bevel: 0.2 });
