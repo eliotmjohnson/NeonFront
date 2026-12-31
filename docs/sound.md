@@ -37,6 +37,13 @@ Samples, mixer, reverb, levels, music.
 - **The battle falls silent between matches** (Eliot, 2026-12-28: an orbital was heard over the next map's card): sounds already started run on by themselves, so `hushBattle` fades them and the echoes in `reset`, `toMenu` and `nextMatch`; `audio.mute` keeps new ones out while the next map is built. Bots call no strike once the match is over.
 - No clipping: glue compressor -> limiter -> soft clip that can't pass 0.97 -> volume last (so volume doesn't change the mix).
 - Your hit tick plays 45 ms after the shot, in the gap between shots; at the same moment your own gun buries it.
-- Only your own kills make a sound (`frag` / `fraghead` from `notifyKilled`); other people's kills and deaths are silent. `kill` is the match-end sound. No ambient wind / hum bed.
+- Only your own kills make a sound (`frag` / `fraghead` from `notifyKilled`); other people's kills and deaths are silent. `kill` is the match-end sound.
 - **Sound board**: `python3 tools/dev.py`, then http://localhost:8800/sounds (`tools/sound/sounds.*`): every sound, old against new, placed anywhere on the maps, through the game's
   own audio code. Claude can't hear: numbers catch faults, Eliot's ears decide what's cool.
+
+## Map backgrounds (Eliot, 2026-12-30: very quiet, very real, nothing cheesy)
+- `03b_ambience.js` plays them, `tools/sound/ambience.py` builds the loops into `00_amb.js`. Sounds per map and where they are heard: `AMB_MAPS`. All picked by Eliot. Slider "Map sounds" (`settings.ambience`), heard in the pause menu too; `AMB.level` is the level at 50%.
+- **Fades**: no line starts one. `ambSpread` works out for points 1 m apart how much of each space reaches them over open floor (walls block it); all loops of a map run all the time and only the balance follows you, square roots so that the total stays level. A doorway is half and half.
+- Foundry: rooms, Cradle, Test Yard. Zenith: only the Reactor Core and the two Habitats; Asteroid: only the Crystal Cavern (they are in space). The rest: one sound everywhere.
+- MP3 loops ticked at the join: `ambJoin` blends the last 4096 samples into the ones before the start. `tests/sound/ambience.py` checks the fades at every spot, the joins, and a recorded sprint through Foundry.
+- Sources (git-ignored, `tools/sound/amb-src/`): Splice (his account; allowed inside a game, never as files: don't commit the originals) and public domain recordings from radio aporee on archive.org: `aporee_26500_30591` (Skydock, under Asteroid's drips), `aporee_15528_18080` (Spire), `aporee_13826_16134` (under Tether), `aporee_15294_17829` (under Dreadnought).

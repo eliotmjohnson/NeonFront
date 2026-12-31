@@ -38,7 +38,7 @@ Owner: Eliot. He wants Claude to do the building; explain results plainly.
 
 ## What Eliot has decided (don't change without asking him)
 - **Colours**: dark purple / cyan / pink stay. Realism comes from light and materials. A sunny beige version was rejected.
-- **Own androids and guns**, built in code; no downloaded models. New guns look like the old ones. Assets and sounds: CC0 only, no logins.
+- **Own androids and guns**, built in code; no downloaded models. New guns look like the old ones. Assets and sounds: CC0 only, no logins; map backgrounds also from his own Splice (never commit those originals).
 - **Every sound was picked by him.** Offer new ideas on the sound board, never swap one.
 - **Mode rules** were approved one by one: `docs/modes.md`. New modes follow Call of Duty.
 - **Nothing that glows stands up in the way**: hills, flags and gates stay low or flat, and never hide an enemy.
@@ -88,6 +88,7 @@ Folders in `src/`: `game` (core, loop, menu, sound), `maps`, `graphics`, `weapon
 | `02s_space.js` | Zenith's scenery: stars, planet, warships, fighters, shuttles, space elevator, asteroids, solar wings |
 | `02v_drone.js`, `02w_sites.js`, `02x_machines.js` | Breach's drone, gates and cores; Demolition's machines and wrecks |
 | `03_audio.js` | Mixer, 3D sound, reverb, `MIX` levels, menu music |
+| `03b_ambience.js`, `00_amb.js` | The maps' quiet background sounds and how they fade (built by `tools/sound/ambience.py`) |
 | `04_combat.js` | Shared soldier logic: firing, hitboxes (`rayHit`), damage, melee, grenades |
 | `04f_grips.js` | How your hands hold each gun (built by `tools/poses/grips.py`, don't edit) |
 | `04g_guns.js` | `GunBuilder`, materials, gloves, grenade, VX-9 and ARC-12 models, muzzle flash |

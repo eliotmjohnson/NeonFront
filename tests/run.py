@@ -21,7 +21,7 @@ from _maps import MAPS  # noqa: E402
 from expect import CHECK, check  # noqa: E402
 
 # ---- what a test does NOT depend on (everything else counts)
-SOUND = ['03_audio.js', '00_sfx.js']
+SOUND = ['03_audio.js', '00_sfx.js', '03b_ambience.js', '00_amb.js']
 SCREEN = ['02_post.js', '02_gi.js', '02_marks.js', '02p_phone.js', '02s_space.js', '01t_surfaces.js']   # only changes what you see
 PADS = ['05g_pad.js', '05h_pro2.js', '05t_touch.js']
 PLAY = ['06*.js', '07*.js', '05r_reload.js', '05_player.js', '05c_camera.js', 'shell.html']   # bots, rules, menus: can't move a wall
@@ -58,7 +58,7 @@ t('mapmodels', 'world', ['skydock', 'spire', 'zenith'], gpu=True, slots=2); t('m
 t('rotation', 'all', MAPS, draw=False); t('modes', 'all', ['skydock', 'spire'], draw=False); t('modemaps', 'body', 'each', draw=False); t('dronemove', 'looks', 'each', draw=False); t('modesim', 'body', 'each', draw=False, cmd=[PY, 'modesim.py', '--workers', '1']); t('teamdraw', 'all', MAPS, draw=False, slots=2); t('ledgeview', 'all', ['skydock', 'dreadnought', 'tether', 'undercity'], slots=2)
 t('zenith', 'body', ['zenith'], draw=False, slots=2); t('weapons', 'all', draw=False, slots=2)
 t('audio', 'sound', 'each', draw=False, args=['match']); t('audiomix', 'sound', ['skydock', 'spire', 'zenith'], draw=False, slots=2, cmd=[PY, 'audio.py', 'mix'])
-t('audiolive', 'sound', draw=False, slots=4); t('audioload', 'sound', ['skydock', 'spire'], draw=False); t('opening', 'sound', draw=False, slots=2); t('music', 'sound', draw=False); t('soundboard', 'sound'); t('rhythm', 'all')
+t('audiolive', 'sound', draw=False, slots=4); t('audioload', 'sound', ['skydock', 'spire'], draw=False); t('ambience', 'sound', MAPS, draw=False, slots=3); t('opening', 'sound', draw=False, slots=2); t('music', 'sound', draw=False); t('soundboard', 'sound'); t('rhythm', 'all')
 t('soldiers', 'all'); t('grips', 'all', draw=False); t('movement', 'all', args=['--quick'])
 for n in ('showfps', 'framelimit', 'warntext', 'slips', 'switch', 'transitions', 'plant'): t(n, 'all', MAPS if n in ('warntext', 'switch', 'transitions') else ['skydock'] if n == 'plant' else ['skydock', 'spire', 'zenith', 'asteroid'], slots=2 if n == 'slips' else 1)
 for n, k in (('menus', '1,2,3,4,5,6,10'), ('menus_shots', '7,8'), ('menus_rail', '9')): t(n, 'all', ['skydock', 'spire', 'zenith', 'asteroid'], slots=1 if k == '9' else 2, cmd=[PY, 'menus.py', '--only', k])   # one test in three parts, side by side

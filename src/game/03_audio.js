@@ -183,7 +183,7 @@ function updateAudio(dt, hurt = 0) {
   for (const [k, l] of audio.loops) if (now > l.until) { l.g.gain.setTargetAtTime(0, now, 0.04); l.s.stop(now + 0.3); audio.loops.delete(k); }
   for (let i = audio.voices.length - 1; i >= 0; i--) if (audio.voices[i].end < now) audio.voices.splice(i, 1);
   if (introM.s && !introM.free && now - introM.last > 0.25) stopIntroMusic(0.2);
-  senseRoom(3, now);
+  senseRoom(3, now); updateAmb(now);
 }
 // Feel out the space with a few rays a frame, then blend the reverbs and set the wall echoes.
 function senseRoom(rays, now, snap = false) {
@@ -232,7 +232,7 @@ function takeVoice(score) {
 function hushBattle(fade = 0.25) {
   const ctx = audio.ctx; if (!ctx) return; const t = ctx.currentTime, end = g => { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, fade / 4); };
   for (const v of audio.voices) { end(v.g); try { v.s.stop(t + fade * 1.5); } catch (e) { /* over already */ } } audio.voices.length = 0;
-  for (const l of audio.loops.values()) { end(l.g); l.s.stop(t + fade * 1.5); } audio.loops.clear(); audio.deaf = 0;
+  for (const l of audio.loops.values()) { end(l.g); l.s.stop(t + fade * 1.5); } audio.loops.clear(); audio.deaf = 0; ambStop(fade);
   duck('room', 60, 2.5, 0.3);
 }
 // Unplug a sound's own parts once its sources are over. Left plugged in, the browser keeps working on every one of them (the 3D ones above all): after
@@ -281,6 +281,7 @@ function gunSound(ent, name, pos, own, late = 0, gap = 0) {
   if (!audio.ctx) return; const w = HEAVY[name] ?? 3, now = audio.ctx.currentTime; let when = now + 0.025 - late;
   if (gap > 0) { const even = ent.soundAt + gap, off = when - even; if (Math.abs(off) < 0.04) when = even + off * 0.1; }
   ent.soundAt = when = Math.max(now, when);
+  ambShot(own ? 0.3 : pos.distanceToSquared(camera.position) < 1200 ? 0.12 : 0);
   if (own) {
     const P = pick(name); if (!P || !takeVoice(100)) return; const ctx = audio.ctx, at = when - now;
     startVoice(P[0], P[1] * dB(TRIM.own), rand(0.97, 1.03), at, 100, (s, g) => { const parts = [s, g]; g.connect(audio.bus.own); for (const [v, to] of [[OWN_ROOM, audio.rev], [OWN_SLAP, audio.echo]]) { const r = ctx.createGain(); r.gain.value = v * dB(TRIM.ownEcho); g.connect(r).connect(to); parts.push(r); } freeAfter([s], parts); });

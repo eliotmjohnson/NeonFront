@@ -769,7 +769,7 @@ for (const h of GROUPS) { const b = document.createElement('button'); b.type = '
 const kickMusic = () => { if (game.state === 'menu') { initAudio(); setMusic(true); } setTimeout(() => $('soundhint').classList.toggle('hidden', audio.ctx?.state === 'running'), 300); };
 addEventListener('pointerdown', kickMusic); addEventListener('keydown', kickMusic);
 // Settings controls (main menu and pause menu share them; every [data-setting] control stays in sync).
-const FMT = { touchSens: v => v.toFixed(2), touchAdsSens: v => `${Math.round(v * 100)}%`, touchSize: v => `${Math.round(v * 100)}%`, touchSeen: v => `${Math.round(v * 100)}%`, padSens: v => v.toFixed(2), padAdsSens: v => `${Math.round(v * 100)}%`, sens: v => v.toFixed(2), adsSens: v => `${Math.round(v * 100)}%`, fov: v => `${v}°`, volume: v => `${Math.round(v * 100)}%`, camMotion: v => `${Math.round(v * 100)}%` };
+const FMT = { touchSens: v => v.toFixed(2), touchAdsSens: v => `${Math.round(v * 100)}%`, touchSize: v => `${Math.round(v * 100)}%`, touchSeen: v => `${Math.round(v * 100)}%`, padSens: v => v.toFixed(2), padAdsSens: v => `${Math.round(v * 100)}%`, sens: v => v.toFixed(2), adsSens: v => `${Math.round(v * 100)}%`, fov: v => `${v}°`, volume: v => `${Math.round(v * 100)}%`, ambience: v => (v ? `${Math.round(v * 100)}%` : 'Off'), camMotion: v => `${Math.round(v * 100)}%` };
 const LEVELS = { recruit: ['Recruit', 'Slow to react and easy to surprise.'], regular: ['Regular', 'An even lobby. A good place to start.'], veteran: ['Veteran', 'Quick, careful and hard to catch out.'], master: ['Master', 'The best of them. Expect to lose fights.'], varied: ['Varied', 'A mix, from beginners to experts.'] };
 buildMenu();
 function syncSettingsUI() {

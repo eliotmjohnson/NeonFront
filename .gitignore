@@ -16,3 +16,6 @@ tools/sound/sfx-src/
 
 # Eliot's recorded matches (tools/dev.py --record): never commit
 recordings/
+
+# Eliot's Splice recordings for the maps' background (tools/sound/ambience.py): allowed inside the game, never as files of their own
+tools/sound/amb-src/
