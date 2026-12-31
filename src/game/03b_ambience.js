@@ -10,7 +10,7 @@ const AMB_MAPS = {
   asteroid: { zones: ['astCave'], room: [1], reach: 8, alone: true, at: (x, y) => (astZone(x, y) === 'cavern' ? 0 : -1) },
   foundry: { zones: ['foundryIn', 'foundryCradle', 'foundryYard'], room: [0, 1, 0], at(x, y) { const r = MAP_DEF.roof[y][x], f = MAP_DEF.floor[y][x]; return r === '.' ? 2 : 'a2'.includes(f) || r === '5' ? 1 : 0; } },   // the rooms, the round hall, the open yard
 };
-const AMB = { level: -12, reach: 2.6, sub: 3, dip: 6, room: 0.5 };   // dB on top of the loops' own -26; how far a space is heard beyond its edge (m); points per cell; dB down in a fierce fight
+const AMB = { level: -15.3, reach: 2.6, sub: 3, dip: 6, room: 0.5 };   // dB on top of the loops' own -26; how far a space is heard beyond its edge (m); points per cell; dB down in a fierce fight
 // room: sounds that come from somewhere (a machine, a cavern) also go to the map's reverb, more of them the further outside you are; what is simply all round you stays dry (Eliot).
 const amb = { map: '', def: null, w: null, buf: null, ctx: null, bus: null, on: [], fight: 0, next: 0, last: 0, x: 1e9, z: 0 };
 
