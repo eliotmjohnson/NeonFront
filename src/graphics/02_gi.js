@@ -192,11 +192,12 @@ function* bakeGI(L, albedo, sunDir, skySun, probe) {
 //   gun: also drawn in your hands (its own little scene); floor: use the fine floor picture; strip: a wall that may carry a neon strip.
 const stripU = { uStripN: { value: new THREE.Color() }, uStripS: { value: new THREE.Color() } };   // light a strip throws along its own wall (north, south)
 const SOLDIER_K = { value: 0 };   // LOOKS.<map>.soldier: a faint light edge on soldiers, so nobody disappears against the walls of a dark map
+const GUN_UP = { value: 0 };   // LOOKS.<map>.gun: extra soft light on your own gun and hands (not on the guns others carry), for a dark map
 const GUN_SHOW = { value: 0 };   // 1 on the loadout screen: guns stand in neutral studio light there, not in the map's
 function giLit(mat, { world = false, gun = false, floor = false, strip = null, soldier = false, polish = false, off = 0.375 } = {}) {
   const was = mat.onBeforeCompile, key = Object.hasOwn(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey() : '';
   mat.onBeforeCompile = (sh, r) => {
-    const lite = phoneLow(); was?.call(mat, sh, r); Object.assign(sh.uniforms, GI.u, stripU, { uShow: GUN_SHOW, uSold: SOLDIER_K });
+    const lite = phoneLow(); was?.call(mat, sh, r); Object.assign(sh.uniforms, GI.u, stripU, { uShow: GUN_SHOW, uGunUp: GUN_UP, uSold: SOLDIER_K });
     const P = world ? 'vSP' : 'vGP', N = world ? 'vSN' : 'vGN';
     if (!world) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGP; varying vec3 vGN; uniform mat4 uGIm;').replace('#include <project_vertex>', `#include <project_vertex>
       { vec4 gP = vec4(transformed, 1.0); vec3 gN = objectNormal;
@@ -205,7 +206,7 @@ function giLit(mat, { world = false, gun = false, floor = false, strip = null, s
       #endif
       mat4 gM = uGIm * modelMatrix; vGP = (gM * gP).xyz; vGN = mat3(gM) * gN; }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      ${world ? '' : 'varying vec3 vGP; varying vec3 vGN; uniform mat4 uGIm;'} uniform vec4 uGIp0, uGIp1, uGIp2; uniform vec3 uStripN, uStripS; uniform sampler2D tFloorL; uniform vec2 uFloorS; ${gun ? 'uniform float uShow;' : ''} ${soldier ? 'uniform float uSold;' : ''} ${/uniform[^;]*\btFlr\b/.test(sh.fragmentShader + GI_GLSL) ? '' : 'uniform sampler2D tFlr;'} ${GI_GLSL}`)
+      ${world ? '' : 'varying vec3 vGP; varying vec3 vGN; uniform mat4 uGIm;'} uniform vec4 uGIp0, uGIp1, uGIp2; uniform vec3 uStripN, uStripS; uniform sampler2D tFloorL; uniform vec2 uFloorS; ${gun ? 'uniform float uShow, uGunUp;' : ''} ${soldier ? 'uniform float uSold;' : ''} ${/uniform[^;]*\btFlr\b/.test(sh.fragmentShader + GI_GLSL) ? '' : 'uniform sampler2D tFlr;'} ${GI_GLSL}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec3 nX = dFdx(normal), nY = dFdy(normal); roughnessFactor = sqrt(min(1.0, roughnessFactor * roughnessFactor + min(0.2, 0.35 * (dot(nX, nX) + dot(nY, nY))))); }   // bumps too fine to see blur the shine, or it sparkles`)
       // Without shadows (Low) the sun would shine through every roof: on a bright white map that turned the rooms orange (Eliot's phone Low, 2026-12-26). There (uGIt 2) the roof's height, kept per cell, stops it.
@@ -218,7 +219,7 @@ function giLit(mat, { world = false, gun = false, floor = false, strip = null, s
         ${gun ? 'gW = mat3(uGIm) * gW; gV = mat3(uGIm) * gV;' : ''}
         vec4 gA, gB, gC; giAt(${P} + gG * ${off.toFixed(3)}, gA, gB, gC); vec3 gE = giShade(gA, gB, gC, gW);
         ${floor ? `if (gG.y > 0.6 && (uGIt > 0.5 || (${P}.y < 0.3 && ${P}.y > -0.5))) gE *= texture2D(tFloorL, ${P}.xz * uFloorS + 0.5).rgb / max(giShade(gA, gB, gC, vec3(0.0, 1.0, 0.0)), vec3(1e-3));` : ''}
-        ${gun ? 'gE = mix(gE * 1.7 + 0.12, vec3(0.94, 0.96, 1.0) * (2.3 + 1.1 * gW.y), uShow);' : ''} irradiance = vec3(0.0); iblIrradiance = gE;
+        ${gun ? 'gE = mix(gE * 1.7 + 0.12 + uGunUp * vec3(0.84, 0.88, 1.0) * (0.75 + 0.45 * gW.y), vec3(0.94, 0.96, 1.0) * (2.3 + 1.1 * gW.y), uShow);' : ''} irradiance = vec3(0.0); iblIrradiance = gE;
         ${soldier ? 'reflectedLight.indirectDiffuse += uSold * vec3(0.62, 0.68, 1.0) * (0.05 + 0.6 * pow(1.0 - clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0), 2.0));' : ''}
         // Reflections: the map's captured surroundings, as bright as it is around here.
         vec3 gK = clamp(giShade(gA, gB, gC, gV) / max(giShade(uGIp0, uGIp1, uGIp2, gV), vec3(1e-3)), 0.4, 2.5); float gL = dot(gK, vec3(0.3, 0.5, 0.2)); gK = mix(vec3(gL), gK, 0.6);${gun ? ' gK = mix(gK, vec3(1.0), uShow);' : ''}
@@ -226,6 +227,7 @@ function giLit(mat, { world = false, gun = false, floor = false, strip = null, s
         radiance += giShade(gA, gB, gC, gV) * 0.31831 * envMapIntensity;` : `
         #ifdef USE_ENVMAP
           radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * gK;
+          ${gun ? 'radiance += uGunUp * vec3(0.84, 0.88, 1.0) * (0.12 + 0.5 * smoothstep(-0.1, 0.9, gV.y));   /* metal shows reflections, hardly any soft light */' : ''}
         #endif`}
         ${lite || polish ? '' : `// A sheen from the side most light comes from, which the blurred surroundings can't give.
         vec3 gD = gA.yzw * 0.3 + gB.yzw * 0.5 + gC.yzw * 0.2; float gM = length(gD) + 1e-5; gD /= gM;

@@ -14,7 +14,7 @@ camera.rotation.order = 'YXZ';
 scene.add(camera);
 
 const vmScene = new THREE.Scene();
-vmScene.onBeforeRender = () => GI.u.uGIm.value.copy(camera.matrixWorld); vmScene.onAfterRender = () => GI.u.uGIm.value.identity();   // your gun stands in the light of where you are
+vmScene.onBeforeRender = () => { GI.u.uGIm.value.copy(camera.matrixWorld); GUN_UP.value = lookNow().gun || 0; }; vmScene.onAfterRender = () => { GI.u.uGIm.value.identity(); GUN_UP.value = 0; };   // your gun stands in the light of where you are
 const vmCamera = new THREE.PerspectiveCamera(58, 1, 0.01, 10);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
