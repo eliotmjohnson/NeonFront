@@ -44,7 +44,7 @@ The eight maps, and how to add one.
 - Grass never grows as you come closer (it did, he saw it): a blade fades in where it stands, at full height (`vGrow`, alpha to coverage).
 - Glow in the bark: one time and two colours per tree, log and stump (`ED_OB`, worked out per corner). `ED_DIM`: the least light on bark, rock and ground, or shadow is pure black.
 - The dome's glass casts no shadow (`b.glass`), and the maple's bark receives none from the solid blocks inside it.
-- The planet stands only 320 m away: it grows by a third from the far side to the glass. Truly far off (1,500 m) it never grew, so beside the glass it seemed to shrink (Eliot, 2026-12-30).
+- The planet's size is set by where you stand (`edPlanetSize`): 17 degrees at the glass, half that on the far side. True to life it hardly changes, and then it looked huge from afar and small beside the glass (Eliot, twice, 2026-12-30).
 - The maple's shaft closes in a round, glowing top at 21 m (`inner`), below the limbs' cut end; above 9 m it has its own light, the baked light ends there.
 - `round` in a map's entry gives the minimap a round edge with nothing outside it.
 - Frame time on his M1 Pro, High at 1440x900 x2, 9 heavy views without soldiers: 12.6 to 18.3 ms; about half are over 16.7 since the crowns got fuller up close (+0.3 ms). To be brought down before going live.

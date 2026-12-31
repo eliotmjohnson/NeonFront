@@ -414,6 +414,12 @@ function edPlants() {
 
 // ---- the dome, and what lies outside it
 const edDome = f => [Math.cos(f) * (EDEN.R + 0.12), Math.sin(f) * 65];
+// The planet's size follows where you stand: 17 degrees (half its width) at the glass, half that on the far side. Its size in the picture used to hold nearly still while
+// trees and glass shrank with distance, so it looked huge from afar and small beside the glass (Eliot, twice, 2026-12-30).
+function edPlanetSize() {
+  const o = edOutside, at = o.at; if (!o.ball?.parent) return; const c = camera.position, h = Math.hypot(at.x, at.z), s = clamp((c.x * at.x + c.z * at.z) / h, -52, 52);
+  at.w = Math.hypot(at.x - c.x, at.y - c.y, at.z - c.z) * Math.sin(17 / 57.3 * Math.pow(0.5, (52 - s) / 104)); o.ball.scale.setScalar(at.w); o.haze.scale.setScalar(at.w * 1.07); o.ball.updateMatrixWorld(); o.haze.updateMatrixWorld();
+}
 function edOutside() {
   const G = edOutside.g ||= (() => {
     const pts = []; for (let i = 0; i <= 40; i++) { const [a, b] = edDome(i / 40 * Math.PI / 2); pts.push(new THREE.Vector2(Math.max(a, 0.01), b)); } const ribs = edSet(), lines = edSet(), N = 28;
@@ -427,7 +433,7 @@ function edOutside() {
     const surf = edPaint(w, w / 2, `${sph} void main() { gl_FragColor = planetSurf(at() * 2.3 + vec3(3.0, 0.0, 1.0)); }`, {}, o);
     const cloud = edPaint(w, w / 2, `${sph} void main() { vec3 n = at(), u = pSwirl(n, vec3(0.75, 0.30, -0.55), 0.30, 4.5); u = pSwirl(u, vec3(0.55, -0.42, 0.45), 0.24, -4.0); gl_FragColor = planetSky(n * 2.3 + vec3(3.0, 0.0, 1.0), u * 2.3 * vec3(1.0, 2.6, 1.0) + 3.0); }`, {}, o);
     // Where the ray through a dot meets the ball, worked out exactly: taken from the mesh, the rim stepped and blue dots crawled round it.
-    const D = 320 /* near enough to grow by a third as you walk up to the glass: further off it stayed the same size while everything round it grew, and seemed to shrink (Eliot, 2026-12-30) */, at = V3(-0.95, 0.27, -0.12).normalize().multiplyScalar(D), PLANET_AT = edOutside.at = new THREE.Vector4(at.x, at.y, at.z, D * Math.sin(15.5 / 57.3)), ED_BALL = 'uniform vec4 uAt; vec3 edBall(vec3 d) { vec3 q = cameraPosition + d * dot(uAt.xyz - cameraPosition, d) - uAt.xyz; return normalize(q - d * sqrt(max(uAt.w * uAt.w - dot(q, q), 0.0))); }';
+    const D = 320, at = V3(-0.95, 0.27, -0.12).normalize().multiplyScalar(D), PLANET_AT = edOutside.at = new THREE.Vector4(at.x, at.y, at.z, D * Math.sin(15.5 / 57.3)), ED_BALL = 'uniform vec4 uAt; vec3 edBall(vec3 d) { vec3 q = cameraPosition + d * dot(uAt.xyz - cameraPosition, d) - uAt.xyz; return normalize(q - d * sqrt(max(uAt.w * uAt.w - dot(q, q), 0.0))); }';
     const SUN = V3(0.55, 0.50, 0.67).normalize(), vs = 'varying vec3 vN; varying vec3 vL; varying vec3 vW; void main() { vL = position; vN = normalize(mat3(modelMatrix) * position); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
     return {
       sky: new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -441,7 +447,7 @@ function edOutside() {
       // Glass: nearly nothing straight on, a cool sheen where you look along it, and the forest's colours caught in it low down.
       glass: new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uEdT: ED_T }, vertexShader: 'varying vec3 vN; varying vec3 vW; void main() { vN = normalize(normal); vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         fragmentShader: `${ED_GLSL} varying vec3 vN; varying vec3 vW; void main() { vec3 v = normalize(cameraPosition - vW); float f = pow(1.0 - abs(dot(normalize(vN), v)), 3.0), a = atan(vW.z, vW.x) / 6.2831853 * 112.0, h = vW.y / 3.1; vec2 q = vec2(a, h), d = abs(fract(q) - 0.5), w = fwidth(q); float seam = max(smoothstep(0.5 - 0.004 - w.x, 0.5, d.x) * (1.0 - smoothstep(0.1, 0.4, w.x)), smoothstep(0.5 - 0.006 - w.y, 0.5, d.y) * (1.0 - smoothstep(0.1, 0.4, w.y))); vec3 hue = edHue(vW.x * 0.6, edN(vec2(a * 0.13, 2.0))); float smear = edN(vec2(a * 0.9, vW.y * 0.06)) * exp(-vW.y * 0.09); gl_FragColor = vec4(vec3(0.10, 0.20, 0.52) * f * 0.55 + hue * smear * (0.012 + 0.16 * f) + vec3(0.10, 0.22, 0.42) * seam * 0.035, 1.0); }` }) }; })();
-  const add = (g, m, o = 0) => { const q = new THREE.Mesh(g, m); q.renderOrder = o; mapAdd(q); return q; }, sky = add(G.sky, M.sky, -10); sky.frustumCulled = false; const planet = add(G.ball, M.planet, -5), air = add(G.ball, M.air, -4), at = edOutside.at; planet.position.copy(at); planet.scale.setScalar(at.w); planet.rotation.set(0.35, 2.2, 0.3); air.position.copy(at); air.scale.setScalar(planet.scale.x * 1.07);
+  const add = (g, m, o = 0) => { const q = new THREE.Mesh(g, m); q.renderOrder = o; mapAdd(q); return q; }, sky = add(G.sky, M.sky, -10); sky.frustumCulled = false; const planet = add(G.ball, M.planet, -5), air = add(G.ball, M.air, -4), at = edOutside.at; planet.position.copy(at); planet.scale.setScalar(at.w); planet.rotation.set(0.35, 2.2, 0.3); air.position.copy(at); air.scale.setScalar(planet.scale.x * 1.07); edOutside.ball = planet; edOutside.haze = air;
   add(G.ribs, edMat('frame')); add(G.kerb, edMat('frame')); add(G.hull, edMat('frame')); add(G.lines, edGlowMat('rib', new THREE.Color(0.10, 0.45, 1), 0.9, 0.04)); add(G.kl, edGlowMat('kerb', ED_CYAN, 1.5, 0.028)); add(G.eye, edGlowMat('eye', new THREE.Color(0.45, 0.8, 1), 3.2)); add(G.shell, M.glass, 5);
   for (let i = 0; i < 60; i++) { const a = i / 60 * 6.2832, b = (i + 1) / 60 * 6.2832, R = EDEN.R - 0.1; emitLight(V3(Math.cos(a) * R, 0.5, Math.sin(a) * R), V3(Math.cos(b) * R, 0.5, Math.sin(b) * R), V3(-Math.cos(a), 0, -Math.sin(a)), ED_CYAN, 1, 0.9, 6); }
 }
@@ -481,7 +487,7 @@ function edScenery() {
 THEMES.eden = {
   look: 'eden', plain: true, trim: false, sky: false, sun: V3(-0.42, 0.86, 0.29).normalize(), models: edModels, pod: () => true, scenery: edScenery,
   signs() { for (const [t, z, turn] of [[0, 40.75, 0], [1, -40.75, Math.PI]]) { const s = teamSign(TEAM_NAME[t], t ? 'NORTH GARDEN' : 'SOUTH GARDEN', TEAM_CSS[t], 2.7, 0.68, 0); s.position.set(0, 3.5, z); s.rotation.y = turn; mapAdd(s); emitLight(V3(-1.2, 3.5, z), V3(1.2, 3.5, z), V3(0, 0, Math.cos(turn)), t ? NEON.red : NEON.cyan, 0.7, SHINE.banner, 12); } },
-  update(dt) {
+  update(dt) { edPlanetSize();
     ED_T.value = (ED_T.value + dt) % 3600; if (!ED.list) return;
     const k = { low: 0.35, medium: 0.6 }[settings.quality] || 1; for (const p of ED.list.plants) { const d = Math.hypot(p.at.x - camera.position.x, p.at.z - camera.position.z), n = Math.ceil(p.n * (p.far === 1 ? k * clamp(1.5 - d / 45, 0.22, 1) : Math.max(k, 0.6))); if (p.o.count !== n) p.o.count = n;
       const F = p.far === 1 && (p.few ||= p.o.geometry.few); if (F) { const s = p.o.boundingSphere, g = F[clamp(Math.floor(edBlades(s.center.distanceTo(camera.position) - s.radius - 0.5) * 14 + 0.5), 0, 13)]; if (p.o.geometry !== g) p.o.geometry = g; } }
