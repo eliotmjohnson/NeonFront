@@ -126,10 +126,9 @@ Folders in `src/`: `game` (core, loop, menu, sound), `maps`, `graphics`, `weapon
 | `tools/sound/sounds.py`, `.js`, `.html` | The sound board (served by `dev.py` at `/sounds`) |
 
 ## State (2026-12-31)
-- Live: up to the five new modes (Domination, Demolition, Breach, Singularity, Gun Game) with the new main menu. What went live when: `git log main`.
-- **Waiting for his word to go live** (branch `claude/sleepy-bohr-47h7ax`): ninth map Eden, Roam, background sounds on all maps (`amb/`, published next to `index.html`), sliders for music, combat and map sounds.
+- Everything on `main` is live; last (2026-12-31): ninth map Eden, Roam, background sounds on all maps (`amb/`, published next to `index.html`), sliders for music, combat and map sounds, the alien planet. What went live when: `git log main`.
 - Known, left for now (Eliot, 2026-12-31): on Foundry a bot in the cut-off corner under the ledge at (-28, 9) plans its way from the floor above it (`startCell` ignores heights) and walks into the ledge: usually up to 20 s, once in 91 matches ~6 min.
-- Untried on a real phone: the new modes' buttons and the menu.
+- Untried on a real phone: Eden, the new modes' buttons and the menu.
 - Left as they are, his word (2026-12-29): Domination's limit and flag sizes, Demolition's ~60% for the attackers, Breach's lean on Zenith, camping.
 - Open for his playtests: shotguns (one shot to ~12 m), Gemini beyond 22 m, long views on Dreadnought, Foundry's balance (Vanguard 41% in TDM, 53% in Hardpoint) and glare in the Showroom, whether the grenade beep warns in time under his own gun.
 - Ideas: team pushes timed together; killstreak choice by situation.
