@@ -306,7 +306,7 @@ function buildModels(M = MAP) {
   // are always "drawn", so they also watch the quality setting: the fine parts are made the first time ultra is on.
   const blocks = []; for (const b of BLOCKS) if (b.kind !== 'W' && b.kind !== 'L' && !(b.cut && !b.sloped)) blocks.push([(b.minx + b.maxx) / 2, (b.miny + b.maxy) / 2, (b.minz + b.maxz) / 2, b.maxx - b.minx, b.maxy - b.miny, b.maxz - b.minz]);
   const solid = instanced(unitBox, modelMat().solid, blocks); solid.receiveShadow = false; solid.frustumCulled = false; solid.userData.model = 'solid';
-  const cut = BLOCKS.filter(b => b.cut && !b.sloped); if (cut.length) {   // cut blocks cast their own outline
+  const cut = BLOCKS.filter(b => b.cut && !b.sloped && !b.glass); if (cut.length) {   // cut blocks cast their own outline (glass none: Eden's dome lay as a black strip along its foot)
     const v = []; for (const b of cut) { const P = blockPoly(b), h = b.maxy, l = b.miny; for (let i = 0; i < P.length; i++) { const [p, q] = [P[i], P[(i + 1) % P.length]]; v.push(p[0], l, p[1], p[0], h, p[1], q[0], h, q[1], p[0], l, p[1], q[0], h, q[1], q[0], l, q[1]); if (i > 1) v.push(P[0][0], h, P[0][1], P[i][0], h, P[i][1], P[i - 1][0], h, P[i - 1][1]); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex([...Array(v.length / 3).keys()]); const q = new THREE.Mesh(g, modelMat().solid); q.castShadow = true; q.userData.model = 'solid'; mapAdd(q);
   }
