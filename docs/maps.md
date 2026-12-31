@@ -46,7 +46,7 @@ The nine maps, and how to add one.
 - **Eden's opening** (Eliot, 2026-12-30: the team sign was in the way): the flight ended inside the sign at (0, 3.5, ±40.75). Now it comes along the glass, past the sign, on a side of its own per team (`crane`), below the branches. Syndicate's start places keep clear of the boulder, or the last shot begins in it (`teamdraw.py eden`).
 - The sun doesn't reach the maple's inside (`case 'wood'`): it came through the bark and lay as a bright band round the wall.
 - Far crowns were see-through (Eliot, 2026-12-30): `ED_KEEP` now keeps at least 15% of the leaves and makes up the whole missing area in size; from 30 m on a leaf is a kite of 2 triangles. Large leaves keep their fine shape further off (`big`).
-- Grass never grows as you come closer (it did, he saw it): a blade fades in where it stands, at full height (`vGrow`, alpha to coverage).
+- Grass never grows as you come closer (it did, he saw it): a blade fades in where it stands, at full height (`vGrow`, alpha to coverage). Phones kept the growing by mistake until 2026-12-31 (Eliot saw it on High): now only their Low grows (`ED_GROW`, no samples to fade with). Phones' High also draws every tuft of a patch at any distance (+1-9k triangles).
 - Glow in the bark: one time and two colours per tree, log and stump (`ED_OB`, worked out per corner). `ED_DIM`: the least light on bark, rock and ground, or shadow is pure black.
 - The dome's glass casts no shadow (`b.glass`), and the maple's bark receives none from the solid blocks inside it.
 - The planet's size is set by where you stand (`edPlanetSize`): 17 degrees at the glass, half that on the far side. True to life it hardly changes, and then it looked huge from afar and small beside the glass (Eliot, twice, 2026-12-30).
