@@ -20,7 +20,7 @@ const game = {
   },
   reset() {
     hushBattle(); clearExplosives(); clearDebris(); clearSpawnHistory(); TEAM_INTEL.forEach(m => m.clear());
-    this.mode = modeId(); SOLO = rules().solo; this.limit = rules().limit; this.length = rules().length; for (const id in MODES) MODES[id].reset(); updateMapTexts();
+    this.mode = modeId(); SOLO = rules().solo; this.limit = rules().limit; this.length = ROAM ? 5999 : rules().length; for (const id in MODES) MODES[id].reset(); updateMapTexts();
     this.scores = [0, 0]; this.feed = []; this.rewards = []; this.recon = [-1, -1]; this.pings = []; this.intel.forEach(i => (i.t = -100));
     this.over = false; this.draw = false; this.start = gameTime; this.streak = 0; this.multi = 0; this.lastKill = -100; this.medalT = -100; this.announceT = -100;
     // You are drawn into one of the teams, and into one of its six starting places (Eliot, 2026-12-26). The bot whose place that is sits out (his idea). Spectate: always Vanguard's first, ACE's. Tests fix the draw (`window.__teamDraw`).
@@ -33,7 +33,7 @@ const game = {
     else setupLobby(this.roster);
     for (const r of this.roster) { r.k = r.a = r.d = r.s = r.streak = r.ht = r.fl = r.pl = 0; r.onHill = false; r.ent.dmgBy = new Map(); r.ent.pendingOrbital = false; r.respawnAt = -1; r.ent.dead = true; if (r.ent.model) r.ent.model.group.visible = false; }
     // Spectate: you sit out and the bot of your place (ACE) plays. Otherwise that bot sits out.
-    for (const r of this.roster) { r.inactive = this.spectate ? !!r.player : !!r.spare; r.ent.inactive = r.inactive; }
+    for (const r of this.roster) { r.inactive = ROAM && !this.spectate ? !r.player : this.spectate ? !!r.player : !!r.spare; r.ent.inactive = r.inactive; }
     this.lineUp(); this.again = false; $('countsub').textContent = 'HOLD FOR DEPLOYMENT';
     $('result').classList.add('hidden');
     this.phase = 'intro'; this.phaseT = 0; this.skipT = -1; intro.begin();
@@ -162,6 +162,7 @@ const game = {
   },
   update(dt) {
     const T = gameTime;
+    if (ROAM && this.timeLeft() < 60) this.start = gameTime;
     if (!this.over && this.live && this.timeLeft() <= 0 && !rules().timeUp()) { const [a, b] = this.scores; this.finish(a === b, a > b ? 0 : 1); }
     if (this.over) {
       if (this.moving) return;   // on its way to the next map

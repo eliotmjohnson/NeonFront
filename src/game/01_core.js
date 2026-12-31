@@ -49,6 +49,7 @@ delete settings.learn; delete settings.saver; delete settings.fast60; if (settin
 // The chosen map also rides in the page address, so switching maps works even where storage is blocked.
 { const m = /map=(\w+)/.exec(location.hash || ''); if (m) settings.map = m[1]; }
 { const m = /mode=(\w+)/.exec(location.hash || ''); if (m) settings.mode = m[1]; }
+const ROAM = /\broam\b/.test(location.hash || '');   // `#map=eden&roam`: walk round a map alone, no bots, no end
 if (!['ultra', 'high', 'medium', 'low'].includes(settings.quality)) settings.quality = 'high';
 function saveSettings() { try { localStorage.setItem('neonfront.settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } }
 const QUALITY = {
