@@ -130,7 +130,7 @@ class CornerShadePass extends Pass {
     u.tAO.value = u.tLight.value = null;
     if (this.extra) {
       const map = this.shafts && sun.castShadow && sun.shadow.map; u.uCam.value = this.cam.matrixWorld; u.uView.value = this.cam.matrixWorldInverse; u.uShadowM.value = sun.shadow.matrix;
-      u.tShadow.value = map ? map.texture : null; u.uShafts.value = map ? (GRADES[settings.map] || GRADES.skydock).shafts : 0; u.uReflect.value = POST.reflect; u.uPolish.value = this.polish ? 1 : 0; u.uStep.value = MAP.T ? 1.25 : 1e6;   // floors lie on steps of 1.25 m
+      u.tShadow.value = map ? map.texture : null; u.uShafts.value = map ? (GRADES[settings.map] || GRADES.skydock).shafts : 0; u.uReflect.value = lookNow().mirror === false ? 0 : POST.reflect; u.uPolish.value = this.polish ? 1 : 0; u.uStep.value = MAP.T ? 1.25 : 1e6;   // floors lie on steps of 1.25 m
       u.uSun.value.copy(sun.position).sub(sun.target.position).normalize(); u.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity);
       drawQuad(r, this.quad, this.light, this.la); u.tAO.value = this.la.texture; drawQuad(r, this.quad, this.soft, this.lb); u.tAO.value = null;
     }
