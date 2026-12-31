@@ -44,7 +44,10 @@ The eight maps, and how to add one.
 - Grass never grows as you come closer (it did, he saw it): a blade fades in where it stands, at full height (`vGrow`, alpha to coverage).
 - Glow in the bark: one time and two colours per tree, log and stump (`ED_OB`, worked out per corner). `ED_DIM`: the least light on bark, rock and ground, or shadow is pure black.
 - The dome's glass casts no shadow (`b.glass`), and the maple's bark receives none from the solid blocks inside it.
-- Frame time on his M1 Pro, High at 1440x900 x2, 9 heavy views without soldiers: 12.6 to 17.8 ms, most under 16.7; two are over (from [0, 26] and [-36, 22] towards the maple, the second was over before too). To be brought down before going live.
+- The planet stands only 320 m away: it grows by a third from the far side to the glass. Truly far off (1,500 m) it never grew, so beside the glass it seemed to shrink (Eliot, 2026-12-30).
+- The maple's shaft closes in a round, glowing top at 21 m (`inner`), below the limbs' cut end; above 9 m it has its own light, the baked light ends there.
+- `round` in a map's entry gives the minimap a round edge with nothing outside it.
+- Frame time on his M1 Pro, High at 1440x900 x2, 9 heavy views without soldiers: 12.6 to 18.3 ms; about half are over 16.7 since the crowns got fuller up close (+0.3 ms). To be brought down before going live.
 - **The planet is alien, not Earth** (Eliot, 2026-12-30; "no city" was his pick): plum land, indigo seas with glowing cyan coasts, pink veins, lilac and coral clouds. One recipe, `PLANET_GLSL` in `02s_space.js`, for Zenith, Asteroid, Dreadnought (`buildPlanet`, a piece from close by) and Eden (`edOutside`, the whole ball). Natural curves only: grids or dots of light read as a city.
   Near by it's drawn at 62% brightness, or it outshines whoever stands in front of it. The pink ringed planet over Skydock, Spire, Tether and Foundry (`buildSky`) is another world.
 - A planet's rim must be worked out per dot from the ray (`edBall`, or `uC` / `uR` in the air of `buildPlanet`), never from the mesh's normals: they made blue dots crawl round it (2026-12-30).

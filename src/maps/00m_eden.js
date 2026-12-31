@@ -32,6 +32,7 @@ function edFill() {
 }
 MAP_FILES.eden = {
   name: 'Eden', title: 'EDEN · SEED ARK IN ORBIT',
+  round: EDEN.R,   // the minimap's edge
   blurb: 'A forest that glows in the dark under one great dome of glass: along the curve of the glass, through a hollow maple, or down among the roots.',
   theme: 'eden', ceiling: Infinity, indoor: false, laneX: 30, lopsided: true, roofH: { 1: 4.3, 2: 6.2 },
   start: { gx: [18.5, 17.1, 19.9, 21.3], gy: 34.3, back: [[17.8, 35.4], [19.2, 35.4]] }, pen: [[8, 33, 29, 33]],

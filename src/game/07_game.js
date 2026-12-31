@@ -472,14 +472,17 @@ const hud = {
     const COL = { W: 'rgba(120,190,255,.9)', '#': 'rgba(96,110,140,.95)', H: 'rgba(150,163,190,.95)', P: 'rgba(60,74,100,.9)', m: 'rgba(80,86,98,.85)', c: 'rgba(80,86,98,.7)', L: 'rgba(140,51,255,.9)', j: 'rgba(51,255,115,.85)' };
     const [px, py] = [MAP.gx(pos.x), MAP.gy(pos.z)], rc = Math.ceil(range / CELL) + 1;
     // A phone paints the whole floor plan once and turns that picture: redrawing every square took a third of the display's time.
+    const round = MAP_DEF.round;   // a map with a round edge (m from the middle): nothing outside it, a thin line of glass along it
     const tiles = (g, x0, x1, y0, y1) => {
+    if (round) { g.save(); g.beginPath(); g.arc(0, 0, round, 0, 7); g.clip(); }
     for (let y = Math.max(0, y0); y <= Math.min(MAP.h - 1, y1); y++)
       for (let x = Math.max(0, x0); x <= Math.min(MAP.w - 1, x1); x++) {
         const c = MAP.at(x, y); if (c === '~') continue;
         const w = MAP.toWorld(x, y, 0, _mmV);
-        g.fillStyle = COL[c] || (MAP.T ? levelCol(w.y) : 'rgba(22,28,42,.85)'); g.fillRect(w.x - CELL / 2 - 0.05, w.z - CELL / 2 - 0.05, CELL + 0.1, CELL + 0.1);
-        const cut = BLOCK_AT.get(y * MAP.w + x); if (cut?.cut && !cut.sloped) { g.fillStyle = 'rgb(22,28,42)'; g.fillRect(w.x - CELL / 2 - 0.05, w.z - CELL / 2 - 0.05, CELL + 0.1, CELL + 0.1); g.fillStyle = COL[c]; g.beginPath(); for (const [X, Z] of cut.poly ||= blockPoly(cut)) g.lineTo(X, Z); g.fill(); }
+        const rim = round && BLOCK_AT.get(y * MAP.w + x)?.glass; g.fillStyle = !rim && COL[c] || (MAP.T ? levelCol(w.y) : 'rgba(22,28,42,.85)'); g.fillRect(w.x - CELL / 2 - 0.05, w.z - CELL / 2 - 0.05, CELL + 0.1, CELL + 0.1);
+        const cut = BLOCK_AT.get(y * MAP.w + x); if (cut?.cut && !cut.sloped && !rim) { g.fillStyle = 'rgb(22,28,42)'; g.fillRect(w.x - CELL / 2 - 0.05, w.z - CELL / 2 - 0.05, CELL + 0.1, CELL + 0.1); g.fillStyle = COL[c]; g.beginPath(); for (const [X, Z] of cut.poly ||= blockPoly(cut)) g.lineTo(X, Z); g.fill(); }
       }
+    if (round) { g.restore(); g.strokeStyle = COL.W; g.lineWidth = 0.7; g.beginPath(); g.arc(0, 0, round, 0, 7); g.stroke(); }
     };
     if (PHONE) {
       const o = MAP.toWorld(0, 0, 0, _mmV), X = o.x - CELL / 2, Z = o.z - CELL / 2, w = MAP.w * CELL, h = MAP.h * CELL;
