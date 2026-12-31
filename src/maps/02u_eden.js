@@ -2,7 +2,7 @@
 // Built after Eliot's own pages "The great maple" and "The maple forest", in their Neon setting: bark, soil and leaves are painted once by the graphics chip, trees are grown
 // (branches compete for open space), leaves are flat pictures of real leaf clusters. Colour goes by place: cyan by the glass, pink in the roots, both in the middle (edHue).
 // Soldiers and guns get the steady baked light; only Eden's own materials pulse (edWave), slowly, by the clock and never by the frame.
-LOOKS.eden = { env: 'city', at: [-13, 3, 14], envK: 1, hemi: [0x6a7cff, 0x1b1040, 0.9], sun: [0x8fa8ff, 1.5], rim: 0, soldier: 0.85, bloom: 0.55, fog: 0.0085, deck: [0, 0.9], metal: 0.2, lamp: 0, bounce: [0, 0], skyK: 0, fill: [0.105, 0.096, 0.18], floor: [0.05, 0.05, 0.1], roof: [0.06, 0.04, 0.08] };
+LOOKS.eden = { env: 'city', at: [-13, 3, 14], envK: 1, hemi: [0x6a7cff, 0x1b1040, 0.9], sun: [0x8fa8ff, 0.4], rim: 0, soldier: 0.85, bloom: 0.55, fog: 0.0085, deck: [0, 0.9], metal: 0.2, lamp: 0, bounce: [0, 0], skyK: 0, fill: [0.065, 0.06, 0.115], floor: [0.05, 0.05, 0.1], roof: [0.06, 0.04, 0.08] };
 PALETTE.eden = { wall: 0x5a5478, tower: 0x5a5478, plat: 0x5a5478, cover: 0x5a5478 };
 GLOSS.eden = 0;
 GRADES.eden = { exposure: 1.32, contrast: 1.12, sat: 1.12, shadow: [0.90, 0.90, 1.10], light: [1.03, 1.0, 1.0], vig: 0.2, grain: 0.012, shafts: 0 };
@@ -485,6 +485,7 @@ function edModels(K, X, M) {
 }
 function edScenery() {
   edPlants(); edOutside(); edAir();
+  for (const e of GI.emit) e.c.multiplyScalar(1.6);   // the neon lights the place, not the moon (Eliot, 2026-12-30)
   world.mapRoot.traverse(o => { if (o.material === edMat('floor')) o.renderOrder = 1; });   // after everything solid: its shader can leave a dot out (the dome's edge), so the chip shaded it behind walls and trees too (0.75 ms a picture)
   const L = ED.list, M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = V3(1, 0, 0); if (L.strips.length) { const q = new THREE.InstancedMesh(unitBox, edScenery.s ||= neonMat(new THREE.Color(1, 1, 1), 2.2), L.strips.length); L.strips.forEach((s, i) => { q.setMatrixAt(i, M4.compose(V3(s.a[0] + s.r[0] * s.len / 2, s.a[1], s.a[2] + s.r[2] * s.len / 2), Q.setFromUnitVectors(up, V3(...s.r)), V3(s.len, 0.035, 0.035))); q.setColorAt(i, s.c); }); mapAdd(q); }
   if (L.lamps.length) { const g = edScenery.g ||= new THREE.SphereGeometry(0.13, 14, 10), q = new THREE.InstancedMesh(g, edScenery.l ||= new THREE.MeshBasicMaterial(), L.lamps.length); L.lamps.forEach((p, i) => { q.setMatrixAt(i, M4.makeTranslation(...p)); q.setColorAt(i, edHue(p[0], 0.5).lerp(new THREE.Color(1, 1, 1), 0.45).multiplyScalar(2.6)); }); mapAdd(q); instanced(unitBox, edMat('frame'), L.lamps.map(p => [p[0], p[1] + 0.22, p[2], 0.02, 0.24, 0.02]), false); }
