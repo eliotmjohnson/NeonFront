@@ -8871,7 +8871,7 @@ function setMusic(on) {
 // zones: the sounds; at(x, y): which one belongs to a cell, -1: silence (Zenith and Asteroid are in space: only their machines and the cavern are heard); reach: AMB.reach for this map.
 const inBox = (x, y, L) => L.some(([a, b, c, d]) => x >= a && x <= c && y >= b && y <= d), whole = k => ({ zones: [k], at: () => 0 });
 const AMB_MAPS = {
-  eden: { ...whole('eden'), under: (x, y) => MAP_DEF.roof[y][x] !== '.' || edFar(x, y) < 6.5 }, undercity: whole('undercity'), skydock: whole('skydock'), spire: { ...whole('spire'), trim: -4 }, tether: whole('tether'), dreadnought: whole('dreadnought'),
+  eden: { ...whole('eden'), under: (x, y) => MAP_DEF.roof[y][x] !== '.' || edFar(x, y) < 6.5 }, undercity: whole('undercity'), skydock: whole('skydock'), spire: { ...whole('spire'), trim: -3 }, tether: whole('tether'), dreadnought: whole('dreadnought'),
   zenith: { zones: ['zenithCore', 'zenithHab'], room: [1, 0.5], reach: 8, alone: true, at: (x, y) => (inBox(x, y, [[13, 15, 20, 22]]) ? 0 : inBox(x, y, [[7, 8, 11, 12], [22, 25, 26, 29]]) ? 1 : -1) },
   asteroid: { zones: ['astCave'], room: [1], reach: 8, alone: true, at: (x, y) => (astZone(x, y) === 'cavern' ? 0 : -1) },
   foundry: { zones: ['foundryIn', 'foundryCradle', 'foundryYard'], room: [0, 1, 0], at(x, y) { const r = MAP_DEF.roof[y][x], f = MAP_DEF.floor[y][x]; return r === '.' ? 2 : 'a2'.includes(f) || r === '5' ? 1 : 0; } },   // the rooms, the round hall, the open yard
