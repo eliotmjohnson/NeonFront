@@ -65,7 +65,10 @@ class CornerShadePass extends Pass {
       void main() {
         vec2 uv0 = (floor(vUv / uPx - 0.25) + 0.5) * uPx; float z = viewZ(uv0); vec3 P = at(uv0, z), eye = uCam[3].xyz, W = (uCam * vec4(P, 1.0)).xyz, dir = normalize(W - eye), add = vec3(0.0);
         ivec2 c = ivec2(gl_FragCoord.xy) & 3; float turn = (float((c.x * 4 + c.y * 7 + (c.x ^ c.y) * 5) & 15) + 0.5) / 16.0;
-        if (uReflect > 0.0 && z < 50.0 && abs(mod(W.y + 0.6, uStep) - 0.6) < 0.03 && dir.y < -0.01) {
+        bool level = uReflect > 0.0 && z < 50.0 && abs(mod(W.y + 0.6, uStep) - 0.6) < 0.03 && dir.y < -0.01;
+        // At a floor's height isn't enough: walls have that height too and got a pale ring at every step below your eyes (Eliot, 2026-12-30). Going up the picture, a floor runs away level, a wall climbs.
+        if (level && uStep < 1e5) { vec2 o = vec2(0.0, uPx.y); vec3 d = P - at(uv0 - o, viewZ(uv0 - o)), t = at(uv0 + o, viewZ(uv0 + o)) - P, v = mat3(uCam) * (abs(d.z) < abs(t.z) ? d : t); level = abs(v.y) < 0.5 * length(v); }
+        if (level) {
           float ga = turn * 40.2; vec3 R = normalize((uView * vec4(vec3(dir.x, -dir.y, dir.z) + vec3(cos(ga), 0.0, sin(ga)) * mix(0.05, 0.002, uPolish) * sqrt(turn), 0.0)).xyz);   // rough metal: slightly scattered
            float t = 0.12, dt = 0.18, was = 0.0;
           for (int i = 0; i < REF_STEPS; i++) {
