@@ -1,8 +1,8 @@
-"""The maps' background sounds: seamless loops out of field recordings, into src/assets/00_amb.js.
+"""The maps' background sounds: seamless loops out of field recordings, into amb/<map>.bin (fetched when that map is played) and their list, src/assets/00_amb.js.
     .venv/bin/python tools/sound/ambience.py            (needs numpy, scipy, soundfile)
 Sources: tools/sound/amb-src/ (git-ignored). Eliot's Splice recordings may be used inside the game but never handed on as files, so only the finished loops are in the repo.
 A loop has TAIL seconds of its own start after its end: MP3 adds a little silence in front, so the game goes round inside the file, never at its edges."""
-import base64, io, json, os
+import hashlib, io, json, os, re
 from concurrent.futures import ProcessPoolExecutor
 from math import gcd
 import numpy as np, soundfile as sf
@@ -47,7 +47,12 @@ def pack(k, o):
     sf.write(b, np.vstack([o, o[:TAIL * SR]]), SR, format='MP3', subtype='MPEG_LAYER_III', compression_level=QUALITY, bitrate_mode='VARIABLE')
     d = 20 * np.log10(level(o, .25)); return k, N / SR, b.getvalue(), f'{k:14} {N / SR:6.2f} s  {len(b.getvalue()) // 1024:4} KB  {len(b.getvalue()) * 8 / 1000 / (N / SR + TAIL):.0f} kbit/s  peak {np.abs(o).max():.2f}  all in {20 * np.log10(rms(o)):.1f} dB, swells {np.percentile(d, 95) - np.percentile(d, 5):.1f} dB'
 if __name__ == '__main__':
-    out = {}
+    done = {}
     with ProcessPoolExecutor(4) as ex:
-        for k, s, mp3, say in ex.map(make, LOOPS): out[k] = [round(s, 6), base64.b64encode(mp3).decode()]; print(say)
-    open(os.path.join(ROOT, 'src/assets/00_amb.js'), 'w').write('// The maps\' background sounds, built by tools/sound/ambience.py (don\'t edit): name: [seconds it takes to go round, MP3].\nconst AMB_DATA = ' + json.dumps(out) + ';\n')
+        for k, s, mp3, say in ex.map(make, LOOPS): done[k] = [round(s, 6), mp3]; print(say)
+    js = open(os.path.join(ROOT, 'src/game/03b_ambience.js')).read(); out = {}; os.makedirs(os.path.join(ROOT, 'amb'), exist_ok=True)
+    for m, z in [(m, [m]) for m in re.findall(r"whole\('(\w+)'\)", js)] + [(m, re.findall(r"'(\w+)'", z)) for m, z in re.findall(r"(\w+): \{ zones: \[('[^\]]*)\]", js)]:   # AMB_MAPS: which sounds a map has
+        b = b''.join(done[k][1] for k in z); at = 0; open(os.path.join(ROOT, 'amb', m + '.bin'), 'wb').write(b); out[m] = [hashlib.sha1(b).hexdigest()[:8], {}]
+        for k in z: out[m][1][k] = [done[k][0], at, len(done[k][1])]; at += len(done[k][1])
+        print(f'amb/{m}.bin {len(b) // 1024} KB: {", ".join(z)}')
+    open(os.path.join(ROOT, 'src/assets/00_amb.js'), 'w').write('// The maps\' background sounds, built by tools/sound/ambience.py (don\'t edit). map: [version of amb/<map>.bin, { name: [seconds it takes to go round, where its MP3 starts, its length] }].\nconst AMB_DATA = ' + json.dumps(out) + ';\n')

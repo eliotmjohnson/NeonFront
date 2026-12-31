@@ -19,8 +19,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: Collect the site (just the game)
-        run: mkdir _site && cp -r index.html pwa _site/ && touch _site/.nojekyll
+      - name: Collect the site (the game, its icons, the maps' background sounds)
+        run: mkdir _site && cp -r index.html pwa amb _site/ && touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

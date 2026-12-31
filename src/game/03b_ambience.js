@@ -13,7 +13,7 @@ const AMB_MAPS = {
 };
 const AMB = { level: -15.3, reach: 2.6, sub: 3, dip: 6, room: 0.5, under: -8 };   // dB on top of the loops' own -26; how far a space is heard beyond its edge (m); points per cell; dB down in a fierce fight
 // room: sounds that come from somewhere (a machine, a cavern) also go to the map's reverb, more of them the further outside you are; what is simply all round you stays dry (Eliot).
-const amb = { map: '', def: null, w: null, buf: null, ctx: null, bus: null, on: [], fight: 0, next: 0, last: 0, x: 1e9, z: 0 };
+const amb = { map: '', def: null, w: null, buf: null, ctx: null, bus: null, on: [], again: 0, fight: 0, next: 0, last: 0, x: 1e9, z: 0 };
 
 // Spreads every space over the open floor, a little at a time: what a wall blocks doesn't get through.
 function ambSpread(def) {
@@ -53,10 +53,12 @@ function ambSide(x, z, m, out = []) {
   return out;
 }
 const _am = [[], [], [], []];
+// Each map's sounds are a file of their own, fetched when a match on it starts (they'd make the page three times as big); they have the whole opening to arrive, and fade in if they are late.
 // Only the map you're on is unpacked (one sound is some 15 MB in memory).
 function ambLoad() {
-  amb.map = MAP_ID; const def = amb.def = AMB_MAPS[MAP_ID] || null; amb.buf = amb.w = null; if (!def) return; amb.w = ambSpread(def); const ctx = audio.ctx, id = MAP_ID;
-  Promise.all(def.zones.map(k => { const s = atob(AMB_DATA[k][1]), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return ctx.decodeAudioData(b.buffer).then(q => ambJoin(q, AMB_DATA[k][0])); })).then(l => { if (amb.def === def && amb.map === id) amb.buf = l; }).catch(() => { /* it stays silent */ });
+  amb.map = MAP_ID; amb.again = 0; const def = amb.def = AMB_MAPS[MAP_ID] || null; amb.buf = amb.w = null; if (!def) return; amb.w = ambSpread(def); const ctx = audio.ctx, id = MAP_ID;
+  const [v, list] = AMB_DATA[id];
+  fetch(`amb/${id}.bin?${v}`).then(r => { if (!r.ok) throw new Error(`amb/${id}.bin: ${r.status}`); return r.arrayBuffer(); }).then(f => Promise.all(def.zones.map(k => { const [secs, at, n] = list[k]; return ctx.decodeAudioData(f.slice(at, at + n)).then(q => ambJoin(q, secs)); }))).then(l => { if (amb.def === def && amb.map === id) amb.buf = l; }).catch(e => { console.warn('NEON FRONT background sound:', e.message); if (amb.map === id) amb.again = performance.now() + 10000; });   // no connection: silent, and tried again in a while
 }
 function ambStop(fade = 0.3) {
   const t = audio.ctx?.currentTime; for (const o of amb.on) try { o.g.gain.cancelScheduledValues(t); o.g.gain.setTargetAtTime(0, t, fade / 4); o.s.stop(t + fade * 1.5); } catch (e) { /* its mixer is gone */ }
@@ -67,7 +69,7 @@ const ambShot = v => { amb.fight = Math.min(1, amb.fight + v); };
 function updateAmb(now) {
   const ctx = audio.ctx, play = (game.state === 'play' || game.state === 'paused') && !audio.mute;   // paused: it runs on, unheard (audio.quiet), and is simply there again afterwards
   if (amb.ctx !== ctx) { ambStop(); amb.ctx = ctx; amb.next = 0; }
-  if (play && amb.map !== MAP_ID) { ambStop(); ambLoad(); }
+  if (play && (amb.map !== MAP_ID || amb.again && performance.now() > amb.again)) { ambStop(); ambLoad(); }
   if (now < amb.next) return; const dt = Math.min(0.5, now - amb.last); amb.last = now; amb.next = now + 0.04; amb.fight *= Math.exp(-dt / 4);
   const live = play && game.phase !== 'intro' && amb.buf && amb.map === MAP_ID; if (!live && !amb.on.length) return; const { x, z } = camera.position, far = Math.hypot(x - amb.x, z - amb.z) > 6;
   if (live && !amb.on.length) {

@@ -14,6 +14,7 @@ window.__spots = map => { switchMap(map); amb.def = AMB_MAPS[map]; if (!amb.def)
     m.forEach((v, k) => { if (v > 0.1) r.heard[k]++; if (v > 0.95) r.full[k]++; }); for (const [a, b] of [[st, 0], [0, st]]) if (o(x + a, z + b)) { const n = ambMix(x + a, z + b); m.forEach((v, k) => { const p = Math.abs(v * v - n[k] * n[k]) / st; if (p > r.step) { r.step = p; r.at = [x, z, D.zones[k]].join(' '); } }); } }
   return r; };
 window.__under = () => { switchMap('eden'); amb.def = AMB_MAPS.eden; amb.w = ambSpread(amb.def); const r = { step: 0, maple: 0, far: 0 }, o = (x, z) => !'#W'.includes(MAP.at(Math.floor(MAP.gx(x)), Math.floor(MAP.gy(z)))); for (let z = -52; z < 52; z += 0.25) for (let x = -52; x < 52; x += 0.25) for (const [a, b] of [[0.25, 0], [0, 0.25]]) if (o(x, z) && o(x + a, z + b)) r.step = Math.max(r.step, Math.abs(ambUnder(x, z) - ambUnder(x + a, z + b)) / 0.25); const m = MAP.toWorld(18, 18), f = MAP.toWorld(10, 18); r.maple = ambUnder(m.x, m.z); r.far = ambUnder(f.x, f.z); return r; };
+window.__start = again => { initAudio(); if (again) amb.again = 1; Object.assign(game, { state: 'play', phase: 'live' }); updateAmb(audio.ctx.currentTime); return [!!amb.buf, amb.again > 0, amb.map]; };
 /* which side a sound comes from: at places outside a space, turned so that its doorway is right, left, ahead; and inside it */
 window.__sides = map => { switchMap(map); amb.def = AMB_MAPS[map]; amb.w = ambSpread(amb.def); const n = amb.w.n, r = { bad: 0, tried: 0, most: 0, inside: 0, ms: 0 }, t0 = performance.now(); ambSpread(amb.def); r.ms = Math.round(performance.now() - t0);
   const look = a => { camera.rotation.set(0, a, 0, 'YXZ'); camera.updateMatrixWorld(true); };
@@ -65,6 +66,11 @@ async def main():
                 q = [await pg.evaluate('a => window.__room(...a)', [m, k, v]) for v in (.2, .6, 1)]; d = [w - g for _, g, w in q]
                 say(-6 < d[0] < 3 and d[0] > d[1] > d[2] and d[2] < -25, f'{m} {z}: the room against the direct sound: far {d[0]:.0f} dB, near {d[1]:.0f}, inside {d[2]:.0f}  {q}')
         if 'foundry' in want: '--map' in sys.argv and print(await pg.evaluate('() => window.__cross()'))
+        # each map's sounds come from their own file, once; with no connection the game goes on in silence and tries again
+        got = []; q = await b.new_page(); q.on('request', lambda r: '/amb/' in r.url and got.append(r.url.split('/')[-1].split('?')[0])); q.on('pageerror', lambda e: say(False, f'page error {e}')); await q.route('**/amb/*', lambda r: r.abort()); await q.goto(f'http://localhost:{PORT}/{PAGE}#map={want[0]}&mode=tdm'); await ready(q)
+        play = '() => window.__start()'
+        say(not got, f'nothing is fetched in the menu {got}'); await q.evaluate(play); await q.wait_for_timeout(600); r = await q.evaluate(play); say(r == [False, True, want[0]] and len(got) == 1, f'no connection: silent, tried once, will try again {r} {got}')
+        await q.unroute('**/amb/*'); await q.evaluate('() => window.__start(1)'); await q.evaluate(play); await q.wait_for_timeout(2500); r = await q.evaluate(play); say(r[0] and not r[1] and got == [f'{want[0]}.bin'] * 2, f'the connection is back: loaded {r} {got}'); await q.close()
         if 'eden' in want:
             u = await pg.evaluate('''() => window.__under()'''); say(u['step'] < .45 and u['maple'] > .97 and u['far'] < .01, f'eden: how far under the wood: {u}')
         await pg.close()

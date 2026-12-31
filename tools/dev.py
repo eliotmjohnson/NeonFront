@@ -48,6 +48,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         elif (f := os.path.join(build.ROOT, 'pwa', os.path.basename(self.path.split('?')[0]))) and self.path.startswith('/pwa/') and os.path.isfile(f):   # Home Screen icon and manifest
             body = open(f, 'rb').read(); self.send_response(200); self.send_header('Content-Type', 'image/png' if f.endswith('.png') else 'application/manifest+json')
             self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+        elif (m := re.fullmatch(r'/amb/(\w+\.bin)', self.path.split('?')[0])) and os.path.isfile(f := os.path.join(build.ROOT, 'amb', m[1])):   # the maps' background sounds
+            body = open(f, 'rb').read(); self.send_response(200); self.send_header('Content-Type', 'application/octet-stream'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
         elif self.path.startswith('/favicon'): self.send_response(204); self.end_headers()   # the page has its own icon
         else: self.send_error(404)
 

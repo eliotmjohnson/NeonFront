@@ -30,6 +30,9 @@ _DIR = os.path.dirname(os.path.abspath(__file__))
 class _Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 
+    def translate_path(self, path):   # the maps' background sounds lie next to index.html, not in tests/
+        return os.path.join(os.path.dirname(_DIR), 'amb', os.path.basename(path.split('?')[0])) if path.startswith('/amb/') else super().translate_path(path)
+
     # NF_NODRAW=1: tests that only count (no pictures) get pages without the light bake and the warm-up; they start almost twice as fast.
     def send_head(self):
         if not os.environ.get('NF_NODRAW') or PAGE not in self.path: return super().send_head()
