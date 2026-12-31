@@ -2,7 +2,7 @@
 // Built after Eliot's own pages "The great maple" and "The maple forest", in their Neon setting: bark, soil and leaves are painted once by the graphics chip, trees are grown
 // (branches compete for open space), leaves are flat pictures of real leaf clusters. Colour goes by place: cyan by the glass, pink in the roots, both in the middle (edHue).
 // Soldiers and guns get the steady baked light; only Eden's own materials pulse (edWave), slowly, by the clock and never by the frame.
-LOOKS.eden = { env: 'city', at: [-13, 3, 14], envK: 1, hemi: [0x6a7cff, 0x1b1040, 0.9], sun: [0x8fa8ff, 1.5], rim: 0, soldier: 0.85, bloom: 0.55, fog: 0.0085, deck: [0, 0.9], metal: 0.2, lamp: 0, bounce: [0, 0], skyK: 0, fill: [0.185, 0.17, 0.30], floor: [0.05, 0.05, 0.1], roof: [0.06, 0.04, 0.08] };
+LOOKS.eden = { env: 'city', at: [-13, 3, 14], envK: 1, hemi: [0x6a7cff, 0x1b1040, 0.9], sun: [0x8fa8ff, 1.5], rim: 0, soldier: 0.85, bloom: 0.55, fog: 0.0085, deck: [0, 0.9], metal: 0.2, lamp: 0, bounce: [0, 0], skyK: 0, fill: [0.105, 0.096, 0.18], floor: [0.05, 0.05, 0.1], roof: [0.06, 0.04, 0.08] };
 PALETTE.eden = { wall: 0x5a5478, tower: 0x5a5478, plat: 0x5a5478, cover: 0x5a5478 };
 GLOSS.eden = 0;
 GRADES.eden = { exposure: 1.32, contrast: 1.12, sat: 1.12, shadow: [0.90, 0.90, 1.10], light: [1.03, 1.0, 1.0], vig: 0.2, grain: 0.012, shafts: 0 };
