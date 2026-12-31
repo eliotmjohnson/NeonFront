@@ -8,13 +8,13 @@ from math import gcd
 import numpy as np, soundfile as sf
 from scipy.signal import butter, resample_poly, sosfiltfilt
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); SRC = os.path.join(ROOT, 'tools/sound/amb-src')
-SR, TAIL, LEVEL = 44100, 1, -26
+SR, TAIL, LEVEL, QUALITY = 44100, 1, -26, .2   # QUALITY: 0 best .. 1 smallest
 # name: file, seconds, high-pass, low-pass, bass turned down by (dB, below 150 Hz), calm = look for the evenest stretch and take out this much of its slow swells / 0 = keep its rhythm
 LOOPS = {   # just a file: a finished loop, exactly as Eliot picked it on the listening page (the scripts that made it: amb-src/made-with/)
   'eden': 'eden_a', 'undercity': 'undercity_a', 'skydock': 'skydock_b', 'spire': 'spire_a', 'tether': 'tether_f', 'dreadnought': 'dreadnought_d', 'zenithCore': 'zenithcore_b', 'zenithHab': 'zenithhab_b', 'astCave': 'astcave_b',
-  'foundryIn': ('AbandonedFactory_BW.11621.wav', 40, 60, 9000, 0, .5),
-  'foundryCradle': ('FactoryMechanical_S011SSFX..wav', 48, 60, 6000, 0, 0),
-  'foundryYard': ('ESM_SPG_fx_ambience_loop_hatchery_factory_drone_hum_01.wav', 21, 40, 7000, 10, 1),
+  'foundryIn': ('AbandonedFactory_BW.11621.wav', 40, 60, 16000, 0, .5),
+  'foundryCradle': ('FactoryMechanical_S011SSFX..wav', 48, 60, 16000, 0, 0),
+  'foundryYard': ('ESM_SPG_fx_ambience_loop_hatchery_factory_drone_hum_01.wav', 21, 40, 16000, 10, 1),
 }
 filt = lambda x, f, kind, n=2: sosfiltfilt(butter(n, f, kind, fs=SR, output='sos'), x, axis=0)
 rms = lambda x: float(np.sqrt((x ** 2).mean()))
@@ -42,10 +42,10 @@ def make(k):
     o = m[:N].copy(); o[:n] = m[:n] * np.sin(t) + m[N:N + n] * np.cos(t)                 # the end runs over into the start
     return pack(k, o)
 def pack(k, o):
-    N = len(o); o = o * 10 ** (LEVEL / 20) / max(rms(filt(o, 120, 'high', 1)), rms(o) * .63); pk = np.abs(o).max()   # as loud as each other to the ear: deep bass counts less (4 dB at most)
-    o = np.where(np.abs(o) > .5, np.sign(o) * (.5 + .4 * np.tanh((np.abs(o) - .5) / .4)), o); b = io.BytesIO()
-    sf.write(b, np.vstack([o, o[:TAIL * SR]]), SR, format='MP3', subtype='MPEG_LAYER_III', compression_level=.95, bitrate_mode='VARIABLE')
-    d = 20 * np.log10(level(o, .25)); return k, N / SR, b.getvalue(), f'{k:14} {N / SR:6.2f} s  {len(b.getvalue()) // 1024:4} KB  peak {pk:.2f}  all in {20 * np.log10(rms(o)):.1f} dB, swells {np.percentile(d, 95) - np.percentile(d, 5):.1f} dB'
+    """Only the level changes here. Never save on quality: at a low MP3 quality everything above 8 kHz was gone and the forest with it (Eliot: "sound like crap")."""
+    N = len(o); v = 10 ** (LEVEL / 20) / max(rms(filt(o, 120, 'high', 1)), rms(o) * .63); o = o * min(v, .95 / np.abs(o).max()); b = io.BytesIO()   # as loud as each other to the ear: deep bass counts less (4 dB at most)
+    sf.write(b, np.vstack([o, o[:TAIL * SR]]), SR, format='MP3', subtype='MPEG_LAYER_III', compression_level=QUALITY, bitrate_mode='VARIABLE')
+    d = 20 * np.log10(level(o, .25)); return k, N / SR, b.getvalue(), f'{k:14} {N / SR:6.2f} s  {len(b.getvalue()) // 1024:4} KB  {len(b.getvalue()) * 8 / 1000 / (N / SR + TAIL):.0f} kbit/s  peak {np.abs(o).max():.2f}  all in {20 * np.log10(rms(o)):.1f} dB, swells {np.percentile(d, 95) - np.percentile(d, 5):.1f} dB'
 if __name__ == '__main__':
     out = {}
     with ProcessPoolExecutor(4) as ex:

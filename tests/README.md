@@ -68,7 +68,8 @@ Tests marked **m** are measurements or pictures: start them yourself (`.venv/bin
 ## Sound: `sound/`
 | Test | Checks |
 |---|---|
-| `ambience` | The maps' background sounds: even fades everywhere, no tick where a loop joins |
+| `ambience` | The maps' background sounds: even fades everywhere, no tick where a loop joins, full top end and width, the right side and reverb for those that come from a place |
+| `sliders` | Music, combat and map sounds each on their own slider; silence in settings and pause |
 | `audio`, `audioload`, `audiolive` | How it sounds in numbers; it never gets too heavy; it comes back after a fault |
 | `music`, `opening` | Menu music; the opening music keeps step |
 | `soundboard` | The sound board still plays every sound |

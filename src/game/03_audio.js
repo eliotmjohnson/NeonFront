@@ -136,7 +136,7 @@ function loadSample(ctx, name, list) {
 function buildMixer(ctx, dest) {
   audio.ctx = ctx; audio.voices.length = 0; audio.loops.clear(); audio.duckBus = {};
   const G = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
-  audio.vol = G(settings.volume ?? 0.8, dest);
+  audio.vol = G(settings.volume ?? 0.8, audio.quiet = G(1, dest));   // quiet: nothing at all in the settings and the pause menu (Eliot); after `vol`, so that checkAudio doesn't take the silence for a fault
   // Soft clip: straight up to 0.7, then bends towards 0.97 and can't pass it, whatever comes in.
   const clip = ctx.createWaveShaper(), curve = new Float32Array(8193); for (let i = 0; i < 8193; i++) { const x = (i / 4096 - 1) * 4, a = Math.abs(x); curve[i] = Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.27 * Math.tanh((a - 0.7) / 0.27)); }
   clip.curve = curve; clip.connect(audio.vol);
@@ -147,11 +147,13 @@ function buildMixer(ctx, dest) {
   audio.master = G(1, audio.glue);
   // Muffled hearing: badly hurt, or right after an explosion next to you.
   audio.lp = ctx.createBiquadFilter(); audio.lp.type = 'lowpass'; audio.lp.frequency.value = 20000; audio.lp.Q.value = 0.4; audio.lp.connect(audio.master);
-  for (const b of ['own', 'front', 'back']) audio.bus[b] = G(1, audio.lp);
-  audio.bus.fb = G(1, audio.master);
+  // Three kinds of sound with a slider each: combat (all of the match), music, map sounds (03b_ambience.js, straight into the muffling).
+  audio.combat = G(settings.combat, audio.lp); audio.combatFb = G(settings.combat, audio.master); audio.songs = G(settings.music, audio.master);
+  for (const b of ['own', 'front', 'back']) audio.bus[b] = G(1, audio.combat);
+  audio.bus.fb = G(1, audio.combatFb);
   // Reverb in: no deep bass (mud), no fizz.
   const hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 170; lp.type = 'lowpass'; lp.frequency.value = 7000; hp.connect(lp);
-  audio.bus.room = G(1, audio.lp); audio.rev = G(1, hp); audio.wet = {};
+  audio.bus.room = G(1, audio.combat); audio.rev = G(1, hp); audio.wet = {};
   audio.conv = {}; for (const k of ['tight', 'wide']) { const c = audio.conv[k] = ctx.createConvolver(); c.normalize = false; audio.wet[k] = G(0, audio.bus.room); lp.connect(c); c.connect(audio.wet[k]); }
   setRooms(ctx);
   // Wall echoes: your shots come back from the actual walls around you, from their direction, as late as they are far.
@@ -178,6 +180,7 @@ function updateAudio(dt, hurt = 0) {
   const now = ctx.currentTime, L = ctx.listener, c = camera.position; camera.getWorldDirection(_aF); _aU.set(0, 1, 0).applyQuaternion(camera.quaternion);
   if (L.forwardX) { L.positionX.value = c.x; L.positionY.value = c.y; L.positionZ.value = c.z; L.forwardX.value = _aF.x; L.forwardY.value = _aF.y; L.forwardZ.value = _aF.z; L.upX.value = _aU.x; L.upY.value = _aU.y; L.upZ.value = _aU.z; }
   else { L.setPosition(c.x, c.y, c.z); L.setOrientation(_aF.x, _aF.y, _aF.z, _aU.x, _aU.y, _aU.z); }
+  audio.quiet.gain.setTargetAtTime(game.state === 'settings' || game.state === 'paused' ? 0 : 1, now, 0.04);
   audio.deaf = Math.max(0, audio.deaf - dt / 1.6);
   const m = Math.max(hurt * hurt, Math.min(1, audio.deaf * 1.15) ** 1.5); audio.lp.frequency.value = 20000 * (650 / 20000) ** m;
   for (const [k, l] of audio.loops) if (now > l.until) { l.g.gain.setTargetAtTime(0, now, 0.04); l.s.stop(now + 0.3); audio.loops.delete(k); }
@@ -313,7 +316,7 @@ function introMusic(t, tol = 0.3) {
   const ctx = audio.ctx, I = introM; if (!ctx || ctx.state !== 'running' || !audio.smp.intro) return; const now = I.last = ctx.currentTime;
   if (I.s && !I.free && Math.abs(now - I.t0 - t) < tol) return;
   stopIntroMusic(0.12); const [b, lv] = pick('intro'); if (t > b.duration - b.off - 0.1) return;
-  const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(lv, now + (tol < 0.1 ? 0.005 : 0.12)); s.connect(g).connect(audio.bus.fb); s.start(now, b.off + t);
+  const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(lv, now + (tol < 0.1 ? 0.005 : 0.12)); s.connect(g).connect(audio.songs); s.start(now, b.off + t);
   s.onended = () => { if (I.s === s) I.s = null; }; freeAfter([s], [s, g]); Object.assign(I, { s, g, t0: now - t, free: false });
 }
 function stopIntroMusic(fade = 0.3) {
@@ -351,7 +354,7 @@ function musicIR(ctx, seconds) {
   return ir;
 }
 function buildMusicBus() {
-  const ctx = audio.ctx, out = ctx.createGain(); out.gain.value = 0; out.connect(audio.master);
+  const ctx = audio.ctx, out = ctx.createGain(); out.gain.value = 0; out.connect(audio.songs);
   const verb = ctx.createConvolver(); verb.buffer = musicIR(ctx, 5.5);
   const verbGain = ctx.createGain(); verbGain.gain.value = 0.85; verb.connect(verbGain).connect(out);
   const delay = ctx.createDelay(2), fb = ctx.createGain(), dlp = ctx.createBiquadFilter();

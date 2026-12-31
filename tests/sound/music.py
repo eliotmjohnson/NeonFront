@@ -9,8 +9,8 @@ js='\n'.join(open(f).read() for f in sorted(glob.glob(f'{ROOT}/src/*/0*.js'), ke
 hook='''window.__music = async () => {
   const SRATE = 44100, LEN = 48;
   const ctx = new OfflineAudioContext(2, SRATE * LEN, SRATE);
-  const saved = { ctx: audio.ctx, master: audio.master };
-  audio.ctx = ctx; audio.master = ctx.createGain(); audio.master.gain.value = 0.8;
+  const saved = { ctx: audio.ctx, master: audio.master, songs: audio.songs };
+  audio.ctx = ctx; audio.songs = audio.master = ctx.createGain(); audio.master.gain.value = 0.8;
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; audio.master.connect(comp).connect(ctx.destination);
   music.bus = buildMusicBus(); music.bus.out.gain.setValueAtTime(0, 0); music.bus.out.gain.linearRampToValueAtTime(0.9, 3);
   for (let k = 0; k * 8 < LEN; k++) { padChord(CHORDS[k % CHORDS.length], k * 8 + 0.1, 10.5); if (k % 2) swell(k * 8 + 3); }
@@ -20,7 +20,7 @@ hook='''window.__music = async () => {
   let peak = 0, sum = 0; for (let i = 0; i < L.length; i++) { peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i])); sum += L[i] * L[i]; }
   const pcm = new Int16Array(L.length * 2); for (let i = 0; i < L.length; i++) { pcm[2 * i] = Math.max(-1, Math.min(1, L[i])) * 32767; pcm[2 * i + 1] = Math.max(-1, Math.min(1, R[i])) * 32767; }
   let bin = ''; const u8 = new Uint8Array(pcm.buffer); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
-  audio.ctx = saved.ctx; audio.master = saved.master; music.bus = null;
+  audio.ctx = saved.ctx; audio.master = saved.master; audio.songs = saved.songs; music.bus = null;
   return { peak: +peak.toFixed(3), rmsDb: +(10 * Math.log10(sum / L.length)).toFixed(1), b64: btoa(bin) };
 };'''
 lines=js.split('\n'); imports=[l for l in lines if l.startswith('import ')]; body='\n'.join(l for l in lines if not l.startswith('import '))
