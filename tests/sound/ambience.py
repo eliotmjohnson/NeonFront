@@ -13,6 +13,7 @@ window.__spots = map => { switchMap(map); amb.def = AMB_MAPS[map]; if (!amb.def)
   for (let z = -MAP.h * 1.5 + st; z < MAP.h * 1.5; z += st) for (let x = -MAP.w * 1.5 + st; x < MAP.w * 1.5; x += st) { if (!o(x, z)) continue; const m = [...ambMix(x, z)], s = m.reduce((t, v) => t + v * v, 0); r.spots++; if (whole) { r.sum[0] = Math.min(r.sum[0], s); } r.sum[1] = Math.max(r.sum[1], s);
     m.forEach((v, k) => { if (v > 0.1) r.heard[k]++; if (v > 0.95) r.full[k]++; }); for (const [a, b] of [[st, 0], [0, st]]) if (o(x + a, z + b)) { const n = ambMix(x + a, z + b); m.forEach((v, k) => { const p = Math.abs(v * v - n[k] * n[k]) / st; if (p > r.step) { r.step = p; r.at = [x, z, D.zones[k]].join(' '); } }); } }
   return r; };
+window.__under = () => { switchMap('eden'); amb.def = AMB_MAPS.eden; amb.w = ambSpread(amb.def); const r = { step: 0, maple: 0, far: 0 }, o = (x, z) => !'#W'.includes(MAP.at(Math.floor(MAP.gx(x)), Math.floor(MAP.gy(z)))); for (let z = -52; z < 52; z += 0.25) for (let x = -52; x < 52; x += 0.25) for (const [a, b] of [[0.25, 0], [0, 0.25]]) if (o(x, z) && o(x + a, z + b)) r.step = Math.max(r.step, Math.abs(ambUnder(x, z) - ambUnder(x + a, z + b)) / 0.25); const m = MAP.toWorld(18, 18), f = MAP.toWorld(10, 18); r.maple = ambUnder(m.x, m.z); r.far = ambUnder(f.x, f.z); return r; };
 /* which side a sound comes from: at places outside a space, turned so that its doorway is right, left, ahead; and inside it */
 window.__sides = map => { switchMap(map); amb.def = AMB_MAPS[map]; amb.w = ambSpread(amb.def); const n = amb.w.n, r = { bad: 0, tried: 0, most: 0, inside: 0, ms: 0 }, t0 = performance.now(); ambSpread(amb.def); r.ms = Math.round(performance.now() - t0);
   const look = a => { camera.rotation.set(0, a, 0, 'YXZ'); camera.updateMatrixWorld(true); };
@@ -64,6 +65,8 @@ async def main():
                 q = [await pg.evaluate('a => window.__room(...a)', [m, k, v]) for v in (.2, .6, 1)]; d = [w - g for _, g, w in q]
                 say(-6 < d[0] < 3 and d[0] > d[1] > d[2] and d[2] < -25, f'{m} {z}: the room against the direct sound: far {d[0]:.0f} dB, near {d[1]:.0f}, inside {d[2]:.0f}  {q}')
         if 'foundry' in want: '--map' in sys.argv and print(await pg.evaluate('() => window.__cross()'))
+        if 'eden' in want:
+            u = await pg.evaluate('''() => window.__under()'''); say(u['step'] < .45 and u['maple'] > .97 and u['far'] < .01, f'eden: how far under the wood: {u}')
         await pg.close()
         async def walk(m, path, speed, secs):
             for _ in range(3):   # Chrome's offline audio now and then freezes on a page's first render: start over
@@ -79,6 +82,9 @@ async def main():
             r = await walk('eden', [[14, 20]], 1, 12); f = lambda q: np.stack([np.frombuffer(base64.b64decode(c), 'f4') for c in q]); o, c = f(r['out']), f(r['src']); n = min(o.shape[1], c.shape[1]); o, c = o[:, :n], c[:, :n]
             def bands(x): a, d = (np.abs(np.fft.rfft(v)) ** 2 for v in ((x[0] + x[1]) / 2, (x[0] - x[1]) / 2)); h = np.fft.rfftfreq(n, 1 / 48000); return [(10 * np.log10((a + d)[(h >= l) & (h < u)].sum()), 10 * np.log10(d[(h >= l) & (h < u)].sum() / a[(h >= l) & (h < u)].sum())) for l, u in ((1000, 4000), (4000, 8000), (8000, 12000), (12000, 16000))]
             A, B = bands(o), bands(c); hi = [round((a[0] - A[0][0]) - (q[0] - B[0][0]), 1) for a, q in zip(A, B)]; wd = [round(a[1] - q[1], 1) for a, q in zip(A, B)]
+            for at, what in (([18, 18], 'in the maple'), ([28, 8], 'in a root tunnel'), ([30, 18], 'in Root Hall')):   # a little muffled there
+                u = f((await walk('eden', [at], 1, 12))['out'])[:, :n]; d = [round(float(v[0] - w[0]), 1) for v, w in zip(bands(u), A)]; say(-5 < d[0] < -1 and all(-9.5 < v < -5.5 for v in d[1:]), f'eden: muffled {what}, against outside: {d} dB')
+            q = await walk('eden', [[18, 18], [18, 25], [18, 18], [18, 25]], 7, 0); say(not q['err'] and q['click'] < 30, f"eden: in and out of the maple without a click ({q['click']})")
             say(all(abs(v) < 3 for v in hi) and all(abs(v) < 1.5 for v in wd), f'eden: out of the mixer against the recording, 1-4, 4-8, 8-12, 12-16 kHz: level {hi} dB, width {wd} dB'); say(B[2][0] - B[1][0] > -6, f'eden: the top end is in the file ({B[2][0] - B[1][0]:.1f} dB from 4-8 to 8-12 kHz)')
         gate = asyncio.Semaphore(3)
         async def around(m):

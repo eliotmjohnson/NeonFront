@@ -218,7 +218,7 @@ function uiBlip(kind, pitch = 0.5) {
   const ctx = audio.ctx; if (!ctx || !audio.master) return;
   if (ctx.state === 'suspended') ctx.resume?.().catch(() => {});
   const t = ctx.currentTime + 0.005, out = ctx.createGain(), lp = ctx.createBiquadFilter();
-  lp.type = 'lowpass'; lp.frequency.value = 5200; lp.connect(out); out.connect(audio.master);
+  lp.type = 'lowpass'; lp.frequency.value = 5200; lp.connect(out); out.connect(audio.quiet);
   const note = (f0, f1, at, len, vol, type = 'triangle') => {
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t + at); o.frequency.exponentialRampToValueAtTime(f1, t + at + len);

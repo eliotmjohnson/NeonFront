@@ -2,15 +2,16 @@
 // Quiet field recordings (AMB_DATA, picked by Eliot), a different one for each kind of space on a map (AMB_MAPS).
 // No line starts a fade. For points a metre apart it is worked out once how much of each space reaches them through the open floor, never through walls; all sounds of a map
 // run all the time, and only their balance follows where you are. So a doorway is half of each, and going back and forth in it never jumps or starts anything over.
+// trim: dB for this map alone; under: cells where it is a little muffled (Eden: in the maple and under the wood, Eliot), spread like the sounds, so it comes and goes as you walk.
 // zones: the sounds; at(x, y): which one belongs to a cell, -1: silence (Zenith and Asteroid are in space: only their machines and the cavern are heard); reach: AMB.reach for this map.
 const inBox = (x, y, L) => L.some(([a, b, c, d]) => x >= a && x <= c && y >= b && y <= d), whole = k => ({ zones: [k], at: () => 0 });
 const AMB_MAPS = {
-  eden: whole('eden'), undercity: whole('undercity'), skydock: whole('skydock'), spire: whole('spire'), tether: whole('tether'), dreadnought: whole('dreadnought'),
+  eden: { ...whole('eden'), under: (x, y) => MAP_DEF.roof[y][x] !== '.' || edFar(x, y) < 6.5 }, undercity: whole('undercity'), skydock: whole('skydock'), spire: { ...whole('spire'), trim: -4 }, tether: whole('tether'), dreadnought: whole('dreadnought'),
   zenith: { zones: ['zenithCore', 'zenithHab'], room: [1, 0.5], reach: 8, alone: true, at: (x, y) => (inBox(x, y, [[13, 15, 20, 22]]) ? 0 : inBox(x, y, [[7, 8, 11, 12], [22, 25, 26, 29]]) ? 1 : -1) },
   asteroid: { zones: ['astCave'], room: [1], reach: 8, alone: true, at: (x, y) => (astZone(x, y) === 'cavern' ? 0 : -1) },
   foundry: { zones: ['foundryIn', 'foundryCradle', 'foundryYard'], room: [0, 1, 0], at(x, y) { const r = MAP_DEF.roof[y][x], f = MAP_DEF.floor[y][x]; return r === '.' ? 2 : 'a2'.includes(f) || r === '5' ? 1 : 0; } },   // the rooms, the round hall, the open yard
 };
-const AMB = { level: -15.3, reach: 2.6, sub: 3, dip: 6, room: 0.5 };   // dB on top of the loops' own -26; how far a space is heard beyond its edge (m); points per cell; dB down in a fierce fight
+const AMB = { level: -15.3, reach: 2.6, sub: 3, dip: 6, room: 0.5, under: -8 };   // dB on top of the loops' own -26; how far a space is heard beyond its edge (m); points per cell; dB down in a fierce fight
 // room: sounds that come from somewhere (a machine, a cavern) also go to the map's reverb, more of them the further outside you are; what is simply all round you stays dry (Eliot).
 const amb = { map: '', def: null, w: null, buf: null, ctx: null, bus: null, on: [], fight: 0, next: 0, last: 0, x: 1e9, z: 0 };
 
@@ -27,14 +28,16 @@ function ambSpread(def) {
     if (!add.length) break; for (const [i, by] of add) for (let q = 0; q < n; q++) a[i * n + q] = by.reduce((s, j) => s + a[j * n + q], 0) / by.length; for (const [i] of add) open[i] = 1; }
   // A space that is alone in the silence gives some of itself away all round, and a small one never got to full strength even in its middle.
   if (def.alone) for (let q = 0; q < n; q++) { let top = 0; for (let i = q; i < N * n; i += n) top = Math.max(top, a[i]); for (let i = q; i < N * n; i += n) a[i] = Math.min(1, a[i] / top / 0.8); }
-  return { a, W, H, n };
+  return { a, W, H, n, under: def.under ? ambSpread({ zones: [0, 1], at: (x, y) => +def.under(x, y) }) : null };
 }
 // How loud each of the map's sounds is at a place (0..1). Square roots: two halves together are as loud as one whole.
-function ambMix(x, z, out = []) {
-  const { a, W, H, n } = amb.w, S = AMB.sub, u = clamp(MAP.gx(x) * S - 0.5, 0, W - 1.001), v = clamp(MAP.gy(z) * S - 0.5, 0, H - 1.001), i = u | 0, j = v | 0, fu = u - i, fv = v - j, p = (j * W + i) * n, q = p + W * n;
+function ambMix(x, z, out = [], w = amb.w) {
+  const { a, W, H, n } = w, S = AMB.sub, u = clamp(MAP.gx(x) * S - 0.5, 0, W - 1.001), v = clamp(MAP.gy(z) * S - 0.5, 0, H - 1.001), i = u | 0, j = v | 0, fu = u - i, fv = v - j, p = (j * W + i) * n, q = p + W * n;
   for (let k = 0; k < n; k++) out[k] = Math.sqrt((a[p + k] * (1 - fu) + a[p + n + k] * fu) * (1 - fv) + (a[q + k] * (1 - fu) + a[q + n + k] * fu) * fv);
   return out;
 }
+// How far under the wood you are (0 .. 1).
+const ambUnder = (x, z) => (amb.w.under ? ambMix(x, z, _au, amb.w.under)[1] ** 2 : 0), _au = [];
 // MP3 makes the end and the start of a loop differ by a hair: a tick at every round (Dreadnought, Tether, the reactor). The last moment before the join turns into the one before the start.
 function ambJoin(b, secs) {
   const a = Math.round(0.3 * b.sampleRate), e = a + Math.round(secs * b.sampleRate), F = 4096; b.from = a / b.sampleRate; b.to = e / b.sampleRate;
@@ -57,7 +60,7 @@ function ambLoad() {
 }
 function ambStop(fade = 0.3) {
   const t = audio.ctx?.currentTime; for (const o of amb.on) try { o.g.gain.cancelScheduledValues(t); o.g.gain.setTargetAtTime(0, t, fade / 4); o.s.stop(t + fade * 1.5); } catch (e) { /* its mixer is gone */ }
-  amb.on = []; amb.bus = amb.wet = null; amb.fight = 0;
+  amb.on = []; amb.bus = amb.wet = amb.dull = null; amb.fight = 0;
 }
 // A gunshot heard: the background steps back a little while a fight goes on, slowly, so it never pumps.
 const ambShot = v => { amb.fight = Math.min(1, amb.fight + v); };
@@ -68,10 +71,11 @@ function updateAmb(now) {
   if (now < amb.next) return; const dt = Math.min(0.5, now - amb.last); amb.last = now; amb.next = now + 0.04; amb.fight *= Math.exp(-dt / 4);
   const live = play && game.phase !== 'intro' && amb.buf && amb.map === MAP_ID; if (!live && !amb.on.length) return; const { x, z } = camera.position, far = Math.hypot(x - amb.x, z - amb.z) > 6;
   if (live && !amb.on.length) {
-    const bus = amb.bus = ctx.createGain(), wet = amb.wet = ctx.createGain(); bus.gain.value = wet.gain.value = 0; bus.connect(audio.lp); wet.connect(audio.rev); const m = ambMix(x, z);
+    const bus = amb.bus = ctx.createGain(), wet = amb.wet = ctx.createGain(), dull = amb.dull = ctx.createBiquadFilter(); dull.type = 'highshelf'; dull.frequency.value = 2500; dull.gain.value = AMB.under * ambUnder(x, z); bus.gain.value = wet.gain.value = 0; bus.connect(dull).connect(audio.lp); wet.connect(audio.rev); const m = ambMix(x, z);
     amb.on = amb.buf.map((b, k) => { const s = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner(); s.buffer = b; s.loop = true; s.loopStart = b.from; s.loopEnd = b.to; g.gain.value = m[k]; s.connect(g).connect(p).connect(bus); const r = amb.def.room?.[k] ? ctx.createGain() : null; if (r) { r.gain.value = 0; s.connect(r).connect(wet); } s.start(now, 0.3 + 7 * k % 15); return { s, g, p, r }; });
-    freeAfter(amb.on.map(o => o.s), [bus, wet, ...amb.on.flatMap(o => [o.s, o.g, o.p, o.r].filter(Boolean))]);
+    freeAfter(amb.on.map(o => o.s), [bus, wet, dull, ...amb.on.flatMap(o => [o.s, o.g, o.p, o.r].filter(Boolean))]);
   }
   if (live) { const m = ambMix(x, z), side = ambSide(x, z, m); amb.on.forEach((o, k) => { o.g.gain.setTargetAtTime(m[k], now, far ? 0.4 : 0.12); o.p.pan.setTargetAtTime(side[k], now, 0.1); o.r?.gain.setTargetAtTime(AMB.room * amb.def.room[k] * (1 - m[k] ** 2) * Math.sqrt(m[k]), now, 0.2); }); }   // a new life somewhere else: a slower change
-  amb.x = x; amb.z = z; for (const n of [amb.bus, amb.wet]) n.gain.setTargetAtTime(live ? dB(AMB.level - AMB.dip * amb.fight) * (settings.ambience * 2) ** 1.7 : 0, now, live ? 0.7 : 0.15);
+  if (live && amb.w.under) amb.dull.gain.setTargetAtTime(AMB.under * ambUnder(x, z), now, far ? 0.4 : 0.12);
+  amb.x = x; amb.z = z; for (const n of [amb.bus, amb.wet]) n.gain.setTargetAtTime(live ? dB(AMB.level + (amb.def.trim || 0) - AMB.dip * amb.fight) * (settings.ambience * 2) ** 1.7 : 0, now, live ? 0.7 : 0.15);
 }

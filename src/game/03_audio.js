@@ -136,7 +136,7 @@ function loadSample(ctx, name, list) {
 function buildMixer(ctx, dest) {
   audio.ctx = ctx; audio.voices.length = 0; audio.loops.clear(); audio.duckBus = {};
   const G = (v, to) => { const g = ctx.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
-  audio.vol = G(settings.volume ?? 0.8, audio.quiet = G(1, dest));   // quiet: nothing at all in the settings and the pause menu (Eliot); after `vol`, so that checkAudio doesn't take the silence for a fault
+  audio.vol = G(settings.volume ?? 0.8, dest);
   // Soft clip: straight up to 0.7, then bends towards 0.97 and can't pass it, whatever comes in.
   const clip = ctx.createWaveShaper(), curve = new Float32Array(8193); for (let i = 0; i < 8193; i++) { const x = (i / 4096 - 1) * 4, a = Math.abs(x); curve[i] = Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.27 * Math.tanh((a - 0.7) / 0.27)); }
   clip.curve = curve; clip.connect(audio.vol);
@@ -145,10 +145,11 @@ function buildMixer(ctx, dest) {
   audio.limiter = comp(-6, 20, 3, 0.001, 0.08, G(0.92, pre));          // the compressors turn themselves up; the gains after them take that back
   audio.glue = comp(-18, 2.2, 14, 0.012, 0.16, G(0.62, audio.limiter));
   audio.master = G(1, audio.glue);
+  audio.quiet = G(1, audio.master);   // everything but the music: silent in the settings and the pause menu (Eliot)
   // Muffled hearing: badly hurt, or right after an explosion next to you.
-  audio.lp = ctx.createBiquadFilter(); audio.lp.type = 'lowpass'; audio.lp.frequency.value = 20000; audio.lp.Q.value = 0.4; audio.lp.connect(audio.master);
+  audio.lp = ctx.createBiquadFilter(); audio.lp.type = 'lowpass'; audio.lp.frequency.value = 20000; audio.lp.Q.value = 0.4; audio.lp.connect(audio.quiet);
   // Three kinds of sound with a slider each: combat (all of the match), music, map sounds (03b_ambience.js, straight into the muffling).
-  audio.combat = G(settings.combat, audio.lp); audio.combatFb = G(settings.combat, audio.master); audio.songs = G(settings.music, audio.master);
+  audio.combat = G(settings.combat, audio.lp); audio.combatFb = G(settings.combat, audio.quiet); audio.songs = G(settings.music, audio.master);
   for (const b of ['own', 'front', 'back']) audio.bus[b] = G(1, audio.combat);
   audio.bus.fb = G(1, audio.combatFb);
   // Reverb in: no deep bass (mud), no fizz.
