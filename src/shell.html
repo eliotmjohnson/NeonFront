@@ -318,7 +318,7 @@ body:has(#loadout:not(.hidden),#pause:not(.hidden)) #result{display:none}
     <button class="tab" id="tlobby" type="button" data-icon="lobby" data-page="lobby"><span>Lobby</span></button>
     <button class="tab" id="tload" type="button" data-icon="load"><span>Loadout</span></button>
     <button class="tab" id="tmaps" type="button" data-icon="maps" data-page="maps"><span>Maps &amp; modes</span></button>
-    <button class="tab" id="twatch" type="button" data-icon="watch" data-page="watch"><span>Spectate</span></button>
+    <button class="tab" id="twatch" type="button" data-icon="watch" data-page="watch"><span>Spectate &amp; roam</span></button>
     <button class="tab hidden" id="msettings" type="button" data-icon="set"><span>Settings</span></button>
     <button class="tab hidden" id="fs" type="button" data-icon="full"><span>Fullscreen</span></button></nav>
   <div id="pplay" class="page" data-pages="play lobby">
@@ -330,9 +330,9 @@ body:has(#loadout:not(.hidden),#pause:not(.hidden)) #result{display:none}
   <div class="page pick hidden" data-pages="maps"><h2>Modes in your rotation</h2><h2>Maps in your rotation</h2>
     <div class="col"><div class="modes" id="mmodes"></div><div class="explain"></div></div><div class="col"><div class="maps" id="mmaps"></div></div>
     <div class="foot"><p id="mnote" role="status"></p></div></div>
-  <div class="page pick hidden" data-pages="watch"><h2>Watch the bots play</h2><h2>On this map</h2>
+  <div class="page pick hidden" data-pages="watch"><h2>Watch the bots, or roam alone</h2><h2>On this map</h2>
     <div class="col"><div class="modes" id="wmodes"></div><div class="explain"></div></div><div class="col"><div class="maps" id="wmaps"></div></div>
-    <div class="foot"><div class="lvls" id="wlvls"></div><button id="spectate" class="btn go hidden">Watch</button></div></div>
+    <div class="foot"><div class="lvls" id="wlvls"></div><button id="roam" class="btn hidden" title="The map to yourself: no bots, no clock">Roam alone</button><button id="spectate" class="btn go hidden">Watch</button></div></div>
 </div>
 <style>
 /* Loadout: guns on the left, the real model turning on the right, its numbers against the one you carry below it. */
@@ -485,7 +485,7 @@ body.touch #spec{left:max(12px,env(safe-area-inset-left));bottom:22px;min-width:
   #menu{--rail:0px}#rail{inset:auto 0 0 0;width:auto;flex-direction:row;justify-content:space-between;gap:0;padding:0 max(6px,env(safe-area-inset-right)) max(6px,min(env(safe-area-inset-bottom),20px)) 6px;overflow:visible}#rail .rline{left:0;right:0;top:0;bottom:auto;width:auto;height:1px}#rail .tab{flex:1 1 0;width:auto;height:58px}#rail .rmark{width:calc((100vw - 12px)/6);height:3px}
   .page{bottom:calc(58px + max(6px,min(env(safe-area-inset-bottom),20px)))}#pplay{grid-template:auto 1fr auto/1fr;background:linear-gradient(#0b0f11e6,#0b0f1190 34%,#0b0f1100 46%,#0b0f1100 80%,#0b0f11b8)}#pplay .mleft{grid-area:1/1;padding:max(16px,env(safe-area-inset-top)) 18px 0;overflow:visible}#menu h1{font-size:20px;margin-bottom:14px}#mthen,#pplay .lvls .note{display:none}#mblurb{margin-bottom:14px}
   #mstage{grid-area:2/1;margin:0 0 6px}.mdeploy{grid-area:3/1;margin:0 0 14px}#play{padding:9px 30px}
-  .pick,#menu[data-page=lobby] #mlobby{display:flex;flex-direction:column;align-items:stretch;padding:max(16px,env(safe-area-inset-top)) 16px 16px}.pick.hidden{display:none}.pick>*{flex:none}.pick h2:nth-of-type(2){order:3}.pick .col:nth-of-type(2){order:4}.pick .foot{order:5;flex-wrap:wrap}.explain{margin-top:0}
+  .pick,#menu[data-page=lobby] #mlobby{display:flex;flex-direction:column;align-items:stretch;padding:max(16px,env(safe-area-inset-top)) 16px 16px}.pick.hidden{display:none}.pick>*{flex:none}.pick h2:nth-of-type(2){order:3}.pick .col:nth-of-type(2){order:4}.pick .foot{order:5;flex-wrap:wrap;justify-content:flex-end}.pick .foot .lvls{flex:1 0 100%}.explain{margin-top:0}
   #vote{gap:6px}.vopt{padding:6px 8px;grid-template-columns:1fr}.vopt canvas{display:none}.vopt>*{grid-column:1!important;grid-row:auto!important;text-align:left!important;max-width:none!important}.vopt b{font-size:14px}.vopt span{font-size:11.5px;align-items:start}.vopt svg{display:none}.vopt u{font-size:12px}
 }
 /* Every screen on a phone held sideways. */

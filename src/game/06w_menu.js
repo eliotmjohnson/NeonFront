@@ -1,6 +1,6 @@
 // =====================================================================  main menu: pages, rail, rotation, lobby, vote
 // One page at a time, chosen on the rail at the left (icons; it opens and shows the names while the mouse or the highlight is in it).
-//   Play: the next match, what follows, your android on that map, the lobby.   Maps & modes: what the rotation draws from.   Spectate: its own pick, leaves the rotation alone.
+//   Play: the next match, what follows, your android on that map, the lobby.   Maps & modes: what the rotation draws from.   Spectate: its own pick, to watch or to walk through alone (Roam); leaves the rotation alone.
 const luck = () => dice(4294967295) / 4294967295;   // Math.random is kept for matches: the tests that compare whole matches fix it
 const aside = fn => { const r = Math.random; Math.random = luck; try { return fn(); } finally { Math.random = r; } };
 const shuffled = L => { L = [...L]; for (let i = L.length - 1; i > 0; i--) { const j = dice(i + 1); [L[i], L[j]] = [L[j], L[i]]; } return L; };
@@ -48,7 +48,7 @@ function rollLobby() {
   });
 }
 // The lobby you saw is the lobby you get, once: Play again draws a new one. Tests that fix the team draw their own.
-function takeLobby() { const L = ROTA.lobby; ROTA.lobby = null; return L && !game.spectate && !window.__teamDraw && L.level === settings.difficulty ? L : null; }
+function takeLobby() { const L = ROTA.lobby; ROTA.lobby = null; return L && !game.own && !window.__teamDraw && L.level === settings.difficulty ? L : null; }
 
 // ---------------------------------------------------------------- icons: 24 x 24, drawn as lines
 const ICON = {
@@ -93,7 +93,9 @@ addEventListener('resize', () => { if (MENU.page === 'lobby' && !$('tlobby').off
 // A map's floor plan, drawn from its grid, lying on its side (the maps are taller than wide).
 function drawPlan(cv, id) {
   const rows = MAPS[id].rows, k = 6, W = rows[0].length, H = rows.length, g = cv.getContext('2d'); cv.width = H * k; cv.height = W * k;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = rows[y][x]; if (c === '~') continue; g.fillStyle = '#W'.includes(c) ? '#d9d6ce' : 'HP'.includes(c) ? '#9aa3a6' : 'mc'.includes(c) ? '#6d777b' : '#333d42'; g.fillRect(y * k, x * k, k, k); }
+  const R = (MAPS[id].round || 0) / CELL, rim = (x, y) => R && Math.hypot(x + 0.5 - W / 2, y + 0.5 - H / 2) > R - 0.3; if (R) { g.save(); g.beginPath(); g.arc(H * k / 2, W * k / 2, R * k, 0, 7); g.clip(); }   // a round map: nothing outside its edge, a line of glass along it, like the minimap
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = rows[y][x]; if (c === '~') continue; g.fillStyle = '#W'.includes(c) && !rim(x, y) ? '#d9d6ce' : 'HP'.includes(c) ? '#9aa3a6' : 'mc'.includes(c) ? '#6d777b' : '#333d42'; g.fillRect(y * k, x * k, k, k); }
+  if (R) { g.restore(); g.strokeStyle = '#d9d6ce'; g.lineWidth = 3; g.beginPath(); g.arc(H * k / 2, W * k / 2, R * k - 1.5, 0, 7); g.stroke(); }
 }
 const setHtml = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } };
 function buildMenu() {

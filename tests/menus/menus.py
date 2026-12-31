@@ -8,6 +8,7 @@ from playwright.async_api import async_playwright  # noqa: E402
 HOOK = r'''
 { const loop = ts => { frame(ts); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
 navigator.getGamepads = () => [];   /* not the controller someone is playing with */
+window.__g = () => ({ game, player, $ });
 window.__s = () => ({ state: game.state, spec: game.spectate, over: game.over, phase: game.phase, map: MAP_ID, mode: modeId(), diff: settings.difficulty, prim: settings.primary, pistol: settings.pistol, sens: settings.sens, hash: location.hash,
   focus: NAV.el ? NAV.el.id || NAV.el.dataset.gun || NAV.el.dataset.map || NAV.el.dataset.setting || NAV.el.className : null, active: document.activeElement?.id || document.activeElement?.className, ctrls: $('ctrls').style.display !== 'none', dd: !!openDropdown(), show: SHOW.id, rootBack: !SHOW.root.visible && (!VM.gun || VM.gun.group.parent === VM.root), warn: $('quit').textContent, stage: !!camera.view?.enabled || !!STAGE.m?.group.visible });
 window.__live = () => { game.phase = 'live'; game.phaseT = 5; game.start = gameTime; intro.hide(); $('cine').classList.add('hidden'); $('fade').style.opacity = 0; $('count').textContent = ''; player.shieldUntil = gameTime + 1e4; };
@@ -82,6 +83,12 @@ async def main():
             await pg.evaluate('window.__end(1)'); await pg.wait_for_timeout(200); await pg.click('#again'); s = await st(pg); check(not s['over'] and s['state'] == 'play', 'mouse: play again', s)
             await pg.evaluate('window.__live()'); await pg.evaluate('window.__end(0)'); await pg.wait_for_timeout(200); await pg.click('#eload'); s = await st(pg); check(s['state'] == 'loadout', 'mouse: loadout after a match', s)
             await pg.click('#lback'); await pg.click('#emenu'); s = await st(pg); check(s['state'] == 'menu', 'mouse: main menu after a match', s); await pg.context.close()
+        async def roam():   # a map to yourself, picked on the Spectate page: the next match must not notice (Eliot, 2026-12-30)
+            pg = await page(hash='#map=skydock&mode=hp'); g = lambda: pg.evaluate("({ bots: game.roster.filter(r => !r.player && !r.inactive).length, you: !player.dead, roam: game.roam, live: game.live, score: !$('score').classList.contains('hidden') })".replace('game.', 'window.__g().game.').replace('player.dead', 'window.__g().player.dead').replace('$(', 'window.__g().$('))
+            await pg.click('#twatch'); await pg.click('[data-wmap=spire]'); await pg.click('#roam'); await pg.wait_for_timeout(400); s, q = await st(pg), await g()
+            check(s['state'] == 'play' and s['map'] == 'spire' and s['mode'] == 'tdm' and not s['spec'] and q == {'bots': 0, 'you': True, 'roam': True, 'live': True, 'score': False}, 'roam: straight onto the map, no bots, no score', (s, q)); check(s['hash'] == '#map=skydock&mode=hp', 'roam: the link keeps the next match', s)
+            await pg.keyboard.press('p'); await pg.click('#quit'); s = await st(pg); check((s['state'], s['map'], s['mode']) == ('menu', 'skydock', 'hp'), 'roam: one press leaves it, the next match is still the one it was', s)
+            await pg.click('#tplay'); await pg.click('#play'); await pg.wait_for_timeout(300); q = await g(); check(q['bots'] == 11 and not q['roam'] and q['score'], 'roam: the match after it has its bots again', q); await pg.context.close()
         async def keys():
             pg = await page(); K = pg.keyboard.press
             await K('ArrowDown'); s = await st(pg); check(s['focus'] == 'play' and s['active'] == 'play', 'keyboard: the first arrow lands on Deploy', s)
@@ -137,7 +144,7 @@ async def main():
             await pg.click('#msettings'); await shot('settings'); await pg.click('[data-setting=difficulty] + .dd button'); await shot('settings_list'); await pg.keyboard.press('Escape'); await pg.click('#pctrl'); await shot('controls'); await pg.click('#quit')
             await pg.click('#play'); await pg.wait_for_timeout(300); await pg.evaluate('window.__live()'); await pg.wait_for_timeout(600); await pg.keyboard.press('p'); await pg.keyboard.press('ArrowDown'); await shot('pause'); await pg.keyboard.press('p'); await pg.evaluate('window.__die()'); await shot('down'); await pg.evaluate('window.__end(0)'); await shot('end')
             await pg.click('#emenu'); await pg.evaluate('window.__padOn()'); await pg.evaluate('window.__tap(12)'); await pg.click('#msettings'); await pg.evaluate('window.__tap(13)'); await shot('pad_settings'); await pg.click('#pctrl'); await pg.evaluate('window.__tap(13)'); await shot('pad_controls'); await pg.context.close()
-        parts = [mouse, press, retina, centred, keys, pad, lambda: shots((1280, 720)), lambda: shots((1728, 1117)), rail]; r = await few(*[parts[i - 1]() for i in (map(int, a.only.split(',')) if a.only else range(1, 10))], return_exceptions=True)
+        parts = [mouse, press, retina, centred, keys, pad, lambda: shots((1280, 720)), lambda: shots((1728, 1117)), rail, roam]; r = await few(*[parts[i - 1]() for i in (map(int, a.only.split(',')) if a.only else range(1, 11))], return_exceptions=True)
         for e in r: isinstance(e, BaseException) and check(False, f'{type(e).__name__}: {str(e)[:400]}')
         await b.close()
     srv.terminate(); print('MENUS TEST: ' + ('ALL PASS' if not bad else f'{len(bad)} FAILED')); return bool(bad)

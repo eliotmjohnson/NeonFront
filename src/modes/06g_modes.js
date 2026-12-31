@@ -36,7 +36,7 @@ let SWAP = false;
 const endOf = team => (SWAP ? 1 - team : team);
 const MODES = {};
 const addMode = (id, M) => (MODES[id] = Object.assign(Object.create(MODE_BASE), { id }, M));
-const modeId = () => (game.spectate && MODES[settings.specMode] ? settings.specMode : MODES[settings.mode] ? settings.mode : 'tdm');   // the one chosen (Spectate has a pick of its own); game.mode is the one being played
+const modeId = () => (game.roam ? 'tdm' : game.spectate && MODES[settings.specMode] ? settings.specMode : MODES[settings.mode] ? settings.mode : 'tdm');   // the one chosen (Spectate has a pick of its own; roaming, nothing of a mode stands around); game.mode is the one being played
 const rules = () => MODES[game.mode];
 const modeOn = id => game.mode === id && game.phase !== 'intro' && game.state !== 'menu' && game.state !== 'settings' && !(game.state === 'loadout' && LOAD.from === 'menu');   // its things may be seen
 const clockText = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

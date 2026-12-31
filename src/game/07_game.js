@@ -3,7 +3,7 @@
 const ALLY_NAMES = ['KADE-7', 'NYX', 'ORION', 'JAX', 'REYES'], ENEMY_NAMES = ['VEX', 'HEX-9', 'ROOK', 'SABLE', 'ZERO', 'KRAIT'];   // 6 v 6
 const player = new Player();
 const game = {
-  state: 'menu', spectate: false, mode: 'tdm', over: false, draw: false, winner: 0, scores: [0, 0], limit: 75, length: 600, hpTick: -100,
+  state: 'menu', spectate: false, roam: false, mode: 'tdm', over: false, draw: false, winner: 0, scores: [0, 0], limit: 75, length: 600, hpTick: -100,
   start: 0, end: 0, roster: [], feed: [], rewards: [], recon: [-1, -1], intel: Array.from({ length: CLANS }, () => ({ p: V3(), t: -100 })),
   streak: 0, multi: 0, lastKill: -100, lastVictim: '', lastHead: false, killerName: '',
   medal: '', medalT: -100, announce: '', announceCol: '#fff', announceT: -100,
@@ -20,7 +20,7 @@ const game = {
   },
   reset() {
     hushBattle(); clearExplosives(); clearDebris(); clearSpawnHistory(); TEAM_INTEL.forEach(m => m.clear());
-    this.mode = modeId(); SOLO = rules().solo; this.limit = rules().limit; this.length = ROAM ? 5999 : rules().length; for (const id in MODES) MODES[id].reset(); updateMapTexts();
+    this.mode = modeId(); SOLO = rules().solo; this.limit = rules().limit; this.length = this.roam ? 5999 : rules().length; for (const id in MODES) MODES[id].reset(); updateMapTexts();
     this.scores = [0, 0]; this.feed = []; this.rewards = []; this.recon = [-1, -1]; this.pings = []; this.intel.forEach(i => (i.t = -100));
     this.over = false; this.draw = false; this.start = gameTime; this.streak = 0; this.multi = 0; this.lastKill = -100; this.medalT = -100; this.announceT = -100;
     // You are drawn into one of the teams, and into one of its six starting places (Eliot, 2026-12-26). The bot whose place that is sits out (his idea). Spectate: always Vanguard's first, ACE's. Tests fix the draw (`window.__teamDraw`).
@@ -33,9 +33,10 @@ const game = {
     else setupLobby(this.roster);
     for (const r of this.roster) { r.k = r.a = r.d = r.s = r.streak = r.ht = r.fl = r.pl = 0; r.onHill = false; r.ent.dmgBy = new Map(); r.ent.pendingOrbital = false; r.respawnAt = -1; r.ent.dead = true; if (r.ent.model) r.ent.model.group.visible = false; }
     // Spectate: you sit out and the bot of your place (ACE) plays. Otherwise that bot sits out.
-    for (const r of this.roster) { r.inactive = ROAM && !this.spectate ? !r.player : this.spectate ? !!r.player : !!r.spare; r.ent.inactive = r.inactive; }
+    for (const r of this.roster) { r.inactive = this.roam ? !r.player : this.spectate ? !!r.player : !!r.spare; r.ent.inactive = r.inactive; }
     this.lineUp(); this.again = false; $('countsub').textContent = 'HOLD FOR DEPLOYMENT';
     $('result').classList.add('hidden');
+    if (this.roam) { this.phase = 'live'; this.phaseT = 1; this.start = gameTime; intro.hide(); return; }   // alone on the map: straight in
     this.phase = 'intro'; this.phaseT = 0; this.skipT = -1; intro.begin();
   },
   // Everyone lines up in their team's corner pen for the intro and countdown; every bot has its own place.
@@ -52,6 +53,7 @@ const game = {
     this.again = true; this.phase = 'countdown'; this.phaseT = 0; this.lastCount = 0; $('cine').classList.remove('hidden'); $('cine').classList.add('off'); $('countsub').innerHTML = text; player.updateCamera(0);
   },
   get live() { return this.phase === 'live'; },
+  get own() { return this.spectate || this.roam; },   // a map picked on the Spectate page: the next match and the rotation stay as they are
   // Skipping fades straight to black and into the countdown (which fades back in), instead of jumping to the intro's last shot.
   skipIntro() { if (this.phase === 'intro' && this.phaseT > 0.4 && this.phaseT < INTRO_LEN - 0.3 && this.skipT < 0) this.skipT = 0; },
   updatePhase(dt) {
@@ -162,7 +164,7 @@ const game = {
   },
   update(dt) {
     const T = gameTime;
-    if (ROAM && this.timeLeft() < 60) this.start = gameTime;
+    if (this.roam && this.timeLeft() < 60) this.start = gameTime;
     if (!this.over && this.live && this.timeLeft() <= 0 && !rules().timeUp()) { const [a, b] = this.scores; this.finish(a === b, a > b ? 0 : 1); }
     if (this.over) {
       if (this.moving) return;   // on its way to the next map
@@ -285,7 +287,7 @@ const hud = {
     if (U) { this.set('uset', U.html, 'html'); this.show('useb', U.frac > 0); $('use').classList.toggle('busy', U.frac > 0); if (U.frac > 0) { $('usef').style.transform = `scaleX(${clamp(U.frac, 0, 1)})`; this.set('useb', U.col, 'color'); } }
     // Scoreboard: hold Tab any time in a match (alive, dead, intro, countdown), and always at match end.
     const board = game.state === 'play' && (game.over && !game.finale() || input.down.has('Tab'));
-    this.show('board', board); this.show('boarddim', board); this.show('endbar', game.state === 'play' && game.over && !game.finale()); this.show('score', !game.over);
+    this.show('board', board); this.show('boarddim', board); this.show('endbar', game.state === 'play' && game.over && !game.finale()); this.show('score', !game.over && !game.roam);
     const head = `<tr><th>Callsign</th><th>Rank</th><th>K</th><th>A</th><th>D</th>${rules().cols.map(c => `<th>${c[0]}</th>`).join('')}<th>Score</th></tr>`, line = r => `<tr class="${r.player ? 'me' : ''}"><td>${this.esc(r.name)}</td><td>${r.ent.P ? Math.round(r.ent.P.rank * 100) : '—'}</td><td>${r.k}</td><td>${r.a || 0}</td><td>${r.d}</td>${rules().cols.map(c => `<td>${c[1](r)}</td>`).join('')}<td>${Math.round(r.s)}</td></tr>`;
     if (board && $('board').classList.contains('one') !== SOLO) $('board').classList.toggle('one', SOLO);
     if (board && SOLO) { this.set('bvh', 'Everyone for themselves'); this.set('bvt', head + rules().rank(viewEnt()).map(line).join(''), 'html'); }
@@ -591,7 +593,7 @@ function updateFsUI() { const t = document.fullscreenElement ? 'Exit fullscreen'
 document.addEventListener('fullscreenchange', updateFsUI);
 $('pfs').addEventListener('click', toggleFullscreen);
 updateFsUI(); document.body.classList.toggle('nofs', PHONE || !document.fullscreenEnabled);   // no Fullscreen buttons on phones and tablets: Add to Home Screen does that job
-$('play').addEventListener('click', () => { game.spectate = false; if (!game.roster.length) game.setup(); else game.reset(); enterPlay(); });
+$('play').addEventListener('click', () => { game.spectate = false; game.roam = ROAM; if (!game.roster.length) game.setup(); else game.reset(); enterPlay(); });
 $('resume').addEventListener('click', enterPlay);
 // Leaving a running match takes a second press, so a slip doesn't cost you the game.
 let quitT = -1e9;
@@ -600,12 +602,12 @@ function toMenu() {
   game.state = 'menu'; intro.hide(); setMusic(true); hud.show('board', false); hud.show('boarddim', false); hud.show('endbar', false); hud.show('death', false);
   for (const id of ['pause', 'hud', 'result']) $(id).classList.add('hidden'); $('menu').classList.remove('hidden');
   // Back from Spectate: its map and mode were its own. After a match: on to the next one in the rotation.
-  if (game.spectate) { game.spectate = false; if (settings.map !== MAP_ID) switchMap(settings.map); updateMapTexts(); saveLink(); ROTA.lobby || rollLobby(); syncMenu(); } else if (game.over && game.vote && !game.vote.left) { game.vote.left = true; setNext(game.vote.opts[Math.max(0, game.vote.mine)] || nextUp()); } else { ROTA.lobby || rollLobby(); syncMenu(); }
+  if (game.own) { game.spectate = game.roam = false; if (settings.map !== MAP_ID) switchMap(settings.map); updateMapTexts(); saveLink(); ROTA.lobby || rollLobby(); syncMenu(); } else if (game.over && game.vote && !game.vote.left) { game.vote.left = true; setNext(game.vote.opts[Math.max(0, game.vote.mine)] || nextUp()); } else { ROTA.lobby || rollLobby(); syncMenu(); }
 }
-function calmQuit() { quitT = -1e9; $('quit').classList.remove('warn'); $('quit').textContent = game.state === 'settings' ? 'Back' : game.over ? 'Main menu' : 'End match'; }
+function calmQuit() { quitT = -1e9; $('quit').classList.remove('warn'); $('quit').textContent = game.state === 'settings' ? 'Back' : game.over || game.roam ? 'Main menu' : 'End match'; }
 $('quit').addEventListener('click', () => {
   if (game.state === 'settings') { closeMenuSettings(); return; }
-  if (!game.over && performance.now() - quitT > 4000) { quitT = performance.now(); $('quit').classList.add('warn'); $('quit').textContent = 'Press again to end it'; setTimeout(() => { if (performance.now() - quitT > 3900) calmQuit(); }, 4000); return; }
+  if (!game.over && !game.roam && performance.now() - quitT > 4000) { quitT = performance.now(); $('quit').classList.add('warn'); $('quit').textContent = 'Press again to end it'; setTimeout(() => { if (performance.now() - quitT > 3900) calmQuit(); }, 4000); return; }
   calmQuit(); toMenu();
 });
 $('again').addEventListener('click', () => { if (game.over && !game.moving && game.state === 'play') { game.reset(); grabMouse(PAD.usingPad); } });
@@ -616,6 +618,7 @@ function syncPause() {
   calmQuit(); if (!game.roster.length) return;
   const t = Math.ceil(game.timeLeft()), my = viewTeam(), me = game.roster[0], M = rules();
   if (!game.over) $('pload').classList.toggle('hidden', M.fixed); const duo = M.pair?.(viewEnt());
+  if (game.roam) { $('pstat').innerHTML = `<div class="sc">Roaming<small>${MAP_DEF.name}</small></div><div>No bots, no clock<small>Walk, climb and shoot as you like</small></div>`; return; }
   $('pstat').innerHTML = `<div class="sc">${duo ? `${duo[0].n} – ${duo[1].n}` : `${game.scores[my]} – ${game.scores[1 - my]}`}<small>${duo ? `${duo[0].name} against ${duo[1].name}` : `${TEAM_NAME[my]} against ${TEAM_NAME[1 - my]}`}, ${M.target()}</small></div><div>${MAP_DEF.name}<small>${M.title}, ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} left</small></div>`
     + (game.spectate ? '<div>Watching bots<small>You are not in this match</small></div>' : `<div>${me.k} kills, ${me.a || 0} assists, ${me.d} deaths<small>Your match so far</small></div>`) + `<div class="how">${M.how.map(t => `<p>${t}</p>`).join('')}</div>`;
 }
@@ -848,7 +851,7 @@ updateMapTexts();
 function switchMap(id) {
   if (id === MAP_ID || !MAPS[id]) return;
   setMapData(id); rebuildWorld(); rebuildBotMapData(); rebuildSpawnCandidates(); rebuildBarriers(); setBarriers(0, 0); for (const id in MODES) { MODES[id].build(); MODES[id].reset(); }
-  if (!game.spectate) { settings.map = MAP_ID; saveSettings(); saveLink(); }   // what you watch in Spectate leaves the next match alone
+  if (!game.own) { settings.map = MAP_ID; saveSettings(); saveLink(); }   // what you watch or walk through leaves the next match alone
   updateMapTexts();
 }
 // After a match: Play again repeats it; if the countdown runs out, the match with the most votes comes next (06w_menu.js).
@@ -1002,7 +1005,7 @@ buildSky(); rollLobby(); ROTA.then = rotaAfter(nextUp()); stageReady(); menuPage
 if (!PHONE) await inSteps(warmUp()); else for (const _ of warmUp());
 applyQuality();
 window.claude?.hot?.snapshot?.(() => ({ settings }));
-$('play').classList.remove('hidden'); $('fs').classList.remove('hidden'); $('msettings').classList.remove('hidden'); $('spectate').classList.remove('hidden'); railMark();
+$('play').classList.remove('hidden'); $('fs').classList.remove('hidden'); $('msettings').classList.remove('hidden'); $('spectate').classList.remove('hidden'); $('roam').classList.remove('hidden'); railMark();
 requestAnimationFrame(frame);
 requestAnimationFrame(() => requestAnimationFrame(BOOT.done)); setTimeout(BOOT.done, 1500); if (!PHONE) BOOT.still = performance.now() + 2500;   // BOOT.done ends it when the fade is over   // once the first picture is there (a hidden tab draws none)
 /*TEST_HOOK*/

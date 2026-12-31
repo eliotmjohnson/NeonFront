@@ -4,6 +4,7 @@ import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspa
 import asyncio, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from clips import page_html  # noqa: E402
+from _maps import MAPS  # noqa: E402
 from _harness import PAGE, PORT, serve, ready, CHROME_ARGS  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 HOOK = r'''
@@ -58,7 +59,7 @@ async def main():
         must(w['map'] == 'tether' and w['mode'] == 'tdm' and w['spec'] and w['set'] == q['set'], f"Spectate plays its own pick ({w['map']} {w['mode']}), the next match stays {q['set']}"); await ev('__end()'); a = await s(); must(a['cards'] == 0 and 'same again' in a['note'], f"no vote there ({a['note']})")
         await ev("document.getElementById('emenu').click()"); e = await s(); must(e['map'] == q['set'].split()[0] and e['set'] == q['set'] and not e['spec'], 'back in the menu everything is as it was')
         r = await ev('c => __e(c)', "(() => { menuPage('maps'); document.querySelector('#mmaps [data-only=zenith]').click(); document.querySelector('#mmodes [data-only=hp]').click(); const a = __s().set; document.querySelector('#mmaps [data-map=zenith]').click(); const n = document.getElementById('mnote').textContent; document.querySelector('#mmaps [data-map=spire]').click(); document.querySelector('#mmaps [data-map=zenith]').click(); return [a, n, __s().set, settings.mapsOff.length, JSON.parse(localStorage.getItem('neonfront.settings')).modesOn.join()]; })()")
-        must(r[0] == 'zenith hp', f'"Only this" twice sets one exact match ({r[0]})'); must('stays on' in r[1], f'the last one can not be switched off ({r[1]})'); must(r[2] == 'spire hp' and r[3] == 7 and r[4] == 'hp', f'switching the next match\'s map off draws another; choices are kept ({r[2:]})')
+        must(r[0] == 'zenith hp', f'"Only this" twice sets one exact match ({r[0]})'); must('stays on' in r[1], f'the last one can not be switched off ({r[1]})'); must(r[2] == 'spire hp' and r[3] == len(MAPS) - 1 and r[4] == 'hp', f'switching the next match\'s map off draws another; choices are kept ({r[2:]})')
         await b.close()
     srv.terminate(); print('\n'.join(out)); bad = any(x.startswith('FAIL') for x in out); print('ROTATION: ' + ('FAILED' if bad else 'ALL PASS')); return bad
 sys.exit(asyncio.run(main()))
