@@ -120,6 +120,8 @@ version was rejected). Free assets only, no logins. All assets are CC0, packed i
 - `twinMaterials` now runs on every device (it leaves out `MAT.glass`, which Dreadnought swaps later).
 - **Frame limit** (`fpsCap`: 60 by default, or Unlimited; computers only): without it a fast screen turns every saving into more pictures and the Mac stays as hot. `deskStep` picks a whole number of the screen's beats (144 Hz -> 72), else it stutters.
   15 a second behind the pause screen; the controller is still read on every beat there. `tests/picture/framelimit.py`.
+- **A surface whose shader has `discard` is drawn last** (`renderOrder`): the chip can't skip its hidden parts otherwise. Eden's ground, 0.75 ms, same picture (2026-12-30).
+- **Time with his game tab closed, or old and new in turns**: his open game takes 60-80% of the graphics chip and everything reads up to twice as slow.
 - Not worth it: redrawing only the soldiers' shadows (~0.2 ms).
 - **Same-place surfaces** (Eliot saw Dreadnought flicker): `tests/maps/coplanar.py` finds them inside merged meshes too, which `twinkle.py --overlap` can't. Window sills at both ends (pale lip and dark sill at one height, by far the worst), lintels, the fighters' wings.
   A theme's own floor needs `layer(..., -4)` like `MAT.deck`. The ramps on Dreadnought still sparkle a little: a fine-grained texture, not a fault.
