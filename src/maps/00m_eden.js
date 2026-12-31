@@ -28,6 +28,8 @@ function edFill() {
   for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) for (let i = 0; i < N; i++) { const at = (r, k) => { const a = lerp(A(r), Math.PI / 2 - A(r), k / N); return [sx * Math.cos(a) * r, sz * Math.sin(a) * r]; }; out.push(edPiece([at(EDEN.in, i), at(EDEN.out, i), at(EDEN.out, i + 1), at(EDEN.in, i + 1)], 0, 5.8, { trunk: true })); }
   for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = (u, r) => [a * r + c * u, c * r + a * u], i = Math.sqrt(EDEN.in ** 2 - D * D), o = Math.sqrt(EDEN.out ** 2 - D * D); out.push(edPiece([q(-D, i), q(D, i), q(D, o), q(0, EDEN.out), q(-D, o)], EDEN.arch, 5.8, { trunk: true, over: true })); }
   for (const P of edRoots()) for (let i = 0; i < P.length - 1; i++) { const [a, b] = [P[i], P[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l], h = (a[3] + b[3]) / 2, quad = k => [[a[0] + n[0] * a[2] * k, a[1] + n[1] * a[2] * k], [b[0] + n[0] * b[2] * k, b[1] + n[1] * b[2] * k], [b[0] - n[0] * b[2] * k, b[1] - n[1] * b[2] * k], [a[0] - n[0] * a[2] * k, a[1] - n[1] * a[2] * k]]; out.push(edPiece(quad(0.98), 0, h * 0.62, { root: true }), edPiece(quad(0.72), h * 0.62, h * 0.95, { root: true })); }
+  // A tall rock between the two trees at each end of the terrace: who stepped off there fell into a gap that only a jump gets you out of (a bot stood in it for 7 minutes). As high as cover on the terrace: on a low one they got wedged between the trunks.
+  for (const s of [-1, 1]) out.push({ minx: -50.2, maxx: -48.95, minz: Math.min(s * 10.55, s * 12.1), maxz: Math.max(s * 10.55, s * 12.1), miny: 0, maxy: 3.1, kind: 'R', wedge: s, cx: 1, cy: 18 + s * 4 });
   return out;
 }
 MAP_FILES.eden = {

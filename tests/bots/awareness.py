@@ -28,7 +28,7 @@ window.__aware = (level, secs) => {
       if (!(b instanceof Bot) || b.dead || b.inactive || b.team !== team || b.target || b.pos.y < -5) continue;
       if (b.pos.distanceTo(p) > 30 || b.canSee(e)) continue;
       if (watch.some(w => w.b === b && w.e === e && gameTime - w.t0 < 2.5)) continue;
-      const v = b.viewToward(p, gameTime), [y1] = b.anglesTo(p), [y2] = b.anglesTo(v);
+      const v = b.viewToward(p, gameTime) || p, [y1] = b.anglesTo(p), [y2] = b.anglesTo(v);
       const off = Math.min(Math.abs(wrapAngle(y1 - b.yaw)), Math.abs(wrapAngle(y2 - b.yaw)));
       watch.push({ b, e, t0: gameTime, p: p.clone(), v, rank: b.P.rank, fire, off0: off, faced: off < 0.6 ? 0 : null });
     }
