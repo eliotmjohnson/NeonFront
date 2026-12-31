@@ -1,6 +1,6 @@
 # NEON FRONT
 
-A Call of Duty–style arena shooter that runs in the browser (year-3000 setting, 6v6 vs bots): 8 maps, 7 modes, 14 guns.
+A Call of Duty–style arena shooter that runs in the browser (year-3000 setting, 6v6 vs bots): 9 maps, 7 modes, 14 guns.
 Three.js 0.180 from cdn.jsdelivr through an import map. The whole game ships as one self-contained `index.html`.
 
 Owner: Eliot. He wants Claude to do the building; explain results plainly.
@@ -30,7 +30,7 @@ Owner: Eliot. He wants Claude to do the building; explain results plainly.
   `.githooks/` (`git config core.hooksPath .githooks`, set on this Mac): pre-commit builds `index.html` from
   exactly what is being committed (not from unfinished edits in the folder; since 2026-12-25) and adds it; pre-push to `main` builds the pushed commit and refuses if its `index.html` is stale.
 - Syntax check: `python3 tools/build.py`, then `.venv/bin/python tests/run.py shaders`.
-- `#map=spire&mode=hp` (maps: skydock, spire, zenith, asteroid, dreadnought, tether, undercity, foundry) in the URL picks the map and mode. `&roam` added: Deploy walks round it alone, like "Roam alone" on the Spectate page (`game.roam`). three.js comes from the CDN, so the game needs internet.
+- `#map=spire&mode=hp` (maps: skydock, spire, zenith, asteroid, dreadnought, tether, undercity, foundry, eden) in the URL picks the map and mode. `&roam` added: Deploy walks round it alone, like "Roam alone" on the Spectate page (`game.roam`). three.js comes from the CDN, so the game needs internet.
 - No machine learning any more (removed 2026-12-21 at Eliot's request: he didn't want to train bots, and had the
   backup patch and recordings deleted). The old neural Trained tier survives only in git history (`d269a88`).
   Tried again 2026-12-24 (Eliot agreed), only for "fight on or back off": a small model trained on 175,000 random tries won 48-49% against the rules, so it was removed too

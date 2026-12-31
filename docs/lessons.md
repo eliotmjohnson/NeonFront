@@ -108,3 +108,4 @@ Faults that were hard to find, and what caused them. Search here first when some
   Chrome loads three.js's modules in a burst, a module fails, and the page never starts (looks like a random timeout).
 - zsh doesn't split `$var` into words; use `${=var}` or bash when a variable holds several arguments.
 - The project is a git repo (since 2026-12-20); commit before big rewrites.
+- Whatever hangs over open floor (`over: true` on a block) must stop your head (`OVERHEAD` in `headRoom`): roofs did, the beams over the doorways of Eden's maple didn't. A boost jump put your head into the beam and the push out of it went sideways, into the trunk (683 of 3,000 test bodies, 2026-12-30). `maps.py` had shown it all along as one spot in "nobody ends up inside anything".

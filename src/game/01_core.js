@@ -366,6 +366,7 @@ const CORNERS = {   // [R, n] by kind of block; end: a wall that ends here
 // What the looks put on top of walls and towers (rounded roofs, pipes, domes): heights every 20 cm, filled in from the models (roofTops in 02m_models.js).
 // Without it you sank into them (Eliot, 2026-12-26). Only for feet up there; shots and sight still use the plain blocks.
 const TOPS = { on: false, low: 1e9, h: null, w: 0, d: 0, N: 15 };
+let OVERHEAD = [];   // blocks that hang over open floor (`over`), your head stops at them
 const BLOCK_AT = new Map(), NEAR_BLOCKS = new Map();   // per cell: its block; the blocks round it (blocksNear)
 const cornerPts = (b, c) => { const cx = (c.sx > 0 ? b.maxx : b.minx) - c.sx * c.R, cz = (c.sz > 0 ? b.maxz : b.minz) - c.sz * c.R; return Array.from({ length: c.n + 1 }, (_, i) => { const a = i / c.n * Math.PI / 2; return [cx + c.sx * c.R * Math.cos(a), cz + c.sz * c.R * Math.sin(a)]; }); };
 function shapeBlocks() {
@@ -418,7 +419,7 @@ for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) {
   if (c === 'b') SPAWNS[1].push(p.clone());
   if (c === 'j') PADS.push(p.clone());
 }
-  shapeBlocks();
+  shapeBlocks(); OVERHEAD = BLOCKS.filter(b => b.over);
   JUMP_LINKS.clear(); const level = (x, y, X, Y) => !MAP.T || (MAP.T.b[y * MAP.w + x] === MAP.T.b[Y * MAP.w + X] && !RAMPS[MAP_DEF.floor?.[y][x]] && !RAMPS[MAP_DEF.floor?.[Y][X]]);
   // Over a single box, on every map: low cover ('c') takes a jump, a tall box ('m') the double jump. Not where the far
   // side ends at a ledge.
@@ -624,7 +625,9 @@ function terrainStop(e, axis, step) {
 }
 // Does a body stand in the side of a higher floor?
 function inLedge(e, x = e.pos.x, z = e.pos.z) { let hit = false; cellsUnder(x, z, e.radius - 1e-3, (j, X, Y, qx, qz) => { if (MAP.hasFloor(X, Y) && planeAt(MAP.T, j, X, Y, qx, qz) > e.pos.y + STEP) hit = true; }); return hit; }
-const headRoom = (x, z, r) => { let h = Infinity; cellsUnder(x, z, r, i => { h = Math.min(h, MAP.T.roof[i]); }); return h; };
+const headRoom = (x, z, r, feet) => { let h = Infinity; cellsUnder(x, z, r, i => { h = Math.min(h, MAP.T.roof[i]); });
+  for (const b of OVERHEAD) if (b.miny > feet + STEP && b.miny < h && x + r > b.minx && x - r < b.maxx && z + r > b.minz && z - r < b.maxz && !(b.cut && cutClear(b, x, z, r))) h = b.miny;   // jumping in a doorway of Eden's maple put your head into the beam, and that pushed you into the trunk
+  return h; };
 // Out of a block by the nearest side.
 function shortWayOut(e, b) {
   const p = e.pos, r = e.radius + 1e-4; let d = 1e9, nx = 0, nz = 0; const side = (a, x, z) => { if (a < d) { d = a; nx = x; nz = z; } };
@@ -676,7 +679,7 @@ function moveBody(e, dt) {
     const g2 = groundHeight(e.pos.x, e.pos.z, r, e.pos.y - e.vel.y * dt);
     if (e.vel.y <= 0 && e.pos.y <= g2) { const y1 = e.pos.y; e.pos.y = g2; lifted(y1); const wasAir = !e.onGround; e.vel.y = 0; e.onGround = true; if (wasAir) e.onLanded?.(); }
     else e.onGround = false;
-    const roof = MAP.T ? headRoom(e.pos.x, e.pos.z, r) : MAP.ceiling;
+    const roof = MAP.T ? headRoom(e.pos.x, e.pos.z, r, e.pos.y) : MAP.ceiling;
     if (e.pos.y + e.height > roof - 0.05) { e.pos.y = roof - 0.05 - e.height; if (e.vel.y > 0) e.vel.y = 0; }   // indoor ceiling
   } else { e.vel.y = 0; e.onGround = true; }
 }
