@@ -35,7 +35,7 @@ window.__forceReload = () => {   /* renders only some frames: software GL render
   return log.join(' | ');
 };
 window.__slowReload = () => {   /* a watched bot's reload takes as long as the bot's own, and plays once */
-  const t = specTarget(), out = []; for (const id of ['bastion', 'wasp', 'kodiak']) { t.dead = false; t.health = 1e6; t.reloading = false; t.cur = 0; t.weapons[0] = botGun(id); t.ammo[0] = { mag: 5, reserve: 200 }; for (let i = 0; i < 90; i++) { driveSpecVM(t, 1 / 60); gameTime += 1 / 60; } t.startReload(); let starts = 0, was = null, end = 0; const t0 = gameTime, own = t.reloadEnd - t0;
+  const t = specTarget(), out = []; for (const id of ['bastion', 'wasp', 'kodiak']) { t.dead = false; t.health = 1e6; t.reloading = false; t.cur = 0; t.weapons[0] = botGun(id); t.ammo[0] = { mag: 5, reserve: 200 }; for (let i = 0; i < 360; i++) { driveSpecVM(t, 1 / 60); gameTime += 1 / 60; } /* longer than any reload: the one before must be over */ t.startReload(); let starts = 0, was = null, end = 0; const t0 = gameTime, own = t.reloadEnd - t0;
     for (let i = 0; i < 420; i++) { t.reloading = gameTime < t.reloadEnd; driveSpecVM(t, 1 / 60); if (SV.ra && SV.ra !== was) starts++; was = SV.ra; if (SV.ra) end = gameTime - t0; gameTime += 1 / 60; }
     out.push(`${starts === 1 && Math.abs(end - own) < 0.35 && !SV.reloading ? 'PASS' : 'FAIL'} watching ${id} reload: ${starts} time(s), ${end.toFixed(2)} s, the bot's own ${own.toFixed(2)} s`); }
   return out.join(String.fromCharCode(10));
