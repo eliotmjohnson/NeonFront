@@ -46,6 +46,7 @@ Tests marked **m** are measurements or pictures: start them yourself (`.venv/bin
 | `caps`, `phantom`, `shapes`, `mapmodels` | You stand on, hit and collide with what you see |
 | `holes`, `backs`, `slivers`, `seethrough` **m** | Nothing to see through |
 | `coplanar`, `zfight`, `twinkle` **m**, `edgeflicker` **m** | Nothing flickers |
+| `phoneleaves` | Eden's leaves on a phone: real ones on High, none made on Low |
 
 ## Picture and speed: `picture/`
 | Test | Checks |
