@@ -22,6 +22,7 @@ Samples, mixer, reverb, levels, music.
   yours against others' (`own`, `ownEcho`, `guns`, `ownStep`, `step`).
   His levels are in (2026-12-22): own gun +10, its echo +6, beep -12, hurt -10. So under your own fire the beep and "you are hit" are masked, by his choice. The Longbow is +10, not the +20
   he pressed: with your gun already at +10 the limiter turned the rest into 0.6 dB. Past about +10 a gun only gets squashed, not louder.
+- **Menu music** ends as a map's loading screen comes up (`goMap`; Eliot, 2027-01-01) and starts again in the menu.
 - **Opening music** (Eliot, 2026-12-22: hated the sound effects there; wants eerie intro music that sets up the match): one 15 s piece, `score` in `sfx_design.py`, cut to the camera shots, a drum on every
   count, the hit on GO; no other sounds. `introMusic(t)` keeps it in step (skip, pause, late load). Changing `INTRO_LEN`, `COUNT_LEN` or the shots means changing the score's times. `tests/sound/opening.py`.
 - **Kills** (same day): the open-hand pound he picked, but explosive and smashed into saturation on purpose (`killhit`, `frag`): peaks only ~5 dB over the average, where other sounds have 12+. The kill ducks

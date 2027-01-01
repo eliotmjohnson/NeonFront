@@ -27,6 +27,14 @@ PAGE = f'{NAME}_{os.getpid()}.html'
 _DIR = os.path.dirname(os.path.abspath(__file__))
 
 
+# A page that really captures the mouse moves the Mac's own cursor, even from an invisible Chrome: on letting go it is put back where it was when the
+# capture began (measured 2027-01-01: 12 of 12 times, pretending 0 of 12; Eliot's cursor jumped around during the tests). So test pages only pretend.
+NO_GRAB = '''(() => { let el = null; const tell = () => setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')));
+Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => el });
+Element.prototype.requestPointerLock = function () { if (el !== this) { el = this; tell(); } return Promise.resolve(); };
+Document.prototype.exitPointerLock = function () { if (el) { el = null; tell(); } }; })();'''
+
+
 class _Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 
@@ -38,7 +46,7 @@ class _Quiet(http.server.SimpleHTTPRequestHandler):
         # Test pages start on the map in the link, already built (`__mapFirst`). With ?bay they start like the real game: in the staging area, no map built.
         if PAGE not in self.path: return super().send_head()
         s = open(f'{_DIR}/{PAGE}', encoding='utf-8').read()
-        if '?bay' not in self.path: s = '<!DOCTYPE html><script>window.__mapFirst = 1</script>' + s.replace('<!DOCTYPE html>', '', 1).replace('<!doctype html>', '', 1)
+        s = '<!DOCTYPE html><script>' + NO_GRAB + ('' if '?bay' in self.path else 'window.__mapFirst = 1') + '</script>' + s.replace('<!DOCTYPE html>', '', 1).replace('<!doctype html>', '', 1)
         if os.environ.get('NF_NODRAW'): s = self.lean(s)
         b = s.encode(); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); return io.BytesIO(b)
 

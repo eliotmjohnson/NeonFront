@@ -410,7 +410,7 @@ function musicTick() {
   }
   if (now >= (music.nextBell || 0)) { bell(now + 0.05); if (Math.random() < 0.35) bell(now + 0.05 + 0.23 * (1 + Math.floor(Math.random() * 3))); music.nextBell = now + 1.8 + Math.random() * 3.5; }
 }
-function setMusic(on) {
+function setMusic(on, fade = 0.5) {
   const ctx = audio.ctx; if (!ctx) return;
   if (on === music.on) return;
   music.on = on;
@@ -424,6 +424,6 @@ function setMusic(on) {
     musicTick(); music.timer = setInterval(musicTick, 500);
   } else {
     clearInterval(music.timer);
-    if (music.bus) music.bus.out.gain.setTargetAtTime(0, now, 0.5);
+    if (music.bus) music.bus.out.gain.setTargetAtTime(0, now, fade);
   }
 }

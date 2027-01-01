@@ -7,7 +7,7 @@ import asyncio, glob, http.server, json, os, sys, tempfile, threading, urllib.er
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path[:0] = [os.path.join(ROOT, 'tools'), os.path.join(ROOT, 'tests')]
 import build, dev  # noqa: E402
-from _harness import CHROME_ARGS  # noqa: E402
+from _harness import CHROME_ARGS, NO_GRAB  # noqa: E402
 from playwright.async_api import async_playwright  # noqa: E402
 
 SPY = '''
@@ -29,7 +29,7 @@ async def main():
         except urllib.error.HTTPError as e: ok(e.code == 404, f'refuses to save for {org}')
     ok(not os.listdir(dev.OUT), 'nothing was written by those')
     async with async_playwright() as p:
-        br = await p.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS); pg = await br.new_page(viewport={'width': 900, 'height': 560}); errs = []
+        br = await p.chromium.launch(channel='chrome', headless=True, args=CHROME_ARGS); pg = await br.new_page(viewport={'width': 900, 'height': 560}); errs = []; await pg.add_init_script(NO_GRAB)
         pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(url + '/#map=skydock&mode=tdm'); await pg.wait_for_function('window.__ready === 1', timeout=60000); await pg.wait_for_timeout(1500)
         await pg.evaluate("document.getElementById('play').click()"); await pg.wait_for_timeout(300); await pg.evaluate('window.__go()')

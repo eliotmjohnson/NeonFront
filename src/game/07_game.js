@@ -772,7 +772,7 @@ $('pctrl').addEventListener('click', () => showControls($('ctrls').style.display
 const GROUPS = [...document.querySelectorAll('.pset h3')];
 for (const h of GROUPS) { const b = document.createElement('button'); b.type = 'button'; b.tabIndex = -1; b.className = 'jump'; b.textContent = h.textContent; b.addEventListener('click', () => { h.parentNode.parentNode.scrollTop = h.nextElementSibling.offsetTop - 60; }); $('jumps').append(b); }
 // Menu music: starts on your first click or key press on the menu (browsers block sound before that).
-const kickMusic = () => { if (game.state === 'menu') { initAudio(); setMusic(true); } setTimeout(() => $('soundhint').classList.toggle('hidden', audio.ctx?.state === 'running'), 300); };
+const kickMusic = () => { if (game.state === 'menu' && !game.loading) { initAudio(); setMusic(true); } setTimeout(() => $('soundhint').classList.toggle('hidden', audio.ctx?.state === 'running'), 300); };
 addEventListener('pointerdown', kickMusic); addEventListener('keydown', kickMusic);
 // Settings controls (main menu and pause menu share them; every [data-setting] control stays in sync).
 const FMT = { touchSens: v => v.toFixed(2), touchAdsSens: v => `${Math.round(v * 100)}%`, touchSize: v => `${Math.round(v * 100)}%`, touchSeen: v => `${Math.round(v * 100)}%`, padSens: v => v.toFixed(2), padAdsSens: v => `${Math.round(v * 100)}%`, sens: v => v.toFixed(2), adsSens: v => `${Math.round(v * 100)}%`, fov: v => `${v}°`, ambience: v => (v ? `${Math.round(v * 100)}%` : 'Off'), music: v => (v ? `${Math.round(v * 100)}%` : 'Off'), combat: v => (v ? `${Math.round(v * 100)}%` : 'Off'), camMotion: v => `${Math.round(v * 100)}%` };
@@ -897,7 +897,8 @@ async function firstShots() {
 // Nothing can be pressed meanwhile (`game.loading`; menuNav, the keys and the screen itself see to that). Asked for twice, the last one counts.
 async function goMap(id, then, what = '', covered, prep) {   // covered: runs as soon as nothing can be seen any more; prep: lines the match up behind the picture
   if (id === MAP_ID && !game.loading) { covered?.(); prep?.(); then?.(); return; }
-  const was = game.loading, t0 = performance.now(); game.loading = { id, then, prep }; audio.mute = true; const shown = mapCard(MAPS[id] ? 'Deploying to' : '', id, what, modeId()); if (was) return;
+  const was = game.loading, t0 = performance.now(); game.loading = { id, then, prep }; audio.mute = true; if (MAPS[id]) setMusic(false, 0.12);   // the menu's music ends as the picture comes up (Eliot, 2027-01-01)
+  const shown = mapCard(MAPS[id] ? 'Deploying to' : '', id, what, modeId()); if (was) return;
   try {
     await Promise.all([shown, pause_(MAPS[id] ? 450 : 480)]); covered?.(); game.still = true;   // once it covers everything
     let L; do { L = game.loading; if (L.id !== MAP_ID) { switchMap(L.id); for (const _ of warmUp()); await mapSounds(); } if (L === game.loading && L.prep) { L.prep(); await firstShots(); } if (MAPS[L.id] && !window.__mapFirst) await pause_(LOAD_MIN - (performance.now() - t0)); } while (L !== game.loading);
