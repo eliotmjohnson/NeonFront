@@ -265,7 +265,7 @@ function applyQuality() {
 const world = { city: null, caps: null, cityMax: 0, traffic: null, cars: [], pylons: [], pads: [], beacons: [] };
 // Everything that belongs to the current map lives under mapRoot, so switching maps can clear and rebuild it.
 world.mapRoot = new THREE.Group(); scene.add(world.mapRoot);
-function mapAdd(...objs) { (world.into || world.mapRoot).add(...objs); }
+function mapAdd(...objs) { if (objs.length) (world.into || world.mapRoot).add(...objs); }
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 function instanced(geo, mat, list, shadows = true) {
   const m = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
@@ -603,7 +603,7 @@ function buildSky() {
   ring.position.copy(planetPos);
   ring.rotation.set(-1.15, 0.25, 0.4);
   scene.add(ring);
-  world.skies.push(planet, ring); for (const o of world.skies) o.visible = duskSky();
+  world.skies.push(planet, ring); setSkies();
 }
 
 // =====================================================================  effects pools
@@ -813,6 +813,8 @@ const LOOKS = {
 //   scenery(): everything around the map, in place of the city (may be a generator, `yield` = the loading screen may draw) · update(dt): moves things, every frame · signs(): in place of the standard team signs
 const themeNow = () => THEMES[MAP_DEF.theme] || null;
 const lookNow = () => LOOKS[themeNow()?.look || MAP_DEF.theme] || LOOKS[MAP_DEF.space ? 'space' : MAP_DEF.indoor ? 'office' : 'city'];
+// The dusk sky's dome, planet and ring: shown or not, and where the planet hangs (a theme's `planetAt`).
+function setSkies() { const L = world.skies || [], at = themeNow()?.planetAt || [-760, 420, -1150]; for (const o of L) o.visible = duskSky(); for (const o of L.slice(1)) o.position.set(...at); }
 const sunNow = () => themeNow()?.sun || (MAP_DEF.space ? SPACE_SUN : SUN_DIR), duskSky = () => themeNow()?.sky ?? !MAP_DEF.space;
 // HDR surroundings: the map photographed from its middle (sky, city, neon, lamps), so what shiny things mirror is really there.
 let envShot = null;
@@ -852,7 +854,7 @@ function* applyMapLook() {
   SOLDIER_K.value = L.soldier || 0; rim.intensity = L.rim; bloom.strength = L.bloom; scene.fog.density = L.fog;
   [MAT.deck.metalness, MAT.deck.roughness] = L.deck; for (const k in BASE_METAL) MAT[k].metalness = BASE_METAL[k] * L.metal; setSolid(!!L.solid);
   stripU.uStripN.value.copy(NEON.red).multiplyScalar(1.6); stripU.uStripS.value.copy(NEON.cyan).multiplyScalar(1.6); rim.visible = L.rim > 0; yield* bakeLight(); lightQuality(); { const q = QUALITY[settings.quality]; aoPass.setQuality(q.ao, q.fine, q.extra, polished()); }
-  for (const o of world.skies || []) o.visible = duskSky();
+  setSkies();
 }
 // Start-up on a computer: prepares every material, texture and screen effect a few at a time, on a tiny picture, so the loading
 // screen keeps moving. All at once (which is what the first picture would do) it holds the graphics chip for ~170 ms.
@@ -862,7 +864,8 @@ function* warmUp(whole = !PHONE) {   // whole: the map's materials too
   if (!envShot) scene.environment = envFor(L.env); yield;   // only until the map has been photographed: left in, a map that followed another mirrored a sun and lights that aren't there
   composer.setPixelRatio(1); composer.setSize(64, 36);
   // Everything a match can show, also what is hidden now or only made when needed: the first tracer, smoke, grenade or orbital held a picture for 36 ms each.
-  const extra = [new Grenade({ team: 0 }, V3(), V3()).mesh], strike = new OrbitalStrike({ team: 0 }, V3()), hidden = []; extra.push(strike.marker, strike.ring);
+  const mute = audio.mute; audio.mute = true;   // a strike is heard as soon as it's made: it blasted over the loading screen (Eliot, 2027-01-01)
+  const extra = [new Grenade({ team: 0 }, V3(), V3()).mesh], strike = new OrbitalStrike({ team: 0 }, V3()), hidden = []; audio.mute = mute; extra.push(strike.marker, strike.ring);
   scene.traverse(o => { if (o.material) { all.push([o, o.layers.mask, o.frustumCulled]); for (let p = o; p && !p.isLight; p = p.parent) if (!p.visible) { hidden.push(p); p.visible = true; } } });
   if (!whole) { const inMap = o => { for (; o; o = o.parent) if (o === world.mapRoot) return true; return world.skies?.includes(o); }; for (let i = all.length - 1; i >= 0; i--) if (inMap(all[i][0])) { all[i][3] = true; } }   // a phone prepares only the effects: the map comes with the first picture
   const todo = all.filter(([o, , , skip]) => { if (skip) return false; const k = [].concat(o.material).map(m => m.uuid).join() + !!o.isInstancedMesh + !!o.isSkinnedMesh + !!o.instanceColor; return !seen.has(k) && seen.add(k); });

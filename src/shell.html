@@ -119,20 +119,22 @@ done(){if(over)return;over=true;clearInterval(poll);to(1,.25);setTimeout(()=>{$(
 #prompt{left:50%;top:calc(50% + 46px);transform:translateX(-50%);font-size:15px;font-weight:600;white-space:nowrap}
 #reload{left:50%;top:calc(50% + 38px);transform:translateX(-50%);width:96px;height:4px;background:#ffffff26}
 #reload i{display:block;height:100%;background:var(--cyan);width:0}
-#killpop{left:50%;top:calc(50% + 92px);transform:translateX(-50%);text-align:center;transition:opacity .4s}
+/* under the crosshair, each in a place of its own: reload bar and prompt, medal, kill (they lay over each other; Eliot, 2027-01-01) */
+#gain{left:calc(50% + 62px);top:calc(50% - 13px);font-size:18px;font-weight:700;color:var(--amber);white-space:nowrap}
+#killpop{left:50%;top:calc(50% + 109px);transform:translateX(-50%);text-align:center;line-height:1.2;transition:opacity .4s}
 #killpop .a{font-size:18px;font-weight:600}#killpop .b{color:var(--amber);font-size:16px}#killpop .c{color:var(--cyan);font-size:15px}
 #hpbox{left:50%;top:112px;transform:translateX(-50%);display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;background:var(--panel);padding:6px 14px 9px;border-radius:6px;min-width:300px;color:#ffd23d;border:1px solid currentColor;box-shadow:0 0 16px -4px currentColor}#hpbox{color:#f4f6ff}
 #hpicon{width:26px;height:30px}
 #spec{left:28px;bottom:92px;background:var(--panel);padding:10px 16px;border-radius:8px;text-align:left;min-width:340px;max-width:440px;border:1px solid #ffffff22}
 #specname{font-size:22px;font-weight:700;letter-spacing:.06em}#specname small{font-size:12px;letter-spacing:.16em;color:var(--muted);font-weight:600;margin-left:8px}
 #specinfo{font-size:15px;margin-top:3px;color:var(--ink)}#spechint{font-size:13px;margin-top:6px;color:var(--muted)}
-body.spectating #streak,body.spectating #reward,body.spectating #prog,body.spectating #boost,body.spectating #prompt,body.spectating #medal,body.spectating #killpop,body.spectating #death,body.spectating #zonevig,body.spectating #zonewarn,body.spectating #recon{display:none!important}
+body.spectating #streak,body.spectating #reward,body.spectating #prog,body.spectating #boost,body.spectating #prompt,body.spectating #medal,body.spectating #gain,body.spectating #killpop,body.spectating #death,body.spectating #zonevig,body.spectating #zonewarn,body.spectating #recon{display:none!important}
 #hpbox .hpt{display:grid;line-height:1.1}#hpbox small{font-size:11px;letter-spacing:.18em;color:var(--muted)}#hpbox b{font-size:19px;letter-spacing:.06em}
 #hptime{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:#fff}
 #hpbox .hpbar{grid-column:1/-1;height:3px;background:#ffffff1a}#hpbox .hpbar i{display:block;height:100%;background:currentColor;width:100%}
 #hpbox.locked{color:#c9d2e6}#strip{left:50%;top:108px;width:220px;height:68px;margin-left:-110px}
 #use{left:50%;top:calc(50% + 172px);transform:translateX(-50%);text-align:center;font-size:18px;font-weight:600;white-space:nowrap;min-width:220px;text-shadow:0 1px 4px #000c}#use.busy{top:calc(50% - 60px)}#useb{height:6px;margin-top:8px;background:#0b0f11b0;border-radius:3px;overflow:hidden}#useb i{display:block;height:100%;background:currentColor;transform-origin:0 50%}
-#medal{left:50%;top:calc(50% + 50px);transform:translateX(-50%);font-size:30px;font-weight:700;color:var(--amber);white-space:nowrap}
+#medal{left:50%;top:calc(50% + 75px);transform:translateX(-50%);font-size:30px;line-height:1.1;font-weight:700;color:var(--amber);white-space:nowrap}
 #fps{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:2px;font-size:11px;line-height:11px;font-weight:600;color:#fff;opacity:.75;text-shadow:0 1px 2px #000;pointer-events:none;font-variant-numeric:tabular-nums}
 #zonevig{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 0 6px #ff2a3a,inset 0 0 160px 60px rgba(255,30,50,.55);animation:zpulse .5s ease-in-out infinite alternate}
 @keyframes zpulse{from{opacity:.45}to{opacity:1}}
@@ -198,6 +200,7 @@ body.intro #hud,body.intro #overlay{display:none}
   <div id="reload" class="hp hidden"><i></i></div>
   <div id="medal" class="hp"></div>
   <div id="use" class="hp hidden"><div id="uset"></div><div id="useb" class="hidden"><i id="usef"></i></div></div>
+  <div id="gain" class="hp"></div>
   <div id="killpop" class="hp"><div class="a"></div><div class="b"></div><div class="c"></div></div>
   <div id="announce" class="hp"></div>
   <div id="fps" class="hidden"></div>
@@ -223,7 +226,15 @@ body:has(#loadout:not(.hidden),#pause:not(.hidden)) #result{display:none}
 #result h1{margin:0;font-size:60px;line-height:1}
 #result p{margin:6px 0 0;color:#ece9e1;font-size:18px}
 #endbar{top:auto;z-index:31}
-#nextmap{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0b0716;color:#fff;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .35s,visibility 0s .35s}#nextmap.on{opacity:1;visibility:visible;transition:opacity .35s}#nextmap small{color:#b9b3cc;font-size:16px}#nextmap b{font-size:clamp(34px,6vw,64px);line-height:1.1}
+/* the loading screen of a map (07_game.js) */
+#nextmap{position:fixed;inset:0;z-index:40;overflow:hidden;background:#0b0716;color:#fff;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .6s,visibility 0s .6s}#nextmap.on{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .35s}
+#nmpic{position:absolute;inset:-5%;will-change:transform}#nextmap.go #nmpic{animation:nmdrift 6s ease-in-out -3s infinite alternate}#nmpic img{display:block;width:100%;height:100%;object-fit:cover}@keyframes nmdrift{from{transform:translate3d(-2.4%,0,0)}to{transform:translate3d(2.4%,0,0)}}
+#nmshade{position:absolute;inset:0;background:linear-gradient(0deg,#0b0716f2 0,#0b0716b8 20%,#0b071600 52%)}
+#nmtext{position:absolute;left:max(6vw,env(safe-area-inset-left));bottom:calc(9vh + 6px);display:grid;grid-template-columns:auto 1fr;gap:0 24px;align-items:center;text-shadow:0 2px 14px #0b0716}
+#nmicon{grid-row:1/4;width:clamp(66px,8.6vw,118px);aspect-ratio:1/1.12;display:grid;place-items:center;position:relative;filter:drop-shadow(0 0 3px #7fe3ffcc) drop-shadow(0 0 14px #a45cffcc)}#nmicon::before,#nmicon::after{content:"";position:absolute;inset:0;background:linear-gradient(160deg,#22d3ff,#a45cff 55%,#ff4f9a);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}#nmicon::after{inset:4px;background:#120a24}#nmicon svg{position:relative;z-index:1;width:56%;height:auto;fill:none;stroke:#fff;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#nmhead{color:#7fe3ff;font-size:clamp(13px,1.3vw,18px)}#nmname{font-size:clamp(34px,5.4vw,78px);line-height:1.04;font-weight:700}#nmwhat{color:#d9d3ea;font-size:clamp(15px,1.8vw,24px)}
+@media (prefers-reduced-motion:reduce){#nextmap.go #nmpic{animation:none}}
+#nextmap.plain{background:#000;transition:opacity .6s ease-out,visibility 0s .6s}#nextmap.plain.on{transition:opacity .42s ease-in}#nextmap.plain>*{display:none}/* out of a match: fade to black, then the menu fades in */
 </style>
 <div id="cine" class="hidden"><i class="bar t"></i><i class="bar b"></i>
   <div id="ctitle"><span>SKYDOCK 9 · YEAR 3000</span><b id="cmode">TEAM DEATHMATCH</b><span id="climit">FIRST TO 75 · 6 V 6</span></div>
@@ -234,7 +245,7 @@ body:has(#loadout:not(.hidden),#pause:not(.hidden)) #result{display:none}
   <div id="count"></div><div id="countsub">HOLD FOR DEPLOYMENT</div>
 </div>
 <div id="fade"></div>
-<div id="nextmap" role="status"><small>Next match</small><b></b><small></small></div>
+<div id="nextmap" role="status"><div id="nmpic"></div><div id="nmshade"></div><div id="nmtext"><div id="nmicon" aria-hidden="true"></div><div id="nmhead"></div><div id="nmname"></div><div id="nmwhat"></div></div></div>
 <div id="result" class="hidden"><h1 id="rtitle">VICTORY</h1><p id="rsub"></p></div>
 
 <style>
@@ -288,13 +299,13 @@ body:has(#loadout:not(.hidden),#pause:not(.hidden)) #result{display:none}
 #soundhint{font-size:14px;color:var(--paper);margin-top:14px}
 #mstage{grid-column:2;grid-row:1;margin:5vh 0 118px}
 .mdeploy{grid-column:2;grid-row:1;align-self:end;justify-self:center;margin-bottom:26px;display:flex;gap:10px;align-items:stretch}
-#play{font-size:26px;font-weight:700;min-height:64px;padding:9px 46px}#mload{display:grid;text-align:left;align-content:center;line-height:1.25}#mload small{color:var(--dim);font-size:13px;font-weight:500}
+#play{box-shadow:0 0 0 1px rgba(8,12,20,.35),0 6px 26px rgba(8,12,24,.5);font-size:26px;font-weight:700;min-height:64px;padding:9px 46px}#mload{display:grid;text-align:left;align-content:center;line-height:1.25}#mload small{color:var(--dim);font-size:13px;font-weight:500}
 #mlobby{grid-column:3;padding:28px 30px 26px 0;display:flex;flex-direction:column;gap:20px;text-shadow:0 1px 3px #000a}.lhead{display:flex;align-items:baseline;justify-content:space-between}.lhead h2{margin:0;font-size:22px}.lhead small,#mlobby h3 small{color:var(--dim);font-size:13px;font-weight:500}
 #mlobby h3{display:flex;justify-content:space-between;align-items:baseline;color:#fff;font-size:15px;font-weight:600;border-top:3px solid var(--team);padding-top:7px;margin:0 0 2px}
 #mlobby ul{list-style:none;margin:0;padding:0}#mlobby li{display:flex;justify-content:space-between;padding:5px 0;font-size:16px;border-bottom:1px solid #ffffff14}#mlobby li b{font-weight:500}#mlobby li span{color:var(--dim);font-variant-numeric:tabular-nums}#mlobby .me b{font-weight:700;color:#fff}
 /* Maps & modes, and Spectate: the same two columns. */
 .pick{background:#0b0f11ec;padding:26px 34px 20px;display:grid;grid-template:auto 1fr auto/minmax(330px,.95fr) 1.25fr;gap:10px 38px}.pick h2{margin:0;font-size:22px}
-.pick .col{display:flex;flex-direction:column;min-height:0;gap:12px}.modes{display:grid;gap:5px;align-content:start}
+.pick .hall{display:flex;justify-content:space-between;align-items:center}#mall{min-height:32px;font-weight:500}#mall.done{opacity:.45}.pick .col{display:flex;flex-direction:column;min-height:0;gap:12px}.modes{display:grid;gap:5px;align-content:start}
 .mrow{display:grid;grid-template-columns:1fr auto;gap:5px}.modebtn,.only{appearance:none;border:1px solid var(--line);border-radius:3px;background:var(--slab2);text-align:left}:where(body:not(.keys)) .modebtn:hover,:where(body:not(.keys)) .mapbtn:hover,:where(body:not(.keys)) .only:hover{background:#222b30}
 .modebtn{min-height:44px;padding:4px 12px;display:grid;grid-template-columns:24px 1fr auto;gap:12px;align-items:center}.modebtn svg{width:23px;height:23px;color:var(--dim)}.modebtn b,.mapbtn b{font-size:16px;font-weight:600}.modebtn span,.mapbtn span{font-size:14px;color:var(--dim)}.on.modebtn svg,.on.modebtn span,.on.mapbtn span{color:var(--ion)}
 .only{padding:4px 12px;font-size:14px!important;color:var(--dim)!important;white-space:nowrap}:where(body:not(.keys)) .only:hover{color:#fff!important}
@@ -327,7 +338,7 @@ body:has(#loadout:not(.hidden),#pause:not(.hidden)) #result{display:none}
     <div id="mstage"></div><div class="mdeploy"><button id="mload" class="btn"></button><button id="play" class="btn go hidden">Deploy</button></div>
     <div id="mlobby"></div>
   </div>
-  <div class="page pick hidden" data-pages="maps"><h2>Modes in your rotation</h2><h2>Maps in your rotation</h2>
+  <div class="page pick hidden" data-pages="maps"><h2>Modes in your rotation</h2><h2 class="hall">Maps in your rotation <button id="mall" class="only" type="button">Select all</button></h2>
     <div class="col"><div class="modes" id="mmodes"></div><div class="explain"></div></div><div class="col"><div class="maps" id="mmaps"></div></div>
     <div class="foot"><p id="mnote" role="status"></p></div></div>
   <div class="page pick hidden" data-pages="watch"><h2>Watch the bots, or roam alone</h2><h2>On this map</h2>
@@ -459,8 +470,8 @@ body.touch #pips.heat{display:flex!important;width:96px;height:4px;margin:2px au
 body.touch #score{top:max(6px,env(safe-area-inset-top));min-width:190px;padding:3px 12px 6px;gap:12px}body.touch #score b{font-size:21px}body.touch #timer{font-size:14px}
 body.touch #strip{top:calc(max(6px,env(safe-area-inset-top)) + 50px);width:180px;height:56px;margin-left:-90px}body.touch #hpbox{top:calc(max(6px,env(safe-area-inset-top)) + 54px);min-width:200px;padding:3px 10px 6px;gap:8px}body.touch #hpbox b{font-size:13px}body.touch #hpbox small{font-size:9px}body.touch #hptime{font-size:14px}body.touch #hpicon{width:18px;height:20px}
 body.touch #feed{right:calc(52px + max(env(safe-area-inset-right),8px));top:max(8px,env(safe-area-inset-top));font-size:11px;gap:3px}body.touch #feed div{padding:1px 7px}body.touch #feed div:nth-child(n+4){display:none}
-body.touch #recon{font-size:11px}body.touch #announce{font-size:19px;top:max(24%,calc(max(6px,env(safe-area-inset-top)) + 136px))}body.touch #medal{font-size:19px}body.touch #toast{font-size:14px}body.touch #prompt{font-size:12px}
-body.touch #use{top:calc(50% - 60px)}body.touch #killpop{top:calc(50% + 74px)}body.touch #killpop .a{font-size:14px}body.touch #killpop .b,body.touch #killpop .c{font-size:12px}
+body.touch #recon{font-size:11px}body.touch #announce{font-size:19px;top:max(24%,calc(max(6px,env(safe-area-inset-top)) + 136px))}body.touch #medal{font-size:19px;top:calc(50% + 65px)}body.touch #gain{font-size:15px;top:calc(50% - 11px);left:calc(50% + 48px)}body.touch #toast{font-size:14px}body.touch #prompt{font-size:12px}
+body.touch #use{top:calc(50% - 60px)}body.touch #killpop{top:calc(50% + 87px)}body.touch #killpop .a{font-size:14px}body.touch #killpop .b,body.touch #killpop .c{font-size:12px}
 @media (hover:none) and (pointer:coarse){#zonewarn{text-shadow:0 1px 2px #000}#zonewarn .zt{animation:none}}
 body.touch #zonewarn{top:18%}body.touch #zonewarn .zt{font-size:24px}body.touch #zonewarn .zs{font-size:14px}body.touch #zarrow{font-size:40px;margin-top:2px}
 body.touch #fps{left:calc(max(14px,env(safe-area-inset-left)) + 22px);bottom:3px;padding:2px 6px;border-radius:5px;background:rgba(6,8,20,.35);opacity:.85}

@@ -71,7 +71,7 @@ async def main():
                 dx, dy = await pg.evaluate('g => __off(g)', g); check(abs(dx) < 14 and abs(dy) < 14, f'loadout: the {g} stands in the middle of its space', (dx, dy))
         async def mouse():
             pg = await page(); await pg.click('[data-level=master]'); await pg.click('#tmaps'); await pg.click('#mmaps [data-only=zenith]'); await pg.click('#mmodes [data-only=hp]'); s = await st(pg)
-            check((s['map'], s['mode'], s['diff']) == ('zenith', 'hp', 'master') and s['hash'] == '#map=zenith&mode=hp', 'mouse: place, rules and skill are set and in the link', s)
+            check((s['mode'], s['diff']) == ('hp', 'master') and s['hash'] == '#map=zenith&mode=hp', 'mouse: place, rules and skill are set and in the link', s)
             await pg.reload(); await ready(pg); s = await st(pg); check((s['map'], s['mode'], s['diff']) == ('zenith', 'hp', 'master'), 'the choices survive a reload', s)
             await pg.click('#mload'); await pg.hover('[data-gun=longbow]'); s = await st(pg); check(s['show'] == 'longbow' and s['prim'] == 'rifle', 'mouse: pointing at a gun shows it without taking it', s)
             await pg.click('[data-gun=longbow]'); await pg.click('#lback'); s = await st(pg); check(s['state'] == 'menu' and s['prim'] == 'longbow' and s['rootBack'], 'mouse: click takes it, Done goes back, the gun is back in your hands', s)
@@ -85,10 +85,10 @@ async def main():
             await pg.click('#lback'); await pg.click('#emenu'); s = await st(pg); check(s['state'] == 'menu', 'mouse: main menu after a match', s); await pg.context.close()
         async def roam():   # a map to yourself, picked on the Spectate page: the next match must not notice (Eliot, 2026-12-30)
             pg = await page(hash='#map=skydock&mode=hp'); g = lambda: pg.evaluate("({ bots: game.roster.filter(r => !r.player && !r.inactive).length, you: !player.dead, roam: game.roam, live: game.live, score: !$('score').classList.contains('hidden') })".replace('game.', 'window.__g().game.').replace('player.dead', 'window.__g().player.dead').replace('$(', 'window.__g().$('))
-            await pg.click('#twatch'); await pg.click('[data-wmap=spire]'); await pg.click('#roam'); await pg.wait_for_timeout(400); s, q = await st(pg), await g()
+            await pg.click('#twatch'); await pg.click('[data-wmap=spire]'); await pg.click('#roam'); await pg.wait_for_function("() => !window.__g().game.loading && window.__g().game.state === 'play'", timeout=20000); await pg.wait_for_timeout(400); s, q = await st(pg), await g()
             check(s['state'] == 'play' and s['map'] == 'spire' and s['mode'] == 'tdm' and not s['spec'] and q == {'bots': 0, 'you': True, 'roam': True, 'live': True, 'score': False}, 'roam: straight onto the map, no bots, no score', (s, q)); check(s['hash'] == '#map=skydock&mode=hp', 'roam: the link keeps the next match', s)
-            await pg.keyboard.press('p'); await pg.click('#quit'); s = await st(pg); check((s['state'], s['map'], s['mode']) == ('menu', 'skydock', 'hp'), 'roam: one press leaves it, the next match is still the one it was', s)
-            await pg.click('#tplay'); await pg.click('#play'); await pg.wait_for_timeout(300); q = await g(); check(q['bots'] == 11 and not q['roam'] and q['score'], 'roam: the match after it has its bots again', q); await pg.context.close()
+            await pg.keyboard.press('p'); await pg.click('#quit'); s = await st(pg); check((s['state'], s['mode'], s['hash']) == ('menu', 'hp', '#map=skydock&mode=hp'), 'roam: one press leaves it, the next match is still the one it was', s)
+            await pg.click('#tplay'); await pg.click('#play'); await pg.wait_for_function("() => !window.__g().game.loading && window.__g().game.state === 'play'", timeout=20000); await pg.wait_for_timeout(300); q = await g(); check(q['bots'] == 11 and not q['roam'] and q['score'], 'roam: the match after it has its bots again', q); await pg.context.close()
         async def keys():
             pg = await page(); K = pg.keyboard.press
             await K('ArrowDown'); s = await st(pg); check(s['focus'] == 'play' and s['active'] == 'play', 'keyboard: the first arrow lands on Deploy', s)

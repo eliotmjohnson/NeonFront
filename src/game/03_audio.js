@@ -83,7 +83,7 @@ function initAudio() {
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
     buildMixer(ctx, ctx.destination); watchAudio();
-    for (const [name, list] of Object.entries(SFX_DATA)) loadSample(ctx, name, list);
+    audio.loads = Promise.all(Object.entries(SFX_DATA).map(([name, list]) => loadSample(ctx, name, list)));   // the loading screen waits for them
   } catch (e) { audio.ctx = null; }
 }
 // The browser can stop the audio in the middle of a match (Bluetooth headphones changing mode or hopping to a phone, sleep, a broken mixer), and it
@@ -145,7 +145,8 @@ function buildMixer(ctx, dest) {
   audio.limiter = comp(-6, 20, 3, 0.001, 0.08, G(0.92, pre));          // the compressors turn themselves up; the gains after them take that back
   audio.glue = comp(-18, 2.2, 14, 0.012, 0.16, G(0.62, audio.limiter));
   audio.master = G(1, audio.glue);
-  audio.quiet = G(1, audio.master);   // everything but the music: silent in the settings and the pause menu (Eliot)
+  audio.ui = G(1, audio.master);   // the menus' own little sounds: heard in the settings and the pause menu too (Eliot, 2027-01-01)
+  audio.quiet = G(1, audio.master);   // everything but the music and the menus' sounds: silent in the settings and the pause menu (Eliot)
   // Muffled hearing: badly hurt, or right after an explosion next to you.
   audio.lp = ctx.createBiquadFilter(); audio.lp.type = 'lowpass'; audio.lp.frequency.value = 20000; audio.lp.Q.value = 0.4; audio.lp.connect(audio.quiet);
   // Three kinds of sound with a slider each: combat (all of the match), music, map sounds (03b_ambience.js, straight into the muffling).

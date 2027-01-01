@@ -173,7 +173,7 @@ function cancelPlayerReload(p) {
   p.nextFire = Math.max(p.nextFire, T + 0.14);
 }
 const gunSize = w => ({ pistol: 1.2, smg: 1.08, lmg: 0.8, sniper: 0.88 }[w.cat] || 1);   // small guns click higher, big ones clunk
-// Runs every frame from Player.update: fires sound and ammo events.
+// Runs every frame from Player.update, and for the bot you watch (driveSpecVM), also between reloads: bolt and pump sound after every shot.
 function tickPlayerReload(p, T) {
   if (p.ra?.swapped) { if (T - p.ra.cancelT > 0.22) p.ra = null; return; }
   const w = heldGun(p), since = p.swapId || (p.lastFire ?? -9) < (p.swapAt ?? -9) ? 99 : T - (p.lastFire ?? -9), at = w.mode === 'bolt' ? [0.46, BOLT.fwd] : w.pump ? [0.2] : null;

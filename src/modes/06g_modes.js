@@ -21,6 +21,7 @@
 //   fixed             true: the mode hands out the guns, guns(e) = what e holds now. No loadout, grenades or killstreaks
 //   outro()           seconds after the end before the scoreboard and the vote cover the picture
 //   why()             one line under the result when the score alone doesn't explain it
+//   mapRange(p)       how many metres the minimap reaches
 //   minimap(g, my)    drawn in world metres                                          cols       extra scoreboard columns:  [[heading, r => text]]
 const MODE_BASE = {
   limit: 0, length: 600, hasBox: false, cols: [],
@@ -28,7 +29,7 @@ const MODE_BASE = {
   kill(k) { if (!game.over) game.scores[k.killer.team]++; },
   use: () => null, hands: () => false, prompt: () => null, down() {}, errand: () => null, nerve: () => 0, lean: () => 1, stay: false, strip: null, stripKey: () => '', why: () => '', outro: () => 0, solo: false, fixed: false, guns: null, startAt: null,
   focus: () => null, objective: () => null, doing: () => '', spawnScore: () => 0, respawn: () => 3,
-  box: () => null, markers: () => [], minimap() {},
+  box: () => null, markers: () => [], minimap() {}, mapRange: () => 32,
   target() { return this.limit ? `first to ${this.limit}` : 'most when the time runs out'; },
 };
 // Which end of the map a team starts from (0: Vanguard's, 1: Syndicate's). Only Demolition swaps them, between rounds; colours and names never change.

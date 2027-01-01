@@ -130,7 +130,7 @@ class CornerShadePass extends Pass {
     u.tAO.value = u.tLight.value = null;
     if (this.extra) {
       const map = this.shafts && sun.castShadow && sun.shadow.map; u.uCam.value = this.cam.matrixWorld; u.uView.value = this.cam.matrixWorldInverse; u.uShadowM.value = sun.shadow.matrix;
-      u.tShadow.value = map ? map.texture : null; u.uShafts.value = map ? (GRADES[settings.map] || GRADES.skydock).shafts : 0; u.uReflect.value = lookNow().mirror === false ? 0 : POST.reflect; u.uPolish.value = this.polish ? 1 : 0; u.uStep.value = MAP.T ? 1.25 : 1e6;   // floors lie on steps of 1.25 m
+      u.tShadow.value = map ? map.texture : null; u.uShafts.value = map ? (GRADES[MAP_ID] || GRADES.skydock).shafts : 0; u.uReflect.value = lookNow().mirror === false ? 0 : POST.reflect; u.uPolish.value = this.polish ? 1 : 0; u.uStep.value = MAP.T ? 1.25 : 1e6;   // floors lie on steps of 1.25 m
       u.uSun.value.copy(sun.position).sub(sun.target.position).normalize(); u.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity);
       drawQuad(r, this.quad, this.light, this.la); u.tAO.value = this.la.texture; drawQuad(r, this.quad, this.soft, this.lb); u.tAO.value = null;
     }
@@ -327,7 +327,7 @@ ${PHONE ? `        if (uZone > 0.0) { vec2 q = min(vUv, 1.0 - vUv) * uPage, k = 
   }
   setSize(w, h) { this.uniforms.uPx.value.set(1 / w, 1 / h); this.uniforms.uPage.value.set(innerWidth, innerHeight); }
   render(r, writeBuffer, readBuffer) {
-    if (this.grade !== settings.map) this.useGrade(settings.map);
+    if (this.grade !== MAP_ID) this.useGrade(MAP_ID);
     const u = this.uniforms; u.tDiffuse.value = readBuffer.texture; u.tBloom.value = this.bloom.texture; u.uBloom.value = this.bloom.enabled ? this.bloom.strength : 0; const L = this.bloom.enabled && this.bloom.lensOn; u.tLens.value = L ? this.bloom.streak.b.texture : null; u.uLens.value = L ? POST.lens * clamp(zoomK() * 2.5 - 1.5, 0, 1) : 0; u.uSeed.value = (performance.now() * 0.06 | 0) % 97 * 13.7;
     drawQuad(r, this.quad, this.material, null);
   }

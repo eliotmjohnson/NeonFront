@@ -63,7 +63,7 @@ t('soldiers', 'all'); t('grips', 'all', draw=False); t('movement', 'all', args=[
 for n in ('showfps', 'framelimit', 'warntext', 'slips', 'switch', 'transitions', 'plant'): t(n, 'all', MAPS if n in ('warntext', 'switch', 'transitions') else ['skydock'] if n == 'plant' else ['skydock', 'spire', 'zenith', 'asteroid'], slots=2 if n == 'slips' else 1)
 for n, k in (('menus', '1,2,3,4,5,6,10'), ('menus_shots', '7,8'), ('menus_rail', '9')): t(n, 'all', ['skydock', 'spire', 'zenith', 'asteroid'], slots=1 if k == '9' else 2, cmd=[PY, 'menus.py', '--only', k])   # one test in three parts, side by side
 for n in ('endpad', 'padreach', 'taps', 'pro2', 'spec', 'matchrun', 'respawns', 'teamspread', 'difficulty', 'explosions', 'botorbital', 'grenadecook', 'camerabob', 'lowhealth', 'matchend', 'stance', 'proneshot', 'reloadhold', 'firerate', 'shotsound', 'nametags', 'dangerzone', 'padhints', 'padsettings', 'padlist', 'dropdown', 'introshots', 'minimap'): t(n, draw=False)
-t('gestures', maps=['spire'], draw=False)
+t('gestures', maps=['spire'], draw=False); t('hudmenu', 'all', MAPS, draw=False, slots=2)
 for n in ('matchrun_spire', 'menushots', 'padmenu', 'introshots_spire', 'tourrate'): t(n, maps=['skydock', 'spire'], draw=False)
 t('touch', 'all', cmd=['node', 'touch.mjs'])
 

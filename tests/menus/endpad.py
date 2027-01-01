@@ -9,7 +9,7 @@ HOOK = r'''
 { const B = Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })), AX = [0, 0, 0, 0], GP = { id: 'Pro Controller 057e', index: 0, connected: true, mapping: 'standard', buttons: B, axes: AX };
   navigator.getGamepads = () => [GP]; let ts = performance.now(); const out = [], must = (ok, t) => out.push((ok ? 'PASS ' : 'FAIL ') + t);
   const run = n => { for (let i = 0; i < n; i++) frame(ts += 16.7); }, set = (i, v) => { B[i] = { pressed: v, value: +v }; }, tap = i => { set(i, true); run(2); set(i, false); run(2); }, at = () => NAV.el?.id || null;
-  const end = spec => { document.getElementById(spec ? 'spectate' : 'play').click(); intro.end(); game.phase = 'live'; run(3); tap(8); game.finish(false, 0); };
+  const end = spec => { settings.map = settings.specMap = MAP_ID; /* the map that stands: another one would load first, and all this happens within one instant */ document.getElementById(spec ? 'spectate' : 'play').click(); intro.end(); game.phase = 'live'; run(3); tap(8); game.finish(false, 0); };
   window.__go = () => {
     const cur = () => getComputedStyle(renderer.domElement).cursor, move = x => dispatchEvent(new MouseEvent('mousemove', { movementX: x, movementY: 0 }));
     end(false); must(cur() === 'none' && !document.pointerLockElement, 'started with a controller: no mouse cursor over the game (' + cur() + ')'); move(9); run(2); must(cur() !== 'none', 'moving the mouse brings it back');

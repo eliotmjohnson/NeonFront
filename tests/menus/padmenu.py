@@ -16,9 +16,9 @@ hook='''window.__pad = () => {
   pollPad(dt); log.push('start:' + name());
   tap(12); log.push('up:' + name());
   tap(15); log.push('right:' + name());
-  tap(5); log.push('bumper→' + MENU.page + ':' + name()); setNavFocus(document.querySelector('#mmaps [data-only=spire]')); tap(1); log.push('A→map ' + MAP_ID);
+  tap(5); log.push('bumper→' + MENU.page + ':' + name()); setNavFocus(document.querySelector('#mmaps [data-only=spire]')); tap(1); log.push('A→map ' + settings.map);
   tap(14); log.push('left:' + name());
-  tap(1); log.push('A→map ' + MAP_ID);
+  tap(1); log.push('A→map ' + settings.map);
   tap(13); log.push('down:' + name());
   tap(15); log.push('right:' + name());
   tap(14); log.push('left:' + name());

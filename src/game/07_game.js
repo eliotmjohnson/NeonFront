@@ -6,7 +6,7 @@ const game = {
   state: 'menu', spectate: false, roam: false, mode: 'tdm', over: false, draw: false, winner: 0, scores: [0, 0], limit: 75, length: 600, hpTick: -100,
   start: 0, end: 0, roster: [], feed: [], rewards: [], recon: [-1, -1], intel: Array.from({ length: CLANS }, () => ({ p: V3(), t: -100 })),
   streak: 0, multi: 0, lastKill: -100, lastVictim: '', lastHead: false, killerName: '',
-  medal: '', medalT: -100, announce: '', announceCol: '#fff', announceT: -100,
+  medal: '', medalT: -100, gain: '', gainT: -100, announce: '', announceCol: '#fff', announceT: -100,
   phase: 'intro', phaseT: 0, pings: [],
 
   setup() {
@@ -22,7 +22,7 @@ const game = {
     hushBattle(); clearExplosives(); clearDebris(); clearSpawnHistory(); TEAM_INTEL.forEach(m => m.clear());
     this.mode = modeId(); SOLO = rules().solo; this.limit = rules().limit; this.length = this.roam ? 5999 : rules().length; for (const id in MODES) MODES[id].reset(); updateMapTexts();
     this.scores = [0, 0]; this.feed = []; this.rewards = []; this.recon = [-1, -1]; this.pings = []; this.intel.forEach(i => (i.t = -100));
-    this.over = false; this.draw = false; this.start = gameTime; this.streak = 0; this.multi = 0; this.lastKill = -100; this.medalT = -100; this.announceT = -100;
+    this.over = false; this.draw = false; this.start = gameTime; this.streak = 0; this.multi = 0; this.lastKill = -100; this.medalT = this.gainT = -100; this.announceT = -100;
     // You are drawn into one of the teams, and into one of its six starting places (Eliot, 2026-12-26). The bot whose place that is sits out (his idea). Spectate: always Vanguard's first, ACE's. Tests fix the draw (`window.__teamDraw`).
     const lobby = takeLobby(), [side, place] = window.__teamDraw || (this.spectate || SOLO ? [0, 0] : lobby ? [lobby.side, lobby.place] : [dice(2), dice(6)]), me = this.roster[0]; me.team = player.team = side; paintHands(side);
     // In a free-for-all everyone but you looks like Syndicate, so nobody is mistaken for a friend (Eliot); ACE is the one who sits out.
@@ -143,6 +143,7 @@ const game = {
     if (!this.over && valid && this.limit && this.scores[killer.team] >= this.limit) this.finish(false, killer.team);
   },
   setMedal(m) { this.medal = m; this.medalT = gameTime; },
+  gained(n, what) { this.gain = `+${n} ${what}`; this.gainT = gameTime; },   // what you just picked up or earned, beside the crosshair (Eliot, 2027-01-01)
   say(text, col, bad) { this.announce = text; this.announceCol = col; this.announceT = gameTime; bad ? play2D('beep', 1.1, 0.7) : play2D('streak'); },   // bad news has a tone of its own
   reconActive(team) { return gameTime < this.recon[team]; },
   useReward(p, aim) {
@@ -231,7 +232,7 @@ const hud = {
       this.show('reload', p.reloading); if (p.reloading) $('reload').firstChild.style.width = `${p.reloadProgress() * 100}%`;
       const cook = p.gn && p.gn.cookT !== undefined && p.gn.held ? p.gn.cookT : -1;
       const prompt = cook >= 0 ? `COOKING ${Math.max(0, GREN_FUSE - cook).toFixed(1)}` : p.reloading ? (a.over ? 'OVERHEATED' : '') : a.mag === 0 && a.reserve === 0 ? 'NO AMMO · SWAP WEAPON' : low && heat < 0 && !w.fists ? `${KEYH('reload')} RELOAD` : scopeOn(p) && !game.spectate ? (p.winded ? 'OUT OF BREATH' : p.steady ? '' : `${KEYH('steady')} HOLD BREATH`) : '';
-      this.set('prompt', prompt, 'html'); this.set('prompt', scopeOn(p) ? 'calc(50% + 31vh)' : a.over ? 'calc(50% + 54px)' : '', 'top'); this.set('prompt', cook >= 0 ? (GREN_FUSE - cook < 0.8 ? '#ff3b4e' : '#ffc83d') : a.over || a.mag === 0 && a.reserve === 0 ? '#ff3b4e' : '#ffc83d', 'color');
+      this.set('prompt', prompt, 'html'); this.set('prompt', scopeOn(p) ? 'calc(50% + 31vh)' : a.over ? 'calc(50% + 48px)' : '', 'top'); this.set('prompt', cook >= 0 ? (GREN_FUSE - cook < 0.8 ? '#ff3b4e' : '#ffc83d') : a.over || a.mag === 0 && a.reserve === 0 ? '#ff3b4e' : '#ffc83d', 'color');
     } else { this.set('prompt', '', 'html'); this.show('reload', false); }
 
     const kp = T - game.lastKill, ap = T - (game.assistT ?? -100);
@@ -240,6 +241,7 @@ const hud = {
       $('killpop').children[0].textContent = `ASSIST · ${game.assistVictim}`; $('killpop').children[1].textContent = `+${game.assistPts}`; $('killpop').children[2].textContent = '';
     } else $('killpop').style.opacity = kp < 1.6 ? clamp((1.6 - kp) / 0.4, 0, 1) : 0;
     if (kp < 1.6 && !(ap < kp)) { $('killpop').children[0].textContent = `ELIMINATED ${game.lastVictim}`; $('killpop').children[1].textContent = game.lastHead ? '+150 HEADSHOT' : '+100'; $('killpop').children[2].textContent = game.streak >= 3 ? `${game.streak} kill streak` : ''; }
+    const gd = T - game.gainT; this.set('gain', gd < 1.5 && !p.dead ? game.gain : ''); $('gain').style.opacity = clamp((1.5 - gd) / 0.4, 0, 1);
     const md = T - game.medalT;
     this.set('medal', md < 1.8 ? game.medal : ''); $('medal').style.opacity = clamp((1.8 - md) / 0.4, 0, 1); $('medal').style.transform = `translateX(-50%) scale(${1 + 0.35 * clamp(1 - md / 0.15, 0, 1)})`;
     // Orbital strike danger: if you're inside a hostile strike's zone, the whole screen screams at you,
@@ -446,7 +448,7 @@ const hud = {
   // Enemy gunfire leaves a red ping where it was fired from that fades out; the Recon Drone sweeps
   // around every 1.5 s and pings each enemy as the sweep passes them (no constant tracking).
   minimap(g, T, p) {
-    const ti = TOUCH.on && TOUCH.insets, R = ti ? clamp(Math.min(this.w, this.h) * 0.125, 42, 80) : clamp(this.w * 0.075, 70, 96), cx = (ti ? Math.max(ti.l, 10) : 22) + R, cy = (ti ? Math.max(ti.t, 8) : 22) + R, range = 32, k = R / range;
+    const ti = TOUCH.on && TOUCH.insets, R = ti ? clamp(Math.min(this.w, this.h) * 0.125, 42, 80) : clamp(this.w * 0.075, 70, 96), cx = (ti ? Math.max(ti.l, 10) : 22) + R, cy = (ti ? Math.max(ti.t, 8) : 22) + R, range = rules().mapRange(p), k = R / range;
     const pos = p.pos, f = dirFrom(p.yaw, 0), rot = -Math.PI / 2 - Math.atan2(f.z, f.x);
     // The radar of whoever you are (or are spectating): their team's pings, teammates and recon. Bots get the same
     // information in code (teamPings in 06_bots.js), for both teams.
@@ -593,16 +595,20 @@ function updateFsUI() { const t = document.fullscreenElement ? 'Exit fullscreen'
 document.addEventListener('fullscreenchange', updateFsUI);
 $('pfs').addEventListener('click', toggleFullscreen);
 updateFsUI(); document.body.classList.toggle('nofs', PHONE || !document.fullscreenEnabled);   // no Fullscreen buttons on phones and tablets: Add to Home Screen does that job
-$('play').addEventListener('click', () => { game.spectate = false; game.roam = ROAM; if (!game.roster.length) game.setup(); else game.reset(); enterPlay(); });
+$('play').addEventListener('click', () => { game.spectate = false; game.roam = ROAM; goIn(settings.map, ROAM ? 'Roam alone' : MODES[modeId()].title); });
+// Into a match, Spectate or Roam: the mouse and the sound now, which the browser only allows right after a click; then the map.
+function goIn(map, what) { if (map !== MAP_ID) { initAudio(); grabMouse(true); } goMap(map, enterPlay, what, null, () => { if (!game.roster.length) game.setup(); else game.reset(); }); }
 $('resume').addEventListener('click', enterPlay);
 // Leaving a running match takes a second press, so a slip doesn't cost you the game.
 let quitT = -1e9;
-function toMenu() {
+// Out of a match: everything stands still and fades to black as it is, pause screen or end screen included; the menu is put up behind the black, then it fades in (Eliot, 2027-01-01).
+function toMenu() { if (window.__mapFirst) menuNow(); else if (!game.loading) { hushBattle(); document.exitPointerLock?.(); goMap('bay', null, '', menuNow); } }
+function menuNow() {
   hushBattle(); clearExplosives(); clearDebris(); for (const r of game.roster) if (r.ent.model) r.ent.model.group.visible = false;   // nobody left standing in the menu's live map
-  game.state = 'menu'; intro.hide(); setMusic(true); hud.show('board', false); hud.show('boarddim', false); hud.show('endbar', false); hud.show('death', false);
+  document.exitPointerLock?.(); game.state = 'menu'; intro.hide(); setMusic(true); hud.show('board', false); hud.show('boarddim', false); hud.show('endbar', false); hud.show('death', false);
   for (const id of ['pause', 'hud', 'result']) $(id).classList.add('hidden'); $('menu').classList.remove('hidden');
   // Back from Spectate: its map and mode were its own. After a match: on to the next one in the rotation.
-  if (game.own) { game.spectate = game.roam = false; if (settings.map !== MAP_ID) switchMap(settings.map); updateMapTexts(); saveLink(); ROTA.lobby || rollLobby(); syncMenu(); } else if (game.over && game.vote && !game.vote.left) { game.vote.left = true; setNext(game.vote.opts[Math.max(0, game.vote.mine)] || nextUp()); } else { ROTA.lobby || rollLobby(); syncMenu(); }
+  if (game.own) { game.spectate = game.roam = false; ROTA.lobby || rollLobby(); syncMenu(); } else if (game.over && game.vote && !game.vote.left) { game.vote.left = true; setNext(game.vote.opts[Math.max(0, game.vote.mine)] || nextUp()); } else { ROTA.lobby || rollLobby(); syncMenu(); }
 }
 function calmQuit() { quitT = -1e9; $('quit').classList.remove('warn'); $('quit').textContent = game.state === 'settings' ? 'Back' : game.over || game.roam ? 'Main menu' : 'End match'; }
 $('quit').addEventListener('click', () => {
@@ -829,7 +835,6 @@ for (const el of document.querySelectorAll('[data-setting]')) {
     saveSettings(); syncSettingsUI();
     if (k === 'quality') { applyQuality(); if (PHONE) setTimeout(() => { for (const _ of warmUp(true)); }, 60); }   // every material is built anew: here, not during the match (dips, Eliot)
     if (k.startsWith('touch')) touchLayout();
-    if (k === 'map') switchMap(settings.map);
     if (audio.vol) { audio.songs.gain.value = settings.music; audio.combat.gain.value = audio.combatFb.gain.value = settings.combat; }
   });
 }
@@ -844,25 +849,62 @@ function updateMapTexts() {
   $('ctitle').firstElementChild.textContent = MAP_DEF.title;
   $('cmode').textContent = M.name; $('climit').textContent = M.goal; syncMenu();
 }
-function saveLink() { try { history.replaceState(null, '', `#map=${MAP_ID}&mode=${modeId()}`); } catch (e) { /* ignore */ } }
+function saveLink() { try { history.replaceState(null, '', `#map=${settings.map}&mode=${modeId()}`); } catch (e) { /* ignore */ } }
 updateMapTexts();
 // Switch maps in place: rebuild collision, scenery, lighting, spawns, bot data and intro pens. No reload,
 // so menu music keeps playing.
 function switchMap(id) {
-  if (id === MAP_ID || !MAPS[id]) return;
+  if (id === MAP_ID || !MAPS[id] && !PLACES[id]) return;
   setMapData(id); rebuildWorld(); rebuildBotMapData(); rebuildSpawnCandidates(); rebuildBarriers(); setBarriers(0, 0); for (const id in MODES) { MODES[id].build(); MODES[id].reset(); }
-  if (!game.own) { settings.map = MAP_ID; saveSettings(); saveLink(); }   // what you watch or walk through leaves the next match alone
+  if (!game.own && MAPS[id]) { settings.map = MAP_ID; saveSettings(); saveLink(); }   // what you watch or walk through leaves the next match alone
   updateMapTexts();
 }
-// After a match: Play again repeats it; if the countdown runs out, the match with the most votes comes next (06w_menu.js).
-async function nextMatch(m) {   // a card with the map's name covers the picture while the map is built
-  if (game.moving) return; game.moving = audio.mute = true; clearExplosives(); hushBattle(); const card = $('nextmap'); card.children[1].textContent = MAPS[m.map].name; card.children[2].textContent = MODES[m.mode].title; card.classList.add('on');
-  try {
-    await new Promise(r => setTimeout(r, 450));
-    if (game.state !== 'play' || !game.over) return;   // left for the menu, the loadout or the pause screen meanwhile
-    if (!game.spectate) { settings.mode = m.mode; saveSettings(); } if (m.map !== MAP_ID) { switchMap(m.map); for (const _ of warmUp()); } saveLink(); if (!game.spectate) ROTA.then = rotaAfter(m); game.reset(); grabMouse(true); wasPlay = false;   // wasPlay: the time the building took doesn't count as slow pictures
-  } finally { game.moving = audio.mute = false; setTimeout(() => card.classList.remove('on'), 120); }
+// ---------------------------------------------------------------- the loading screen
+// A picture of the map over the whole screen, drifting slowly, with its name and the mode, as in Call of Duty (his picture, 2027-01-01). The pictures lie in img/ next to index.html
+// (tools/maps/pictures.py takes them; he approved each one) and are fetched once it's clear which map comes next. Everything that moves uses transform alone: that goes on while the page is busy building the map.
+const PICS = {};
+function mapPicture(id) { if (!MAPS[id]) return null; if (!PICS[id]) { const i = PICS[id] = new Image(); i.decoding = 'async'; i.src = `img/${id}.jpg`; i.ok = i.decode().then(() => true, () => { delete PICS[id]; return false; }); } return PICS[id]; }
+function mapCard(head, map, what, mode) {
+  const c = $('nextmap'), M = MAPS[map], pic = mapPicture(map);   // on the way back to the staging area there is none: a short fade through black (Eliot, 2027-01-01)
+   c.classList.toggle('plain', !M); $('nmhead').textContent = head; $('nmname').textContent = M ? M.name : ''; $('nmwhat').textContent = what; setHtml($('nmicon'), M ? icon(MODES[mode].icon) : '');
+  $('nmpic').replaceChildren(...(pic ? [pic] : [])); c.classList.add('on', 'go'); return pic ? Promise.race([pic.ok, new Promise(r => setTimeout(r, 1500))]) : Promise.resolve();   // a picture that won't come holds nobody up
 }
+const pause_ = ms => new Promise(r => setTimeout(r, ms));
+// The card goes: into a match after two pictures (`firstShots` has prepared it, and its opening is already running), back in the menu once five in a row came quickly, or the fade jerks. A tab in the background draws none.
+// The slide goes on while it fades (`go`): stopped first, the picture jumped back to the middle (Eliot, 2027-01-01).
+function cardOff() {
+  const menu = game.state === 'menu', smooth = new Promise(done => { let n = 0, was = 0; const f = t => { n = !menu || was && t - was < 24 ? n + 1 : 0; was = t; n < (menu ? 5 : 2) ? requestAnimationFrame(f) : done(); }; requestAnimationFrame(f); });
+  Promise.race([smooth, pause_(menu ? 800 : 200)]).then(() => { if (game.loading || game.moving) return; const c = $('nextmap'); c.classList.remove('on'); setTimeout(() => { if (!c.classList.contains('on')) c.classList.remove('go'); }, 800); });
+}
+let LOAD_MIN = 5000;   // shown this long at least (Eliot, 2027-01-01)
+// After a match: Play again repeats it at once; if the countdown runs out, the match with the most votes comes next (06w_menu.js).
+async function nextMatch(m) {
+  if (game.moving) return; game.moving = audio.mute = true; clearExplosives(); hushBattle(); const t0 = performance.now(), fresh = m.map !== MAP_ID;
+  try {
+    await Promise.all([mapCard('Next match', m.map, MODES[m.mode].title, m.mode), pause_(450)]);
+    if (game.loading || game.state !== 'play' || !game.over) return;   // left for the menu, the loadout or the pause screen meanwhile
+    if (!game.spectate) { settings.mode = m.mode; saveSettings(); } game.still = true; if (fresh) { switchMap(m.map); for (const _ of warmUp()); await mapSounds(); if (game.loading || game.state !== 'play' || !game.over) return; } saveLink(); if (!game.spectate) ROTA.then = rotaAfter(m); game.reset(); await firstShots(); await pause_(window.__mapFirst ? 0 : LOAD_MIN - (performance.now() - t0)); game.still = false; lastTs = -1; clock.getDelta(); if (game.state === 'play') grabMouse(true); wasPlay = false;   // wasPlay: the time the building took doesn't count as slow pictures
+  } finally { game.moving = audio.mute = game.still = false; cardOff(); }
+}
+// Draws what the match opens with once, unseen: the graphics chip prepares each soldier, gun and surface when it's first drawn at full size, and that froze the game for 0.6 s right in the fade (Eliot, 2027-01-01).
+async function firstShots() {
+  if (window.__mapFirst) return; const next = () => Promise.race([new Promise(r => requestAnimationFrame(r)), pause_(100)]), draw = async () => { camera.updateMatrixWorld(); composer.render(); await next(); await next(); };   // a breath in between: the slide shares the chip
+  const vm = vmPass.enabled; stageLeave(); if (game.phase === 'intro') { vmPass.enabled = false; for (const t of [0.05, 1.2, 2.25, 3.4, 4.65, 6.4]) { intro.update(t); await draw(); } keyLight.intensity = 0; }
+  const e = viewEnt(); vmPass.enabled = true; for (let k = 0; k < 4; k++) { camera.position.copy(e.pos); camera.position.y += 1.6; camera.rotation.set(0, e.yaw + k * Math.PI / 2, 0); await draw(); } vmPass.enabled = vm;
+  if (game.phase === 'intro') intro.update(0);
+}
+// From the menu into a map, and back to the staging area ('bay'). `then` runs once it stands, at once if it does already.
+// Nothing can be pressed meanwhile (`game.loading`; menuNav, the keys and the screen itself see to that). Asked for twice, the last one counts.
+async function goMap(id, then, what = '', covered, prep) {   // covered: runs as soon as nothing can be seen any more; prep: lines the match up behind the picture
+  if (id === MAP_ID && !game.loading) { covered?.(); prep?.(); then?.(); return; }
+  const was = game.loading, t0 = performance.now(); game.loading = { id, then, prep }; audio.mute = true; const shown = mapCard(MAPS[id] ? 'Deploying to' : '', id, what, modeId()); if (was) return;
+  try {
+    await Promise.all([shown, pause_(MAPS[id] ? 450 : 480)]); covered?.(); game.still = true;   // once it covers everything
+    let L; do { L = game.loading; if (L.id !== MAP_ID) { switchMap(L.id); for (const _ of warmUp()); await mapSounds(); } if (L === game.loading && L.prep) { L.prep(); await firstShots(); } if (MAPS[L.id] && !window.__mapFirst) await pause_(LOAD_MIN - (performance.now() - t0)); } while (L !== game.loading);
+    game.loading = null; audio.mute = game.still = false; lastTs = -1; clock.getDelta(); L.then?.();
+  } finally { game.loading = null; audio.mute = game.still = false; cardOff(); }
+}
+addEventListener('keydown', e => { if (game.loading) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 renderer.domElement.addEventListener('click', () => { if (!TOUCH.on && game.state === 'play' && !game.over && !document.pointerLockElement) { try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch (e) { /* ignore */ } } });
 addEventListener('resize', resize);
 
@@ -916,6 +958,7 @@ function frame(ts) {
     if (game.state === 'menu' && ts < BOOT.still && BOOT.drawn++ > 1) { pollPad(0); lastTs = ts; requestAnimationFrame(frame); return; }
     if (ts >= BOOT.still || game.state !== 'menu') BOOT.still = 0;
   }
+  if ((game.still || game.loading && !MAPS[game.loading.id]) && ts !== undefined) { lastTs = ts; requestAnimationFrame(frame); return; }   // behind the loading screen; and on the way back to the staging area, the match's last picture stands still while it fades to black
   if (ts !== undefined) { const d = ts - perf.ts; perf.ts = ts; if (d > 2) { perf.beats++; if (d < 17.6) perf.quick++; } }
   if (perf.probe && ts !== undefined) { if (game.state !== 'play') perf.probe = null; else if (beatProbe(ts)) { lastTs = ts; requestAnimationFrame(frame); return; } }
   if (PHONE && ts !== undefined) {   // keeps a timetable, so the average is right on any screen (measuring from the last picture gave 45 on a 90 Hz screen, 40 on an 80 Hz one)
@@ -946,7 +989,7 @@ function frame(ts) {
     game.update(dt);
     if (game.spectate && game.phase !== 'intro') spectateCamera(dt);
   } else if (game.state === 'menu' || game.state === 'settings' || (game.state === 'loadout' && LOAD.from === 'menu')) {
-    attract += dt * 0.05; const stand = MENU.page !== 'watch';
+    attract += dt * 0.05; const stand = MENU.page !== 'watch' || !MAPS[MAP_ID];
     if (stand) stageTick(dt); else stageLeave();   // your android on the next map; behind the Spectate page the camera flies through it
     if (stand) { /* stageTick has placed the camera */ } else if (MAP_DEF.tour) {   // indoors: glide through the lanes and spawn rooms on a smooth closed loop
       if (!tourCurve || tourCurve.mapId !== MAP_ID) {
@@ -1001,6 +1044,8 @@ const inSteps = async g => {   // the screen gets a turn after every ~10 ms of w
 await BOOT.step('Building the map', 0.86, 1.6);
 await inSteps(worldSteps());
 await BOOT.step('Turning on the lights', 0.95);
+// The bare address draws a match from the maps and modes you ticked, another than last time; an address that names one starts with that (Eliot, 2027-01-01).
+if (!LINKED && !window.__mapFirst) { const m = rotaAfter(nextUp(), 1)[0]; settings.map = m.map; settings.mode = m.mode; saveSettings(); saveLink(); mapPicture(m.map); }
 buildSky(); rollLobby(); ROTA.then = rotaAfter(nextUp()); stageReady(); menuPage('play');
 if (!PHONE) await inSteps(warmUp()); else for (const _ of warmUp());
 applyQuality();

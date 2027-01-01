@@ -76,6 +76,7 @@ Folders in `src/`: `game` (core, loop, menu, sound), `maps`, `graphics`, `weapon
 | `00z_assets.js` | Unpacks them: `MODEL_MAPS`, `assetGeo` |
 | `00m__maps.js`, `00m_<id>.js` | Maps with files of their own: layouts |
 | `02u_<id>.js` | Their looks |
+| `00m_bay.js`, `02u_staging.js` | The staging area behind the menu: built like a map, but not one; made of Foundry's parts |
 | `01_core.js` | Settings, weapons, maps (Skydock, Spire, Zenith; the rest in `00m_*`), collision, pathfinding (`findPath` with cost, jump links) |
 | `01t_surfaces.js` | Map surfaces drawn in code: colour, normal and roughness maps, wear, baked corner shading |
 | `02_gi.js` | Baked light: `giLit`, `emitLight` |
@@ -120,13 +121,15 @@ Folders in `src/`: `game` (core, loop, menu, sound), `maps`, `graphics`, `weapon
 | `tests/run.py` | Runs the tests a change can have broken |
 | `tools/bots/arena.py` | Whole bot matches, headless, several at once (for `brainduel.py` and `moveprofile.py`) |
 | `tools/bots/moveprofile.py` | Your movement next to the bots', in numbers |
+| `tools/maps/pictures.py` | Takes the maps' loading pictures (`img/`) |
 | `tools/models/` | `models.py` packs the movement, props and scans; the rest prepared them |
 | `tools/poses/grips.py`, `gestures.py` | Work out the grip for each gun (`tests/_grip.js`) and your android's moves in the menu |
 | `tools/sound/sfx_design.py` | Builds the sound effects that go into `00_sfx.js` |
 | `tools/sound/sounds.py`, `.js`, `.html` | The sound board (served by `dev.py` at `/sounds`) |
 
-## State (2026-12-31)
-- Everything on `main` is live; last (2026-12-31): ninth map Eden, Roam, background sounds on all maps (`amb/`, published next to `index.html`), sliders for music, combat and map sounds, the alien planet; Eden's real leaves, grass and full tree crowns on phones' High (Eliot tried them on his phone in a preview and liked them). What went live when: `git log main`.
+## State (2027-01-01)
+- Everything on `main` is live; last (2027-01-01): the 16 open points of his note "NeonFront Backlog" (spawn flips, Sentient's map, wave, menu and HUD fixes), his staging area behind the menu with a Call of Duty loading screen (`img/`, published next to `index.html`), and a random first match from the ticked maps and modes at the bare address. He played it and is happy.
+- Before that (2026-12-31): ninth map Eden, Roam, background sounds on all maps (`amb/`, published next to `index.html`), sliders for music, combat and map sounds, the alien planet; Eden's real leaves, grass and full tree crowns on phones' High (Eliot tried them on his phone in a preview and liked them). What went live when: `git log main`.
 - Known, left for now (Eliot, 2026-12-31): on Foundry a bot in the cut-off corner under the ledge at (-28, 9) plans its way from the floor above it (`startCell` ignores heights) and walks into the ledge: usually up to 20 s, once in 91 matches ~6 min.
 - Untried on a real phone: the new modes' buttons and the menu.
 - Left as they are, his word (2026-12-29): Domination's limit and flag sizes, Demolition's ~60% for the attackers, Breach's lean on Zenith, camping.

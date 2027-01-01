@@ -70,6 +70,7 @@ Tests marked **m** are measurements or pictures: start them yourself (`.venv/bin
 | Test | Checks |
 |---|---|
 | `ambience` | The maps' background sounds: even fades everywhere, no tick where a loop joins, full top end and width, the right side and reverb for those that come from a place |
+| `hudmenu` | Texts under the crosshair never overlap; Select is full screen; menu sounds in the settings; the real start: staging area, loading screen, match and back; a watched bot's bolt and pump; nobody comes back facing a wall |
 | `sliders` | Music, combat and map sounds each on their own slider; only music in settings and pause |
 | `audio`, `audioload`, `audiolive` | How it sounds in numbers; it never gets too heavy; it comes back after a fault |
 | `music`, `opening` | Menu music; the opening music keeps step |

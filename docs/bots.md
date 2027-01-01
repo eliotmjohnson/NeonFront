@@ -94,6 +94,7 @@ the full moveset; a random playstyle each match; a plan for each life; and no ac
   perches. The perch plan used to lose to `power` every time (0 climbs on any map); check `dbl:perch` stays above 0.
 - **Slide cancels** (Eliot, 2026-12-21; high ranks only, from `tech` 0.45 up): a jump 0.2-0.4 s into a slide keeps the slide's
   ~11 m/s, chained along long stretches (`hop:slide-cancel`) or into a fight (`hop:slide-cancel-fight`). Same rule as your slide jump.
+- **Which way you face when you come back** (`spawnFacing`, everybody; Eliot, 2027-01-01): all round, by how much of the middle of the picture is open, nearest to the enemy. Before it was the longest thin line within 60 degrees: up to 4.5% faced a wall, now none.
 - **Where bots look** (Eliot, 2026-12-21: always toward where enemies might be, the hill, the other spawn; never off the map):
   `watchPoint` scores 24 directions by how much floor is in view (`VIEW`, once per map) times `threatSpots` (own contacts,
   hill / next hill, the far side from the team = likely enemy spawn, no real positions). `pickLook` turns away from any

@@ -15,6 +15,7 @@ const FD_ZONE = {
 };
 for (const z in FD_ZONE) FD_ZONE[z].bright = FD_ZONE[z].k > 13;
 function fdZone(x, y) {
+  if (MAP_ID !== 'foundry' && themeNow()?.zone) return themeNow().zone;   // the staging area is built from these parts too
   if (y >= 9 && y <= 28 && x >= 8 && x <= 24 && Math.hypot(x - FD_R.x, y - FD_R.y) < 8.8) return 'cradle';
   if (y <= 10 && x <= 14) return 'vault'; if (y <= 10 && x <= 22) return 'parts'; if (y <= 8) return 'casting'; if (x <= 9 && y <= 28) return 'paint'; if (x >= 31 && y <= 30) return 'yard'; if (x >= 23 && y <= 28) return 'spine';
   return x <= 15 ? 'loading' : x <= 29 ? 'showroom' : 'dispatch';
@@ -277,11 +278,11 @@ function fdWall(K, X, b) {
     path.segs.forEach((s, i) => { const f = F.get(s), k = path.findIndex(p => !p.gap && Math.hypot(p.x - s.b[0], p.z - s.b[2]) < 1e-6 && true), e = path.filter((p, j) => j && !path[j].gap)[i], a = path[path.indexOf(e) - 1], piece = [{ ...a, gap: true }, e], hi = Math.min(b.maxy, f.roof), h = hi - f.lo, out = f.zone === 'yard', hall = f.zone === 'cradle', belt = hall ? 3 : 2.72;
       const P = (fdWallProfile.c ||= {})[h.toFixed(3) + belt] ||= fdWallProfile(h, Math.min(belt, h - 0.8)), q = fdRnd(b.cx * 2 + s.n[0], b.cy * 2 + s.n[2]), long = s.l > 2.4, o = [s.a[0], f.lo, s.a[2]];
       // Glass chambers with finished shells in the showroom, the hall and the loading bay; tanks in the paint shop; memory in the vault.
-      const back = [s.mid[0] - s.n[0] * 1.6, s.mid[1] - s.n[2] * 1.6], thick = MAP.at(Math.floor(MAP.gx(back[0])), Math.floor(MAP.gy(back[1]))) === '#', niche = long && thick && f.lo === MAP.toWorld(f.x, f.y).y && !fdDoorNear(f.x, f.y) && q < { showroom: 0.62, cradle: 0.5, loading: 0.22, dispatch: 0.3, vault: 0.75, paint: 0.5, parts: 0.4, spine: 0.25, casting: 0.2 }[f.zone];
+      const back = [s.mid[0] - s.n[0] * 1.6, s.mid[1] - s.n[2] * 1.6], thick = MAP.at(Math.floor(MAP.gx(back[0])), Math.floor(MAP.gy(back[1]))) === '#', own = themeNow().chamber, niche = long && thick && f.lo === MAP.toWorld(f.x, f.y).y && !fdDoorNear(f.x, f.y) && (!own || themeNow().niche(s)) && q < (own ? 1 : 0) + { showroom: 0.62, cradle: 0.5, loading: 0.22, dispatch: 0.3, vault: 0.75, paint: 0.5, parts: 0.4, spine: 0.25, casting: 0.2 }[f.zone];
       fdSweep(K, m.ink, piece, P.foot, f.lo); fdSweep(K, m.ink, piece, P.channel, f.lo); fdSweep(K, m.ink, piece, P.top, f.lo);
-      if (niche) { const w = f.zone === 'vault' ? 2.2 : 1.5, v0 = f.lo + 0.32, v1 = f.lo + 2.5, u = s.l / 2, split = (t0, t1, prof) => { const L = t => ({ x: a.x + (e.x - a.x) * t, z: a.z + (e.z - a.z) * t, n: [a.n[0] + (e.n[0] - a.n[0]) * t, a.n[1] + (e.n[1] - a.n[1]) * t], u: a.u + (e.u - a.u) * t }); fdSweep(K, m.plain, [{ ...L(t0), gap: true }, L(t1)], prof, f.lo); }, t0 = 0.5 - w / 2 / s.l, t1 = 0.5 + w / 2 / s.l;
+      if (niche) { const w = own ? 2.3 : f.zone === 'vault' ? 2.2 : 1.5, v0 = f.lo + 0.32, v1 = f.lo + 2.5, u = s.l / 2, split = (t0, t1, prof) => { const L = t => ({ x: a.x + (e.x - a.x) * t, z: a.z + (e.z - a.z) * t, n: [a.n[0] + (e.n[0] - a.n[0]) * t, a.n[1] + (e.n[1] - a.n[1]) * t], u: a.u + (e.u - a.u) * t }); fdSweep(K, m.plain, [{ ...L(t0), gap: true }, L(t1)], prof, f.lo); }, t0 = 0.5 - w / 2 / s.l, t1 = 0.5 + w / 2 / s.l;
         split(0, t0, P.low); split(t1, 1, P.low); split(t0, t1, fdPanel(0.13, 0.32, 0)); split(t0, t1, fdPanel(2.515, Math.min(belt, h - 0.8) - 0.09, 0));   // below and above the window
-        const mid = [s.mid[0], 0, s.mid[1]]; fdChamber(K, mid, s.r, s.n, w, v0, v1, f.zone, q); K.at(o, s.r, s.n, 1, 1).frame(m.steel, u - w / 2 - 0.03, u + w / 2 + 0.03, 0.29, 2.53, 0.05, -0.04, 0.03);
+        const mid = [s.mid[0], 0, s.mid[1]]; (own || fdChamber)(K, mid, s.r, s.n, w, v0, v1, f.zone, q); K.at(o, s.r, s.n, 1, 1).frame(m.steel, u - w / 2 - 0.03, u + w / 2 + 0.03, 0.29, 2.53, 0.05, -0.04, 0.03);
       } else fdSweep(K, long ? m.plain : m.wall, piece, P.low, f.lo);
       fdSweep(K, h > 8 ? m.tall : m.wall, piece, P.up, f.lo);
       if (long && !niche && !hall) { K.at(o, s.r, s.n, 1, 1); fdFeature(K, X, f, h, fdRnd(b.cx * 2 + s.n[0], b.cy * 2 + s.n[2], 3), o, s.r, s.n, s.l); }
@@ -481,6 +482,8 @@ function fdModels(K, X, M) {
     for (const [dx, dy] of DIRS4) { if (x + dx >= 0 && y + dy >= 0 && x + dx < M.w && y + dy < M.h) continue; const s = [dy, 0, -dx], o = [p.x + dx * 1.5 - s[0] * 1.5, 0, p.z + dy * 1.5 - s[2] * 1.5], u = s[0] ? o[0] * s[0] : o[2] * s[2], path = [{ x: o[0], z: o[2], n: [dx, dy], u, gap: true }, { x: o[0] + s[0] * 3, z: o[2] + s[2] * 3, n: [dx, dy], u: u + 3 }];
       fdSweep(K, m.ink, path, fdBand(-46, top, -0.06)); for (let v = top; v > -44; v -= 6) { fdSweep(K, m.tall, path, fdPanel(v - 3.9, v - 0.1, 0.03, -0.06, 0.08)); if (fdRnd(x + v, y, 8) < 0.55) fdSweep(K, fdRnd(x, y + v, 9) < 0.5 ? m.glow.loading.lamp : m.glow.paint.lamp, path, fdBand(v - 5.6, v - 4.4, -0.05)); (fdList.tubes[(x + y) % 40 < 20 ? 'loading' : 'casting'] ||= { zone: (x + y) % 40 < 20 ? 'loading' : 'casting', l: [] }).l.push([[path[0].x + dx * 0.02, v - 4.1, path[0].z + dy * 0.02], [path[1].x + dx * 0.02, v - 4.1, path[1].z + dy * 0.02], 0.09]); } } }
 }
+// The tubes as they are drawn, one mesh per colour; h: the lines in the floor.
+function fdTubes(set, h) { for (const k in set) { const s = set[k], one = h ? s.l : s.l.map(([a, b, w]) => { const d = b.map((v, i) => v - a[i]), L = Math.hypot(...d), up = Math.abs(d[1]) > L * 0.9; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, up ? w : L + 0.01, up ? L : w, w, up ? 0 : -Math.atan2(d[2], d[0])]; }); const q = instanced(unitBox, s.two ? fdMat().glow[s.zone].two : fdMat().glow[s.zone].neon, one, false); q.userData.model = 'base'; } }
 function* fdScenery() {
   const m = fdMat(); buildCity(); yield; fdHallTop(); yield;
   // The drum over the hall and its shallow dome.
@@ -494,8 +497,7 @@ function* fdScenery() {
   // Roof lights and air units.
   for (let y = 2; y < MAP.h - 1; y += 3) for (let x = 2; x < MAP.w - 1; x += 4) { const R = MAP.T.roof[y * MAP.w + x], p = MAP.toWorld(x, y); if (R > 9 || Math.hypot(p.x - ox, p.z - oz) > r + 2 === false || [-1, 1].some(d => MAP.T.roof[y * MAP.w + x + d] !== R)) continue; const t = R + ROOF_T; if (fdRnd(x, y, 12) < 0.55) { B.box(m.plain, p.x, t + 0.2, p.z, 4.4, 0.4, 1.6); B.box(m.glow[fdZone(x, y)].lamp, p.x, t + 0.42, p.z, 4, 0.06, 1.2); } else { B.box(m.soft, p.x, t + 0.7, p.z, 2.6, 1.4, 2.2); B.add(m.ink, new THREE.CylinderGeometry(0.8, 0.8, 0.1, 24), new THREE.Matrix4().setPosition(p.x, t + 1.43, p.z)); } }
   for (const q of B.meshes()) mapAdd(q); yield;
-  const tubes = (set, h) => { for (const k in set) { const s = set[k], one = h ? s.l : s.l.map(([a, b, w]) => { const d = b.map((v, i) => v - a[i]), L = Math.hypot(...d), up = Math.abs(d[1]) > L * 0.9; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, up ? w : L + 0.01, up ? L : w, w, up ? 0 : -Math.atan2(d[2], d[0])]; }); const q = instanced(unitBox, s.two ? fdMat().glow[s.zone].two : fdMat().glow[s.zone].neon, one, false); q.userData.model = 'base'; } };
-  tubes(fdList.tubes); tubes(fdList.inlay, true);
+  fdTubes(fdList.tubes); fdTubes(fdList.inlay, true);
   if (fdList.shells.length) { const q = instanced(fdShellGeo(true), m.shell, fdList.shells, false); q.userData.model = 'base'; q.userData.roof = true; }
   fdMirrors(); if (PHONE) { fdGlossMap(); fdLampMap(); }
 }

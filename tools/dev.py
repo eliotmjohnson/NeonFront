@@ -2,6 +2,7 @@
 """Dev server: play the game rebuilt from src/ on every page load (code changes show up on refresh).
 
     python3 tools/dev.py            then play at http://localhost:8800        (--port to change it)
+                                    N during a match ends it at once (only in this version)
     python3 tools/dev.py --lan      also lets your phone in, on the same Wi-Fi (prints the address to open)
     python3 tools/dev.py --record   also saves how you move in each match to recordings/ (stays on this Mac, git-ignored)
 
@@ -21,7 +22,12 @@ OUT = os.path.join(build.ROOT, 'recordings')
 def record_page(): return build.build(open(os.path.join(build.ROOT, 'tools/bots/record.js')).read())   # built once, so work on src/ meanwhile can't break a match being recorded
 
 
-def game_page(): return record_page() if RECORD else build.build()
+# Only here, never in index.html: N ends the match at once with the score as it stands, to try what comes after it (Eliot, 2027-01-01).
+END_KEY = '''addEventListener('keydown', e => { if (e.code !== 'KeyN' || e.repeat || game.state !== 'play' || game.over || !game.live || game.roam) return;
+  if (SOLO) { const top = Math.max(...game.roster.map(r => r.gg || 0)); game.finish(false, game.roster.findIndex(r => !r.inactive && (r.gg || 0) === top)); } else { const [a, b] = game.scores; game.finish(a === b, a > b ? 0 : 1); } });'''
+
+
+def game_page(): return record_page() if RECORD else build.build(END_KEY)
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -50,6 +56,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
         elif (m := re.fullmatch(r'/amb/(\w+\.bin)', self.path.split('?')[0])) and os.path.isfile(f := os.path.join(build.ROOT, 'amb', m[1])):   # the maps' background sounds
             body = open(f, 'rb').read(); self.send_response(200); self.send_header('Content-Type', 'application/octet-stream'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+        elif (m := re.fullmatch(r'/img/(\w+\.jpg)', self.path.split('?')[0])) and os.path.isfile(f := os.path.join(build.ROOT, 'img', m[1])):   # the maps' loading pictures
+            body = open(f, 'rb').read(); self.send_response(200); self.send_header('Content-Type', 'image/jpeg'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
         elif self.path.startswith('/favicon'): self.send_response(204); self.end_headers()   # the page has its own icon
         else: self.send_error(404)
 

@@ -78,6 +78,7 @@ const intro = {
     $('cyou').innerHTML = game.spectate ? '<span>SPECTATE · BOT TESTING</span><b>WATCHING</b>' : `<span>${SOLO ? 'FREE FOR ALL' : `${TEAM_NAME[my]} · OPERATOR`}</span><b>YOU</b>`;
     setBarriers(1, 0);
     $('cine').classList.remove('hidden'); $('cine').classList.remove('off');
+    $('countsub').style.opacity = $('count').style.opacity = ''; $('count').textContent = '';   // left during the last countdown, its line stayed on all through this intro (Eliot, 2027-01-01)
     const squad = game.roster.filter(r => r.team === player.team && !r.inactive && !SOLO);
     $('ctags').innerHTML = squad.map(r => `<div class="ctag"><b>${hud.esc(r.name)}</b><span>${r.player ? 'OPERATOR' : TEAM_NAME[my]}</span></div>`).join('');
     this.tags = [...$('ctags').children];

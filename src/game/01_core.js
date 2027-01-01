@@ -51,6 +51,7 @@ delete settings.learn; delete settings.saver; delete settings.fast60; if (settin
 // The chosen map also rides in the page address, so switching maps works even where storage is blocked.
 { const m = /map=(\w+)/.exec(location.hash || ''); if (m) settings.map = m[1]; }
 { const m = /mode=(\w+)/.exec(location.hash || ''); if (m) settings.mode = m[1]; }
+const LINKED = /\b(map|mode)=\w/.test(location.hash || '');   // the address names a match
 const ROAM = /\broam\b/.test(location.hash || '');   // `#map=eden&roam`: Deploy walks round the map alone (`game.roam`), like the Roam button on the Spectate page
 if (!['ultra', 'high', 'medium', 'low'].includes(settings.quality)) settings.quality = 'high';
 function saveSettings() { try { localStorage.setItem('neonfront.settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } }
@@ -297,8 +298,9 @@ const MAPS = {
 };
 Object.assign(MAPS, MAP_FILES);
 // The active map can be swapped in place (no page reload), so everything map-dependent is rebuilt by setMapData().
-let MAP_ID = settings.map = MAPS[settings.map] ? settings.map : 'skydock';   // a link or an old setting may name one that doesn't exist
-let MAP_DEF = MAPS[MAP_ID];
+// settings.map: the next match's. MAP_ID: what is built at the moment, in the menu the staging area (PLACES.bay). Test pages start on the map itself (`window.__mapFirst`, tests/_harness.py).
+settings.map = MAPS[settings.map] ? settings.map : 'skydock';   // a link or an old setting may name one that doesn't exist
+let MAP_ID = window.__mapFirst ? settings.map : 'bay', MAP_DEF = MAPS[MAP_ID] || PLACES[MAP_ID];
 const CELL = 3;
 const HEIGHTS = { '#': 5, W: 5, H: 9, P: 2.5, m: 1.9, c: 1.05, L: 6.5 };
 const MAP = {
@@ -407,7 +409,7 @@ function blockPoly(b) {
 // Is a round body (radius r) at x, z clear of a block because of its cut-off corners?
 function cutClear(b, x, z, r) { for (const q of b.cut) if (!q[1] && q[0] * x + q[2] * z - q[3] >= r) return true; return false; }
 function setMapData(id) {
-  MAP_ID = MAPS[id] ? id : 'skydock'; MAP_DEF = MAPS[MAP_ID];
+  MAP_ID = MAPS[id] || PLACES[id] ? id : 'skydock'; MAP_DEF = MAPS[MAP_ID] || PLACES[MAP_ID];
   MAP.rows = MAP_DEF.rows; MAP.w = MAP.rows[0].length; MAP.h = MAP.rows.length; MAP.ceiling = MAP_DEF.ceiling;
   TOPS.on = false; BLOCKS.length = 0; SPAWNS[0].length = SPAWNS[1].length = 0; PADS.length = 0; buildTerrain();
 for (let y = 0; y < MAP.h; y++) for (let x = 0; x < MAP.w; x++) {

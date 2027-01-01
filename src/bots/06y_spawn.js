@@ -143,17 +143,17 @@ function chooseRespawn(r) {
   pick.c.lastUsed = T;
   return { p: pick.c.p.clone(), c: pick.c };
 }
-// Face toward where the action is, but not straight into an open lane: the longest clear view that isn't at an enemy.
+// Face toward where the action is, but never a wall (Eliot, 2027-01-01): what counts is how far you can see across the middle of the picture, not one thin line through a gap,
+// and if everything toward the enemy is close wall, any other way will do.
 function spawnFacing(p, clan) {
   const enemies = ENTITIES.filter(e => !e.dead && e.clan !== clan);
   const target = enemies.length ? enemies.reduce((a, e) => a.add(e.pos), V3()).multiplyScalar(1 / enemies.length) : V3();
-  const toward = yawTo(p, target);
+  const toward = yawTo(p, target), o = V3(p.x, (MAP.T ? p.y : 0) + 1.6, p.z), N = 36, far = Array.from({ length: N }, (_, i) => Math.min(rayWorld(o, dirFrom(toward + i / N * Math.PI * 2, 0), 24), 24));
   let best = toward, bestScore = -1e9;
-  for (let k = -3; k <= 3; k++) {
-    const yaw = toward + k * 0.35, d = dirFrom(yaw, 0), o = V3(p.x, (MAP.T ? p.y : 0) + 1.6, p.z);
-    const open = Math.min(rayWorld(o, d, 30), 30);
-    const sc = open - Math.abs(k) * 2.5;
-    if (sc > bestScore) { bestScore = sc; best = yaw; }
+  for (let i = 0; i < N; i++) {
+    let open = 0; for (let j = -2; j <= 2; j++) open += far[(i + j + N) % N] / 5;
+    const off = Math.min(i, N - i) / N * Math.PI * 2, sc = open - off * 7 - Math.max(0, 9 - open) * 4 - Math.max(0, 6 - far[i]) * 4;
+    if (sc > bestScore) { bestScore = sc; best = toward + i / N * Math.PI * 2; }
   }
-  return best;
+  return wrapAngle(best);
 }

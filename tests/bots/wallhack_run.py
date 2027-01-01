@@ -28,7 +28,7 @@ hook='''window.__wallhack = (mode, secs) => {
     if (T() - (lastHit.get(e) ?? -9) < 1.0) return 'shot a teammate';
     if (game.reconActive(team)) return 'recon drone';
     /* Singularity: everyone sees where a Sentient is, every 1.5 s, never oftener (tests/matches/modes.py checks the beat) */
-    if (mode === 'sing' && game.roster[e.rosterIndex].pw >= 800 && T() - (toldAt.get(e) ?? -9) >= 1.45 && new Error().stack.includes('singTick')) { toldAt.set(e, T()); return 'a Sentient, shown to all'; }
+    if (mode === 'sing' && game.roster[e.rosterIndex].pw >= 1000 && T() - (toldAt.get(e) ?? -9) >= 1.45 && new Error().stack.includes('singTick')) { toldAt.set(e, T()); return 'a Sentient, shown to all'; }
     const sp = Math.hypot(e.vel.x, e.vel.z);
     if (sp > 1.2 && ENTITIES.some(t => t.clan === team && !t.dead && t.pos.distanceTo(e.pos) < 28)) return 'footsteps';
     /* a spinning Cyclone or a charging Judge can be heard (you hear it too, up to 35-40 m) */

@@ -78,3 +78,4 @@ How testing works here, and what each larger test told us. The full list by topi
   (`serve()`, bound at import), so tests can run in parallel, and `ready(pg)` waits for `window.__ready` (set at the
   end of the injected script). New tests should use it the same way. Find bots by
   roster slot (`game.roster[6]`: first enemy; 1-5 allies, 6-11 enemies, 12 the spare ACE), never by name.
+- Test pages start on the map in the link, already built (`window.__mapFirst`, put in by `_harness.py`), and Deploy on that map is instant; another map loads first (wait for `!game.loading`). `?bay` starts like the real game.

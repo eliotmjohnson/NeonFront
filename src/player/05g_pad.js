@@ -218,7 +218,7 @@ function uiBlip(kind, pitch = 0.5) {
   const ctx = audio.ctx; if (!ctx || !audio.master) return;
   if (ctx.state === 'suspended') ctx.resume?.().catch(() => {});
   const t = ctx.currentTime + 0.005, out = ctx.createGain(), lp = ctx.createBiquadFilter();
-  lp.type = 'lowpass'; lp.frequency.value = 5200; lp.connect(out); out.connect(audio.quiet);
+  lp.type = 'lowpass'; lp.frequency.value = 5200; lp.connect(out); out.connect(audio.ui);
   const note = (f0, f1, at, len, vol, type = 'triangle') => {
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t + at); o.frequency.exponentialRampToValueAtTime(f1, t + at + len);
@@ -237,8 +237,10 @@ const navVal = e => { const el = navSel(e); return el ? (el.type === 'range' ? +
 const navFrac = e => { const el = navSel(e); return el?.type === 'range' ? (+el.value - +el.min) / (+el.max - +el.min) : el?.tagName === 'SELECT' ? el.selectedIndex / Math.max(1, el.options.length - 1) : 0.5; };
 const padDir = (gp, now) => { const sx = gp.axes[0] || 0, sy = gp.axes[1] || 0; return now[12] || sy < -0.6 ? 'u' : now[13] || sy > 0.6 ? 'd' : now[14] || sx < -0.6 ? 'l' : now[15] || sx > 0.6 ? 'r' : null; };
 function menuNav(gp, now, edge, dt) {
+  if (game.loading) { NAV.dir = padDir(gp, now); return; }   // a map is being built
   // Only while the controller is in use: a plugged-in one put its highlight back in every picture, and the menu's rail took no notice of the mouse (Eliot, 2026-12-29).
   if (!PAD.usingPad) { NAV.dir = padDir(gp, now); return; }
+  if (edge(8) && inMenus() && document.fullscreenEnabled) { uiBlip('select'); toggleFullscreen(); }   // − (Select): full screen on and off, from any menu (Eliot, 2027-01-01)
   const fresh = navStart();   // back from the mouse: the first press only shows where you are (a big button works at once)
   // Direction from the d-pad or left stick, with key-repeat when held.
   const dir = padDir(gp, now);
@@ -380,7 +382,7 @@ function padPicture() {
   <rect x="344" y="109" width="12" height="4" rx="2" fill="${edge}"/><path d="M404 111 h12 M410 105 v12" stroke="${edge}" stroke-width="3"/>
   ${left.map(([y, px, py]) => L(232, y - 4, px, py)).join('')}${right.map(([y, px, py]) => L(528, y - 4, px, py)).join('')}
   ${left.map(([y, , , k, v]) => T(226, y, k, v, 'end')).join('')}${right.map(([y, , , k, v]) => T(534, y, k, v, 'start')).join('')}
-  </svg><p style="margin:6px 0 0;color:var(--muted);font-size:13px;text-align:center">Menus: d-pad or left stick to move · ${e(b(1))} select · left/right changes a setting · ${e(b(0))} back</p></div>`;
+  </svg><p style="margin:6px 0 0;color:var(--muted);font-size:13px;text-align:center">Menus: d-pad or left stick to move · ${e(b(1))} select · left/right changes a setting · ${e(b(0))} back · ${e(b(8))} full screen</p></div>`;
 }
 
 // ---------------------------------------------------------------- button glyphs for in-game prompts

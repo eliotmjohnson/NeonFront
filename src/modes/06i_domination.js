@@ -4,8 +4,9 @@
 //  - progress stays where it was when you leave. The owner pushes it back to nothing by standing there; on an untaken flag the other team clears yours first
 //  - both teams on it: nothing moves. Every 5 s each flag gives its team a point. First to 200, or ahead after 10 minutes; kills give the team nothing
 const DOM_T = [10, 6, 4], DOM_PAY = 5, DOM_PTS = 200;   // DOM_PTS: personal score for taking a flag
+const DOM_PRESS = { deep: 0.6, n: 2, t: 3, rest: 40 };   // how far your end reaches from your home flag towards B (at 0.7 the usual fight for B counted: 15-20 flips a match; at 0.5 hardly ever one), how many enemies in it, for how long (s), and the least time between two flips (s)
 const DOM_COL = { ours: '#22d3ff', foe: '#ff3b4e', none: '#f4f6ff', both: '#ffd23d' };
-const DOM = { flags: [], root: new THREE.Group(), pay: 0, flip: false, team: [null, null] };   // flip: Vanguard's home is C now
+const DOM = { flags: [], root: new THREE.Group(), pay: 0, flip: false, flipT: -100, press: [0, 0], team: [null, null] };   // flip: Vanguard's home is C now
 scene.add(DOM.root);
 const domLetter = {};
 function flagTexture(letter) {   // a dark letter on a woven light, painted once per letter
@@ -29,12 +30,23 @@ function buildFlags() {
   for (const f of DOM.flags) buildFlag(f);
   resetFlags();
 }
-function resetFlags() { DOM.pay = DOM_PAY; DOM.flip = false; DOM.team = [null, null]; for (const f of DOM.flags) Object.assign(f, { owner: -1, pt: -1, pv: 0, counts: [0, 0], both: false, due: false, hit: -100 }); for (const f of DOM.flags) f.grp.visible = false; }
+function resetFlags() { DOM.pay = DOM_PAY; DOM.flip = false; DOM.flipT = -100; DOM.press = [0, 0]; DOM.team = [null, null]; for (const f of DOM.flags) Object.assign(f, { owner: -1, pt: -1, pv: 0, counts: [0, 0], both: false, due: false, hit: -100 }); for (const f of DOM.flags) f.grp.visible = false; }
 const domHome = t => DOM.flags[(t === 0) !== DOM.flip ? 0 : 2];   // the outer flag on the side where this team comes from at the moment
 const domHeld = t => DOM.flags.filter(f => f.owner === t).length;
 const flagLook = (f, v) => f.both ? DOM_COL.both : f.owner < 0 ? DOM_COL.none : f.owner === v ? DOM_COL.ours : DOM_COL.foe;
 const flagShape = (f, v) => f.owner < 0 ? 'square' : f.owner === v ? 'circle' : 'triangle';
 
+function domFlip(to) { if (DOM.flip !== to) { DOM.flip = to; DOM.flipT = gameTime; } DOM.press = [0, 0]; }
+// Pushed out of your own end: the teams change sides, as in Call of Duty (Eliot, 2027-01-01: the spawns never flipped; with flags alone they didn't once in 13 bot matches).
+// Enough enemies in your end, and more of them than of you, for a few seconds. Then a while of peace, or it would swing back and forth.
+function domPress(dt) {
+  const mid = DOM.flags[1].center, D = (p, c) => Math.hypot(p.x - c.x, p.z - c.z);
+  for (const t of [0, 1]) {
+    const h = domHome(t).center; let own = 0, foe = 0; for (const r of game.roster) if (!r.inactive && !r.ent.dead) { const a = D(r.ent.pos, h); if (a < (a + D(r.ent.pos, mid)) * DOM_PRESS.deep) r.team === t ? own++ : foe++; }
+    DOM.press[t] = foe >= DOM_PRESS.n && foe > own ? DOM.press[t] + dt : 0;
+  }
+  if (gameTime - DOM.flipT > DOM_PRESS.rest && Math.max(...DOM.press) >= DOM_PRESS.t) domFlip(!DOM.flip);
+}
 function domTick(dt) {
   const v = viewTeam();
   for (const f of DOM.flags) {
@@ -49,10 +61,11 @@ function domTick(dt) {
     if (f.pv < 1) continue;
     f.owner = t; f.pt = -1; f.pv = 0; f.due = false; f.hit = -100;
     game.say(t === v ? `WE TOOK ${f.name}` : `ENEMY TOOK ${f.name}`, t === v ? DOM_COL.ours : DOM_COL.foe, t !== v);
-    for (const r of game.roster) if (r.team === t && !r.inactive && !r.ent.dead && inHill(r.ent, f)) { r.s += DOM_PTS; r.fl = (r.fl || 0) + 1; if (r.player) game.setMedal('FLAG TAKEN'); }
-    const [a, , c] = DOM.flags.map(q => q.owner);   // whoever holds only one outer flag comes from there
-    if (a !== c) DOM.flip = a === 1 || c === 0;
+    for (const r of game.roster) if (r.team === t && !r.inactive && !r.ent.dead && inHill(r.ent, f)) { r.s += DOM_PTS; r.fl = (r.fl || 0) + 1; if (r.player) { game.setMedal('FLAG TAKEN'); game.gained(DOM_PTS, 'XP'); } }
+    const [a, , c] = DOM.flags.map(q => q.owner);   // whoever holds only one outer flag comes from there (taking B changes nothing about that)
+    if (a !== c && f.i !== 1) domFlip(a === 1 || c === 0);
   }
+  domPress(dt);
   DOM.pay -= dt;
   if (DOM.pay <= 0 && !game.over) {
     DOM.pay += DOM_PAY; for (const f of DOM.flags) if (f.owner >= 0) game.scores[f.owner]++;

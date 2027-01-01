@@ -28,7 +28,7 @@ function driveSpecVM(b, dt) {
   SV.using = b.using; SV.quick = b.quick;
   // The gun it's really carrying, flashing in the bot's team colour.
   paintHands(b.team);
-  if (SV.wsrc !== b.weapon) { const soft = !!SV.wsrc; SV.cur = 0; SV.wsrc = b.weapon; SV.weapon = Object.assign({}, b.weapon, { tracer: b.weapon.tracer || TEAM_COLOR[b.team] }); Player.prototype.onSwitch.call(SV, soft); }
+  if (SV.wsrc !== b.weapon) { const soft = !!SV.wsrc; if (soft) play2D('swap'); SV.cur = 0; SV.wsrc = b.weapon; SV.weapon = Object.assign({}, b.weapon, { tracer: b.weapon.tracer || TEAM_COLOR[b.team] }); Player.prototype.onSwitch.call(SV, soft); }
   SV.adsMax = approach(SV.adsMax ?? 1, SV.swapId ? 0 : 1, dt / 0.15); SV.ads = Math.min(b.adsA || 0, SV.adsMax); SV.yaw = b.yaw; SV.vel.copy(b.vel); SV.onGround = b.onGround; SV.slide = gameTime < (b.slideUntil ?? -1); SV.crouch = b.stance === 'crouch'; SV.prone = b.stance === 'prone';
   // Bots' normal run is about player sprint speed, so only show the sprint pose when they're really flying and not fighting.
   SV.sprint = Math.hypot(b.vel.x, b.vel.z) > 6.8 && !b.target && SV.ads < 0.1 && !b.reloading;
@@ -38,7 +38,7 @@ function driveSpecVM(b, dt) {
   SV.spin = b.spin; SV.nextFire = b.nextFire; if (!SV.ra) SV.mag = { mag: b.mag.mag, reserve: 999 };
   if (b.weapon.heat) SV.mag = b.mag;
   if (b.reloading && !SV.ra) { SV.mag = { mag: b.mag.mag, reserve: 999 }; SV.reloading = false; if (b.weapon.heat) SV.mag = b.mag; startPlayerReload(SV); }
-  if (SV.ra) tickPlayerReload(SV, gameTime);
+  tickPlayerReload(SV, gameTime);   // always: without a reload it still works the bolt or the pump, which were silent here (Eliot, 2027-01-01)
   if (SV.reloading && !SV.weapon.shells && gameTime >= SV.reloadEnd) SV.reloading = false;
   if (!b.reloading && SV.ra && SV.ra.kind === 'scatter' && SV.reloading) { SV.ra.n = SV.ra.loaded; }   // bot stopped loading early
   Player.prototype.updateViewModel.call(SV, dt);
@@ -144,13 +144,9 @@ renderer.domElement.addEventListener('mousedown', e => {
 });
 renderer.domElement.addEventListener('contextmenu', e => { if (game.spectate) e.preventDefault(); });
 $('spectate').addEventListener('click', () => {
-  const w = spectatePick(); game.spectate = true; game.roam = false; SPEC.idx = 0; SPEC.init = false; if (w.map !== MAP_ID) switchMap(w.map);
-  if (!game.roster.length) game.setup(); else game.reset();
-  enterPlay();
+  const w = spectatePick(); game.spectate = true; game.roam = false; SPEC.idx = 0; SPEC.init = false; goIn(w.map, MODES[w.mode].title);
 });
 // Roam: the map picked on that page to yourself, no bots, no clock (Eliot, 2026-12-30).
 $('roam').addEventListener('click', () => {
-  const w = spectatePick(); game.spectate = false; game.roam = true; if (w.map !== MAP_ID) switchMap(w.map);
-  if (!game.roster.length) game.setup(); else game.reset();
-  enterPlay();
+  const w = spectatePick(); game.spectate = false; game.roam = true; goIn(w.map, 'Roam alone');
 });

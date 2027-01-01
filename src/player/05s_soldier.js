@@ -366,12 +366,16 @@ function poseArms(m, prone, rl, prop = 0) {
     _goal.addScaledVector(_fing, -PALM); _goal.applyQuaternion(G.quaternion).add(G.position); _fing.applyQuaternion(G.quaternion); _palm.applyQuaternion(G.quaternion);
     if (!i && prop > 0) { _d2.set(-0.27, 0.075, _hc.z - 0.16); _goal.lerp(_d2, prop); }
     const free = m.act && m.act[i ? 'R' : 'L']; if (free && free.w > 0) { const c = free.on ? _tw.copy(W[SKB.Spine]).multiply(_sq.copy(SK.bind[SKB.Spine]).invert()) : _tw.identity(); _goal.lerp(_d2.copy(free.at).applyQuaternion(c).add(free.on ? P[ARMS[1].u] : _hc), free.w); _fing.lerp(_d2.copy(free.f).normalize().applyQuaternion(c), free.w).normalize(); _palm.lerp(_d2.copy(free.p).normalize().applyQuaternion(c), free.w).normalize(); }   // on: measured from the right shoulder, as the chest is turned
-    _pole.lerpVectors(ELBOW[i], ELBOW_LOW[i], prone); if (m.act) { _pole.lerp(_d2.set(i ? 1 : -1, -0.15, -0.45), sstep3((_goal.y - P[a.u].y + 0.12) / 0.3)); _pole.applyAxisAngle(_d2.subVectors(_goal, P[a.u]).normalize(), m.act.e[i]); } reach(m, a.u, a.f, a.h, a.A, a.B, _goal, _pole);   // a gesture swings each elbow clear of the chest armour; with the hand overhead it points outwards ('down' has no direction there: it flipped inwards)
-    setArm(m, a, _pole, _fing, _palm); if (!i && prop > 0) W[a.h].slerp(basisQ(_ftq, _fing.set(-0.35, -0.45, -1), _palm.set(0.8, -0.6, 0)).multiply(a.qh), prop);
+    _pole.lerpVectors(ELBOW[i], ELBOW_LOW[i], prone); if (m.act) { _pole.lerp(_d2.set(i ? 1 : -1, -0.15, -0.45), sstep3((_goal.y - P[a.u].y + 0.12) / 0.3)); if (free && free.e && free.w > 0) _pole.lerp(free.e, free.w); _pole.applyAxisAngle(_d2.subVectors(_goal, P[a.u]).normalize(), m.act.e[i]); } reach(m, a.u, a.f, a.h, a.A, a.B, _goal, _pole);   // a gesture swings each elbow clear of the chest armour; with the hand overhead it points outwards ('down' has no direction there: it flipped inwards)
+    if (m.act) bendSide(m, a, _pole); setArm(m, a, _pole, _fing, _palm); if (!i && prop > 0) W[a.h].slerp(basisQ(_ftq, _fing.set(-0.35, -0.45, -1), _palm.set(0.8, -0.6, 0)).multiply(a.qh), prop);
   });
 }
 const sstep3 = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
-function setArm(m, a, pole, fing, palm) { const { P, W } = m; basisQ(W[a.u], _d0.subVectors(P[a.f], P[a.u]), pole).multiply(a.qu); basisQ(W[a.f], _d0.subVectors(P[a.h], P[a.f]), pole).multiply(a.qf); basisQ(W[a.h], fing, palm).multiply(a.qh); }
+// Which side of the arm faces back, worked out from the bend itself: measured from the pole, the upper arm turned half round in one picture whenever it swung past that direction (the wave; Eliot, 2027-01-01).
+// Put into ARM_SIDE for upper arm and forearm. Only the menu's android needs it: nobody in a match reaches that far.
+const ARM_SIDE = { on: false, u: V3(), f: V3() };
+function bendSide(m, a, pole) { const P = m.P, x = _d0.subVectors(P[a.h], P[a.u]).normalize(), n = _d1.crossVectors(x, pole).normalize(); ARM_SIDE.u.crossVectors(n, _d2.subVectors(P[a.f], P[a.u])).normalize(); ARM_SIDE.f.crossVectors(n, _d2.subVectors(P[a.h], P[a.f])).normalize(); ARM_SIDE.on = true; }
+function setArm(m, a, pole, fing, palm) { const { P, W } = m; basisQ(W[a.u], _d0.subVectors(P[a.f], P[a.u]), ARM_SIDE.on ? ARM_SIDE.u : pole).multiply(a.qu); basisQ(W[a.f], _d0.subVectors(P[a.h], P[a.f]), ARM_SIDE.on ? ARM_SIDE.f : pole).multiply(a.qf); ARM_SIDE.on = false; basisQ(W[a.h], fing, palm).multiply(a.qh); }
 
 // The fallen: a killed soldier drops along a recorded fall (thrown back when hit from the front, folding forwards when hit from
 // behind), the gun falls beside them, and after a few seconds they sink away. The bot gets a fresh model when it respawns.

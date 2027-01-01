@@ -18,6 +18,8 @@ The nine maps, and how to add one.
 - **`shape(b, tools)`** on the map gives blocks their own form (cut away only; return true when decided).
 - **Tests**: `tests/maps/maps.py <id> --shots` (layout, physics, ramps, cameras, bots, pictures); `NF_MAPS="<id>" ` before any test that goes through all maps limits it to those; `tests/matches/same.py` proves the other maps didn't change (`--save` first, on the old build).
 
+- Its loading picture: an angle in `CAMS` (`tools/maps/pictures.py`), best part and best light; show Eliot first.
+
 ## Zenith Station (third map, 2026-12-21)
 - In orbit above the planet Skydock and Spire are on. Eliot's wishes: a very large planet below that is *just a planet*
   (no visible city or maps; the elevator cable is fine), a bit larger than the others, long range and close quarters,

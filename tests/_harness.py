@@ -30,16 +30,22 @@ _DIR = os.path.dirname(os.path.abspath(__file__))
 class _Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 
-    def translate_path(self, path):   # the maps' background sounds lie next to index.html, not in tests/
-        return os.path.join(os.path.dirname(_DIR), 'amb', os.path.basename(path.split('?')[0])) if path.startswith('/amb/') else super().translate_path(path)
+    def translate_path(self, path):   # the maps' background sounds and pictures lie next to index.html, not in tests/
+        return os.path.join(os.path.dirname(_DIR), path[1:4], os.path.basename(path.split('?')[0])) if path.startswith(('/amb/', '/img/')) else super().translate_path(path)
 
     # NF_NODRAW=1: tests that only count (no pictures) get pages without the light bake and the warm-up; they start almost twice as fast.
     def send_head(self):
-        if not os.environ.get('NF_NODRAW') or PAGE not in self.path: return super().send_head()
+        # Test pages start on the map in the link, already built (`__mapFirst`). With ?bay they start like the real game: in the staging area, no map built.
+        if PAGE not in self.path: return super().send_head()
         s = open(f'{_DIR}/{PAGE}', encoding='utf-8').read()
+        if '?bay' not in self.path: s = '<!DOCTYPE html><script>window.__mapFirst = 1</script>' + s.replace('<!DOCTYPE html>', '', 1).replace('<!doctype html>', '', 1)
+        if os.environ.get('NF_NODRAW'): s = self.lean(s)
+        b = s.encode(); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); return io.BytesIO(b)
+
+    def lean(self, s):
         for k in ('function* bakeGI(L, albedo, sunDir, skySun, probe) {', 'function* warmUp(whole = !PHONE) {'):
             assert s.count(k) == 1, k; s = s.replace(k, k + ' return;')
-        b = s.encode(); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); return io.BytesIO(b)
+        return s
 
 
 class _Server(http.server.ThreadingHTTPServer):

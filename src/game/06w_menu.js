@@ -22,8 +22,8 @@ function rotaAfter(m, n = 3) {
 }
 function rotaPlayed(m) { ROTA.done.add(m.map); if (rotaMaps().every(id => ROTA.done.has(id))) { ROTA.done.clear(); ROTA.done.add(m.map); } ROTA.modes = [...ROTA.modes.filter(id => id !== m.mode), m.mode]; }
 const nextUp = () => ({ map: settings.map, mode: MODES[settings.mode] ? settings.mode : 'tdm' });
-// Makes this the next match: its map is built, a lobby is drawn, and what may follow it.
-function setNext(m) { settings.mode = m.mode; if (m.map !== MAP_ID) switchMap(m.map); else settings.map = m.map; saveSettings(); saveLink(); updateMapTexts(); ROTA.then = rotaAfter(m); rollLobby(); syncMenu(); }
+// Makes this the next match: a lobby is drawn, and what may follow it. Its map is only built when you go in (goMap).
+function setNext(m) { settings.mode = m.mode; settings.map = m.map; saveSettings(); ROTA.then = rotaAfter(m); rollLobby(); syncMenu(); saveLink(); mapPicture(m.map); }
 // The rotation changed: keep the next match if it is still in it, else draw another.
 function rotaChanged() {
   saveSettings(); const m = nextUp(), maps = rotaMaps(), modes = rotaModes();
@@ -36,6 +36,8 @@ function toggleRota(kind, id, only) {
   if (kind === 'map') settings.mapsOff = all.filter(q => !L.includes(q)); else settings.modesOn = all.filter(q => L.includes(q));
   rotaChanged();
 }
+
+function allMaps() { if (rotaMaps().length === Object.keys(MAPS).length) return; menuNote(''); settings.mapsOff = []; rotaChanged(); }   // every map back in (Eliot, 2027-01-01)
 
 // ---------------------------------------------------------------- the lobby of the next match, known before it starts
 // Stand-ins for the roster (the bots themselves are built when you deploy); game.reset takes their players over (`takeLobby`).
@@ -83,7 +85,10 @@ $('tload').addEventListener('click', () => openLoadout());
   // A tab picked with the mouse folds the rail up; it opens again once the mouse has left it or points at another tab (Eliot, 2026-12-29).
   rail.addEventListener('click', e => { const t = e.target.closest('.tab'); if (t && e.detail) { MENU.picked = t; t.blur(); set(false); } });
   document.documentElement.addEventListener('pointerleave', () => { if (!NAV.el) set(false); });
-  rail.addEventListener('focusin', e => { const t = e.target.closest('.tab'), h = rail.querySelector('.rwide b'); if (t) { h.style.transform = `translateY(${t.offsetTop + 4}px)`; h.style.height = `${t.offsetHeight - 8}px`; } if (NAV.el || e.target.matches(':focus-visible')) set(true); }); rail.addEventListener('focusout', e => { if (!rail.contains(e.relatedTarget)) set(false); });
+  // The lit row's wide half lies on the part that slides out: put again whenever the rail changes its height (full screen on or off moved the icons, and the two halves came apart; Eliot, 2027-01-01).
+  let lit = null; const light = () => { const h = rail.querySelector('.rwide b'); if (lit?.offsetParent) { h.style.transform = `translateY(${lit.offsetTop + 4}px)`; h.style.height = `${lit.offsetHeight - 8}px`; } };
+  new ResizeObserver(() => { light(); railMark(); }).observe(rail);
+  rail.addEventListener('focusin', e => { const t = e.target.closest('.tab'); if (t) { lit = t; light(); } if (NAV.el || e.target.matches(':focus-visible')) set(true); }); rail.addEventListener('focusout', e => { if (!rail.contains(e.relatedTarget)) set(false); });
   rail.style.setProperty('--n', railTabs().length); document.querySelectorAll('#rail .tab').forEach((t, i) => t.style.setProperty('--i', i));
 }
 let noteT = 0; function menuNote(t) { $('mnote').textContent = t; clearTimeout(noteT); if (t) noteT = setTimeout(() => { $('mnote').textContent = ''; }, 4500); }
@@ -104,6 +109,7 @@ function buildMenu() {
   $('mmaps').innerHTML = maps('data-map', true); $('mmodes').innerHTML = modes('data-mode', true); $('wmaps').innerHTML = maps('data-wmap'); $('wmodes').innerHTML = modes('data-wmode');
   for (const b of document.querySelectorAll('#menu .mapbtn')) drawPlan(b.firstElementChild, b.dataset.map || b.dataset.wmap);
   for (const [box, kind] of [['mmaps', 'map'], ['mmodes', 'mode']]) $(box).addEventListener('click', e => { const o = e.target.closest('.only'), b = e.target.closest('.mapbtn,.modebtn'); if (o) toggleRota(kind, o.dataset.only, true); else if (b) toggleRota(kind, b.dataset[kind]); });
+  $('mall').addEventListener('click', allMaps);
   $('wmaps').addEventListener('click', e => { const b = e.target.closest('.mapbtn'); if (b) { settings.specMap = b.dataset.wmap; saveSettings(); syncMenu(); } });
   $('wmodes').addEventListener('click', e => { const b = e.target.closest('.modebtn'); if (b) { settings.specMode = b.dataset.wmode; saveSettings(); syncMenu(); } });
   for (const id of ['mmodes', 'wmodes']) for (const ev of ['pointerover', 'focusin', 'click']) $(id).addEventListener(ev, e => { const b = e.target.closest('.mrow')?.firstElementChild; if (b) lookMode(b.dataset.mode || b.dataset.wmode); });
@@ -121,6 +127,7 @@ function syncMenu() {
   $('mplace').textContent = MAPS[n.map].name; setHtml($('mmode'), `${icon(M.icon)}<b>${M.title}</b>`); $('mblurb').textContent = M.goal;
   setHtml($('mthen'), ROTA.then.some(t => !sameMatch(t, n)) ? `<h3>${ROTA.then.length > 1 ? 'After that, vote for one of these' : 'After that'}</h3>` + ROTA.then.map((t, i) => `<button class="then" type="button" data-then="${i}" title="Play this one next">${icon(MODES[t.mode].icon)}<b>${mapName(t.map)}</b><span>${MODES[t.mode].title}</span></button>`).join('') : '<h3>After that</h3><p class="note">The same again. Switch on more maps or modes to mix it up.</p>');
   pressOnly('#mmaps .mapbtn', id => maps.includes(id), ['On', 'Off']); pressOnly('#mmodes .modebtn', id => modes.includes(id), ['On', 'Off']); pressOnly('#wmaps .mapbtn', id => id === w.map, ['Chosen', '']); pressOnly('#wmodes .modebtn', id => id === w.mode, ['Chosen', '']);
+  $('mall').classList.toggle('done', maps.length === Object.keys(MAPS).length); $('mall').textContent = maps.length === Object.keys(MAPS).length ? 'All on' : 'Select all';
   lookMode(MENU.look && MODES[MENU.look] ? MENU.look : MENU.page === 'watch' ? w.mode : n.mode); syncLevels(); syncLobby();
 }
 function syncLevels() {
@@ -133,9 +140,9 @@ function syncLobby() {
   setHtml($('mlobby'), `<div class="lhead"><h2>Lobby</h2><small>Rank 0 to 100</small></div>` + (MODES[settings.mode]?.solo ? `<section style="--team:var(--paper)"><h3>Everyone for themselves</h3><ul>${[...mine, ...rest].sort(by).map(row).join('')}</ul></section>` : list(mine, 'var(--cyan)') + list(rest, 'var(--red)')));
 }
 
-// ---------------------------------------------------------------- your android, standing on the next map
+// ---------------------------------------------------------------- your android, in the staging area (00m_bay.js)
 // The soldier of the game itself, in the team you are drawn into, with your gun, lit by the map. The camera frames it for the free space between the page's columns (#mstage).
-const STAGE = { m: null, map: '', at: V3(), yaw: 0, cam: V3(), dir: V3(), t: 0, off: false }, STAGE_D = 4.6, STAGE_SLOW = 0.4;   // how fast it breathes and shifts its weight: at full speed it fidgeted (Eliot, 2026-12-29)
+const STAGE = { lamp: 1, m: null, map: '', at: V3(), yaw: 0, cam: V3(), dir: V3(), t: 0, off: false }, STAGE_D = 4.6, STAGE_SLOW = 0.4;   // how fast it breathes and shifts its weight: at full speed it fidgeted (Eliot, 2026-12-29)
 // Where: `stage: [x, y, degrees]` in the map's own data (grid cell, which way the camera looks), or the open spot with the longest view behind it.
 function stageSpot() {
   STAGE.map = MAP_ID; const S = MAP_DEF.stage, dirOf = deg => V3(Math.sin(deg * Math.PI / 180), 0, -Math.cos(deg * Math.PI / 180)); let best = -1e9;
@@ -153,20 +160,20 @@ const _stV = V3();
 function stageShow(on) { if (STAGE.m) STAGE.m.group.visible = on; }
 function stageReady() {   // built once per team
   const team = ROTA.lobby?.side ?? 0; if (STAGE.m && STAGE.m.team !== team) { STAGE.m.team = team; STAGE.m.mesh.geometry.dispose(); STAGE.m.mesh.geometry = ownGeo(androidGeo(team, false)); }
-  if (!STAGE.m) { STAGE.m = aside(() => buildBotModel(team)); STAGE.m.mesh.geometry = ownGeo(androidGeo(team, false)); } setModelGun(STAGE.m, loadoutGuns()[0].id); if (STAGE.map !== MAP_ID) { stageSpot(); setBarriers(0, 0); }
+  if (!STAGE.m) { STAGE.m = aside(() => buildBotModel(team)); STAGE.m.mesh.geometry = ownGeo(androidGeo(team, false)); ownValues(STAGE.m.mesh, () => setLamp(ARMOR_MAT, LAMP_K * STAGE.lamp)); } setModelGun(STAGE.m, loadoutGuns()[0].id); if (STAGE.map !== MAP_ID) { stageSpot(); setBarriers(0, 0); }
 }
 function stageTick(dt) {
   stageReady(); const S = STAGE, m = S.m, w = innerWidth, h = innerHeight, still = matchMedia('(prefers-reduced-motion:reduce)').matches; S.t += dt; m.group.visible = game.state !== 'loadout';   // there the gun has the stage
  
   const face = Math.atan2(S.dir.x, S.dir.z), turn = 0.42 + (still ? 0 : 0.03 * Math.sin(S.t * 0.13)); m.group.position.copy(S.at); m.group.position.y = MAP.floorAt(S.at.x, S.at.z); m.group.rotation.y = face + turn;
-  aside(() => poseSoldier(m, { pitch: still ? 0 : 0.03 * Math.sin(S.t * 0.19), act: still ? gestureRest(m.dual) : gestureTick(dt, m.dual) }, still ? 0 : dt * STAGE_SLOW)); gestureHands(m);
+  aside(() => poseSoldier(m, { pitch: still ? 0 : 0.03 * Math.sin(S.t * 0.19), act: still ? gestureRest(m.dual) : gestureTick(dt, m.dual) }, still ? 0 : dt * STAGE_SLOW)); gestureHands(m); S.lamp = m.act?.lamp ?? 1;
   // Slow drift of the camera, a few centimetres, so the picture lives without drawing attention.
   const b = $('mstage').getBoundingClientRect(), box = b.height > 80 && b.width > 60 ? b : { left: 0, top: 0, width: w, height: h }, tall = Math.min(box.height, box.width * 1.5), side = still ? 0 : 0.16 * Math.sin(S.t * 0.17);
   camera.position.copy(m.group.position).addScaledVector(S.dir, -STAGE_D); camera.position.x += -S.dir.z * side; camera.position.z += S.dir.x * side; camera.position.y += 1.32; _stV.copy(m.group.position); _stV.y += 0.98; camera.lookAt(_stV);
-  keyLight.intensity = 11; keyLight.position.copy(m.group.position).addScaledVector(S.dir, -2.3); keyLight.position.x += S.dir.z * 1.5; keyLight.position.z -= S.dir.x * 1.5; keyLight.position.y += 2.2;   // the lamp of the intro's hero shots, over your shoulder: the maps are dark
+  keyLight.intensity = MAP_ID === 'bay' ? 24 : 11; keyLight.position.copy(m.group.position).addScaledVector(S.dir, -2.3); keyLight.position.x += S.dir.z * 1.5; keyLight.position.z -= S.dir.x * 1.5; keyLight.position.y += 2.2;   // the lamp of the intro's hero shots, over your shoulder: the maps are dark
   camera.fov = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(2.16 * h / tall / 2 / STAGE_D)), 18, 75); camera.aspect = w / h; camera.setViewOffset(w, h, Math.round(w / 2 - box.left - box.width / 2), Math.round(h / 2 - box.top - box.height / 2), w, h); STAGE.off = true;
 }
-function stageLeave() { stageShow(false); if (STAGE.off) { STAGE.off = false; keyLight.intensity = 0; camera.clearViewOffset(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); } }
+function stageLeave() { stageShow(false); if (STAGE.off) { STAGE.off = false; setLamp(ARMOR_MAT, LAMP_K); keyLight.intensity = 0; camera.clearViewOffset(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); } }
 
 // ---------------------------------------------------------------- the vote after a match: three matches, and the bots vote too (Eliot: "make it feel natural")
 // Each bot has lasting tastes of its own (by name), leans to maps that suit its gun and modes that suit its playstyle, and is tired of what was just played. Votes come one by one at uneven moments;

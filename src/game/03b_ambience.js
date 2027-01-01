@@ -53,13 +53,15 @@ function ambSide(x, z, m, out = []) {
   return out;
 }
 const _am = [[], [], [], []];
-// Each map's sounds are a file of their own, fetched when a match on it starts (they'd make the page three times as big); they have the whole opening to arrive, and fade in if they are late.
+// Each map's sounds are a file of their own, fetched behind its loading screen (they'd make the page three times as big), which waits for them (`mapSounds`); too late or lost on the way, they fade in later.
 // Only the map you're on is unpacked (one sound is some 15 MB in memory).
 function ambLoad() {
   amb.map = MAP_ID; amb.again = 0; const def = amb.def = AMB_MAPS[MAP_ID] || null; amb.buf = amb.w = null; if (!def) return; amb.w = ambSpread(def); const ctx = audio.ctx, id = MAP_ID;
   const [v, list] = AMB_DATA[id];
-  fetch(`amb/${id}.bin?${v}`).then(r => { if (!r.ok) throw new Error(`amb/${id}.bin: ${r.status}`); return r.arrayBuffer(); }).then(f => Promise.all(def.zones.map(k => { const [secs, at, n] = list[k]; return ctx.decodeAudioData(f.slice(at, at + n)).then(q => ambJoin(q, secs)); }))).then(l => { if (amb.def === def && amb.map === id) amb.buf = l; }).catch(e => { console.warn('NEON FRONT background sound:', e.message); if (amb.map === id) amb.again = performance.now() + 10000; });   // no connection: silent, and tried again in a while
+  amb.load = fetch(`amb/${id}.bin?${v}`).then(r => { if (!r.ok) throw new Error(`amb/${id}.bin: ${r.status}`); return r.arrayBuffer(); }).then(f => Promise.all(def.zones.map(k => { const [secs, at, n] = list[k]; return ctx.decodeAudioData(f.slice(at, at + n)).then(q => ambJoin(q, secs)); }))).then(l => { if (amb.def === def && amb.map === id) amb.buf = l; }).catch(e => { console.warn('NEON FRONT background sound:', e.message); if (amb.map === id) amb.again = performance.now() + 10000; });   // no connection: silent, and tried again in a while
 }
+// Everything a match on this map sounds with: unpacked guns, steps and hits, and its background. 6 s at most: a poor connection holds nobody up.
+function mapSounds() { if (!audio.ctx || !MAPS[MAP_ID]) return; if (amb.map !== MAP_ID || amb.again) { ambStop(); amb.load = null; ambLoad(); } return Promise.race([Promise.all([audio.loads, amb.load]), new Promise(r => setTimeout(r, 6000))]); }
 function ambStop(fade = 0.3) {
   const t = audio.ctx?.currentTime; for (const o of amb.on) try { o.g.gain.cancelScheduledValues(t); o.g.gain.setTargetAtTime(0, t, fade / 4); o.s.stop(t + fade * 1.5); } catch (e) { /* its mixer is gone */ }
   amb.on = []; amb.bus = amb.wet = amb.dull = null; amb.fight = 0;
