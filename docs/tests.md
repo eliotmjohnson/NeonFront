@@ -79,3 +79,4 @@ How testing works here, and what each larger test told us. The full list by topi
   end of the injected script). New tests should use it the same way. Find bots by
   roster slot (`game.roster[6]`: first enemy; 1-5 allies, 6-11 enemies, 12 the spare ACE), never by name.
 - Test pages start on the map in the link, already built (`window.__mapFirst`, put in by `_harness.py`), and Deploy on that map is instant; another map loads first (wait for `!game.loading`). `?bay` starts like the real game.
+- **Shared Chromes** (Eliot, 2027-01-01): every Chrome shows in the Dock for 0.05 s when it starts, so `tests/run.py` opens four (`tests/_browsers.py`) and each test borrows one; its pages are thrown away afterwards. Tests with flags of their own still start their own; `--own` does that for all, to tell whether a failure comes from sharing.

@@ -88,7 +88,7 @@ def inputs(area, maps):
     return [f for f in SRC if (own(f) in maps if own(f) else f not in skip)]
 try: CHROME = plistlib.load(open('/Applications/Google Chrome.app/Contents/Info.plist', 'rb'))['CFBundleShortVersionString']
 except OSError: CHROME = '?'
-SELF = hashlib.sha1(b''.join(open(f'{HERE}/{f}', 'rb').read() for f in ('_harness.py', '_maps.py', '_paths.py', 'bots/clips.py'))).hexdigest()
+SELF = hashlib.sha1(b''.join(open(f'{HERE}/{f}', 'rb').read() for f in ('_harness.py', '_args.py', '_browsers.py', '_maps.py', '_paths.py', 'bots/clips.py'))).hexdigest()
 
 class Job:
     def __init__(s, test, maps, label=None):
@@ -118,9 +118,9 @@ def jobs():
 
 BAD = re.compile(r'^\s*FAIL|\bFAILED\b|\bFAILURES?\b|PAGE ?ERROR|Traceback|Uncaught|^ERR ', re.M)
 CRASH = re.compile(r'TimeoutError|Target (page|closed)|has been closed|ERR_CONNECTION|__ready')
-def run(j):
+def run(j, chrome=None):
     """(ok, output, seconds, could it be bad luck)"""
-    a = time.time(); p = subprocess.Popen(['nice', '-n', '5', *j.cmd], cwd=HERE, env=j.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', start_new_session=True)
+    a = time.time(); p = subprocess.Popen(['nice', '-n', '5', *j.cmd], cwd=HERE, env={**j.env, **({'NF_BROWSER': chrome} if chrome else {})}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', start_new_session=True)
     late = threading.Event(); w = threading.Timer(300, lambda: (late.set(), os.killpg(p.pid, 15))); w.start()
     try: out = p.communicate()[0]
     finally: w.cancel()
@@ -136,7 +136,7 @@ def tight():
     except (OSError, ValueError): return False
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument('what', nargs='*'); ap.add_argument('--all', action='store_true'); ap.add_argument('--quick', action='store_true'); ap.add_argument('--list', action='store_true'); ap.add_argument('--jobs', type=int, default=int(os.environ.get('JOBS', 4))); a = ap.parse_args()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument('what', nargs='*'); ap.add_argument('--all', action='store_true'); ap.add_argument('--own', action='store_true', help='a new Chrome for every test'); ap.add_argument('--quick', action='store_true'); ap.add_argument('--list', action='store_true'); ap.add_argument('--jobs', type=int, default=int(os.environ.get('JOBS', 4))); a = ap.parse_args()
     for w in a.what:
         if w not in T and w not in MAPS: sys.exit(f'{w}: no such test or map')
     os.makedirs(OUT, exist_ok=True); mem = json.load(open(MEM)) if os.path.exists(MEM) else {}
@@ -157,6 +157,9 @@ def main():
     if a.list:
         for j in L: print(f'  {j.name:24}{secs(j):4.0f} s', '' if j.name in old else '(never passed yet)')
         return
+    shared, idle = None, []   # open Chromes, one for each test at a time (_browsers.py); --own: every test starts its own
+    if L and not a.own:
+        n = min(a.jobs, len(L)); shared = subprocess.Popen([PY, f'{HERE}/_browsers.py', str(n)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True); idle = [x for x in (shared.stdout.readline().strip() for _ in range(n)) if x]
     free, gpu, lock, bad, again, start = a.jobs, 2, threading.Condition(), [], [], time.time()
     def done(j, ok, out, s, second=False):
         print(f"{'ok  ' if ok else 'FAIL'} {j.name:24}{s:5.0f} s{'   (second try, alone: the page did not load in time or crashed)' if second else ''}", flush=True)
@@ -172,8 +175,10 @@ def main():
             print('\n'.join('     ' + x[:400] for x in (hit[:12] or l[-12:])), f"\n     all of it: tests/out/log_{j.name.replace(' ', '_')}.txt", flush=True)
     def work(j):
         nonlocal free, gpu
-        ok, out, s, luck = run(j)
+        with lock: chrome = idle.pop() if idle else None
+        ok, out, s, luck = run(j, chrome)
         with lock:
+            if chrome: idle.append(chrome)
             free += min(j.slots, a.jobs); gpu += j.gpu
             if luck: again.append(j); print(f'...  {j.name}: did not load in time or crashed, tried again at the end', flush=True)
             else: done(j, ok, out, s)
@@ -185,6 +190,7 @@ def main():
                 if not j or free < a.jobs and tight(): lock.wait(5); continue
                 L.remove(j); free -= min(j.slots, a.jobs); gpu -= j.gpu
             ex.submit(work, j)
+    if shared: shared.stdin.close(); shared.wait(20)
     for j in again: ok, out, s, _ = run(j); done(j, ok, out, s, True)
     if not bad and not later and not a.what:   # everything has passed: remember what each map's own files look like, for --quick
         for m in MAPS: mem[f'files {m}'] = {'keys': [ownkey(m)]}

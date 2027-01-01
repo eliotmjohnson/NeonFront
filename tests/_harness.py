@@ -4,10 +4,7 @@
 # script) instead of sleeping a fixed 4 s.
 import asyncio, atexit, functools, http.server, io, os, sys, threading
 
-# Chrome flags for every test: render on the Mac's GPU (Metal). Software rendering (SwiftShader) is several times
-# slower and made the suite CPU-bound; NF_SOFTGL=1 switches back to it (e.g. on a machine without a GPU).
-CHROME_ARGS = (['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] if os.environ.get('NF_SOFTGL')
-               else ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'])
+from _args import CHROME_ARGS  # noqa: E402  (Chrome flags for every test)
 
 # Screenshots a test saves with a bare file name go to tests/out/ (git-ignored), never the folder the test ran from.
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out')
@@ -19,6 +16,17 @@ try:
             os.makedirs(OUT, exist_ok=True); path = os.path.join(OUT, str(path))
         return await _shot(self, *a, path=path, **k)
     _Page.screenshot = _screenshot
+
+    # Under tests/run.py a test borrows one of the Chromes that are already open (_browsers.py); close() then only throws away the test's own pages. Other flags, or none to borrow: one of its own.
+    from playwright.async_api import BrowserType as _Type
+    _launch = _Type.launch
+    async def _borrow(self, **k):
+        at = os.environ.get('NF_BROWSER')
+        if at and {'headless': True, **k} == {'channel': 'chrome', 'headless': True, 'args': CHROME_ARGS}:
+            try: return await self.connect_over_cdp(at, timeout=8000)
+            except Exception as e: print('borrowed Chrome not there, starting one:', str(e).split('\n')[0])
+        return await _launch(self, **k)
+    _Type.launch = _borrow
 except ImportError:
     pass
 
